@@ -1,0 +1,4 @@
+{
+  "parent": "twilight_wonderland:block/portal_surface",
+  "textures": { "surface": "twilight_wonderland:block/blood_portal" }
+}

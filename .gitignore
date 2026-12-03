@@ -1,0 +1,33 @@
+# eclipse
+bin
+*.launch
+.settings
+.metadata
+.classpath
+.project
+
+# idea
+out
+*.ipr
+*.iws
+*.iml
+.idea
+
+# gradle
+build
+.gradle
+
+# other
+eclipse
+run
+/run-gametest/
+/run-data/
+
+# Files from Forge MDK
+forge*changelog.txt
+
+# Upstream reference checkout (keeps its own Git repository)
+/reference/twilightforest/
+
+# Local research material, not part of the addon
+/_bswiki/

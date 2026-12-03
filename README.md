@@ -1,0 +1,118 @@
+# 暮色森林 × 爱丽丝梦游仙境
+
+面向 Minecraft 1.20.1 / Forge 的暮色森林附属模组，mod ID 为 `twilight_wonderland`。
+当前 Wonderland 指暮色森林的 `twilightforest:twilight_forest` 维度。
+已实现兔子／兔肉入口、4×4 花池、白／红门面、玩家 SEN 和返回开关。
+
+## 入口与 SEN
+
+建造一格深的 **4×4 水源池**，池底完整；外围一圈泥土／草方块上种花，
+包括四个角，总占地 6×6。附近需要有玩家，沿用暮色森林的检测距离与服务端限制。
+
+- 活兔入池：白门，兔子不会被杀死，触碰新门后可以先进入。
+- 生兔肉入池：消耗一个生兔肉，开红门；熟兔肉、钻石无效。
+- 两种门通向同一个 Wonderland，传送与返回规则相同。
+- 成功入场后，白门将玩家 SEN 设为 `sen.rabbitEntrySen`（默认 100），
+  红门设为 `sen.meatEntrySen`（默认 0）。范围均为 0–100。
+- SEN 按玩家保存在实体 NBT 中，死亡重生继承，登录／换维度后同步客户端。
+  当前没有根据 SEN 改变世界、怪物或难度，也没有剧情说明弹窗。
+
+查询自己的 SEN：`/wonderland sen get`。
+管理员可用 `/wonderland sen get <玩家>` 和 `/wonderland sen set <玩家或选择器> <0–100>`。
+返回门生成尺寸同样为 4×4，沿用入口的白／红类型。
+
+门的颜色由独立方块 ID 保存，卸载区块或重启后不会丢失。
+纹理为自行生成的素材，可运行 `node tools/generate_portal_textures.mjs` 重建。
+血池表现使用水平半透明面和循环动画，参见 [血池实现说明](docs/blood-pool.md)。
+
+## 返回配置
+
+首次加载世界后，Forge 会生成：
+
+- 单人：`saves/<世界名>/serverconfig/twilight_wonderland-server.toml`
+- 专用服务器：`<世界目录>/serverconfig/twilight_wonderland-server.toml`
+
+```toml
+[portal]
+allowReturnFromWonderland = false
+```
+
+- `false`（默认）：进入时不生成返回门；在 Wonderland 内，已有的暮色传送门也无法用于返程。
+- `true`：进入时生成或复用返回门，允许通过暮色传送门返程。仍遵循暮色森林自身的进度和门锁限制。
+
+这是服务端按世界保存并同步的配置。改值后可重新加载世界／重启服务器；
+开关不会删除旧门，也不会在已进入的玩家身边补建门，开启后下次进入时才会生成。
+管理员传送命令、其他模组的传送和死亡重生不受此开关限制。
+新世界默认值可通过 `defaultconfigs/` 预设，参见
+[配置示例](config-examples/twilight_wonderland-server.toml)。
+
+只发布附属模组自身的 JAR，玩家另外安装官方暮色森林。
+当前精确依赖暮色森林 `4.3.2508`（CurseForge 文件 `5468648`），避免未验证版本的 Mixin 接口变化。
+
+## 已下载内容
+
+| 内容 | 版本 / 位置 |
+| --- | --- |
+| Minecraft Forge 官方 MDK | Minecraft 1.20.1，Forge 47.4.29；位于根目录 |
+| Minecraft / 模组的 Java 目标版本 | Java 17 |
+| Gradle Wrapper | 9.8.2，由官方 MDK 提供 |
+| ForgeGradle / Renamer | 7.0.41 / 1.1.8，固定版本 |
+| 暮色森林运行依赖 | 4.3.2508，由 Gradle 从 CurseMaven 获取 |
+| 暮色森林官方源码 | `reference/twilightforest/`，官方 `1.20.1` 分支的浅克隆 |
+| 原有参考资料 | `_bswiki/` |
+
+下载日期：2026-12-03。
+
+- [Forge MDK 下载地址](https://maven.minecraftforge.net/net/minecraftforge/forge/1.20.1-47.4.29/forge-1.20.1-47.4.29-mdk.zip)
+- MDK SHA-1：`0a91a83a68da191fdee768c517437139897e4d6a`，已与官方校验文件核对。
+- [暮色森林源码分支](https://github.com/TeamTwilight/twilightforest/tree/1.20.1)
+- 暮色森林源码提交：`1bc3a4c21213bc443967e92125613cb9ef47891e`。
+
+暮色森林参考仓库保留自己的 Git 历史与许可文件，不参与根目录工程的构建。
+该上游分支的构建脚本使用早期 NeoForge 工具链，其模组元数据声明 Forge 47.1.0 及以上；
+本项目根目录使用 Forge 官方 MDK。
+
+## 本机构建
+
+在项目根目录打开 PowerShell，使用已安装的 Java 17：
+
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Microsoft\jdk-17.0.19.10-hotspot'
+.\build.ps1 build
+```
+
+首次构建会下载 Minecraft、Forge 和构建依赖。
+发布产物为 `build/libs/twilight_wonderland-0.1.0.jar`；
+带 `-unobfuscated` 后缀的 JAR 只用于开发。
+
+启动开发客户端：
+
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Microsoft\jdk-17.0.19.10-hotspot'
+.\build.ps1 runClient
+```
+
+开发客户端自动加载暮色森林依赖。
+IDE 应导入根目录的 Gradle 工程，并将 Gradle JVM 和项目 SDK 设为 Java 17。
+
+ForgeGradle 7 的映射工具还使用辅助 JDK 8。
+本机已将经过 SHA-256 校验的 Temurin 8u514-b01 解压到 `.gradle/jdks/`；
+`build.ps1` 临时设置 `JAVA_HOME_8`，执行后恢复环境变量。
+其他机器可安装 JDK 8 并设置 `JAVA_HOME_8`，或使用构建工具的自动下载功能。
+模组和游戏的 Java 目标版本仍然是 17。
+
+## 集成测试
+
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Microsoft\jdk-17.0.19.10-hotspot'
+.\build.ps1 runGameTestServer -PenableGameTests
+```
+
+测试使用独立的 `run-gametest/` 世界，在真实 Forge / Twilight Forest 环境中加载 Mixin，
+检查默认值、双向传送调度、返回门方块生成以及关闭后再次阻止返程。
+测试截获实体跨维度调用，不代替完整的玩家实机往返验证。
+测试代码只在传入 `-PenableGameTests` 时编译；发布前执行 `.\build.ps1 clean build`。
+
+2026-12-03 验证：Forge 47.4.29 / 暮色森林 4.3.2508 的专用 GameTest 服务器成功加载，
+4 项集成测试通过，覆盖两类入口、池子校验、玩家 SEN 和返回策略。
+SEN 测试使用截获跨维度调度的测试玩家，尚未进行玩家客户端实机往返测试。

@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "minVersion": "0.8.5",
+  "package": "dev.twilightwonderland.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "twilight_wonderland.refmap.json",
+  "mixins": [
+    "TFTeleporterMixin",
+    "NoReturnTeleporterMixin",
+    "TFTickHandlerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

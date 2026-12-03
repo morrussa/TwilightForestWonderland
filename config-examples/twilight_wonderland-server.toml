@@ -1,0 +1,10 @@
+[portal]
+# 进入 Wonderland 后可以返回，并且在进入时生成返回传送门。
+# false：默认单程进入；已有的暮色传送门也不能用于返程。
+# true：允许通过暮色传送门返回，并在下次进入时生成返回门。
+allowReturnFromWonderland = false
+
+[sen]
+# 入场时赋值，仅在成功进入 Wonderland 后生效；范围 0–100。
+rabbitEntrySen = 100
+meatEntrySen = 0
