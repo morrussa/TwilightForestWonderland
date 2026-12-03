@@ -7,7 +7,11 @@
   "mixins": [
     "TFTeleporterMixin",
     "NoReturnTeleporterMixin",
-    "TFTickHandlerMixin"
+    "TFTickHandlerMixin",
+    "CompanionBiomesLayerMixin",
+    "TFBiomeProviderMixin",
+    "ChunkGeneratorTwilightMixin",
+    "LegacyLandmarkPlacementsMixin"
   ],
   "injectors": {
     "defaultRequire": 1

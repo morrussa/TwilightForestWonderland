@@ -176,13 +176,14 @@ idea.module { downloadJavadoc = downloadSources = true }
 
 // Integration tests are only compiled for an explicitly requested GameTest run.
 if (providers.gradleProperty('enableGameTests').isPresent()) {
+    def gameTestDirectory = providers.gradleProperty('gameTestDir').orElse('run-gametest').get()
     sourceSets.main.java.srcDir('src/gameTest/java')
     minecraft.runs.named('gameTestServer') {
-        workingDir = layout.projectDirectory.dir('run-gametest')
+        workingDir = layout.projectDirectory.dir(gameTestDirectory)
     }
     tasks.register('prepareGameTestStructure', Copy) {
         from('src/gameTest/structures')
-        into('run-gametest/gameteststructures')
+        into("${gameTestDirectory}/gameteststructures")
     }
     tasks.matching { it.name == 'runGameTestServer' }.configureEach {
         dependsOn 'prepareGameTestStructure'

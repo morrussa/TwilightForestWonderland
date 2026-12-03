@@ -21,6 +21,9 @@ build
 eclipse
 run
 /run-gametest/
+/run-worldgen-test/
+/run-natural-worldgen-test/
+/run-natural-worldgen-v2/
 /run-data/
 
 # Files from Forge MDK
