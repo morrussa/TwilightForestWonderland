@@ -8,6 +8,17 @@ import twilightforest.entity.boss.Naga;
 public final class NagaMoveControl extends MoveControl {
     public NagaMoveControl(Naga naga) { super(naga); }
 
+    @Override protected float rotlerp(float current, float wanted, float maximum) {
+        int count = ((NagaAccess) mob).twilightWonderland$combat().count();
+        return super.rotlerp(current, wanted, Math.min(maximum, count >= 9 ? 7 : count >= 6 ? 10 : 14));
+    }
+
+    @Override public void tick() {
+        float before = mob.getSpeed();
+        super.tick();
+        if (mob.getSpeed() > before + .035F) mob.setSpeed(before + .035F);
+    }
+
     public void stop(boolean scriptedFlight) {
         operation = Operation.WAIT;
         speedModifier = 0;

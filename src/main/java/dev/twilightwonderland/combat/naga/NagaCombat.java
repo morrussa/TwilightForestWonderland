@@ -44,6 +44,7 @@ public final class NagaCombat {
     }
 
     private final Naga naga;
+    private final NagaLocomotion locomotion = new NagaLocomotion();
     private NagaAction action = NagaAction.IDLE, previousAction = NagaAction.IDLE;
     private int age, idleTicks = 20, count = 12, coilCooldown, scatterCooldown, staggerCooldown;
     private int pathCooldown, decisionCooldown;
@@ -241,6 +242,8 @@ public final class NagaCombat {
         previousAction = action;
         action = next;
         age = 0;
+        if (next == NagaAction.IDLE) locomotion.reset(naga.position(), poses,
+                !poses.isEmpty() && !previousAction.burrow() && !emerging && poseRecovery.isEmpty());
         decisionCooldown = 0;
         sequence++;
         rewinding=false;
@@ -662,6 +665,7 @@ public final class NagaCombat {
         List<PartPose> world = NagaMotions.worldPoses(action,
                 action == NagaAction.IDLE ? (naga.tickCount % 90) / 90.0 : age / (double) action.duration,
                 count, naga.position(), yaw);
+        if (action == NagaAction.IDLE) world = locomotion.desired(naga.position(), world, previousPoses);
         List<PartPose> next = new ArrayList<>();
         for (int i = 0; i <= count; i++) {
             PartPose pose = world.get(i);
@@ -693,6 +697,7 @@ public final class NagaCombat {
         if(!clearMotion){
             poses=previousPoses;
             if(lastPosedRoot!=null)naga.move(MoverType.SELF,lastPosedRoot.subtract(naga.position()));
+            if (action == NagaAction.IDLE) locomotion.reset(naga.position(), poses, true);
             naga.getNavigation().stop();
             naga.setDeltaMovement(Vec3.ZERO);
         } else poses=solved;
