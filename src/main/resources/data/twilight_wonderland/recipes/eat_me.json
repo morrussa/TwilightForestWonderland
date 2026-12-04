@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "food",
+  "ingredients": [
+    { "item": "minecraft:wheat" },
+    { "item": "minecraft:sugar" },
+    { "item": "minecraft:egg" },
+    { "item": "minecraft:sweet_berries" }
+  ],
+  "result": { "item": "twilight_wonderland:eat_me", "count": 2 }
+}

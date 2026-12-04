@@ -8,3 +8,12 @@ allowReturnFromWonderland = false
 # 入场时赋值，仅在成功进入 Wonderland 后生效；范围 0–100。
 rabbitEntrySen = 100
 meatEntrySen = 0
+# 消耗品的 SEN 变化量（−100 至 100）。
+drinkMeSenChange = -20
+eatMeSenChange = 20
+# SEN ≤ 此值时，在暮色森林中显示局部雾气和藏宝猫笑。
+lowSenThreshold = 30
+# 基础间隔 tick；实际出现另加 0–1/3 的随机延迟。
+cheshireHintInterval = 240
+# 只搜索已加载区块中的未开启战利品容器。
+cheshireSearchRadius = 32

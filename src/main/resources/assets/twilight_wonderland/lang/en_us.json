@@ -1,4 +1,13 @@
 {
   "block.twilight_wonderland.rabbit_portal": "Wonderland Portal",
-  "block.twilight_wonderland.blood_portal": "Wonderland Portal"
+  "block.twilight_wonderland.blood_portal": "Wonderland Portal",
+  "entity.twilight_wonderland.resonant_scale": "Resonant Scale",
+  "item.twilight_wonderland.drink_me": "Drink Me",
+  "item.twilight_wonderland.eat_me": "Eat Me",
+  "tooltip.twilight_wonderland.sen_change": "SEN %s",
+  "tooltip.twilight_wonderland.drink_me": "Someone is smiling in the mist.",
+  "tooltip.twilight_wonderland.eat_me": "A little sweetness, a little clarity.",
+  "message.twilight_wonderland.sen_changed": "SEN: %s (%s)",
+  "death.attack.naga_eruption": "%1$s was struck by a Naga eruption",
+  "death.attack.naga_eruption.player": "%1$s was struck by %2$s's eruption"
 }

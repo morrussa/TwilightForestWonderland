@@ -11,7 +11,11 @@
     "CompanionBiomesLayerMixin",
     "TFBiomeProviderMixin",
     "ChunkGeneratorTwilightMixin",
-    "LegacyLandmarkPlacementsMixin"
+    "LegacyLandmarkPlacementsMixin",
+    "NagaMixin",
+    "NagaSegmentMixin",
+    "ProjectileUtilNagaMixin",
+    "PlayerNagaReachMixin"
   ],
   "injectors": {
     "defaultRequire": 1

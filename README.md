@@ -2,7 +2,14 @@
 
 面向 Minecraft 1.20.1 / Forge 的暮色森林附属模组，mod ID 为 `twilight_wonderland`。
 当前 Wonderland 指暮色森林的 `twilightforest:twilight_forest` 维度。
-已实现兔子／兔肉入口、4×4 花池、白／红门面、玩家 SEN 和返回开关。
+已实现兔子／兔肉入口、4×4 花池、白／红门面、玩家 SEN、返回开关、「喝我」「吃我」和低 SEN 猫笑藏宝提示。
+
+娜迦战斗已接入基于 MHGU 绞蛇龙骨链动作的研究版：GeckoLib 枝角花蛇模型、分阶段选招、部位判定、
+可破坏鳞片与共鸣、盾挡冲撞失衡、头部打断和掉节退缩。玩家保持原版操作。
+实现、资源来源和验证范围参见 [娜迦实现说明](docs/naga-implementation.md)。
+可编辑模型、MCP 配置和动画修改方法见 [娜迦模型说明](docs/naga-geckolib-model.md)。
+当前娜迦为两倍体型、12 个独立装甲体节和绞蛇龙式鸣鳞尾扇；各体节耐久独立，只有实际打断身体才会掉尾，全程打头不会掉节。断尾位置和剩余结构损伤会保存到世界。
+对高于正常抬头／咬击范围的目标，娜迦可重复使用实际 MHGU 动画适配的钻地、跃出攻击。体节有固定链长和关节角约束，动作与网络姿态有过渡插值，详见 [对空钻跃](docs/naga-burrow.md)。
 
 ## 唯一终局区域
 
@@ -29,7 +36,12 @@
 - 成功入场后，白门将玩家 SEN 设为 `sen.rabbitEntrySen`（默认 100），
   红门设为 `sen.meatEntrySen`（默认 0）。范围均为 0–100。
 - SEN 按玩家保存在实体 NBT 中，死亡重生继承，登录／换维度后同步客户端。
-  当前没有根据 SEN 改变世界、怪物或难度，也没有剧情说明弹窗。
+  「喝我」默认降低 20 SEN，「吃我」恢复 20 SEN；满饥饿也可使用，数值可在服务端配置。
+- 暮色森林内 SEN ≤30 时，附近未开启的藏宝容器会引出短暂的柴郡猫笑：
+  局部淡紫雾中浮现、朝目标漂移最多 3 格、约 3 秒后消散，仅低 SEN 的本人可见。
+  默认搜索 32 格内已加载区块，成功提示间隔约 12–16 秒；不改变怪物战斗数值。
+
+物品配方、配置和验证方法见 [SEN 消耗品与猫笑提示](docs/sen-consumables.md)。
 
 查询自己的 SEN：`/wonderland sen get`。
 管理员可用 `/wonderland sen get <玩家>` 和 `/wonderland sen set <玩家或选择器> <0–100>`。
@@ -60,7 +72,7 @@ allowReturnFromWonderland = false
 新世界默认值可通过 `defaultconfigs/` 预设，参见
 [配置示例](config-examples/twilight_wonderland-server.toml)。
 
-只发布附属模组自身的 JAR，玩家另外安装官方暮色森林。
+只发布附属模组自身的 JAR，玩家另外安装官方暮色森林和 **GeckoLib 4.8.6（Forge / Minecraft 1.20.1）**。
 当前精确依赖暮色森林 `4.3.2508`（CurseForge 文件 `5468648`），避免未验证版本的 Mixin 接口变化。
 
 ## 已下载内容
@@ -72,6 +84,7 @@ allowReturnFromWonderland = false
 | Gradle Wrapper | 9.8.2，由官方 MDK 提供 |
 | ForgeGradle / Renamer | 7.0.41 / 1.1.8，固定版本 |
 | 暮色森林运行依赖 | 4.3.2508，由 Gradle 从 CurseMaven 获取 |
+| GeckoLib 运行依赖 | 4.8.6，客户端／服务端必需；Gradle 从官方 Maven 获取 |
 | 暮色森林官方源码 | `reference/twilightforest/`，官方 `1.20.1` 分支的浅克隆 |
 | 原有参考资料 | `_bswiki/` |
 
@@ -106,7 +119,7 @@ $env:JAVA_HOME = 'C:\Program Files\Microsoft\jdk-17.0.19.10-hotspot'
 .\build.ps1 runClient
 ```
 
-开发客户端自动加载暮色森林依赖。
+开发客户端自动加载暮色森林和 GeckoLib 依赖。
 IDE 应导入根目录的 Gradle 工程，并将 Gradle JVM 和项目 SDK 设为 Java 17。
 
 ForgeGradle 7 的映射工具还使用辅助 JDK 8。

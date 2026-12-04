@@ -1,8 +1,12 @@
 package dev.twilightwonderland;
 
 import dev.twilightwonderland.config.WonderlandConfig;
+import dev.twilightwonderland.item.WonderlandItems;
 import dev.twilightwonderland.portal.WonderlandBlocks;
 import dev.twilightwonderland.sen.SenNetwork;
+import dev.twilightwonderland.sen.WonderlandParticles;
+import dev.twilightwonderland.combat.naga.NagaEntities;
+import dev.twilightwonderland.combat.naga.NagaNetwork;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
@@ -14,6 +18,10 @@ public final class TwilightWonderland {
     public TwilightWonderland(FMLJavaModLoadingContext context) {
         context.registerConfig(ModConfig.Type.SERVER, WonderlandConfig.SPEC);
         WonderlandBlocks.BLOCKS.register(context.getModEventBus());
+        WonderlandItems.ITEMS.register(context.getModEventBus());
+        WonderlandParticles.PARTICLES.register(context.getModEventBus());
         SenNetwork.register();
+        NagaEntities.ENTITIES.register(context.getModEventBus());
+        NagaNetwork.register();
     }
 }

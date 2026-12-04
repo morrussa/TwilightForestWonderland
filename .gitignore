@@ -24,7 +24,10 @@ run
 /run-worldgen-test/
 /run-natural-worldgen-test/
 /run-natural-worldgen-v2/
+/run-naga-test/
+/run-naga-client/
 /run-data/
+/logs/
 
 # Files from Forge MDK
 forge*changelog.txt

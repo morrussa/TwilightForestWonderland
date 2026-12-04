@@ -1,4 +1,13 @@
 {
   "block.twilight_wonderland.rabbit_portal": "仙境之门",
-  "block.twilight_wonderland.blood_portal": "仙境之门"
+  "block.twilight_wonderland.blood_portal": "仙境之门",
+  "entity.twilight_wonderland.resonant_scale": "共鸣鳞片",
+  "item.twilight_wonderland.drink_me": "喝我",
+  "item.twilight_wonderland.eat_me": "吃我",
+  "tooltip.twilight_wonderland.sen_change": "SEN %s",
+  "tooltip.twilight_wonderland.drink_me": "雾里，有谁在微笑。",
+  "tooltip.twilight_wonderland.eat_me": "一口甜蜜，找回几分清醒。",
+  "message.twilight_wonderland.sen_changed": "SEN：%s（%s）",
+  "death.attack.naga_eruption": "%1$s 被娜迦的突起击倒了",
+  "death.attack.naga_eruption.player": "%1$s 被 %2$s 的突起击倒了"
 }
