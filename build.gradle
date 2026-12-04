@@ -95,22 +95,13 @@ dependencies {
 tasks.named('test', Test) {
     useJUnitPlatform()
 }
-tasks.register('exportNagaBurrowAnimation', JavaExec) {
-    dependsOn tasks.named('testClasses')
-    classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'dev.twilightwonderland.combat.naga.NagaAnimationExport'
-    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(17) }
-}
 
 // Opt-in visual fixture, never included in a normal build or a user's existing world.
 if (providers.gradleProperty('nagaVisualTest').isPresent()) {
-    sourceSets.main.java.srcDir('src/nagaVisualTest/java')
+    sourceSets.main.java.srcDir('src/nagaRebuildVisualTest/java')
     minecraft.runs.named('client') {
         workingDir = layout.projectDirectory.dir('run-naga-client')
         args '--quickPlaySingleplayer', 'naga-validation', '--width', '1280', '--height', '800'
-        if (providers.gradleProperty('nagaBurrowVisualTest').isPresent()) {
-            systemProperty 'naga.burrow.visual', 'true'
-        }
     }
 }
 
@@ -219,7 +210,7 @@ idea.module { downloadJavadoc = downloadSources = true }
 if (providers.gradleProperty('enableGameTests').isPresent()) {
     def gameTestDirectory = providers.gradleProperty('gameTestDir').orElse('run-gametest').get()
     sourceSets.main.java.srcDir(providers.gradleProperty('senGameTests').isPresent() ? 'src/senGameTest/java'
-            : providers.gradleProperty('nagaGameTests').isPresent() ? 'src/nagaGameTest/java' : 'src/gameTest/java')
+            : providers.gradleProperty('nagaGameTests').isPresent() ? 'src/nagaRebuildGameTest/java' : 'src/gameTest/java')
     minecraft.runs.named('gameTestServer') {
         workingDir = layout.projectDirectory.dir(gameTestDirectory)
     }

@@ -18,8 +18,8 @@ public final class NagaClient {
     public static void receive(NagaNetwork.State packet) {
         var level = Minecraft.getInstance().level;
         if (level != null && level.getEntity(packet.id()) instanceof Naga naga && naga.getUUID().equals(packet.uuid()))
-            ((NagaAccess) naga).twilightWonderland$combat().receive(packet.tick(),packet.sequence(),packet.action(), packet.age(), packet.count(), packet.poses(),
-                    packet.origin(), packet.target(), packet.landing(),packet.holding());
+            ((NagaAccess) naga).twilightWonderland$combat().receive(packet.tick(), packet.sequence(),
+                    packet.action(), packet.age(), packet.count(), packet.poses(), packet.recovering());
     }
     @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
     public static final class Registration {

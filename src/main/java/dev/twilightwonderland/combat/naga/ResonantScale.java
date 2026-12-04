@@ -32,9 +32,9 @@ public final class ResonantScale extends Entity implements ItemSupplier {
     public ResonantScale(EntityType<? extends ResonantScale> type, Level level) { super(type, level); }
     public void setOwner(Naga naga) { owner = naga.getUUID(); }
     public void launch(net.minecraft.world.phys.Vec3 target) {
-        flight = 14;
+        flight = Math.max(18, (int)Math.ceil(target.subtract(position()).horizontalDistance() / .8));
         var delta = target.subtract(position());
-        setDeltaMovement(delta.x / flight, delta.y / flight + 0.045 * (flight - 1) / 2, delta.z / flight);
+        setDeltaMovement(delta.x / flight, delta.y / flight + 0.06 * (flight - 1) / 2, delta.z / flight);
     }
     public void arm(int ticks, int burst) {
         if (!level().isClientSide && lifetime >= 10 && entityData.get(FUSE) < 0) {
@@ -51,10 +51,17 @@ public final class ResonantScale extends Entity implements ItemSupplier {
             if (fuse() >= 0) level().addParticle(ParticleTypes.END_ROD, getX(), getY() + 0.4, getZ(), 0, 0.02, 0);
             return;
         }
-        if (flight > 0) {
-            move(net.minecraft.world.entity.MoverType.SELF, getDeltaMovement());
-            setDeltaMovement(getDeltaMovement().add(0, -0.045, 0));
-            if (--flight == 0 || onGround() || horizontalCollision) {
+        if (!onGround()) {
+            var velocity = getDeltaMovement();
+            // Scale flight collides with terrain, not the owner's hidden locomotion box.
+            var allowed = Entity.collideBoundingBox(this, velocity, getBoundingBox(), level(), java.util.List.of());
+            setPos(position().add(allowed));
+            setOnGround(velocity.y < 0 && Math.abs(allowed.y - velocity.y) > 1e-8);
+            horizontalCollision = Math.abs(allowed.x - velocity.x) > 1e-8 || Math.abs(allowed.z - velocity.z) > 1e-8;
+            setDeltaMovement(horizontalCollision ? new net.minecraft.world.phys.Vec3(0, velocity.y - .06, 0)
+                    : velocity.add(0, -.06, 0));
+            if (flight > 0) flight--;
+            if (onGround()) {
                 flight = 0;
                 setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
             }
@@ -64,7 +71,7 @@ public final class ResonantScale extends Entity implements ItemSupplier {
             discard();
             return;
         }
-        if (fuse() >= 0 && flight == 0) {
+        if (fuse() >= 0 && onGround()) {
             entityData.set(FUSE, fuse() - 1);
             if (fuse() < 0) {
                 var combat = ((NagaAccess) naga).twilightWonderland$combat();

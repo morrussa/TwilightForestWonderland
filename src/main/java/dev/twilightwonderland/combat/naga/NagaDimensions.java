@@ -9,37 +9,25 @@ import org.joml.Quaterniond;
 import org.joml.Vector3d;
 import twilightforest.entity.boss.Naga;
 
-/** The same doubled scale governs geometry, backbone motion, reach and attacks. */
+/** Model units are always sixteen per block. No runtime model-wide scaling. */
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID)
 public final class NagaDimensions {
-    public static final double SCALE = 2;
-    public static final double SEARCH_RADIUS = 28 * SCALE;
+    public static final double SEARCH_RADIUS = 48;
     private NagaDimensions() {}
-
-    public static float width(int oneBasedSegment) {
-        return oneBasedSegment <= 8 ? 1F : 1F - (oneBasedSegment - 8) * 0.12F;
-    }
-
+    public static double taper(int part) { return part <= 8 ? 1 : 1 - (part - 8) * .12; }
+    public static double height(int part) { return 1.2 * taper(part) + .04; }
     public static OrientedBox box(NagaCombat.PartPose pose, int part, boolean attack) {
-        Quaterniond rotation = new Quaterniond().rotationY(Math.toRadians(-pose.yaw()))
-                .rotateX(Math.toRadians(pose.pitch())).rotateZ(Math.toRadians(pose.roll()));
-        Vector3d center = new Vector3d(pose.center().x, pose.center().y, pose.center().z);
-        Vector3d half;
-        if (part == 0) {
-            center.add(rotation.transform(new Vector3d(0, 0, 0.32 * SCALE)));
-            half = new Vector3d(0.88, 0.72, 1.12).mul(SCALE);
-        } else {
-            float width = width(part);
-            half = new Vector3d(0.82 * width, 0.72 * width, 0.90).mul(SCALE);
-        }
-        if (attack) half.mul(0.92);
+        var rotation = new Quaterniond().rotationY(Math.toRadians(-pose.yaw())).rotateX(Math.toRadians(pose.pitch()));
+        var center = new Vector3d(pose.center().x, pose.center().y, pose.center().z);
+        Vector3d half = part == 0 ? new Vector3d(1.4, 1.15, 1.8)
+                : new Vector3d(1.25 * taper(part), 1.2 * taper(part), 1.55);
+        if (attack) half.mul(.92);
         return new OrientedBox(center, half, rotation);
     }
-
     @SubscribeEvent public static void resize(EntityEvent.Size event) {
         if (event.getEntity() instanceof Naga) {
-            event.setNewSize(event.getNewSize().scale((float) SCALE));
-            event.setNewEyeHeight(event.getNewSize().height * 0.75F);
+            event.setNewSize(net.minecraft.world.entity.EntityDimensions.scalable(3, 2.4F));
+            event.setNewEyeHeight(1.8F);
         }
     }
 }

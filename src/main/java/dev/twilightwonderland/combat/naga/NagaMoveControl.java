@@ -1,34 +1,27 @@
 package dev.twilightwonderland.combat.naga;
 
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.ai.control.MoveControl;
-import net.minecraft.world.phys.Vec3;
 import twilightforest.entity.boss.Naga;
 
-/** Lets an attack relinquish every pending navigation/strafe/jump command. */
+/** Ground navigation steers the root. The body accepts or rejects that same step afterwards. */
 public final class NagaMoveControl extends MoveControl {
-    public NagaMoveControl(Naga naga) { super(naga); }
-
-    @Override protected float rotlerp(float current, float wanted, float maximum) {
-        int count = ((NagaAccess) mob).twilightWonderland$combat().count();
-        return super.rotlerp(current, wanted, Math.min(maximum, count >= 9 ? 7 : count >= 6 ? 10 : 14));
-    }
-
+    private final Naga naga;
+    public NagaMoveControl(Naga naga) { super(naga); this.naga = naga; }
     @Override public void tick() {
-        float before = mob.getSpeed();
-        super.tick();
-        if (mob.getSpeed() > before + .035F) mob.setSpeed(before + .035F);
-    }
-
-    public void stop(boolean scriptedFlight) {
+        if (((NagaAccess) naga).twilightWonderland$combat().busy()) { stop(naga); return; }
+        if (operation != Operation.MOVE_TO) { naga.setSpeed(0); naga.zza = 0; return; }
         operation = Operation.WAIT;
-        speedModifier = 0;
-        strafeForwards = strafeRight = 0;
-        mob.setSpeed(0);
-        mob.xxa = mob.zza = 0;
-        // JumpControl owns its own one-tick request in addition to LivingEntity.jumping.
-        mob.getJumpControl().tick();
-        mob.setJumping(false);
-        Vec3 velocity = mob.getDeltaMovement();
-        mob.setDeltaMovement(scriptedFlight ? Vec3.ZERO : new Vec3(0, Math.min(0, velocity.y), 0));
+        double dx = wantedX - naga.getX(), dz = wantedZ - naga.getZ();
+        if (dx * dx + dz * dz < .04) { naga.setSpeed(0); naga.zza = 0; return; }
+        float wanted = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float yaw = naga.getYRot() + Mth.clamp(Mth.wrapDegrees(wanted - naga.getYRot()), -2.5F, 2.5F);
+        naga.setYRot(yaw); naga.yBodyRot = naga.yHeadRot = yaw;
+        naga.setSpeed((float) (.28 * speedModifier)); naga.zza = 1;
+    }
+    public static void stop(Naga naga) {
+        if (naga.getMoveControl() instanceof NagaMoveControl control) control.operation = Operation.WAIT;
+        naga.setSpeed(0); naga.xxa = naga.zza = 0; naga.setJumping(false);
+        naga.setDeltaMovement(naga.getDeltaMovement().multiply(0, 1, 0));
     }
 }

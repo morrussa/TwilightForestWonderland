@@ -8,9 +8,6 @@ import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 
 public final class NagaEntities {
-    public static final net.minecraft.resources.ResourceKey<net.minecraft.world.damagesource.DamageType> ERUPTION =
-            net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DAMAGE_TYPE,
-                    new net.minecraft.resources.ResourceLocation(TwilightWonderland.MOD_ID, "naga_eruption"));
     public static final DeferredRegister<EntityType<?>> ENTITIES =
             DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, TwilightWonderland.MOD_ID);
     public static final RegistryObject<EntityType<ResonantScale>> SCALE = ENTITIES.register("resonant_scale",

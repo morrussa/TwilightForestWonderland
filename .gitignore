@@ -26,6 +26,7 @@ run
 /run-natural-worldgen-v2/
 /run-naga-test/
 /run-naga-client/
+/run-naga-rebuild-test/
 /run-data/
 /logs/
 
