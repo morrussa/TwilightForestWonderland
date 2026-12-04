@@ -7,7 +7,9 @@ import net.minecraft.world.phys.Vec3;
 
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -51,6 +53,20 @@ public final class NagaMotions {
         Vec3 direction = a.direction.lerp(b.direction, f);
         if (action == NagaAction.IDLE && count >= 6) direction = direction.multiply(1, 0.2, 1);
         return new Pose(points, direction.normalize());
+    }
+
+    public static List<NagaCombat.PartPose> worldPoses(NagaAction action, double progress, int count,
+                                                       Vec3 root, float yaw) {
+        Pose local = sample(action, progress, count);
+        float radians = (float) Math.toRadians(-yaw);
+        List<NagaCombat.PartPose> result = new ArrayList<>();
+        for (int part = 0; part <= count; part++) {
+            Vec3 center = local.points()[part].yRot(radians).add(root);
+            Vec3 direction = (part == 0 ? local.direction()
+                    : local.points()[part - 1].subtract(local.points()[part]).normalize()).yRot(radians);
+            result.add(NagaBurrow.oriented(center, direction, 0));
+        }
+        return result;
     }
 
     private static Map<String, Clip> load() {

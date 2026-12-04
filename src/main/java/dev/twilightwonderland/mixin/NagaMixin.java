@@ -8,7 +8,6 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.ai.control.MoveControl;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -17,6 +16,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import twilightforest.entity.ai.goal.NagaMovementPattern;
@@ -48,7 +48,7 @@ public abstract class NagaMixin extends Monster implements NagaAccess {
                 .toList().forEach(goalSelector::removeGoal);
         movementAI = new NagaCombatGoal((Naga) (Object) this);
         goalSelector.addGoal(2, movementAI);
-        moveControl = new MoveControl(this);
+        moveControl = new NagaMoveControl((Naga) (Object) this);
     }
     @Inject(method = "setSegmentsPerHealth", at = @At("HEAD"), cancellable = true, remap = false)
     private void twilightWonderland$segments(CallbackInfo ci) {
@@ -74,6 +74,13 @@ public abstract class NagaMixin extends Monster implements NagaAccess {
     private void twilightWonderland$protectRecovery(CallbackInfo ci) {
         damageDuringCurrentStun = 0;
         if (getTarget() != null) ticksSinceDamaged = 0;
+    }
+    @Redirect(method = "customServerAiStep", at = @At(value = "INVOKE",
+            target = "Ltwilightforest/entity/boss/Naga;isPathFinding()Z"))
+    private boolean twilightWonderland$keepNavigationWaypoints(Naga naga) {
+        // Vanilla navigation already advances reached nodes. TF's extra width*4 loop
+        // skips corners up to 16 blocks away with our enlarged locomotion box.
+        return false;
     }
     @Inject(method = "doHurtTarget", at = @At("HEAD"), cancellable = true)
     private void twilightWonderland$noLegacyContact(Entity target, CallbackInfoReturnable<Boolean> cir) { cir.setReturnValue(false); }

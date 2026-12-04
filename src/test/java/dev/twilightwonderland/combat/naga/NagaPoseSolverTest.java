@@ -7,6 +7,21 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NagaPoseSolverTest {
+    @Test void groundConstraintKeepsLinksAboveFloorWithoutMovingTheAttackHead() {
+        for (var action : new NagaAction[]{NagaAction.IDLE, NagaAction.BITE}) {
+            var wanted = NagaMotions.worldPoses(action, .4, 12, Vec3.ZERO, 0);
+            double[] floor = new double[wanted.size()];
+            Arrays.fill(floor, 2.9);
+            floor[0] = Double.NEGATIVE_INFINITY;
+            var solved = NagaPoseSolver.solve(wanted, List.of(), floor);
+            connected(solved);
+            assertEquals(wanted.get(0).center(), solved.get(0).center());
+            for (int part = 1; part < solved.size(); part++)
+                assertTrue(solved.get(part).center().y >= floor[part] - 1e-7,
+                        action + " part=" + part + " poses=" + solved);
+        }
+    }
+
     private static void connected(List<NagaCombat.PartPose> pose) {
         for(int i=1;i<pose.size();i++) {
             assertEquals(NagaPoseSolver.LINK_LENGTH,pose.get(i).center().distanceTo(pose.get(i-1).center()),1e-7);

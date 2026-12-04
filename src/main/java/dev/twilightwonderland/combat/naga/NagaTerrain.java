@@ -111,4 +111,65 @@ public final class NagaTerrain {
         }
         return result;
     }
+
+    public static List<NagaCombat.PartPose> solveGround(Naga naga, List<NagaCombat.PartPose> wanted,
+                                                        List<NagaCombat.PartPose> previous) {
+        double[] minimumY = new double[wanted.size()];
+        Arrays.fill(minimumY, Double.NEGATIVE_INFINITY);
+        updateFloorLimits(naga, wanted, minimumY);
+        List<NagaCombat.PartPose> solved = NagaPoseSolver.solve(groundTargets(naga, wanted), previous, minimumY);
+        // Feed floor clearance into link placement. Lifting the whole chain instead
+        // would also lift the attacking head and turn a valid bite into an air bite.
+        for (int pass = 0; pass < 8; pass++) {
+            if (clearStep(naga, previous, solved)) return solved;
+            updateFloorLimits(naga, solved, minimumY);
+            List<NagaCombat.PartPose> corrected = groundTargets(naga, solved);
+            solved = NagaPoseSolver.solve(corrected, previous, minimumY);
+        }
+        if (!previous.isEmpty() && !clearStep(naga, previous, solved)) {
+            // The temporal solver may translate the old chain with a descending head
+            // when a turn exceeds its angular budget. Find a grounded destination,
+            // then approach it with bounded, collision-checked connected poses.
+            var destination = solveGround(naga, wanted, List.of());
+            if (clearChain(naga, destination)) {
+                for (double blend = 1; blend >= 1.0 / 64; blend *= .5) {
+                    var interpolated = NagaPoseSolver.interpolateChain(previous, destination, blend, destination.size());
+                    // A straight interpolation can cut through the old coil even
+                    // when both endpoint chains are valid. Project its links back
+                    // onto the separation and floor constraints before accepting it.
+                    var step = NagaPoseSolver.solve(interpolated, List.of(), minimumY);
+                    if (step.get(0).center().distanceTo(previous.get(0).center()) <= 4
+                            && NagaPoseSolver.maximumStep(previous, step) <= Math.toRadians(18)
+                            && NagaPoseSolver.valid(step) && clearStep(naga, previous, step)) return step;
+                }
+            }
+        }
+        return solved;
+    }
+
+    private static void updateFloorLimits(Naga naga, List<NagaCombat.PartPose> parts, double[] minimumY) {
+        for (int part = 1; part < parts.size(); part++) {
+            var pose = parts.get(part);
+            Vec3 start = new Vec3(pose.center().x, naga.getY() + 1, pose.center().z);
+            var hit = naga.level().clip(new ClipContext(start, start.add(0, -4, 0),
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, naga));
+            if (hit.getType() == HitResult.Type.MISS) continue;
+            double extent = pose.center().y - NagaDimensions.box(pose, part, false).boundsMin().y;
+            // Leave room for the interpolated section to turn without scraping the
+            // floor between two otherwise clear poses.
+            minimumY[part] = Math.max(minimumY[part], hit.getLocation().y + extent + .65);
+        }
+    }
+
+    private static boolean clearChain(Naga naga, List<NagaCombat.PartPose> parts) {
+        for (int part = 0; part < parts.size(); part++)
+            if (!clear(naga, parts.get(part), part)) return false;
+        return true;
+    }
+
+    private static boolean clearStep(Naga naga, List<NagaCombat.PartPose> previous,
+                                      List<NagaCombat.PartPose> parts) {
+        return clearChain(naga, parts) && (previous.isEmpty()
+                || sweepClear(naga, previous, parts, Vec3.ZERO, Vec3.ZERO, false));
+    }
 }

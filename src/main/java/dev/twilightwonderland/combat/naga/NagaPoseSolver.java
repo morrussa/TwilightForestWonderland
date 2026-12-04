@@ -69,6 +69,12 @@ public final class NagaPoseSolver {
     }
 
     public static List<NagaCombat.PartPose> solve(List<NagaCombat.PartPose> desired, List<NagaCombat.PartPose> previous) {
+        return solve(desired, previous, null);
+    }
+
+    /** Grounded chains constrain link placement as well as the input animation points. */
+    public static List<NagaCombat.PartPose> solve(List<NagaCombat.PartPose> desired,
+                                                 List<NagaCombat.PartPose> previous, double[] minimumY) {
         if(desired.isEmpty())return List.of();
         boolean temporal=previous.size()>=desired.size();
         var head=desired.get(0);
@@ -89,7 +95,9 @@ public final class NagaPoseSolver {
                 direction=limit(old,direction,MAX_TURN_PER_TICK);
             }
             if(i>1)direction=limit(links.get(i-2),direction,MAX_BEND);
-            direction=separate(centers,links,direction);
+            direction=separate(centers,links,direction,
+                    minimumY == null ? Double.NEGATIVE_INFINITY : minimumY[i],
+                    minimumY == null || i + 1 == desired.size() ? Double.NEGATIVE_INFINITY : minimumY[i + 1]);
             links.add(direction);
             centers.add(centers.get(i-1).add(direction.scale(LINK_LENGTH)));
         }
@@ -140,12 +148,12 @@ public final class NagaPoseSolver {
         }
         return result;
     }
-    private static double maximumStep(List<NagaCombat.PartPose> a,List<NagaCombat.PartPose> b) {
+    static double maximumStep(List<NagaCombat.PartPose> a,List<NagaCombat.PartPose> b) {
         double maximum=0;
         for(int i=0;i<b.size();i++)maximum=Math.max(maximum,2*Math.acos(Math.min(1,Math.abs(orientation(a.get(i)).dot(orientation(b.get(i)))))));
         return maximum;
     }
-    private static boolean valid(List<NagaCombat.PartPose> parts) {
+    static boolean valid(List<NagaCombat.PartPose> parts) {
         for(int i=1;i<parts.size();i++){
             Vec3 link=parts.get(i).center().subtract(parts.get(i-1).center()).normalize();
             if(i>1){
@@ -184,11 +192,12 @@ public final class NagaPoseSolver {
 
     /** Select a non-intersecting direction on the allowed bend cone. The nearest prior
      * neck pieces already have clearance from the length/bend bound, so skip neighbours. */
-    private static Vec3 separate(List<Vec3> centers,List<Vec3> links,Vec3 wanted) {
-        if(centers.size()<3)return wanted;
+    private static Vec3 separate(List<Vec3> centers,List<Vec3> links,Vec3 wanted,double minimumY,double nextMinimumY) {
+        if(centers.size()<3 && minimumY==Double.NEGATIVE_INFINITY)return wanted;
         Vec3 base=centers.get(centers.size()-1);
-        if(clearance(base.add(wanted.scale(LINK_LENGTH)),centers)>=0)return wanted;
-        Vec3 axis=links.get(links.size()-1);
+        Vec3 point=base.add(wanted.scale(LINK_LENGTH));
+        if(clearance(point,centers)>=0 && floorMargin(point,wanted,minimumY,nextMinimumY)>=0)return wanted;
+        Vec3 axis=links.isEmpty()?wanted:links.get(links.size()-1);
         Vec3 side=axis.cross(Math.abs(axis.y)<0.85?new Vec3(0,1,0):new Vec3(1,0,0)).normalize();
         Vec3 up=side.cross(axis).normalize();
         Vec3 best=wanted;
@@ -201,12 +210,20 @@ public final class NagaPoseSolver {
                 Vec3 candidate=axis.scale(Math.cos(angle))
                         .add(side.scale(Math.sin(angle)*Math.cos(azimuth)))
                         .add(up.scale(Math.sin(angle)*Math.sin(azimuth)));
-                double margin=clearance(base.add(candidate.scale(LINK_LENGTH)),centers);
+                Vec3 next=base.add(candidate.scale(LINK_LENGTH));
+                double margin=Math.min(clearance(next,centers), floorMargin(next,candidate,minimumY,nextMinimumY));
                 double score=(margin>=0?1000:margin*100)+candidate.dot(wanted);
                 if(score>bestScore){bestScore=score;best=candidate;}
             }
         }
         return best.normalize();
+    }
+    private static double floorMargin(Vec3 point, Vec3 direction, double minimumY, double nextMinimumY) {
+        // A steep downward link needs room to bend before the next section reaches
+        // the floor; reacting only after that section intersects is already too late.
+        double bestNextPitch = Math.asin(Mth.clamp(direction.y, -1, 1)) + MAX_BEND;
+        double unavoidableDrop = LINK_LENGTH * Math.sin(Math.min(0, bestNextPitch));
+        return point.y - Math.max(minimumY, nextMinimumY - unavoidableDrop);
     }
     private static double clearance(Vec3 point,List<Vec3> centers) {
         double result=Double.POSITIVE_INFINITY;
