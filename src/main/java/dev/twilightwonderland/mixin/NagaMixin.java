@@ -9,6 +9,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.*;
@@ -40,6 +41,24 @@ public abstract class NagaMixin extends Monster implements NagaAccess {
         movementAI = new NagaCombatGoal((Naga) (Object) this);
         goalSelector.addGoal(2, movementAI);
         moveControl = new NagaMoveControl((Naga) (Object) this);
+    }
+    @Override protected boolean canAddPassenger(Entity passenger) {
+        return twilightWonderland$combat().air().canCarry(passenger);
+    }
+    @Override protected void positionRider(Entity passenger,Entity.MoveFunction move) {
+        var air=twilightWonderland$combat().air();
+        if(air.isCaptured(passenger)&&twilightWonderland$combat().hasPose()){
+            Vec3 seat=air.seat(passenger);move.accept(passenger,seat.x,seat.y,seat.z);
+        }else super.positionRider(passenger,move);
+    }
+    @Inject(method="isOtherEntityWithinHomeArea",at=@At("HEAD"),cancellable=true,remap=false)
+    private void twilightWonderland$airspace(Entity entity,CallbackInfoReturnable<Boolean> cir){
+        Naga naga=(Naga)(Object)this;
+        if(naga.isRestrictionPointValid(level().dimension())){
+            var home=naga.getRestrictionPoint().pos();
+            cir.setReturnValue(Math.abs(entity.getX()-home.getX())<=46&&Math.abs(entity.getZ()-home.getZ())<=46
+                    &&entity.getY()>=home.getY()-7&&entity.getY()<=home.getY()+64);
+        }
     }
     @Inject(method = "setSegmentsPerHealth", at = @At("HEAD"), cancellable = true, remap = false)
     private void twilightWonderland$segments(CallbackInfo ci) {

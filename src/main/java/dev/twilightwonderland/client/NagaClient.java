@@ -2,6 +2,7 @@ package dev.twilightwonderland.client;
 
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.client.naga.NagaGeoRenderer;
+import dev.twilightwonderland.client.naga.ResonantScaleRenderer;
 import dev.twilightwonderland.combat.naga.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.ThrownItemRenderer;
@@ -19,14 +20,15 @@ public final class NagaClient {
         var level = Minecraft.getInstance().level;
         if (level != null && level.getEntity(packet.id()) instanceof Naga naga && naga.getUUID().equals(packet.uuid()))
             ((NagaAccess) naga).twilightWonderland$combat().receive(packet.tick(), packet.sequence(),
-                    packet.action(), packet.age(), packet.count(), packet.poses(), packet.recovering());
+                    packet.action(), packet.age(), packet.count(), packet.poses(), packet.recovering(),
+                    packet.enraged(), packet.roarOrigin(), packet.jaw(),packet.fan());
     }
     @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
     public static final class Registration {
         @SubscribeEvent(priority = EventPriority.LOWEST)
         public static void renderers(EntityRenderersEvent.RegisterRenderers event) {
             event.registerEntityRenderer(TFEntities.NAGA.get(), NagaGeoRenderer::new);
-            event.registerEntityRenderer(NagaEntities.SCALE.get(), context -> new ThrownItemRenderer<>(context, 1.1F, true));
+            event.registerEntityRenderer(NagaEntities.SCALE.get(), ResonantScaleRenderer::new);
         }
     }
 }

@@ -12,7 +12,7 @@ public final class NagaEntities {
             DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, TwilightWonderland.MOD_ID);
     public static final RegistryObject<EntityType<ResonantScale>> SCALE = ENTITIES.register("resonant_scale",
             () -> EntityType.Builder.<ResonantScale>of(ResonantScale::new, MobCategory.MISC)
-                    .sized(0.75F, 0.4F).clientTrackingRange(8).updateInterval(2)
+                    .sized(1.1F, 1.25F).clientTrackingRange(8).updateInterval(1)
                     .build("twilight_wonderland:resonant_scale"));
     private NagaEntities() {}
 }

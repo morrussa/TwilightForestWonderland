@@ -19,16 +19,22 @@ import net.minecraft.world.level.Level;
 import net.minecraftforge.network.NetworkHooks;
 import twilightforest.entity.boss.Naga;
 import twilightforest.init.TFItems;
+import software.bernie.geckolib.animatable.GeoEntity;
+import software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache;
+import software.bernie.geckolib.core.animation.AnimatableManager;
+import software.bernie.geckolib.util.GeckoLibUtil;
 
 import java.util.UUID;
 
 /** A visible, destroyable warning. Breaking a scale never detonates it or damages blocks. */
-public final class ResonantScale extends Entity implements ItemSupplier {
+public final class ResonantScale extends Entity implements ItemSupplier,GeoEntity {
+    private final AnimatableInstanceCache animationCache=GeckoLibUtil.createInstanceCache(this);
     private static final EntityDataAccessor<Integer> FUSE = SynchedEntityData.defineId(ResonantScale.class, EntityDataSerializers.INT);
     private UUID owner;
     private int burst;
     private int lifetime;
     private int flight;
+    private boolean dropped;
     public ResonantScale(EntityType<? extends ResonantScale> type, Level level) { super(type, level); }
     public void setOwner(Naga naga) { owner = naga.getUUID(); }
     public void launch(net.minecraft.world.phys.Vec3 target) {
@@ -43,6 +49,7 @@ public final class ResonantScale extends Entity implements ItemSupplier {
         }
     }
     public int fuse() { return entityData.get(FUSE); }
+    public boolean readyForResonance() { return isAlive() && onGround() && lifetime >= 10 && fuse() < 0; }
     @Override protected void defineSynchedData() { entityData.define(FUSE, -1); }
     @Override public void tick() {
         super.tick();
@@ -86,11 +93,16 @@ public final class ResonantScale extends Entity implements ItemSupplier {
     @Override public boolean isPickable() { return isAlive(); }
     @Override public boolean hurt(DamageSource source, float amount) {
         if (level().isClientSide || isRemoved() || amount <= 0 || source.getEntity() instanceof Naga) return false;
+        if (owner != null && level() instanceof ServerLevel level && level.getEntity(owner) instanceof Naga naga)
+            ((NagaAccess)naga).twilightWonderland$combat().scaleBroken();
         playSound(SoundEvents.AMETHYST_CLUSTER_BREAK, 0.8F, 1.5F);
+        if(!dropped){dropped=true;spawnAtLocation(getItem());}
         discard();
         return true;
     }
     @Override public ItemStack getItem() { return new ItemStack(TFItems.NAGA_SCALE.get()); }
+    @Override public AnimatableInstanceCache getAnimatableInstanceCache(){return animationCache;}
+    @Override public void registerControllers(AnimatableManager.ControllerRegistrar controllers){}
     @Override protected void addAdditionalSaveData(CompoundTag tag) {
         if (owner != null) tag.putUUID("Owner", owner);
         tag.putInt("Age", lifetime);

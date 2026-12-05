@@ -8,7 +8,7 @@ import org.joml.Vector3d;
 import twilightforest.entity.boss.Naga;
 import java.util.List;
 
-/** Validate support and clearance; never modify animation positions to evade an obstacle. */
+/** Validate fitted whole-body motion against solid terrain and retained ground contacts. */
 public final class NagaTerrain {
     private NagaTerrain() {}
     public static double floor(Naga naga, double x, double z, double expected) {
@@ -20,7 +20,7 @@ public final class NagaTerrain {
     }
     public static boolean clear(Naga naga, List<NagaCombat.PartPose> poses, boolean support) {
         if (poses.size() < 3) return false;
-        int shoulder = NagaRig.shoulder(poses.size() - 1);
+        int contacts = 0;
         for (int i = 0; i < poses.size(); i++) {
             var p = poses.get(i);
             if (!naga.level().hasChunkAt(BlockPos.containing(p.center()))) return false;
@@ -37,22 +37,24 @@ public final class NagaTerrain {
                             new Vector3d(block.minX + inset, block.minY + inset, block.minZ + inset),
                             new Vector3d(block.maxX - inset, block.maxY - inset, block.maxZ - inset)))) return false;
                 }
-            if (support && i >= shoulder) {
+            if (support) {
                 double floor = floor(naga, p.center().x, p.center().z, naga.getY());
-                double sole = p.center().y - NagaDimensions.height(i);
-                if (!Double.isFinite(floor) || Math.abs(sole - floor) > .18) return false;
+                if (!Double.isFinite(floor)) return false;
+                if (box.boundsMin().y - floor < .35) contacts++;
             }
-            for (int j = 0; j < i - 2; j++)
-                if (p.center().distanceToSqr(poses.get(j).center()) < 2.4 * 2.4) return false;
+            if (i > 0 && p.center().distanceTo(poses.get(i - 1).center()) > 4.5) return false;
         }
-        return true;
+        return !support || contacts > 0;
     }
     public static boolean step(Naga naga, List<NagaCombat.PartPose> from, List<NagaCombat.PartPose> to) {
+        return step(naga, from, to, 2);
+    }
+    public static boolean step(Naga naga, List<NagaCombat.PartPose> from, List<NagaCombat.PartPose> to, double maximumStep) {
         if (!clear(naga, to, true)) return false;
         if (from.size() != to.size()) return true;
         double maximum = 0;
         for (int i = 0; i < from.size(); i++) maximum = Math.max(maximum, from.get(i).center().distanceTo(to.get(i).center()));
-        if (maximum > 2) return false;
+        if (maximum > maximumStep) return false;
         int samples = Math.max(1, (int) Math.ceil(maximum / .3));
         for (int s = 1; s < samples; s++)
             if (!clear(naga, NagaCombat.interpolate(from, to, s / (double) samples), false)) return false;

@@ -6,171 +6,205 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Front joints rotate about a planted shoulder; rear joints follow accepted ground travel.
- * No imported world-space animation or upward collision projection participates in this rig.
+ * Whole-spine retargeting. Source root displacement, tail, neck and jaw share one clock.
+ * Terrain adaptation operates on belly clearance, never on a frozen "rear half".
  */
 public final class NagaRig {
     public static final double LINK = 3;
-    private static final double[] REST = {-20, 40, 65, 60, 25};
-    private static final double[] WINDUP = {-45, 50, 80, 70, 30};
-    private static final double[] STRIKE = {-12, -8, 0, 12, 22};
     @FunctionalInterface public interface Surface { double height(double x, double z); }
     private NagaRig() {}
     public static Vec3 forward(float yaw) {
         double r = Math.toRadians(yaw);
         return new Vec3(-Math.sin(r), 0, Math.cos(r));
     }
-    public static int shoulder(int count) { return Math.min(5, Math.max(1, count - 1)); }
+    public static Vec3 rotate(Vec3 p, float yaw) {
+        double r = Math.toRadians(yaw);
+        return new Vec3(p.x * Math.cos(r) - p.z * Math.sin(r), p.y, p.x * Math.sin(r) + p.z * Math.cos(r));
+    }
+    public static int shoulder(int count) { return Math.min(4, Math.max(1, count - 1)); }
     public static double smooth(double t) { t = Mth.clamp(t, 0, 1); return t * t * (3 - 2 * t); }
-    private static double blend(double a, double b, double t) { return a + (b - a) * smooth(t); }
-    public static double restAngle(int link, int neck) {
-        return neck == 5 ? REST[link] : link == neck - 1 ? 20 : link == 0 ? -10 : 20;
+    public static NagaCombat.PartPose pose(Vec3 p, Vec3 direction) {
+        return new NagaCombat.PartPose(p, (float) Math.toDegrees(Math.atan2(-direction.x, direction.z)),
+                (float) -Math.toDegrees(Math.atan2(direction.y, direction.horizontalDistance())));
     }
-    public static NagaCombat.PartPose pose(Vec3 p, Vec3 forward) {
-        return new NagaCombat.PartPose(p, (float) Math.toDegrees(Math.atan2(-forward.x, forward.z)),
-                (float) -Math.toDegrees(Math.atan2(forward.y, forward.horizontalDistance())));
-    }
-    public static List<NagaCombat.PartPose> ground(Vec3 root, float yaw, int count, NagaTrail trail, Surface surface) {
-        int neck = shoulder(count);
-        double rise = 0, run = 0;
-        for (int i = 0; i < neck; i++) {
-            rise += LINK * Math.sin(Math.toRadians(restAngle(i, neck)));
-            run += LINK * Math.cos(Math.toRadians(restAngle(i, neck)));
-        }
-        Vec3 shoulder = trail.behind(root, run, yaw);
-        double ground = surface.height(shoulder.x, shoulder.z);
-        if (!Double.isFinite(ground)) return List.of();
-        List<Vec3> centers = new ArrayList<>();
-        centers.add(new Vec3(root.x, ground + NagaDimensions.height(neck) + rise, root.z));
-        double distance = 0;
-        for (int i = 1; i <= count; i++) {
-            Vec3 previous = centers.get(i - 1);
-            double dy, step;
-            if (i <= neck) {
-                dy = -LINK * Math.sin(Math.toRadians(restAngle(i - 1, neck)));
-                step = LINK * Math.cos(Math.toRadians(restAngle(i - 1, neck)));
-            } else {
-                Vec3 projected = trail.behind(root, distance + LINK, yaw);
-                double floor = surface.height(projected.x, projected.z);
-                if (!Double.isFinite(floor)) return List.of();
-                dy = floor + NagaDimensions.height(i) - previous.y;
-                if (Math.abs(dy) > .7) return List.of();
-                step = Math.sqrt(LINK * LINK - dy * dy);
-            }
-            distance += step;
-            Vec3 target = trail.behind(root, distance, yaw);
-            Vec3 direction = target.subtract(previous).multiply(1, 0, 1).normalize();
-            if (direction.lengthSqr() < .5) direction = forward(yaw).scale(-1);
-            centers.add(previous.add(direction.scale(step)).add(0, dy, 0));
-        }
-        return orient(centers, neck, forward(yaw).add(0, Math.tan(Math.toRadians(restAngle(0, neck))), 0));
-    }
-    /** The resting rear is an open coil; movement later unrolls this very same path. */
-    public static List<NagaCombat.PartPose> spawn(Vec3 root, float yaw, int count, int side, Surface surface) {
-        var straight = new NagaTrail(); straight.reset(root, List.of(), yaw);
-        var initial = ground(root, yaw, count, straight, surface);
-        if (initial.isEmpty() || count < 8 || side == 0) return initial;
-        int neck = shoulder(count);
-        List<Vec3> centers = new ArrayList<>(initial.stream().map(NagaCombat.PartPose::center).toList());
-        for (int i = neck + 1; i <= count; i++) {
-            Vec3 direction = forward(yaw + side * 28 * (i - neck)).scale(-1);
-            Vec3 guess = centers.get(i - 1).add(direction.scale(LINK));
-            double floor = surface.height(guess.x, guess.z);
-            if (!Double.isFinite(floor)) return List.of();
-            double dy = floor + NagaDimensions.height(i) - centers.get(i - 1).y;
-            if (Math.abs(dy) > .7) return List.of();
-            centers.set(i, centers.get(i - 1).add(direction.scale(Math.sqrt(LINK * LINK - dy * dy))).add(0, dy, 0));
-        }
-        return orient(centers, neck, initial.get(0).center().subtract(initial.get(1).center()));
-    }
-    /** An action closes exactly on its starting stance, including yaw and body curvature. */
-    public static List<NagaCombat.PartPose> action(List<NagaCombat.PartPose> start, NagaAction action,
-                                                  double age, float yaw, int side) {
-        if (start.size() < 3 || action == NagaAction.IDLE || age <= 0) return start;
-        int count = start.size() - 1, neck = shoulder(count);
-        if (age >= action.duration) return translate(start, forward(yaw).scale(chargeDistance(action, age)));
-        List<Vec3> centers = new ArrayList<>(start.stream().map(NagaCombat.PartPose::center).toList());
-        if (action == NagaAction.TAIL || action == NagaAction.SCATTER) {
-            int anchor = Math.min(count - 2, Math.max(neck, 6));
-            double sweep = action == NagaAction.TAIL
-                    ? age < 30 ? blend(0, -24, age / 30) : age < 46 ? blend(-24, 62, (age - 30) / 16)
-                    : blend(62, 0, (age - 46) / (action.duration - 46))
-                    : age < 28 ? blend(0, -18, age / 28) : blend(-18, 0, (age - 28) / 38);
-            for (int i = anchor + 1; i <= count; i++) {
-                Vec3 old = start.get(i).center().subtract(start.get(i - 1).center());
-                double angle = Math.toRadians(side * sweep * (i - anchor) / (count - anchor));
-                Vec3 direction = new Vec3(old.x * Math.cos(angle) + old.z * Math.sin(angle),
-                        old.y, old.z * Math.cos(angle) - old.x * Math.sin(angle));
-                centers.set(i, centers.get(i - 1).add(direction));
-            }
-        } else if (action == NagaAction.BITE || action == NagaAction.CLOSE_BITE || action == NagaAction.CHARGE || action == NagaAction.STAGGER) {
-            double turn = action == NagaAction.STAGGER ? 0 : age < 24 ? smooth(age / 24)
-                    : age < 36 ? 1 : 1 - smooth((age - 36) / (action.duration - 36));
-            for (int i = neck - 1; i >= 0; i--) {
-                Vec3 initial = start.get(i).center().subtract(start.get(i + 1).center());
-                double original = Math.toDegrees(Math.atan2(initial.y, initial.horizontalDistance()));
-                double windup = neck == 5 ? WINDUP[i] : original + (i == 0 ? 8 : 10);
-                double strike = neck == 5 ? STRIKE[i] : neck == 1 ? 15 : i == 0 ? 0 : 20;
-                double angle;
-                if (action == NagaAction.STAGGER)
-                    angle = blend(original, original * .65, Math.sin(Math.PI * age / action.duration));
-                else if (age < 18) angle = blend(original, windup, age / 18);
-                else if (age < 28) angle = blend(windup, strike, (age - 18) / 10);
-                else if (age < 36) angle = strike;
-                else angle = blend(strike, original, (age - 36) / (action.duration - 36));
-                double initialYaw = Math.toDegrees(Math.atan2(-initial.x, initial.z));
-                float heading = (float) (initialYaw + Mth.wrapDegrees(yaw - initialYaw) * turn);
-                if (action == NagaAction.CLOSE_BITE && neck == 5) {
-                    double close = age < 28 ? smooth((age - 18) / 10) : age < 36 ? 1
-                            : 1 - smooth((age - 36) / (action.duration - 36));
-                    heading += (float) ((i - 2) * 25 * side * close);
-                }
-                double r = Math.toRadians(angle);
-                Vec3 direction = forward(heading).scale(Math.cos(r)).add(0, Math.sin(r), 0);
-                centers.set(i, centers.get(i + 1).add(direction.scale(LINK)));
-            }
-        }
-        Vec3 look = centers.get(0).subtract(centers.get(1));
-        return translate(orient(centers, neck, look), forward(yaw).scale(chargeDistance(action, age)));
-    }
-    public static double chargeDistance(NagaAction action, double age) {
-        return action == NagaAction.CHARGE ? 7 * smooth((age - 32) / 16) : 0;
-    }
-    public static List<NagaCombat.PartPose> translate(List<NagaCombat.PartPose> poses, Vec3 shift) {
-        return poses.stream().map(p -> new NagaCombat.PartPose(p.center().add(shift), p.yaw(), p.pitch())).toList();
-    }
-    /** Losing the supporting tail causes a finite collapse onto a new, shorter planted chain. */
-    public static List<NagaCombat.PartPose> settle(List<NagaCombat.PartPose> start, double progress, double floor) {
-        int count = start.size() - 1, neck = shoulder(count);
-        double t = smooth(progress);
-        List<Vec3> centers = new ArrayList<>(start.stream().map(NagaCombat.PartPose::center).toList());
-        Vec3 tail = centers.get(count);
-        centers.set(count, new Vec3(tail.x, tail.y + (floor + NagaDimensions.height(count) - tail.y) * t, tail.z));
-        for (int i = count - 1; i >= 0; i--) {
-            Vec3 direction = start.get(i).center().subtract(start.get(i + 1).center());
-            double original = Math.atan2(direction.y, direction.horizontalDistance());
-            double desired = i < neck ? Math.toRadians(restAngle(i, neck)) : 0;
-            double angle = original + (desired - original) * t;
-            Vec3 horizontal = direction.multiply(1, 0, 1).normalize();
-            centers.set(i, centers.get(i + 1).add(horizontal.scale(LINK * Math.cos(angle))).add(0, LINK * Math.sin(angle), 0));
-        }
-        return orient(centers, neck, centers.get(0).subtract(centers.get(1)));
-    }
-    private static List<NagaCombat.PartPose> orient(List<Vec3> points, int shoulder, Vec3 look) {
+    public static List<NagaCombat.PartPose> orient(List<Vec3> points, Vec3 look) {
         List<NagaCombat.PartPose> result = new ArrayList<>();
         result.add(pose(points.get(0), look));
         for (int i = 1; i < points.size(); i++) {
             Vec3 direction = i == points.size() - 1 ? points.get(i - 1).subtract(points.get(i))
                     : points.get(i - 1).subtract(points.get(i + 1));
-            if (i >= shoulder) direction = direction.multiply(1, 0, 1);
             result.add(pose(points.get(i), direction));
         }
         return List.copyOf(result);
     }
-    public static double jaw(NagaAction action, double age) {
-        if (action == NagaAction.BITE || action == NagaAction.CLOSE_BITE || action == NagaAction.CHARGE)
-            return age < 24 ? 5 + 32 * smooth(age / 24) : age < 32 ? blend(37, 5, (age - 24) / 8) : 5;
-        if (action == NagaAction.RESONATE) return 5 + 28 * Math.sin(Math.PI * Math.min(1, age / action.duration));
-        return 5;
+    /** Low vertebrae follow terrain; elevated vertebrae preserve the source arch continuously. */
+    private static List<NagaCombat.PartPose> fromFrame(NagaSourceMotion.Frame frame, Vec3 root, float yaw, int count,
+                                                      double rootScale, Surface surface) {
+        Vec3 sourceRoot = frame.root();
+        List<Vec3> points = new ArrayList<>();
+        double remnantBase = count < 6 ? frame.points().subList(0,count+1).stream().mapToDouble(p->p.y).min().orElse(0) : 0;
+        for (int i = 0; i <= count; i++) {
+            Vec3 local = frame.points().get(i).subtract(sourceRoot).add(sourceRoot.scale(rootScale));
+            // A severed neck remains a compact animal resting on its last surviving vertebra.
+            if (count < 6) local = new Vec3(local.x, (local.y - remnantBase) * .35, local.z);
+            Vec3 p = root.add(rotate(local, yaw));
+            double floor = surface.height(p.x, p.z);
+            if (!Double.isFinite(floor)) return List.of();
+            double lift = Math.max(0, local.y - 1.55);
+            points.add(new Vec3(p.x, floor + NagaDimensions.height(i) + lift, p.z));
+        }
+        return fit(points, rotate(frame.head(), yaw), surface);
+    }
+    private static List<NagaCombat.PartPose> fit(List<Vec3> points, Vec3 look, Surface surface) {
+        double[] floors = new double[points.size()];
+        for (int i = 0; i < floors.length; i++) {
+            floors[i] = surface.height(points.get(i).x, points.get(i).z);
+            if (!Double.isFinite(floors[i])) return List.of();
+        }
+        // Preserve the source lateral path and smooth the belly, including tilted cube clearance.
+        for (int pass = 0; pass < 10; pass++) {
+            var oriented = orient(points, look);
+            for (int i = 0; i < points.size(); i++) {
+                Vec3 p = points.get(i);
+                double bottom = NagaDimensions.box(oriented.get(i), i, false).boundsMin().y;
+                double floor = floors[i];
+                if (bottom < floor + .035) points.set(i, p.add(0, floor + .035 - bottom, 0));
+            }
+        }
+        var fitted = orient(points, look);
+        double clearance = Double.POSITIVE_INFINITY;
+        for (int i = 0; i < fitted.size(); i++)
+            clearance = Math.min(clearance, NagaDimensions.box(fitted.get(i),i,false).boundsMin().y - floors[i]);
+        // A final rigid contact correction cannot change any joint angle or stretch the spine.
+        double contactShift = .04 - clearance;
+        return fitted.stream().map(p -> new NagaCombat.PartPose(p.center().add(0,contactShift,0),p.yaw(),p.pitch())).toList();
+    }
+    public static List<NagaCombat.PartPose> idle(Vec3 root, float yaw, int count, double age, Surface surface) {
+        return fromFrame(NagaSourceMotion.idle(age), root, yaw, count, 0, surface);
+    }
+    public static List<NagaCombat.PartPose> spawn(Vec3 headRoot, float yaw, int count, int side, Surface surface) {
+        Vec3 head = NagaSourceMotion.idle(0).points().get(0).multiply(1, 0, 1);
+        return idle(headRoot.subtract(rotate(head, yaw)), yaw, count, 0, surface);
+    }
+    public static List<NagaCombat.PartPose> action(List<NagaCombat.PartPose> start, NagaAction action,
+                                                  double age, float yaw, int side) {
+        Vec3 origin = rootFromIdle(start, yaw);
+        return action(start, action, age, yaw, origin, 1, (x,z) -> origin.y);
+    }
+    public static Vec3 rootFromIdle(List<NagaCombat.PartPose> poses, float yaw) {
+        // Pelvis landmark is substantially less sensitive to neck elevation than the head.
+        int anchor = Math.min(7, poses.size() - 1);
+        Vec3 p = poses.get(anchor).center().subtract(rotate(NagaSourceMotion.idle(0).points().get(anchor), yaw));
+        return new Vec3(p.x, poses.get(anchor).center().y - NagaDimensions.height(anchor), p.z);
+    }
+    public static List<NagaCombat.PartPose> action(List<NagaCombat.PartPose> start, NagaAction action, double age,
+                                                  float yaw, Vec3 origin, double rootScale, Surface surface) {
+        return action(start,action,age,yaw,origin,rootScale,surface,null);
+    }
+    public static List<NagaCombat.PartPose> action(List<NagaCombat.PartPose> start, NagaAction action, double age,
+                                                  float yaw, Vec3 origin, double rootScale, Surface surface, Vec3 aim) {
+        if (age <= 0) return start;
+        var frame = NagaSourceMotion.frame(action, age);
+        var desired = fromFrame(frame, origin, yaw, start.size() - 1, rootScale, surface);
+        if (desired.isEmpty()) return desired;
+        int entry = NagaSourceMotion.entry(action), sourceEnd = NagaSourceMotion.sourceEnd(action);
+        // A turning attack ends facing its actual new heading. Never pull it back through
+        // the coil to the original neutral pose; OBSERVE owns the next transition.
+        if (action == NagaAction.TAIL && age >= sourceEnd) return desired;
+        if (aim != null && (action == NagaAction.BITE || action == NagaAction.DOUBLE_BITE)) {
+            // Bounded motion warping: distribute target correction over the entire live spine.
+            // The root is untouched. Aim is frozen by the controller before contact begins.
+            var contact = NagaSourceMotion.frame(action,action.activeStart + 5);
+            Vec3 expected = origin.add(rotate(contact.points().get(0),yaw));
+            Vec3 correction = aim.subtract(expected).multiply(1,0,1);
+            if (correction.length() > 2.25) correction = correction.normalize().scale(2.25);
+            double weight = smooth((age-entry)/Math.max(1,action.activeStart-entry));
+            if (age > action.lastActiveTick()) weight *= 1-smooth((age-action.lastActiveTick())/14);
+            List<Vec3> points = new ArrayList<>();
+            for (int i = 0; i < desired.size(); i++)
+                points.add(desired.get(i).center().add(correction.scale(weight*Math.exp(-i*.38))));
+            Vec3 look = rotate(frame.head(),yaw);
+            desired = fit(points,look,surface);
+        }
+        if (age < entry) return blend(start, desired, smooth(age / entry), surface);
+        if (age > sourceEnd) {
+            Vec3 endRoot = origin.add(rotate(NagaSourceMotion.endOffset(action).scale(rootScale), yaw));
+            var idle = idle(endRoot, yaw+NagaSourceMotion.endYaw(action), start.size() - 1, 0, surface);
+            if (idle.isEmpty()) return idle;
+            return blend(desired, idle, smooth((age - sourceEnd) / (action.duration - sourceEnd)), surface);
+        }
+        return desired;
+    }
+    public static List<NagaCombat.PartPose> observe(List<NagaCombat.PartPose> start, double age,
+                                                   float yaw, Vec3 origin, Surface surface) {
+        // Hold the actual ending, including the coil; only add native breathing displacement.
+        // Source turning is a separate action, never a yaw ramp applied to this neutral pose.
+        var first=NagaSourceMotion.idle(0);
+        var breath=NagaSourceMotion.idle(age);
+        List<Vec3> points=new ArrayList<>();
+        for(int i=0;i<start.size();i++)
+            points.add(start.get(i).center().add(rotate(breath.points().get(i).subtract(first.points().get(i)),yaw)));
+        var head=start.get(0);
+        Vec3 look=forward(head.yaw()).scale(Math.cos(Math.toRadians(head.pitch())))
+                .add(0,-Math.sin(Math.toRadians(head.pitch())),0);
+        return fit(points,look,surface);
+    }
+    public record Placement(Vec3 root,float yaw){}
+    /** Fit the whole current coil to neutral without changing any current pose. */
+    public static Placement idlePlacement(List<NagaCombat.PartPose> poses,double groundY) {
+        var source=NagaSourceMotion.idle(0).points();
+        Vec3 a=Vec3.ZERO,b=Vec3.ZERO;
+        for(int i=0;i<poses.size();i++){a=a.add(source.get(i));b=b.add(poses.get(i).center());}
+        a=a.scale(1.0/poses.size());b=b.scale(1.0/poses.size());
+        double dot=0,cross=0;
+        for(int i=0;i<poses.size();i++){
+            Vec3 p=source.get(i).subtract(a),q=poses.get(i).center().subtract(b);
+            dot+=p.x*q.x+p.z*q.z;cross+=p.x*q.z-p.z*q.x;
+        }
+        float yaw=(float)Math.toDegrees(Math.atan2(cross,dot));
+        Vec3 offset=b.subtract(rotate(a,yaw));
+        return new Placement(new Vec3(offset.x,groundY,offset.z),yaw);
+    }
+    /** Native burrowing/emergence retains source vertical motion and intentionally crosses soil. */
+    public static List<NagaCombat.PartPose> subterranean(List<NagaCombat.PartPose> start, NagaAction action,
+                                                        double age, float yaw, Vec3 origin, Surface surface) {
+        var frame=NagaSourceMotion.frame(action,age);
+        List<Vec3> points=new ArrayList<>();
+        for(int i=0;i<start.size();i++)points.add(origin.add(rotate(frame.points().get(i),yaw)).add(0,.7,0));
+        var raw=orient(points,rotate(frame.head(),yaw));
+        int entry=NagaSourceMotion.entry(action),end=NagaSourceMotion.sourceEnd(action);
+        if(entry>0&&age<entry)return NagaCombat.interpolate(start,raw,smooth(age/entry));
+        if(action==NagaAction.EMERGE&&age>end){
+            Vec3 at=origin.add(rotate(frame.root(),yaw));
+            var idle=idle(at,yaw,start.size()-1,0,surface);
+            return idle.isEmpty()?raw:blend(raw,idle,smooth((age-end)/(action.duration-end)),surface);
+        }
+        return raw;
+    }
+    public static List<NagaCombat.PartPose> blend(List<NagaCombat.PartPose> from, List<NagaCombat.PartPose> to,
+                                                 double weight, Surface surface) {
+        if (from.size() != to.size()) return to;
+        List<Vec3> points = new ArrayList<>();
+        for (int i = 0; i < to.size(); i++) {
+            Vec3 p = from.get(i).center().lerp(to.get(i).center(), weight);
+            double floor = surface.height(p.x, p.z);
+            if (!Double.isFinite(floor)) return List.of();
+            points.add(new Vec3(p.x, Math.max(p.y, floor + NagaDimensions.height(i)), p.z));
+        }
+        var a = from.get(0); var b = to.get(0);
+        var head = a.lerp(b, weight);
+        Vec3 look = forward(head.yaw()).scale(Math.cos(Math.toRadians(head.pitch())))
+                .add(0, -Math.sin(Math.toRadians(head.pitch())), 0);
+        return fit(points, look, surface);
+    }
+    public static double jaw(NagaAction action, double age) { return NagaSourceMotion.jaw(action, age); }
+    public static double jaw(NagaAction action, double age, int count) { return jaw(action, age); }
+    public static List<NagaCombat.PartPose> settle(List<NagaCombat.PartPose> start, double progress, double floor) {
+        List<Vec3> points = new ArrayList<>();
+        for (int i = 0; i < start.size(); i++) {
+            Vec3 p = start.get(i).center();
+            points.add(new Vec3(p.x, Mth.lerp(smooth(progress), p.y, floor + NagaDimensions.height(i) + (i == 0 ? .4 : 0)), p.z));
+        }
+        return orient(points, points.get(0).subtract(points.get(1)));
     }
 }

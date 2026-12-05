@@ -38,7 +38,18 @@ public final class NagaGeoModel extends GeoModel<NagaVisual> {
             bone.setRotY((float) Math.toRadians(-pose.yaw()));
             bone.setRotZ((float) (death * .45));
         }
-        getBone("jaw").ifPresent(b -> b.setRotX((float) Math.toRadians(
-                c.recovering() ? 5 : NagaRig.jaw(c.action(), c.renderAge(state.getPartialTick())))));
+        double jaw = c.renderJaw(state.getPartialTick());
+        getBone("jaw").ifPresent(b -> b.setRotX((float) Math.toRadians(jaw)));
+        double open=c.renderFan(state.getPartialTick());
+        double shake=NagaTailFan.rattle(c.action(),c.renderAge(state.getPartialTick()),open);
+        getBone("tail_fan").ifPresent(b->{b.setRotX((float)(Math.toRadians(13)+shake));b.setRotZ((float)(shake*.5));});
+        for(int i=0;i<7;i++){
+            double angle=NagaTailFan.RAYS[i]*(1-open);
+            getBone("fan_ray_joint_"+i).ifPresent(b->b.setRotY((float)Math.toRadians(angle)));
+        }
+        for(int i=0;i<6;i++){
+            double angle=(NagaTailFan.RAYS[i]+NagaTailFan.RAYS[i+1])*.5*open;
+            getBone("fan_web_joint_"+i).ifPresent(b->{b.setRotY((float)Math.toRadians(-angle));b.setScaleX((float)(.2+.8*open));});
+        }
     }
 }
