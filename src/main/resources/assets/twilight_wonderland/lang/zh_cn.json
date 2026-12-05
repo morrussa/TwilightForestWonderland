@@ -2,6 +2,8 @@
   "block.twilight_wonderland.rabbit_portal": "仙境之门",
   "block.twilight_wonderland.blood_portal": "仙境之门",
   "entity.twilight_wonderland.resonant_scale": "共鸣鳞片",
+  "entity.twilight_wonderland.naga_remnant": "娜迦残躯",
+  "boss.twilight_wonderland.naga_remnants": "娜迦 · 剩余残躯：%s",
   "item.twilight_wonderland.drink_me": "喝我",
   "item.twilight_wonderland.eat_me": "吃我",
   "tooltip.twilight_wonderland.sen_change": "SEN %s",

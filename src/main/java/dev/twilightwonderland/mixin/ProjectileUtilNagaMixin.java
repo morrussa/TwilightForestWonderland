@@ -13,6 +13,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import twilightforest.entity.boss.Naga;
+import dev.twilightwonderland.combat.naga.NagaRemnant;
 
 import java.util.function.Predicate;
 
@@ -23,7 +24,8 @@ public abstract class ProjectileUtilNagaMixin {
     private static void twilightWonderland$pick(Entity source, Vec3 from, Vec3 to, AABB box,
                                                Predicate<Entity> predicate, double distance,
                                                CallbackInfoReturnable<EntityHitResult> cir) {
-        if (!source.level().getEntitiesOfClass(Naga.class, box.inflate(NagaDimensions.SEARCH_RADIUS)).isEmpty())
+        if (!source.level().getEntitiesOfClass(Naga.class, box.inflate(NagaDimensions.SEARCH_RADIUS)).isEmpty()
+                ||!source.level().getEntitiesOfClass(NagaRemnant.class,box.inflate(NagaDimensions.SEARCH_RADIUS)).isEmpty())
             cir.setReturnValue(NagaRaycast.cast(source.level(), source, from, to, box, predicate, distance, 0, true));
     }
     @Inject(method = "getEntityHitResult(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;F)Lnet/minecraft/world/phys/EntityHitResult;",
@@ -31,7 +33,8 @@ public abstract class ProjectileUtilNagaMixin {
     private static void twilightWonderland$projectile(Level level, Entity source, Vec3 from, Vec3 to, AABB box,
                                                      Predicate<Entity> predicate, float margin,
                                                      CallbackInfoReturnable<EntityHitResult> cir) {
-        if (!level.getEntitiesOfClass(Naga.class, box.inflate(NagaDimensions.SEARCH_RADIUS)).isEmpty())
+        if (!level.getEntitiesOfClass(Naga.class, box.inflate(NagaDimensions.SEARCH_RADIUS)).isEmpty()
+                ||!level.getEntitiesOfClass(NagaRemnant.class,box.inflate(NagaDimensions.SEARCH_RADIUS)).isEmpty())
             cir.setReturnValue(NagaRaycast.cast(level, source, from, to, box, predicate, Double.MAX_VALUE, margin, false));
     }
 }

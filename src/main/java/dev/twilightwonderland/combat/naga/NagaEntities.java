@@ -6,7 +6,11 @@ import net.minecraft.world.entity.MobCategory;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
+import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
 
+@Mod.EventBusSubscriber(modid=TwilightWonderland.MOD_ID,bus=Mod.EventBusSubscriber.Bus.MOD)
 public final class NagaEntities {
     public static final DeferredRegister<EntityType<?>> ENTITIES =
             DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, TwilightWonderland.MOD_ID);
@@ -14,5 +18,9 @@ public final class NagaEntities {
             () -> EntityType.Builder.<ResonantScale>of(ResonantScale::new, MobCategory.MISC)
                     .sized(1.1F, 1.25F).clientTrackingRange(8).updateInterval(1)
                     .build("twilight_wonderland:resonant_scale"));
+    public static final RegistryObject<EntityType<NagaRemnant>> REMNANT=ENTITIES.register("naga_remnant",
+            ()->EntityType.Builder.<NagaRemnant>of(NagaRemnant::new,MobCategory.MONSTER).sized(3,2.5F)
+                    .clientTrackingRange(12).updateInterval(1).build("twilight_wonderland:naga_remnant"));
+    @SubscribeEvent public static void attributes(EntityAttributeCreationEvent event){event.put(REMNANT.get(),NagaRemnant.attributes().build());}
     private NagaEntities() {}
 }

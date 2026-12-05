@@ -16,6 +16,8 @@
 钻地对空多目标抓取，见 [娜迦对空与尾扇](docs/naga-airhunt.md)。
 大幅转身已接入绞蛇龙的盘身准备、左右转体与起身完整片段，
 见 [原生转身接入与验证](docs/naga-turn-reference.md)。
+当前加入高耐久体节、骨骼／肌肉断面和残躯战斗：断扇尾会失去撒鳞，主躯干切断后
+成为无攻击能力的抽搐残躯，必须全部清理才完成 Boss，见 [娜迦断裂与残躯](docs/naga-dismemberment.md)。
 这是为 Minecraft 设计的行为组合；原生怪猎状态机的研究另见
 [MHGURecomp 与绞蛇龙 AI](docs/naga-mhgu-ai-reference.md)。
 

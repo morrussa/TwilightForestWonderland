@@ -4,15 +4,15 @@ import java.util.Arrays;
 
 /** Independent, persistent structural damage. Boss health never determines the body length. */
 public final class NagaTailState {
-    public static final int MAX_SEGMENTS = 12, MIN_SEGMENTS = 2;
+    public static final int MAX_SEGMENTS = 12, MIN_SEGMENTS = 0;
     private int count = MAX_SEGMENTS;
     private final float[] damage = new float[MAX_SEGMENTS];
 
     public int count() { return count; }
     public float damage(int index) { return damage[index]; }
-    public static float threshold(float maximumHealth) { return Math.max(8, maximumHealth * 0.10F); }
+    public static float threshold(float maximumHealth) { return Math.max(80, maximumHealth * 1.25F); }
 
-    /** The two neck segments cannot sever. A broken segment takes its distal tail with it. */
+    /** Durability is local. The combat controller decides what survives either side of the cut. */
     public boolean hurt(int index, float acceptedDamage, float maximumHealth) {
         if (index < MIN_SEGMENTS || index >= count || !Float.isFinite(acceptedDamage) || acceptedDamage <= 0)
             return false;

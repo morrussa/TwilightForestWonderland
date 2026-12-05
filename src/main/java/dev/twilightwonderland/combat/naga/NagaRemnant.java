@@ -1,0 +1,185 @@
+package dev.twilightwonderland.combat.naga;
+
+import net.minecraft.nbt.*;
+import net.minecraft.network.syncher.*;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.ai.attributes.*;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.*;
+import net.minecraft.world.phys.*;
+import org.joml.Vector3d;
+import software.bernie.geckolib.animatable.GeoEntity;
+import software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache;
+import software.bernie.geckolib.core.animation.AnimatableManager;
+import software.bernie.geckolib.util.GeckoLibUtil;
+import java.util.*;
+
+/** A contiguous surviving chain. It can be cut again, but it has no goals or attack code. */
+public final class NagaRemnant extends Monster implements GeoEntity {
+    private static final EntityDataAccessor<CompoundTag> SHAPE=SynchedEntityData.defineId(NagaRemnant.class,EntityDataSerializers.COMPOUND_TAG);
+    private final AnimatableInstanceCache cache=GeckoLibUtil.createInstanceCache(this);
+    private UUID owner;
+    private int first,last;
+    private boolean frontCut,backCut,initialized,reported;
+    private float threshold=150;
+    private float[] structure=new float[13];
+    private List<NagaCombat.PartPose> initial=List.of(),poses=List.of(),previous=List.of();
+    private double[] floors=new double[0];
+    private long started;
+    public NagaRemnant(EntityType<? extends NagaRemnant> type,Level level){
+        super(type,level);setNoAi(true);setNoGravity(true);setPersistenceRequired();xpReward=0;
+    }
+    public static AttributeSupplier.Builder attributes(){return Monster.createMonsterAttributes().add(Attributes.MAX_HEALTH,240).add(Attributes.MOVEMENT_SPEED,0).add(Attributes.ATTACK_DAMAGE,0).add(Attributes.KNOCKBACK_RESISTANCE,1);}
+    @Override protected void registerGoals(){}
+    @Override protected void defineSynchedData(){super.defineSynchedData();entityData.define(SHAPE,new CompoundTag());}
+    @Override public boolean doHurtTarget(Entity entity){return false;}
+    @Override public boolean isPushable(){return false;}
+    @Override public boolean canChangeDimensions(){return false;}
+    @Override public boolean removeWhenFarAway(double distance){return false;}
+    @Override public void checkDespawn(){}
+    @Override protected boolean shouldDropLoot(){return false;}
+    public int first(){return first;}
+    public int last(){return last;}
+    public boolean frontCut(){return frontCut;}
+    public boolean backCut(){return backCut;}
+    public UUID encounter(){return owner;}
+    public List<NagaCombat.PartPose> poses(){return poses;}
+    public List<NagaCombat.PartPose> renderPoses(float partial){return NagaCombat.interpolate(previous,poses,partial);}
+    public static NagaRemnant spawn(ServerLevel level,UUID owner,int first,int last,List<NagaCombat.PartPose> shape,
+                                    boolean front,boolean back,float health,float threshold){
+        if(first>last||shape.size()!=last-first+1)return null;
+        NagaRemnant part=NagaEntities.REMNANT.get().create(level);
+        if(part==null)return null;
+        part.owner=owner;part.first=first;part.last=last;part.frontCut=front;part.backCut=back;part.threshold=threshold;
+        part.started=level.getGameTime();part.initial=List.copyOf(shape);part.poses=shape;part.previous=shape;part.initialized=true;
+        part.floors=new double[shape.size()];
+        Entity encounterOwner=level.getEntity(owner);
+        double surfaceReference=encounterOwner==null?shape.get(0).center().y:encounterOwner.getY();
+        for(int i=0;i<shape.size();i++){
+            Vec3 at=shape.get(i).center();
+            Vec3 top=new Vec3(at.x,Math.max(at.y+1.5,surfaceReference+2),at.z);
+            var hit=level.clip(new ClipContext(top,top.add(0,-128,0),ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,part));
+            part.floors[i]=hit.getType()==HitResult.Type.MISS?Math.max(level.getMinBuildHeight(),surfaceReference):hit.getLocation().y;
+        }
+        part.setPos(shape.get(0).center());part.getAttribute(Attributes.MAX_HEALTH).setBaseValue(Math.max(1,health));part.setHealth(Math.max(1,health));
+        part.entityData.set(SHAPE,part.shapeTag());
+        if(!level.addFreshEntity(part))return null;
+        NagaRemnantLedger.get(level).put(owner,part.getUUID(),part.getHealth(),part.getMaxHealth());
+        part.updateBounds();return part;
+    }
+    private CompoundTag shapeTag(){
+        CompoundTag tag=new CompoundTag();tag.putInt("First",first);tag.putInt("Last",last);tag.putBoolean("Front",frontCut);tag.putBoolean("Back",backCut);
+        tag.putLong("Started",started);ListTag points=new ListTag();
+        for(int i=0;i<initial.size();i++){
+            var p=initial.get(i);CompoundTag row=new CompoundTag();row.putDouble("X",p.center().x);row.putDouble("Y",p.center().y);row.putDouble("Z",p.center().z);
+            row.putFloat("Yaw",p.yaw());row.putFloat("Pitch",p.pitch());row.putDouble("Floor",floors[i]);points.add(row);
+        }
+        tag.put("Points",points);return tag;
+    }
+    private void readShape(CompoundTag tag){
+        first=Math.max(0,Math.min(12,tag.getInt("First")));last=Math.max(first,Math.min(12,tag.getInt("Last")));
+        frontCut=tag.getBoolean("Front");backCut=tag.getBoolean("Back");started=tag.getLong("Started");
+        var rows=tag.getList("Points",10);if(rows.size()!=last-first+1)return;
+        List<NagaCombat.PartPose> points=new ArrayList<>();floors=new double[rows.size()];
+        for(int i=0;i<rows.size();i++){var p=rows.getCompound(i);Vec3 pos=new Vec3(p.getDouble("X"),p.getDouble("Y"),p.getDouble("Z"));
+            if(!Double.isFinite(pos.lengthSqr()+p.getDouble("Floor")))return;
+            points.add(new NagaCombat.PartPose(pos,p.getFloat("Yaw"),p.getFloat("Pitch")));floors[i]=p.getDouble("Floor");}
+        initial=List.copyOf(points);poses=initial;previous=initial;initialized=true;
+    }
+    @Override public void onSyncedDataUpdated(EntityDataAccessor<?> key){
+        super.onSyncedDataUpdated(key);if(SHAPE.equals(key))readShape(entityData.get(SHAPE));
+    }
+    @Override public void tick(){
+        super.tick();setDeltaMovement(Vec3.ZERO);
+        if(!initialized||!isAlive())return;
+        if(level() instanceof ServerLevel level&&!NagaRemnantLedger.get(level).contains(owner,getUUID())){discard();return;}
+        previous=poses;double age=Math.max(0,level().getGameTime()-started);
+        List<Vec3> points=new ArrayList<>();
+        for(int i=0;i<initial.size();i++){
+            var p=initial.get(i);
+            double heightToGround=floors[i]+NagaDimensions.height(first+i)-p.center().y;
+            double settle=Math.copySign(Math.min(Math.abs(heightToGround),.025*age*age),heightToGround);
+            double phase=age*.55+(first+i)*1.25;double strength=.08+.07*Math.pow(Math.sin(age*.06),2);
+            points.add(new Vec3(p.center().x+Math.sin(phase)*strength,p.center().y+settle+Math.max(0,Math.sin(phase))*.12,p.center().z+Math.cos(phase*.9)*strength));
+        }
+        Vec3 look=points.size()>1?points.get(0).subtract(points.get(1)).multiply(1,0,1):NagaRig.forward(initial.get(0).yaw());
+        poses=NagaRig.orient(points,look);setPos(poses.get(0).center());updateBounds();
+    }
+    private void updateBounds(){
+        if(poses.isEmpty())return;AABB box=NagaCombat.bounds(NagaDimensions.box(poses.get(0),first,false));
+        for(int i=1;i<poses.size();i++)box=box.minmax(NagaCombat.bounds(NagaDimensions.box(poses.get(i),first+i,false)));
+        setBoundingBox(box);
+    }
+    public Optional<Vec3> ray(Vec3 from,Vec3 to){
+        Vec3 best=null;
+        for(int i=0;i<poses.size();i++){
+            var hit=NagaDimensions.box(poses.get(i),first+i,false).raycast(new Vector3d(from.x,from.y,from.z),new Vector3d(to.x,to.y,to.z));
+            if(hit.isPresent()){Vec3 p=from.lerp(to,hit.getAsDouble());if(best==null||from.distanceToSqr(p)<from.distanceToSqr(best))best=p;}
+        }
+        return Optional.ofNullable(best);
+    }
+    private int hitIndex(DamageSource source){
+        Vec3 from=source.getSourcePosition();
+        if(source.getEntity() instanceof Player p){
+            Vec3 eye=p.getEyePosition();var hit=ray(eye,eye.add(p.getViewVector(1).scale(p.getEntityReach()+.5)));
+            if(hit.isPresent())from=hit.get();
+        }
+        if(from==null)from=position();
+        int nearest=0;double best=Double.MAX_VALUE;
+        for(int i=0;i<poses.size();i++){double d=poses.get(i).center().distanceToSqr(from);if(d<best){best=d;nearest=i;}}
+        return nearest;
+    }
+    @Override public boolean hurt(DamageSource source,float amount){
+        if(level().isClientSide||!initialized||!isAlive()||amount<=0||!Float.isFinite(amount))return false;
+        int part=hitIndex(source);float before=getHealth();
+        boolean accepted=super.hurt(source,amount*.35F);
+        if(!accepted||!(level() instanceof ServerLevel level))return accepted;
+        var ledger=NagaRemnantLedger.get(level);
+        if(source.getEntity() instanceof ServerPlayer player)ledger.credit(owner,player.getUUID());
+        if(!isAlive())return true;
+        float actual=Math.max(0,before-getHealth())/.35F;
+        structure[first+part]+=actual;
+        ledger.put(owner,getUUID(),getHealth(),getMaxHealth());
+        if(structure[first+part]>=threshold)splitAt(part,source);
+        return true;
+    }
+    public boolean splitAt(int index,DamageSource source){
+        if(!(level() instanceof ServerLevel level)||!isAlive()||index<0||index>=poses.size())return false;
+        if(poses.size()==1){die(source);return true;}
+        float perPart=getHealth()/poses.size();
+        NagaRemnant a=index>0?spawn(level,owner,first,first+index-1,poses.subList(0,index),frontCut,true,perPart*index,threshold):null;
+        NagaRemnant b=index+1<poses.size()?spawn(level,owner,first+index+1,last,poses.subList(index+1,poses.size()),true,backCut,perPart*(poses.size()-index-1),threshold):null;
+        if(index>0&&a==null||index+1<poses.size()&&b==null){
+            for(var child:new NagaRemnant[]{a,b})if(child!=null){NagaRemnantLedger.get(level).remove(owner,child.getUUID());child.discard();}
+            return false;
+        }
+        if(a!=null)a.structure=structure.clone();if(b!=null)b.structure=structure.clone();
+        NagaSeverEffects.burst(level,poses.get(index).center());NagaRemnantLedger.get(level).remove(owner,getUUID());reported=true;discard();return true;
+    }
+    @Override public void die(DamageSource source){
+        if(!reported&&level() instanceof ServerLevel level&&owner!=null){
+            reported=true;var ledger=NagaRemnantLedger.get(level);
+            if(source.getEntity() instanceof ServerPlayer p)ledger.credit(owner,p.getUUID());
+            for(var pose:poses)NagaSeverEffects.burst(level,pose.center());
+            ledger.remove(owner,getUUID());
+        }
+        super.die(source);if(!level().isClientSide)discard();
+    }
+    @Override public void addAdditionalSaveData(CompoundTag tag){
+        super.addAdditionalSaveData(tag);if(owner!=null)tag.putUUID("Encounter",owner);
+        tag.put("RemnantShape",shapeTag());tag.putFloat("SeverThreshold",threshold);
+        ListTag durability=new ListTag();for(float f:structure)durability.add(FloatTag.valueOf(f));tag.put("Structure",durability);
+    }
+    @Override public void readAdditionalSaveData(CompoundTag tag){
+        super.readAdditionalSaveData(tag);if(tag.hasUUID("Encounter"))owner=tag.getUUID("Encounter");
+        threshold=Math.max(80,tag.getFloat("SeverThreshold"));readShape(tag.getCompound("RemnantShape"));entityData.set(SHAPE,tag.getCompound("RemnantShape"));
+        var values=tag.getList("Structure",5);for(int i=0;i<Math.min(13,values.size());i++)structure[i]=Math.max(0,values.getFloat(i));
+        setNoAi(true);setNoGravity(true);setPersistenceRequired();
+    }
+    @Override public AnimatableInstanceCache getAnimatableInstanceCache(){return cache;}
+    @Override public void registerControllers(AnimatableManager.ControllerRegistrar controllers){}
+}

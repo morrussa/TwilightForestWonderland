@@ -154,7 +154,7 @@ public final class NagaRebuildGameTests {
     public static void severingPersistsAndRemovesHitboxes(GameTestHelper h) {
         Naga n = spawn(h); var c = combat(n);
         n.invulnerableTime = 0;
-        h.assertTrue(c.hurtPart(n.damageSources().generic(), n.getMaxHealth() * .3F, 8), "Body hit accepted");
+        h.assertTrue(c.hurtPart(n.damageSources().generic(), NagaTailState.threshold(n.getMaxHealth())+1, 8), "Body hit accepted");
         h.assertTrue(c.count() == 8 && c.poses().size() == 9, "Severed section and distal tail removed");
         CompoundTag saved = new CompoundTag(); c.saveTail(saved);
         h.assertTrue(!c.hurtPart(n.damageSources().generic(), 100, 10), "Removed hitbox cannot damage parent");
@@ -165,11 +165,14 @@ public final class NagaRebuildGameTests {
     @GameTest(template = "empty", timeoutTicks = 120)
     public static void neckSeverFallsOntoNewSupport(GameTestHelper h) {
         Naga n = spawn(h); var c = combat(n);
-        c.hurtPart(n.damageSources().generic(), n.getMaxHealth() * .3F, 3);
+        c.hurtPart(n.damageSources().generic(), NagaTailState.threshold(n.getMaxHealth())+1, 3);
         h.assertTrue(c.count() == 3, "Neck sever must shorten the body");
-        for (int i = 0; i < 120; i++) c.updateBody();
-        h.assertTrue(!c.busy() && NagaTerrain.clear(n, c.poses(), true), "Short remnant must settle onto ground");
-        h.assertTrue(c.poses().get(0).center().y - n.getY() < 4, "Lost support cannot leave a floating high neck");
+        h.assertTrue(c.dismembered()&&!c.busy(),"Severed Naga cannot attack or resume navigation");
+        var pieces=h.getLevel().getEntitiesOfClass(NagaRemnant.class,n.getBoundingBox().inflate(48))
+                .stream().filter(p->n.getUUID().equals(p.encounter())).toList();
+        h.assertTrue(pieces.size()==2,"Both head and tail survive as independent pieces");
+        h.assertTrue(pieces.stream().noneMatch(p->p.doHurtTarget(n)),"No remnant can attack");
+        pieces.forEach(p->p.die(n.damageSources().genericKill()));
         n.discard(); h.succeed();
     }
     @GameTest(template = "empty", timeoutTicks = 120)
@@ -564,9 +567,114 @@ public final class NagaRebuildGameTests {
         h.assertTrue(!cow.isPassenger()&&!n.isNoGravity()&&!n.noPhysics,"Unload cannot leave passengers or physics flags behind");
         cow.discard();n.discard();h.succeed();
     }
+    @GameTest(template="empty",timeoutTicks=160)
+    public static void tailFanSeverDisablesScaleThrowsButPreservesHeadCombat(GameTestHelper h){
+        Naga n=spawn(h);Cow cow=target(h,n,5.5);var c=combat(n);
+        h.assertTrue(c.hurtPart(n.damageSources().generic(),151,11),"Tail fan section takes structural damage");
+        h.assertTrue(c.count()==11&&!c.dismembered()&&!c.hasTailFan(),"Only the fan was lost");
+        for(int i=0;i<100;i++)c.updateBody();
+        h.assertTrue(!c.start(NagaAction.SCATTER)&&!c.start(NagaAction.TAIL),"Lost fan cannot scatter or sweep");
+        h.assertTrue(c.start(NagaAction.BITE),"Head combat survives an ordinary fan cut");
+        h.assertTrue(h.getLevel().getEntitiesOfClass(AreaEffectCloud.class,n.getBoundingBox().inflate(40)).stream()
+                .anyMatch(cloud->cloud.getDuration()>100),"The burst leaves lingering ground haze");
+        cow.discard();n.discard();h.succeed();
+    }
+    @GameTest(template="empty",timeoutTicks=160)
+    public static void middleCutAndRecutRequireEveryRemnantToDieBeforeBossCompletion(GameTestHelper h){
+        Naga n=spawn(h);Cow cow=target(h,n,5.5);var c=combat(n);
+        h.assertTrue(c.hurtPart(n.damageSources().generic(),151,6),"Trunk cut accepted");
+        var ledger=NagaRemnantLedger.get(h.getLevel());
+        h.assertTrue(c.dismembered()&&n.isAlive()&&ledger.remaining(n.getUUID())==2,"Breaking apart is not victory");
+        h.assertTrue(!c.start(NagaAction.BITE)&&!c.start(NagaAction.BURROW),"All attacks disabled");
+        var pieces=h.getLevel().getEntitiesOfClass(NagaRemnant.class,n.getBoundingBox().inflate(48))
+                .stream().filter(p->n.getUUID().equals(p.encounter())).toList();
+        var head=pieces.stream().filter(p->p.first()==0).findFirst().orElseThrow();
+        Vec3 cut=head.poses().get(3).center();
+        h.assertTrue(head.hurt(new DamageSource(n.damageSources().generic().typeHolder(),cut),151),
+                "A real hit can destroy a second section of the head-side chain");
+        h.assertTrue(ledger.remaining(n.getUUID())==3,"Re-cut creates three surviving chains");
+        c.updateBody();h.assertTrue(n.isAlive()&&n.deathTime==0,"No early death sequence or courtyard completion");
+        var survivors=h.getLevel().getEntitiesOfClass(NagaRemnant.class,n.getBoundingBox().inflate(48))
+                .stream().filter(p->p.isAlive()&&n.getUUID().equals(p.encounter())).toList();
+        h.assertTrue(survivors.size()==3,"Three independently hittable entities");
+        for(int i=0;i<survivors.size()-1;i++){survivors.get(i).die(n.damageSources().genericKill());c.updateBody();h.assertTrue(n.isAlive(),"Last remnant still holds encounter open");}
+        h.assertTrue(c.battleProgress()>0,"Boss bar represents surviving pieces");
+        survivors.get(survivors.size()-1).die(n.damageSources().genericKill());c.updateBody();
+        h.assertTrue(n.isDeadOrDying()&&ledger.remaining(n.getUUID())==0,"Only the final clear finishes the original boss");
+        cow.discard();n.discard();h.succeed();
+    }
+    @GameTest(template="empty",timeoutTicks=160)
+    public static void dismemberedSaveDoesNotRegrowOrTreatUnloadedPiecesAsDead(GameTestHelper h){
+        Naga n=spawn(h);var c=combat(n);c.hurtPart(n.damageSources().generic(),151,5);
+        CompoundTag saved=new CompoundTag();c.saveTail(saved);c.loadTail(saved);c.updateBody();
+        h.assertTrue(c.dismembered()&&n.isAlive(),"Reload preserves incapacitation and battle");
+        var pieces=h.getLevel().getEntitiesOfClass(NagaRemnant.class,n.getBoundingBox().inflate(48))
+                .stream().filter(p->n.getUUID().equals(p.encounter())).toList();
+        NagaRemnant original=pieces.get(0);CompoundTag part=new CompoundTag();original.saveWithoutId(part);
+        original.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);c.updateBody();
+        h.assertTrue(NagaRemnantLedger.get(h.getLevel()).remaining(n.getUUID())==2&&n.isAlive(),"Unloaded living remnant remains outstanding");
+        NagaRemnant restored=NagaEntities.REMNANT.get().create(h.getLevel());restored.load(part);h.getLevel().addFreshEntity(restored);
+        h.assertTrue(restored.encounter().equals(n.getUUID())&&restored.first()==original.first(),"Remnant identity and section range persist");
+        restored.die(n.damageSources().genericKill());pieces.get(1).die(n.damageSources().genericKill());c.updateBody();
+        h.assertTrue(n.isDeadOrDying(),"Reloaded pieces still complete the encounter exactly once");
+        n.discard();h.succeed();
+    }
+    @GameTest(template="empty",timeoutTicks=160)
+    public static void firstNeckSectionCanLeaveAnIndependentHead(GameTestHelper h){
+        Naga n=spawn(h);var c=combat(n);
+        h.assertTrue(c.hurtPart(n.damageSources().generic(),151,0),"First neck section can be broken");
+        h.assertTrue(c.count()==0&&c.dismembered(),"No hidden protected neck sections");
+        c.updateBody();
+        var parts=h.getLevel().getEntitiesOfClass(NagaRemnant.class,n.getBoundingBox().inflate(48)).stream()
+                .filter(p->n.getUUID().equals(p.encounter())).toList();
+        h.assertTrue(parts.size()==2,"Head and distal body both survive");
+        var head=parts.stream().filter(p->p.first()==0).findFirst().orElseThrow();
+        h.assertTrue(head.last()==0&&head.poses().size()==1&&head.backCut(),"Singleton head has its own exposed neck");
+        h.assertTrue(head.ray(head.position().add(0,0,6),head.position().add(0,0,-6)).isPresent(),"Head remains hittable");
+        head.hurt(n.damageSources().generic(),10000);c.updateBody();
+        h.assertTrue(n.isAlive(),"Killing just the detached head does not finish the encounter");
+        parts.stream().filter(p->p.isAlive()).forEach(p->p.hurt(n.damageSources().generic(),10000));
+        c.updateBody();h.assertTrue(n.isDeadOrDying(),"Body cleanup finishes the headless encounter");
+        n.discard();h.succeed();
+    }
+    @GameTest(template="empty",timeoutTicks=160)
+    public static void liveDetachedTailDefersAnOtherwiseLethalHeadHit(GameTestHelper h){
+        Naga n=spawn(h);var c=combat(n);c.hurtPart(n.damageSources().generic(),151,10);
+        h.assertTrue(!c.dismembered()&&c.remainingRemnants()==1,"Tail-base cut leaves an active head and a detached tail");
+        n.invulnerableTime=0;n.hurt(n.damageSources().generic(),10000);
+        h.assertTrue(n.isAlive()&&c.dismembered()&&n.deathTime==0,"Head defeat must wait for the tail");
+        var tail=h.getLevel().getEntitiesOfClass(NagaRemnant.class,n.getBoundingBox().inflate(48)).stream()
+                .filter(p->n.getUUID().equals(p.encounter())).findFirst().orElseThrow();
+        tail.hurt(n.damageSources().generic(),10000);c.updateBody();
+        h.assertTrue(n.isDeadOrDying()&&c.remainingRemnants()==0,"Only the final surviving tail releases boss completion");
+        n.discard();h.succeed();
+    }
+    @GameTest(template="empty",timeoutTicks=160)
+    public static void partlyBuriedRemnantSettlesAboveTheSoilInsteadOfBecomingUnkillable(GameTestHelper h){
+        Naga n=spawn(h);
+        var shape=combat(n).poses().subList(8,13).stream()
+                .map(p->new NagaCombat.PartPose(p.center().add(0,-12,0),p.yaw(),p.pitch())).toList();
+        var piece=NagaRemnant.spawn(h.getLevel(),n.getUUID(),8,12,shape,true,false,60,150);
+        h.assertTrue(piece!=null,"Buried distal body spawns");
+        int chunkX=piece.getBlockX()>>4,chunkZ=piece.getBlockZ()>>4;
+        for(int dx=-1;dx<=1;dx++)for(int dz=-1;dz<=1;dz++)h.getLevel().setChunkForced(chunkX+dx,chunkZ+dz,true);
+        h.runAtTickTime(60,()->{
+            try{
+                piece.tick();
+                h.assertTrue(piece.isAlive()&&piece.poses().stream().allMatch(p->p.center().y>=80),
+                        "Burrow sever must leave reachable living remnants above the soil");
+                piece.invulnerableTime=0;piece.hurt(n.damageSources().generic(),10000);
+                h.assertTrue(!piece.isAlive()&&NagaRemnantLedger.get(h.getLevel()).remaining(n.getUUID())==0,"Settled buried fragment can be cleared");
+                n.discard();h.succeed();
+            }finally{
+                for(int dx=-1;dx<=1;dx++)for(int dz=-1;dz<=1;dz++)h.getLevel().setChunkForced(chunkX+dx,chunkZ+dz,false);
+            }
+        });
+    }
     @GameTest(template = "empty", timeoutTicks = 1060)
     public static void fullEntityTicksPursueAndAttack(GameTestHelper h) {
         Naga n = spawn(h); Cow cow = target(h, n, 28);
+        n.getRandom().setSeed(0x4e414741L);
         Vec3 origin = n.position();
         for (int dx = -2; dx <= 2; dx++) for (int dz = -3; dz <= 3; dz++)
             h.getLevel().setChunkForced((n.getBlockX() >> 4) + dx, (n.getBlockZ() >> 4) + dz, true);

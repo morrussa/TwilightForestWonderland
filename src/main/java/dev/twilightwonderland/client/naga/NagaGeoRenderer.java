@@ -16,13 +16,19 @@ public final class NagaGeoRenderer extends GeoReplacedEntityRenderer<Naga, NagaV
     }
     @Override protected void applyRotations(NagaVisual visual, PoseStack stack, float age, float yaw, float partial) {}
     @Override public void render(Naga naga, float yaw, float partial, PoseStack stack, MultiBufferSource buffers, int light) {
+        var combat=((NagaAccess)naga).twilightWonderland$combat();
+        if(combat.dismembered())return;
         if (naga.deathTime < 24) super.render(naga, yaw, partial, stack, buffers, light);
         if (naga.isAlive()) NagaRoarRenderer.render(naga, ((NagaAccess) naga).twilightWonderland$combat(), partial, stack, buffers);
+        var poses=combat.renderPoses(partial);
+        if(naga.isAlive()&&combat.count()<12&&!poses.isEmpty())
+            NagaWoundRenderer.render(poses.get(poses.size()-1),combat.count(),false,naga.getPosition(partial),stack,buffers,light);
     }
     @Override public boolean shouldRender(Naga naga, Frustum camera, double x, double y, double z) {
         if (naga.deathTime >= 24) return false;
         AABB box = naga.getBoundingBox();
         var combat = ((NagaAccess) naga).twilightWonderland$combat();
+        if(combat.dismembered())return false;
         if (combat.action() == NagaAction.ROAR && combat.age() >= NagaAction.ROAR.eventTick())
             box = box.minmax(new AABB(combat.roarOrigin(), combat.roarOrigin()).inflate(NagaRoar.RANGE));
         for (var pose : combat.poses())

@@ -14,11 +14,12 @@ import java.util.function.Predicate;
 public final class NagaRaycast {
     private NagaRaycast() {}
     public static boolean handles(Entity entity) {
-        return entity instanceof Naga n && n.isAlive() && ((NagaAccess) n).twilightWonderland$combat().hasPose()
+        return entity instanceof NagaRemnant||entity instanceof Naga n && n.isAlive() && ((NagaAccess) n).twilightWonderland$combat().hasPose()
                 || entity instanceof NagaSegment p && p.getParent().isAlive()
                 && ((NagaAccess) p.getParent()).twilightWonderland$combat().hasPose();
     }
     public static Optional<Vec3> clip(Entity entity, Vec3 from, Vec3 to) {
+        if(entity instanceof NagaRemnant remnant)return remnant.ray(from,to);
         Naga naga = entity instanceof Naga n ? n : ((NagaSegment) entity).getParent();
         int part = 0;
         if (entity instanceof NagaSegment) {
@@ -31,6 +32,8 @@ public final class NagaRaycast {
     public static EntityHitResult cast(Level level, Entity source, Vec3 from, Vec3 to, AABB search,
                                        Predicate<Entity> predicate, double maximumSqr, float margin, boolean picking) {
         Set<Entity> candidates = new LinkedHashSet<>(level.getEntities(source, search, predicate));
+        for(NagaRemnant remnant:level.getEntitiesOfClass(NagaRemnant.class,search.inflate(NagaDimensions.SEARCH_RADIUS)))
+            if(remnant!=source&&predicate.test(remnant))candidates.add(remnant);
         // Multipart centers can be far from the head/root; query the owning entity without loading chunks.
         for (Naga naga : level.getEntitiesOfClass(Naga.class, search.inflate(NagaDimensions.SEARCH_RADIUS))) {
             if (naga != source && predicate.test(naga)) candidates.add(naga);

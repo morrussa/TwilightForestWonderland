@@ -17,6 +17,8 @@ import twilightforest.entity.ai.goal.*;
 import twilightforest.entity.boss.Naga;
 import twilightforest.entity.boss.NagaSegment;
 import java.util.UUID;
+import java.util.List;
+import net.minecraft.server.level.ServerBossEvent;
 
 /** Keep TF's identity, health, home, loot and progression; replace only snake combat ownership. */
 @Mixin(Naga.class)
@@ -26,6 +28,8 @@ public abstract class NagaMixin extends Monster implements NagaAccess {
     @Shadow(remap = false) private NagaSegment[] bodySegments;
     @Shadow(remap = false) private int damageDuringCurrentStun;
     @Shadow(remap = false) private int ticksSinceDamaged;
+    @Shadow(remap = false) @Final private ServerBossEvent bossInfo;
+    @Shadow(remap = false) @Final private List<ServerPlayer> hurtBy;
     @Unique private NagaCombat twilightWonderland$controller;
     @Unique private float twilightWonderland$beforeHealth;
     protected NagaMixin(EntityType<? extends Monster> type, Level level) { super(type, level); }
@@ -33,6 +37,7 @@ public abstract class NagaMixin extends Monster implements NagaAccess {
         if (twilightWonderland$controller == null) twilightWonderland$controller = new NagaCombat((Naga) (Object) this);
         return twilightWonderland$controller;
     }
+    @Override public void twilightWonderland$creditPlayer(ServerPlayer player){if(!hurtBy.contains(player))hurtBy.add(player);}
     @Inject(method = "registerGoals", at = @At("TAIL"))
     private void twilightWonderland$goals(CallbackInfo ci) {
         goalSelector.getAvailableGoals().stream().map(g -> g.getGoal()).filter(g ->
@@ -67,7 +72,8 @@ public abstract class NagaMixin extends Monster implements NagaAccess {
         currentSegmentCount = twilightWonderland$combat().count();
         boolean posed = twilightWonderland$combat().hasPose();
         for (int i = 0; i < bodySegments.length; i++) {
-            if (posed && i < currentSegmentCount && bodySegments[i].getBbWidth() == 0) bodySegments[i].activate();
+            if (twilightWonderland$combat().dismembered()){if(bodySegments[i].getBbWidth()>0)bodySegments[i].deactivate();}
+            else if (posed && i < currentSegmentCount && bodySegments[i].getBbWidth() == 0) bodySegments[i].activate();
             else if (i >= currentSegmentCount && bodySegments[i].getBbWidth() > 0) bodySegments[i].deactivate();
         }
         var speed = getAttribute(Attributes.MOVEMENT_SPEED);
@@ -80,9 +86,14 @@ public abstract class NagaMixin extends Monster implements NagaAccess {
         for (NagaSegment part : bodySegments) part.tick();
         twilightWonderland$combat().updateBody();
     }
-    @Inject(method = "customServerAiStep", at = @At("HEAD"))
+    @Inject(method = "customServerAiStep", at = @At("HEAD"),cancellable=true)
     private void twilightWonderland$protectRecovery(CallbackInfo ci) {
         damageDuringCurrentStun = 0;
+        if(twilightWonderland$combat().dismembered()){
+            ticksSinceDamaged=0;bossInfo.setProgress(twilightWonderland$combat().battleProgress());
+            bossInfo.setName(net.minecraft.network.chat.Component.translatable("boss.twilight_wonderland.naga_remnants",
+                    twilightWonderland$combat().remainingRemnants()));ci.cancel();return;
+        }
         if (getTarget() != null) ticksSinceDamaged = 0;
     }
     @Redirect(method = "customServerAiStep", at = @At(value = "INVOKE", target = "Ltwilightforest/entity/boss/Naga;isPathFinding()Z"))
@@ -91,8 +102,9 @@ public abstract class NagaMixin extends Monster implements NagaAccess {
     private void twilightWonderland$noLegacyContact(Entity target, CallbackInfoReturnable<Boolean> cir) { cir.setReturnValue(false); }
     @Inject(method = "shouldDestroyAllBlocks", at = @At("HEAD"), cancellable = true, remap = false)
     private void twilightWonderland$noAttackGrief(CallbackInfoReturnable<Boolean> cir) { cir.setReturnValue(false); }
-    @Inject(method = "hurt", at = @At("HEAD"))
+    @Inject(method = "hurt", at = @At("HEAD"),cancellable=true)
     private void twilightWonderland$beforeHit(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
+        if(twilightWonderland$combat().dismembered()){cir.setReturnValue(false);return;}
         twilightWonderland$beforeHealth = getHealth();
     }
     @Inject(method = "hurt", at = @At("RETURN"))
@@ -105,8 +117,11 @@ public abstract class NagaMixin extends Monster implements NagaAccess {
     private void twilightWonderland$save(CompoundTag tag, CallbackInfo ci) { twilightWonderland$combat().saveTail(tag); }
     @Inject(method = "readAdditionalSaveData", at = @At("TAIL"))
     private void twilightWonderland$load(CompoundTag tag, CallbackInfo ci) { twilightWonderland$combat().loadTail(tag); }
-    @Inject(method = "die", at = @At("HEAD"))
-    private void twilightWonderland$death(DamageSource source, CallbackInfo ci) { twilightWonderland$combat().cleanUp(); }
+    @Inject(method = "die", at = @At("HEAD"),cancellable=true)
+    private void twilightWonderland$death(DamageSource source, CallbackInfo ci) {
+        if(twilightWonderland$combat().deferDeath(source)){ci.cancel();return;}
+        twilightWonderland$combat().cleanUp();
+    }
     @Inject(method = "remove", at = @At("HEAD"))
     private void twilightWonderland$removed(RemovalReason reason, CallbackInfo ci) { twilightWonderland$combat().cleanUp(); }
 }

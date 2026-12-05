@@ -4,6 +4,7 @@ import dev.twilightwonderland.combat.collision.OrientedBox;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.*;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
@@ -45,9 +46,19 @@ public final class NagaCombat {
     private UUID decisionTarget;
     private long lastServerTick = Long.MIN_VALUE;
     private double fan=.12,previousFan=.12;
+    private boolean dismembered,completingEncounter;
+    private float completionMaximum;
+    private final long[] sectionHits=new long[12];
 
     public NagaCombat(Naga naga) { this.naga = naga; air=new NagaAirAttack(naga,this); }
     public NagaAirAttack air(){return air;}
+    public boolean dismembered(){return dismembered;}
+    public boolean hasTailFan(){return count()==12&&!dismembered;}
+    public int remainingRemnants(){return naga.level() instanceof ServerLevel level?NagaRemnantLedger.get(level).remaining(naga.getUUID()):0;}
+    public float battleProgress(){
+        if(!dismembered||!(naga.level() instanceof ServerLevel level))return naga.getHealth()/naga.getMaxHealth();
+        return Mth.clamp(NagaRemnantLedger.get(level).health(naga.getUUID())/Math.max(1,completionMaximum),0,1);
+    }
     public int airborneTicks(){return airMemory.ticks();}
     public double fan(){return fan;}
     public double renderFan(float partial){return Mth.lerp(renderFraction(partial),previousFan,fan);}
@@ -70,7 +81,7 @@ public final class NagaCombat {
     public Vec3 anchor(){return anchor;}
     public boolean validTarget(LivingEntity target) {
         return target != null && target.isAlive() && target.level() == naga.level()
-                && !(target instanceof Naga) && !(target instanceof Player p && (p.isCreative() || p.isSpectator()))
+                && !(target instanceof Naga) && !(target instanceof NagaRemnant) && !(target instanceof Player p && (p.isCreative() || p.isSpectator()))
                 && naga.isOtherEntityWithinHomeArea(target);
     }
     public static List<PartPose> interpolate(List<PartPose> a, List<PartPose> b, double t) {
@@ -100,6 +111,7 @@ public final class NagaCombat {
         return (float)Math.toDegrees(Math.atan2(-direction.x, direction.z));
     }
     public void tickDecision() {
+        if(dismembered){stopMovement();return;}
         if (naga.level().isClientSide || !naga.isAlive() || !hasPose()) return;
         tactics.tick();
         if (cooldown > 0) cooldown--;
@@ -128,7 +140,7 @@ public final class NagaCombat {
                 legal.add(NagaAction.BURROW);
             for (var candidate : new NagaAction[]{NagaAction.BITE,NagaAction.DOUBLE_BITE,NagaAction.TAIL,NagaAction.CHARGE}) {
                 if (!tactics.ready(candidate) || candidate == NagaAction.DOUBLE_BITE && !enraged
-                        || candidate == NagaAction.TAIL && count() < 8
+                        || candidate == NagaAction.TAIL && !hasTailFan()
                         || candidate == NagaAction.CHARGE && (distance < 11 || distance > 30)) continue;
                 if (canReach(candidate, target, candidate == NagaAction.TAIL ? facing : aimedYaw(wanted), attackScale(candidate, distance)))
                     legal.add(candidate);
@@ -136,7 +148,7 @@ public final class NagaCombat {
             if (scales.stream().anyMatch(s -> s.readyForResonance() && s.distanceToSqr(target) < 16) || scaleBreaks >= 2 && resonanceChain > 0) {
                 if (tactics.ready(NagaAction.RESONATE)) legal.add(NagaAction.RESONATE);
             }
-            if (scales.isEmpty() && count() >= 6 && distance > 5 && distance < 25 && tactics.ready(NagaAction.SCATTER))
+            if (scales.isEmpty() && hasTailFan() && distance > 5 && distance < 25 && tactics.ready(NagaAction.SCATTER))
                 legal.add(NagaAction.SCATTER);
             // A scale setup gets one flank before its call, providing time to break the objects.
             if (resonanceChain == 1 && !legal.contains(NagaAction.BITE) && scaleBreaks < 2 && reposition(target, true)) {
@@ -209,9 +221,9 @@ public final class NagaCombat {
         return false;
     }
     public boolean start(NagaAction next) {
-        if (naga.level().isClientSide || !hasPose()) return false;
+        if (naga.level().isClientSide || !hasPose()||dismembered) return false;
         if (next == NagaAction.IDLE) { cancel(); return true; }
-        if (busy() || next == NagaAction.TAIL && count() < 8 || next == NagaAction.SCATTER && count() < 6) return false;
+        if (busy() || next == NagaAction.TAIL && !hasTailFan() || next == NagaAction.SCATTER && !hasTailFan()) return false;
         var target = naga.getTarget();
         if(next==NagaAction.OBSERVE){observe();return true;}
         if(next.turning())return begin(next,facing,1,false);
@@ -253,6 +265,7 @@ public final class NagaCombat {
         return true;
     }
     public void cancel() {
+        if(dismembered){stopMovement();return;}
         if(subterranean()){abortAir();return;}
         if (!busy() || stopping) { stopMovement(); return; }
         // Advance into a native reaction instead of rewinding the attack like a video.
@@ -260,6 +273,7 @@ public final class NagaCombat {
         recovering = true; stopping = true;
     }
     public void stagger() {
+        if(dismembered)return;
         if(subterranean()){air.counter(); if(action==NagaAction.BURROW)abortAir();return;}
         if (hasPose()) { begin(NagaAction.STAGGER, facing, 0, true); recovering = true; stopping = true; }
     }
@@ -275,6 +289,7 @@ public final class NagaCombat {
     public void updateBody() {
         if (naga.level().isClientSide) { applyBody(); return; }
         if (!naga.isAlive()) { cleanUp(); return; }
+        if(dismembered){tickRemnants();return;}
         previous = poses; previousJaw = jaw; previousFan=fan;
         if (lastRoot == null || naga.position().distanceToSqr(lastRoot) > 64) {
             air.end();
@@ -420,7 +435,7 @@ public final class NagaCombat {
     }
     private void events() {
         if (action == NagaAction.ROAR) roar();
-        if (action == NagaAction.SCATTER && age == action.eventTick() && naga.level() instanceof ServerLevel level) {
+        if (action == NagaAction.SCATTER && hasTailFan() && age == action.eventTick() && naga.level() instanceof ServerLevel level) {
             scaleBreaks = 0;
             Vec3 tail = poses.get(count()).center();
             Vec3 fromBoss = aim.subtract(anchor).multiply(1,0,1).normalize();
@@ -525,25 +540,87 @@ public final class NagaCombat {
         if (validTarget(victim) && visible(source,victim) && scaleContacts.add(burst+":"+victim.getUUID())) strike(victim,source,4);
     }
     public boolean hurtPart(DamageSource source, float amount, int index) {
-        if (naga.level().isClientSide || index < 0 || index >= count()) return false;
+        if (!(naga.level() instanceof ServerLevel level)||dismembered||index<0||index>=count()||amount<=0||!Float.isFinite(amount))return false;
+        long now=level.getGameTime();
+        if(sectionHits[index]>now)return false;
+        var original=poses;
+        float[] oldDamage=tail.damageSnapshot();int oldCount=count();
         float before = naga.getHealth(); bodyDamage = true; boolean hurt;
-        try { hurt = naga.hurt(source,amount*.65F); } finally { bodyDamage = false; }
-        if (hurt && tail.hurt(index,before-naga.getHealth(),naga.getMaxHealth())) {
-            if (poses.size() > count()+1) poses = List.copyOf(poses.subList(0,count()+1));
-            previous = poses; stagger(); applyBody();
+        // Local structural damage is expensive; transfer only a small share to boss health.
+        try { hurt = naga.hurt(source,amount*.08F); } finally { bodyDamage = false; }
+        if(!hurt)return false;
+        if(dismembered)return true;
+        if(source.getEntity() instanceof ServerPlayer player)NagaRemnantLedger.get(level).credit(naga.getUUID(),player.getUUID());
+        sectionHits[index]=now+10;
+        if(tail.hurt(index,Math.max(0,before-naga.getHealth())/.08F,naga.getMaxHealth())&&naga.isAlive()&&original.size()>index+1){
+            int oldLast=original.size()-1,destroyed=index+1;
+            float durability=NagaTailState.threshold(naga.getMaxHealth());
+            if(index>=10){
+                if(destroyed<oldLast&&NagaRemnant.spawn(level,naga.getUUID(),destroyed+1,oldLast,
+                        original.subList(destroyed+1,original.size()),true,false,Math.max(24,naga.getMaxHealth()*.18F),durability)==null){
+                    tail.restore(oldCount,oldDamage);return true;
+                }
+                NagaSeverEffects.burst(level,original.get(destroyed).center());
+                poses=List.copyOf(original.subList(0,index+1));previous=poses;stagger();applyBody();
+            }else{
+                float reserve=Math.max(naga.getHealth(),naga.getMaxHealth()*.75F);
+                var front=NagaRemnant.spawn(level,naga.getUUID(),0,index,original.subList(0,index+1),false,true,
+                        reserve*(index+1)/oldLast,durability);
+                var rear=destroyed<oldLast?NagaRemnant.spawn(level,naga.getUUID(),destroyed+1,oldLast,
+                        original.subList(destroyed+1,original.size()),true,false,reserve*(oldLast-destroyed)/oldLast,durability):null;
+                if(front==null||destroyed<oldLast&&rear==null){
+                    for(var fragment:new NagaRemnant[]{front,rear})if(fragment!=null){NagaRemnantLedger.get(level).remove(naga.getUUID(),fragment.getUUID());fragment.discard();}
+                    tail.restore(oldCount,oldDamage);return true;
+                }
+                NagaSeverEffects.burst(level,original.get(destroyed).center());
+                poses=List.copyOf(original.subList(0,index+1));previous=poses;enterDismembered();
+            }
         }
         return hurt;
+    }
+    private void enterDismembered(){
+        cleanUp();dismembered=true;action=NagaAction.IDLE;age=0;sequence++;reaction=recovering=false;fan=0;
+        naga.setInvisible(true);naga.setHealth(1);naga.setTarget(null);stopMovement();
+        if(naga.level() instanceof ServerLevel level)completionMaximum=Math.max(1,NagaRemnantLedger.get(level).maximum(naga.getUUID()));
+        applyBody();if(hasPose())NagaNetwork.sync(naga);
+    }
+    /** Called before TF's death side effects, so courtyard completion and loot remain deferred. */
+    public boolean deferDeath(DamageSource source){
+        if(completingEncounter||!(naga.level() instanceof ServerLevel level)||NagaRemnantLedger.get(level).remaining(naga.getUUID())==0)return false;
+        if(source.getEntity() instanceof ServerPlayer p)NagaRemnantLedger.get(level).credit(naga.getUUID(),p.getUUID());
+        enterDismembered();return true;
+    }
+    private void tickRemnants(){
+        stopMovement();naga.setTarget(null);naga.setInvisible(true);
+        if(!(naga.level() instanceof ServerLevel level))return;
+        var ledger=NagaRemnantLedger.get(level);
+        if(ledger.remaining(naga.getUUID())==0&&!completingEncounter){
+            completingEncounter=true;ServerPlayer killer=null;
+            for(UUID id:ledger.players(naga.getUUID())){
+                var p=level.getServer().getPlayerList().getPlayer(id);
+                if(p!=null){((NagaAccess)naga).twilightWonderland$creditPlayer(p);killer=p;}
+            }
+            naga.setHealth(0);naga.die(killer==null?naga.damageSources().genericKill():naga.damageSources().playerAttack(killer));
+            ledger.finish(naga.getUUID());return;
+        }
+        if(!hasPose()){
+            List<PartPose> hidden=new ArrayList<>();for(int i=0;i<=count();i++)hidden.add(new PartPose(naga.position(),0,0));
+            poses=List.copyOf(hidden);previous=poses;
+        }
+        applyBody();NagaNetwork.sync(naga);
     }
     public void saveTail(CompoundTag tag) {
         tag.putBoolean("WonderlandNagaOpened",opened); tag.putBoolean("WonderlandNagaEnraged",enraged);
         tag.putBoolean("WonderlandNagaRageAnnounced",rageAnnounced); tag.putInt("WonderlandNagaSegments",count());
         ListTag damage = new ListTag(); for (float value : tail.damageSnapshot()) damage.add(FloatTag.valueOf(value));
         tag.put("WonderlandNagaDamage",damage);
+        tag.putBoolean("WonderlandNagaDismembered",dismembered);tag.putFloat("WonderlandNagaRemnantMaximum",completionMaximum);
     }
     public void loadTail(CompoundTag tag) {
         air.end();
         opened = tag.getBoolean("WonderlandNagaOpened"); enraged = tag.getBoolean("WonderlandNagaEnraged");
         rageAnnounced = tag.getBoolean("WonderlandNagaRageAnnounced");
+        dismembered=tag.getBoolean("WonderlandNagaDismembered");completionMaximum=Math.max(1,tag.getFloat("WonderlandNagaRemnantMaximum"));
         if (!tag.contains("WonderlandNagaSegments") && tag.contains("TwilightWonderlandTail")) {
             CompoundTag legacy = tag.getCompound("TwilightWonderlandTail");
             tag.putInt("WonderlandNagaSegments",legacy.contains("Count") ? legacy.getInt("Count") : 12);
@@ -558,24 +635,26 @@ public final class NagaCombat {
         action = NagaAction.IDLE; age = 0; recovering = reaction = false; lastRoot = null;
     }
     public Optional<Vec3> ray(int part, Vec3 from, Vec3 to) {
+        if(dismembered)return Optional.empty();
         if (part < 0 || part >= poses.size()) return Optional.empty();
         if(subterranean()&&poses.get(part).center().y<naga.getY()-1)return Optional.empty();
         var t = NagaDimensions.box(poses.get(part),part,false).raycast(new Vector3d(from.x,from.y,from.z),new Vector3d(to.x,to.y,to.z));
         return t.isPresent() ? Optional.of(from.lerp(to,t.getAsDouble())) : Optional.empty();
     }
     public void receive(long tick, int sequence, NagaAction action, int age, int count, List<PartPose> poses,
-                        boolean recovering, boolean enraged, Vec3 roarOrigin, double jaw,double fan) {
+                        boolean recovering, boolean enraged, Vec3 roarOrigin, double jaw,double fan,boolean dismembered) {
         if (tick <= lastServerTick) return;
         lastServerTick = tick; previous = this.poses; previousAction = this.action; previousAge = this.age; previousJaw = this.jaw;
         this.sequence = sequence; this.action = action; this.age = age; this.poses = List.copyOf(poses);
         this.recovering = recovering; this.enraged = enraged; this.roarOrigin = roarOrigin; this.jaw = jaw; receivedAt = naga.tickCount;
         this.previousFan=this.fan;this.fan=fan;
+        this.dismembered=dismembered;
         tail.restore(count,new float[12]); applyBody();
     }
     private void applyBody() {
         var parts = naga.getParts(); if (parts == null) return;
         for (int i = 0; i < parts.length; i++) if (parts[i] instanceof NagaSegment part) {
-            if (i >= count() || i+1 >= poses.size()) { if (part.getBbWidth() > 0) part.deactivate(); continue; }
+            if (dismembered||i >= count() || i+1 >= poses.size()) { if (part.getBbWidth() > 0) part.deactivate(); continue; }
             var p = poses.get(i+1);
             part.setPos(p.center().x,p.center().y-NagaDimensions.height(i+1),p.center().z);
             if (part.getBbWidth() == 0) part.activate();

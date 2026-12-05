@@ -2,6 +2,8 @@
   "block.twilight_wonderland.rabbit_portal": "Wonderland Portal",
   "block.twilight_wonderland.blood_portal": "Wonderland Portal",
   "entity.twilight_wonderland.resonant_scale": "Resonant Scale",
+  "entity.twilight_wonderland.naga_remnant": "Naga Remnant",
+  "boss.twilight_wonderland.naga_remnants": "Naga — %s remnants remain",
   "item.twilight_wonderland.drink_me": "Drink Me",
   "item.twilight_wonderland.eat_me": "Eat Me",
   "tooltip.twilight_wonderland.sen_change": "SEN %s",

@@ -97,8 +97,10 @@ tasks.named('test', Test) {
 }
 
 // Opt-in visual fixture, never included in a normal build or a user's existing world.
-if (providers.gradleProperty('nagaVisualTest').isPresent() || providers.gradleProperty('nagaTurnVisualTest').isPresent()) {
-    sourceSets.main.java.srcDir(providers.gradleProperty('nagaTurnVisualTest').isPresent()
+if (providers.gradleProperty('nagaVisualTest').isPresent() || providers.gradleProperty('nagaTurnVisualTest').isPresent()
+        || providers.gradleProperty('nagaSeverVisualTest').isPresent()) {
+    sourceSets.main.java.srcDir(providers.gradleProperty('nagaSeverVisualTest').isPresent()
+            ? 'src/nagaSeverVisualTest/java' : providers.gradleProperty('nagaTurnVisualTest').isPresent()
             ? 'src/nagaTurnVisualTest/java' : 'src/nagaRebuildVisualTest/java')
     minecraft.runs.named('client') {
         workingDir = layout.projectDirectory.dir('run-naga-client')

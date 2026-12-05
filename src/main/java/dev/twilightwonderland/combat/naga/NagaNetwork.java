@@ -16,9 +16,9 @@ import java.util.function.Supplier;
 /** Motion clocks and jaw sampling require matching client and server resources. */
 public final class NagaNetwork {
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(TwilightWonderland.MOD_ID, "naga"), () -> "12", "12"::equals, "12"::equals);
+            new ResourceLocation(TwilightWonderland.MOD_ID, "naga"), () -> "13", "13"::equals, "13"::equals);
     public record State(int id, UUID uuid, long tick, int sequence, NagaAction action, int age, int count,
-                        List<NagaCombat.PartPose> poses, boolean recovering, boolean enraged, Vec3 roarOrigin, double jaw,double fan) {
+                        List<NagaCombat.PartPose> poses, boolean recovering, boolean enraged, Vec3 roarOrigin, double jaw,double fan,boolean dismembered) {
         static void encode(State s, FriendlyByteBuf b) {
             b.writeVarInt(s.id); b.writeUUID(s.uuid); b.writeLong(s.tick); b.writeVarInt(s.sequence);
             b.writeEnum(s.action); b.writeVarInt(s.age); b.writeVarInt(s.count); b.writeBoolean(s.recovering);
@@ -26,6 +26,7 @@ public final class NagaNetwork {
             b.writeBoolean(s.enraged);
             b.writeFloat((float)s.jaw);
             b.writeFloat((float)s.fan);
+            b.writeBoolean(s.dismembered);
             b.writeDouble(s.roarOrigin.x); b.writeDouble(s.roarOrigin.y); b.writeDouble(s.roarOrigin.z);
             for (var p : s.poses) {
                 b.writeDouble(p.center().x); b.writeDouble(p.center().y); b.writeDouble(p.center().z);
@@ -39,8 +40,9 @@ public final class NagaNetwork {
             boolean enraged = b.readBoolean();
             double jaw = b.readFloat();
             double fan=b.readFloat();
+            boolean dismembered=b.readBoolean();
             Vec3 roarOrigin = new Vec3(b.readDouble(), b.readDouble(), b.readDouble());
-            if (count < 2 || count > 12 || size != count + 1 || age < 0 || age > action.duration
+            if (count < 0 || count > 12 || size != count + 1 || age < 0 || age > action.duration
                     || !Double.isFinite(roarOrigin.lengthSqr()) || !Double.isFinite(jaw)
                     ||!Double.isFinite(fan)||fan<0||fan>1)
                 throw new IllegalArgumentException("Invalid Naga state");
@@ -52,7 +54,7 @@ public final class NagaNetwork {
                     throw new IllegalArgumentException("Nonfinite Naga pose");
                 poses.add(new NagaCombat.PartPose(p, yaw, pitch));
             }
-            return new State(id, uuid, tick, sequence, action, age, count, poses, recovering, enraged, roarOrigin, jaw,fan);
+            return new State(id, uuid, tick, sequence, action, age, count, poses, recovering, enraged, roarOrigin, jaw,fan,dismembered);
         }
         static void handle(State packet, Supplier<NetworkEvent.Context> context) {
             context.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
@@ -66,7 +68,7 @@ public final class NagaNetwork {
     private static State state(Naga naga) {
         var c = ((NagaAccess) naga).twilightWonderland$combat();
         return new State(naga.getId(), naga.getUUID(), naga.level().getGameTime(), c.sequence(), c.action(),
-                c.age(), c.count(), c.poses(), c.recovering(), c.enraged(), c.roarOrigin(), c.jaw(),c.fan());
+                c.age(), c.count(), c.poses(), c.recovering(), c.enraged(), c.roarOrigin(), c.jaw(),c.fan(),c.dismembered());
     }
     public static void sync(Naga naga) { CHANNEL.send(PacketDistributor.TRACKING_ENTITY.with(() -> naga), state(naga)); }
     public static void send(ServerPlayer player, Naga naga) {
