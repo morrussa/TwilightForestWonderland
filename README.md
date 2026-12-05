@@ -18,6 +18,10 @@
 见 [原生转身接入与验证](docs/naga-turn-reference.md)。
 当前加入高耐久体节、骨骼／肌肉断面和残躯战斗：断扇尾会失去撒鳞，主躯干切断后
 成为无攻击能力的抽搐残躯，必须全部清理才完成 Boss，见 [娜迦断裂与残躯](docs/naga-dismemberment.md)。
+血液表现已改为贴地程序生成血浆，抽搐改为随机间隔；地形策略与庭院／坡道验证见
+[娜迦地形适应](docs/naga-terrain.md)。
+连续爬行、移动靶预测、出土保护和灾变 Boss 对战验证见
+[娜迦追击与持续攻击](docs/naga-ai-pressure.md)。
 这是为 Minecraft 设计的行为组合；原生怪猎状态机的研究另见
 [MHGURecomp 与绞蛇龙 AI](docs/naga-mhgu-ai-reference.md)。
 

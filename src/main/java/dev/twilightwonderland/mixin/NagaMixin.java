@@ -62,8 +62,21 @@ public abstract class NagaMixin extends Monster implements NagaAccess {
         if(naga.isRestrictionPointValid(level().dimension())){
             var home=naga.getRestrictionPoint().pos();
             cir.setReturnValue(Math.abs(entity.getX()-home.getX())<=46&&Math.abs(entity.getZ()-home.getZ())<=46
-                    &&entity.getY()>=home.getY()-7&&entity.getY()<=home.getY()+64);
+                    &&entity.getY()>=home.getY()-64&&entity.getY()<=home.getY()+64);
         }
+    }
+    @Inject(method="isMobWithinHomeArea",at=@At("HEAD"),cancellable=true,remap=false)
+    private void twilightWonderland$terrainHeight(Entity entity,CallbackInfoReturnable<Boolean> cir){
+        Naga naga=(Naga)(Object)this;
+        if(naga.isRestrictionPointValid(level().dimension())){
+            var home=naga.getRestrictionPoint().pos();
+            cir.setReturnValue(Math.abs(entity.getX()-home.getX())<=46&&Math.abs(entity.getZ()-home.getZ())<=46
+                    &&Math.abs(entity.getY()-home.getY())<=64);
+        }
+    }
+    @Redirect(method="customServerAiStep",at=@At(value="INVOKE",target="Ltwilightforest/entity/boss/Naga;getY()D"))
+    private double twilightWonderland$allowSlopeDescent(Naga naga){
+        return naga.isRestrictionPointValid(naga.level().dimension())?naga.getRestrictionPoint().pos().getY():naga.getY();
     }
     @Inject(method = "setSegmentsPerHealth", at = @At("HEAD"), cancellable = true, remap = false)
     private void twilightWonderland$segments(CallbackInfo ci) {
@@ -102,6 +115,9 @@ public abstract class NagaMixin extends Monster implements NagaAccess {
     private void twilightWonderland$noLegacyContact(Entity target, CallbackInfoReturnable<Boolean> cir) { cir.setReturnValue(false); }
     @Inject(method = "shouldDestroyAllBlocks", at = @At("HEAD"), cancellable = true, remap = false)
     private void twilightWonderland$noAttackGrief(CallbackInfoReturnable<Boolean> cir) { cir.setReturnValue(false); }
+    @Redirect(method = "customServerAiStep", at = @At(value = "INVOKE",
+            target = "Lnet/minecraftforge/event/ForgeEventFactory;getMobGriefingEvent(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/Entity;)Z"))
+    private boolean twilightWonderland$ownObstructionClearing(Level level, Entity entity) { return false; }
     @Inject(method = "hurt", at = @At("HEAD"),cancellable=true)
     private void twilightWonderland$beforeHit(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
         if(twilightWonderland$combat().dismembered()){cir.setReturnValue(false);return;}

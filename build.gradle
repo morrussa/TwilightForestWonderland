@@ -62,6 +62,14 @@ minecraft {
 }
 
 repositories {
+    if (providers.gradleProperty('nagaDuelTests').isPresent()) {
+        flatDir {
+            name = 'LocalNagaDuelMods'
+            dirs file(providers.gradleProperty('nagaDuelModDir').getOrElse('build/naga-duel-deps')),
+                    file(providers.gradleProperty('nagaDuelDependencyDir').getOrElse('build/naga-duel-deps'))
+            content { includeGroup('wonderland.duel') }
+        }
+    }
     mavenCentral()
     minecraft.mavenizer(it)
     maven fg.forgeMaven
@@ -98,13 +106,16 @@ tasks.named('test', Test) {
 
 // Opt-in visual fixture, never included in a normal build or a user's existing world.
 if (providers.gradleProperty('nagaVisualTest').isPresent() || providers.gradleProperty('nagaTurnVisualTest').isPresent()
-        || providers.gradleProperty('nagaSeverVisualTest').isPresent()) {
-    sourceSets.main.java.srcDir(providers.gradleProperty('nagaSeverVisualTest').isPresent()
+        || providers.gradleProperty('nagaSeverVisualTest').isPresent() || providers.gradleProperty('nagaTerrainVisualTest').isPresent()) {
+    sourceSets.main.java.srcDir(providers.gradleProperty('nagaTerrainVisualTest').isPresent()
+            ? 'src/nagaTerrainVisualTest/java' : providers.gradleProperty('nagaSeverVisualTest').isPresent()
             ? 'src/nagaSeverVisualTest/java' : providers.gradleProperty('nagaTurnVisualTest').isPresent()
             ? 'src/nagaTurnVisualTest/java' : 'src/nagaRebuildVisualTest/java')
     minecraft.runs.named('client') {
         workingDir = layout.projectDirectory.dir('run-naga-client')
         args '--quickPlaySingleplayer', 'naga-validation', '--width', '1280', '--height', '800'
+        if(providers.gradleProperty('nagaTerrainScenario').isPresent())
+            systemProperty 'wonderland.terrainScenario', providers.gradleProperty('nagaTerrainScenario').get()
     }
 }
 
@@ -209,13 +220,32 @@ tasks.withType(JavaCompile).configureEach {
 // IntelliJ no longer downloads javadocs and sources by default, this tells Gradle to force IntelliJ to do it.
 idea.module { downloadJavadoc = downloadSources = true }
 
+// Local third-party JARs are used only in the opt-in Boss duel fixture.
+if (providers.gradleProperty('nagaDuelTests').isPresent()) {
+    dependencies {
+        // Forge 1.20 uses dotted owners and separate members, not the pre-1.6.4 AT syntax.
+        // Its DamageSources *() wildcard is rejected by Renamer 2.2.3; Forge accepts the original AT.
+        runtimeOnly renamer.dependency('wonderland.duel:L_Enders_Cataclysm:3.31') { accessTransformers.set(false) }
+        runtimeOnly renamer.dependency('wonderland.duel:curios-forge:5.14.1+1.20.1') { legacyAccessTransformers.set(false) }
+        runtimeOnly renamer.dependency('wonderland.duel:lionfishapi:3.0') { legacyAccessTransformers.set(false) }
+    }
+}
+
 // Integration tests are only compiled for an explicitly requested GameTest run.
 if (providers.gradleProperty('enableGameTests').isPresent()) {
     def gameTestDirectory = providers.gradleProperty('gameTestDir').orElse('run-gametest').get()
-    sourceSets.main.java.srcDir(providers.gradleProperty('senGameTests').isPresent() ? 'src/senGameTest/java'
+    sourceSets.main.java.srcDir(providers.gradleProperty('nagaDuelTests').isPresent() ? 'src/nagaDuelGameTest/java'
+            : providers.gradleProperty('nagaPressureTests').isPresent() ? 'src/nagaPressureGameTest/java'
+            : providers.gradleProperty('nagaTerrainTests').isPresent() ? 'src/nagaTerrainGameTest/java'
+            : providers.gradleProperty('senGameTests').isPresent() ? 'src/senGameTest/java'
             : providers.gradleProperty('nagaGameTests').isPresent() ? 'src/nagaRebuildGameTest/java' : 'src/gameTest/java')
     minecraft.runs.named('gameTestServer') {
         workingDir = layout.projectDirectory.dir(gameTestDirectory)
+        if (providers.gradleProperty('nagaDuelTests').isPresent()) {
+            systemProperty 'wonderland.duelReport', layout.buildDirectory.file('verification/naga-duel/gametest.json').get().asFile.absolutePath
+        }
+        systemProperty 'wonderland.terrainReport', layout.buildDirectory.file('verification/naga-terrain/gametest.json').get().asFile.absolutePath
+        systemProperty 'wonderland.pressureReport', layout.buildDirectory.file('verification/naga-pressure/gametest.json').get().asFile.absolutePath
     }
     tasks.register('prepareGameTestStructure', Copy) {
         from('src/gameTest/structures')

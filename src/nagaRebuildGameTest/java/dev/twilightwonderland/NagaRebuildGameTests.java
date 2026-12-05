@@ -151,6 +151,53 @@ public final class NagaRebuildGameTests {
         shield.discard(); n.discard(); h.succeed();
     }
     @GameTest(template = "empty", timeoutTicks = 100)
+    public static void damageFlinchGraceStillAllowsRealShieldCounter(GameTestHelper h) {
+        Naga n=spawn(h); var c=combat(n); Cow cow=target(h,n,4.5);
+        h.assertTrue(c.start(NagaAction.BITE),"Initial attack");
+        c.onHeadDamage(10);
+        h.assertTrue(c.recovering(),"Initial heavy hit flinches");
+        for(int tick=0;tick<NagaAction.STAGGER.duration/2;tick++)c.updateBody();
+        h.assertTrue(!c.busy()&&c.restTicks()==16,"Ordinary damage recoil returns control without the long shield punish");
+        Zombie shield=EntityType.ZOMBIE.create(h.getLevel());shield.setNoAi(true);
+        shield.setPos(n.position().add(0,0,4.5));
+        shield.setItemSlot(EquipmentSlot.OFFHAND,new ItemStack(Items.SHIELD));
+        h.getLevel().addFreshEntity(shield);shield.startUsingItem(InteractionHand.OFF_HAND);
+        for(int tick=0;tick<8;tick++)shield.tick();
+        face(shield,c.poses().get(0).center(),false);
+        n.setTarget(shield);cow.discard();
+        h.assertTrue(c.start(NagaAction.BITE),"Can retaliate after damage flinch");
+        c.onHeadDamage(10);
+        h.assertTrue(c.action()==NagaAction.BITE,"Damage flinches cannot chain indefinitely");
+        float health=shield.getHealth();
+        for(int tick=0;tick<NagaAction.BITE.activeEnd&&!c.recovering();tick++)c.updateBody();
+        h.assertTrue(c.recovering()&&shield.getHealth()==health,"Shield bypasses damage-flinch grace");
+        shield.discard();n.discard();h.succeed();
+    }
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void halfHealthAtMeleeRangeDefersTheSecondRoar(GameTestHelper h) {
+        Naga n=spawn(h);Cow cow=target(h,n,4.5);alreadyOpened(n);var c=combat(n);
+        n.setHealth(n.getMaxHealth()*.49F);
+        c.tickDecision();
+        h.assertTrue(c.enraged(),"Half health changes pacing immediately");
+        h.assertTrue(c.action()!=NagaAction.ROAR&&c.busy(),"A nearby enemy gets an attack or pursuit before the phase announcement");
+        cow.discard();n.discard();h.succeed();
+    }
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void burrowAndEmergencePreserveTheArenaFloor(GameTestHelper h) {
+        Naga n=spawn(h);Cow cow=target(h,n,10);var c=combat(n);
+        BlockPos origin=n.blockPosition();
+        h.getLevel().getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_MOBGRIEFING).set(true,h.getLevel().getServer());
+        burrowToLaunch(h,n,cow);
+        int budget=NagaAction.AIR_HUNT.duration+NagaAction.EMERGE.duration+8;
+        for(int tick=0;tick<budget;tick++)c.updateBody();
+        h.assertTrue(!c.subterranean()&&NagaTerrain.clear(n,c.poses(),true),"Entire body must finish emergence on a safe footprint");
+        for(int x=-35;x<=35;x++)for(int z=-35;z<=45;z++)
+            h.assertTrue(h.getLevel().getBlockState(origin.offset(x,-1,z)).is(Blocks.STONE),
+                    "Emergence cannot destroy the floor, even with mobGriefing enabled");
+        h.assertTrue(!n.noPhysics&&!n.isNoGravity(),"Restore ordinary physics on exit");
+        cow.discard();n.discard();h.succeed();
+    }
+    @GameTest(template = "empty", timeoutTicks = 100)
     public static void severingPersistsAndRemovesHitboxes(GameTestHelper h) {
         Naga n = spawn(h); var c = combat(n);
         n.invulnerableTime = 0;
@@ -334,7 +381,7 @@ public final class NagaRebuildGameTests {
         for(int i=0;i<90;i++)c.updateBody();
         h.assertTrue(c.aim().distanceTo(locked)<.001,"Contact must not magnetically follow a dodge");
         h.assertTrue(cow.getHealth()==500,"A committed bite must miss a lateral dodge");
-        h.assertTrue(c.restTicks()>=42,"Whiff exposes a punish window");
+        h.assertTrue(c.restTicks()>=24,"Whiff exposes a punish window");
         cow.discard();n.discard();h.succeed();
     }
     @GameTest(template = "empty", timeoutTicks = 120)
@@ -415,11 +462,13 @@ public final class NagaRebuildGameTests {
         cow.discard();n.discard();h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=100)
-    public static void nativeTurnChoiceFollowsTheSideAndSurvivesTargetLoss(GameTestHelper h){
+    public static void groundPursuitSkipsCoilingAndNativeTurnSurvivesTargetLoss(GameTestHelper h){
         Naga n=spawn(h);Cow cow=target(h,n,8);alreadyOpened(n);var c=combat(n);
         cow.setPos(c.anchor().add(NagaRig.forward(-135).scale(16)).add(0,0,0));
         c.tickDecision();
-        h.assertTrue(c.action()==NagaAction.TURN_LEFT,"Left-side target must choose the left source chain");
+        h.assertTrue(c.action()==NagaAction.ADVANCE,"An open route starts continuous travel, not a seven-second coil turn");
+        c.cancel();
+        h.assertTrue(c.start(NagaAction.TURN_LEFT),"Native left turn remains available when explicitly committed");
         for(int i=0;i<60;i++)c.updateBody();
         n.setTarget(null);
         for(int i=60;i<144;i++){c.tickDecision();c.updateBody();}
@@ -575,9 +624,47 @@ public final class NagaRebuildGameTests {
         for(int i=0;i<100;i++)c.updateBody();
         h.assertTrue(!c.start(NagaAction.SCATTER)&&!c.start(NagaAction.TAIL),"Lost fan cannot scatter or sweep");
         h.assertTrue(c.start(NagaAction.BITE),"Head combat survives an ordinary fan cut");
-        h.assertTrue(h.getLevel().getEntitiesOfClass(AreaEffectCloud.class,n.getBoundingBox().inflate(40)).stream()
-                .anyMatch(cloud->cloud.getDuration()>100),"The burst leaves lingering ground haze");
+        h.assertTrue(!h.getLevel().getEntitiesOfClass(NagaBloodStain.class,n.getBoundingBox().inflate(40)).isEmpty(),
+                "The burst leaves a procedural ground blood stain");
         cow.discard();n.discard();h.succeed();
+    }
+    @GameTest(template="empty",timeoutTicks=100)
+    public static void bloodStainUsesGroundHeightsWithoutAnEffectCloud(GameTestHelper h){
+        Naga n=spawn(h);var level=h.getLevel();Vec3 at=n.position().add(10,0,10);
+        for(int dx=0;dx<4;dx++)for(int dz=-3;dz<=3;dz++)
+            level.setBlock(BlockPos.containing(at.x+dx,80,at.z+dz),Blocks.STONE.defaultBlockState(),2);
+        NagaSeverEffects.burst(level,at.add(0,4,0));
+        var stains=level.getEntitiesOfClass(NagaBloodStain.class,new net.minecraft.world.phys.AABB(at,at).inflate(8));
+        h.assertTrue(stains.size()==1,"One pooled stain, no individual particle entities");
+        var stain=stains.get(0);int low=0,high=0;
+        for(int i=0;i<NagaBloodStain.GRID*NagaBloodStain.GRID;i++){
+            double y=stain.height(i)+stain.getY();
+            if(Math.abs(y-80.018)<.01)low++;
+            if(Math.abs(y-81.018)<.01)high++;
+        }
+        h.assertTrue(low>0&&high>0,"The same splat must follow both terrace heights");
+        h.assertTrue(level.getEntitiesOfClass(AreaEffectCloud.class,new net.minecraft.world.phys.AABB(at,at).inflate(8)).isEmpty(),
+                "Blood is a texture, not a lingering cloud");
+        h.assertTrue(!stain.isPickable(),"Blood cannot intercept attacks");
+        CompoundTag saved=new CompoundTag();stain.saveWithoutId(saved);
+        var restored=NagaEntities.BLOOD_STAIN.get().create(level);restored.load(saved);
+        for(int i=0;i<NagaBloodStain.GRID*NagaBloodStain.GRID;i++)
+            h.assertTrue(Double.compare(stain.height(i),restored.height(i))==0,"Surface projection survives save/load");
+        stain.discard();n.discard();h.succeed();
+    }
+    @GameTest(template="empty",timeoutTicks=100)
+    public static void terrainRecoveryOnlyClearsCourtyardDecorationsAboveTheFloor(GameTestHelper h){
+        Naga n=spawn(h);n.setRestrictionPoint(GlobalPos.of(n.level().dimension(),n.blockPosition()));
+        BlockPos inside=n.blockPosition().offset(8,2,0),floor=n.blockPosition().offset(8,-1,0),
+                outer=n.blockPosition().offset(40,2,0),chest=n.blockPosition().offset(9,2,0),stone=n.blockPosition().offset(10,2,0);
+        var level=h.getLevel();
+        for(var p:new BlockPos[]{inside,floor,outer})level.setBlock(p,twilightforest.init.TFBlocks.ETCHED_NAGASTONE.get().defaultBlockState(),2);
+        level.setBlock(chest,Blocks.CHEST.defaultBlockState(),2);level.setBlock(stone,Blocks.STONE.defaultBlockState(),2);
+        h.assertTrue(NagaTerrain.breakableObstruction(n,inside),"Inner courtyard decoration can be cleared");
+        h.assertTrue(!NagaTerrain.breakableObstruction(n,floor)&&!NagaTerrain.breakableObstruction(n,outer)
+                        &&!NagaTerrain.breakableObstruction(n,chest)&&!NagaTerrain.breakableObstruction(n,stone),
+                "Floors, courtyard perimeter, containers and ordinary stone remain intact");
+        n.discard();h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=160)
     public static void middleCutAndRecutRequireEveryRemnantToDieBeforeBossCompletion(GameTestHelper h){

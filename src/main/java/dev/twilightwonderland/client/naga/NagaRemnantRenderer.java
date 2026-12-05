@@ -27,7 +27,7 @@ public final class NagaRemnantRenderer extends GeoEntityRenderer<NagaRemnant> {
                     bone.setPosX((float)(-p.x*16+bone.getPivotX()));bone.setPosY((float)(p.y*16-bone.getPivotY()));bone.setPosZ((float)(p.z*16-bone.getPivotZ()));
                     bone.setRotX((float)Math.toRadians(pose.pitch()));bone.setRotY((float)Math.toRadians(-pose.yaw()));bone.setRotZ(0);
                 }
-                getBone("jaw").ifPresent(b->b.setRotX((float)Math.toRadians(12+4*Math.sin((e.tickCount+state.getPartialTick())*.4))));
+                getBone("jaw").ifPresent(b->b.setRotX((float)Math.toRadians(e.jawMotion())));
                 getBone("tail_fan").ifPresent(b->b.setRotX((float)Math.toRadians(13)));
             }
         });shadowRadius=0;

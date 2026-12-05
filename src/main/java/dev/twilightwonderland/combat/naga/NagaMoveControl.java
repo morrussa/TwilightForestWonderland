@@ -3,7 +3,7 @@ package dev.twilightwonderland.combat.naga;
 import net.minecraft.world.entity.ai.control.MoveControl;
 import twilightforest.entity.boss.Naga;
 
-/** Source root motion owns travel. Vanilla navigation cannot slide the model during a clip. */
+/** The combat controller owns source motion and crawling; vanilla navigation cannot slide either. */
 public final class NagaMoveControl extends MoveControl {
     private final Naga naga;
     public NagaMoveControl(Naga naga) { super(naga); this.naga = naga; }

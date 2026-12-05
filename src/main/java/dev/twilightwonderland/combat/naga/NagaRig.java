@@ -11,7 +11,10 @@ import java.util.List;
  */
 public final class NagaRig {
     public static final double LINK = 3;
-    @FunctionalInterface public interface Surface { double height(double x, double z); }
+    @FunctionalInterface public interface Surface {
+        double height(double x,double z);
+        default double support(double x,double z,double rx,double rz){return height(x,z);}
+    }
     private NagaRig() {}
     public static Vec3 forward(float yaw) {
         double r = Math.toRadians(yaw);
@@ -55,7 +58,7 @@ public final class NagaRig {
         }
         return fit(points, rotate(frame.head(), yaw), surface);
     }
-    private static List<NagaCombat.PartPose> fit(List<Vec3> points, Vec3 look, Surface surface) {
+    static List<NagaCombat.PartPose> fit(List<Vec3> points, Vec3 look, Surface surface) {
         double[] floors = new double[points.size()];
         for (int i = 0; i < floors.length; i++) {
             floors[i] = surface.height(points.get(i).x, points.get(i).z);
@@ -63,21 +66,97 @@ public final class NagaRig {
         }
         // Preserve the source lateral path and smooth the belly, including tilted cube clearance.
         for (int pass = 0; pass < 10; pass++) {
+            boolean adjusted = false;
             var oriented = orient(points, look);
             for (int i = 0; i < points.size(); i++) {
                 Vec3 p = points.get(i);
-                double bottom = NagaDimensions.box(oriented.get(i), i, false).boundsMin().y;
-                double floor = floors[i];
-                if (bottom < floor + .035) points.set(i, p.add(0, floor + .035 - bottom, 0));
+                var box=NagaDimensions.box(oriented.get(i),i,false);
+                double bottom = box.boundsMin().y;
+                double floor = surface.support(p.x,p.z,(box.boundsMax().x-box.boundsMin().x)/2,
+                        (box.boundsMax().z-box.boundsMin().z)/2);
+                if(!Double.isFinite(floor))return List.of();
+                floors[i]=floor;
+                if (bottom < floor + .119) {
+                    points.set(i, p.add(0, floor + .12 - bottom, 0));
+                    adjusted = true;
+                }
             }
+            // Distribute an uphill contact to adjacent joints instead of stretching one link.
+            for(int i=1;i<points.size();i++){
+                Vec3 a=points.get(i-1),b=points.get(i);
+                double horizontal=a.subtract(b).horizontalDistance();
+                double vertical=Math.sqrt(Math.max(.25,3.8*3.8-horizontal*horizontal));
+                if(a.y-b.y>vertical){
+                    points.set(i,new Vec3(b.x,a.y-vertical,b.z));
+                    adjusted = true;
+                }else if(b.y-a.y>vertical){
+                    points.set(i-1,new Vec3(a.x,b.y-vertical,a.z));
+                    adjusted = true;
+                }
+            }
+            if (!adjusted) break;
         }
         var fitted = orient(points, look);
         double clearance = Double.POSITIVE_INFINITY;
         for (int i = 0; i < fitted.size(); i++)
             clearance = Math.min(clearance, NagaDimensions.box(fitted.get(i),i,false).boundsMin().y - floors[i]);
         // A final rigid contact correction cannot change any joint angle or stretch the spine.
-        double contactShift = .04 - clearance;
+        double contactShift = Math.max(0,.04 - clearance);
         return fitted.stream().map(p -> new NagaCombat.PartPose(p.center().add(0,contactShift,0),p.yaw(),p.pitch())).toList();
+    }
+    /** Retarget source neck movement on the current spine, anchored at its rear joints. */
+    static List<NagaCombat.PartPose> stanceAction(List<NagaCombat.PartPose> start, NagaAction action,
+                                                  int age, float yaw, Surface surface, Vec3 aim) {
+        return stanceAction(start,action,age,yaw,surface,aim,1);
+    }
+    static List<NagaCombat.PartPose> stanceAction(List<NagaCombat.PartPose> start, NagaAction action,
+                                                  int age, float yaw, Surface surface, Vec3 aim,double amplitude) {
+        if (age <= 0 || age >= action.duration) return start;
+        int entry = NagaSourceMotion.entry(action), end = NagaSourceMotion.sourceEnd(action);
+        var base = NagaSourceMotion.frame(action, entry);
+        var frame = NagaSourceMotion.frame(action, age);
+        boolean bite = action == NagaAction.BITE || action == NagaAction.DOUBLE_BITE;
+        if (bite) {
+            // Bias the active neck toward the target at contact, then ease back to this stance.
+            var contact = NagaSourceMotion.frame(action, action.activeStart + 5);
+            Vec3 expected = start.get(0).center().add(rotate(contact.points().get(0).subtract(base.points().get(0)), yaw).scale(.7*amplitude));
+            Vec3 correction = aim.subtract(expected);
+            Vec3 flat = correction.multiply(1, 0, 1);
+            if (flat.lengthSqr() > 3.5 * 3.5) flat = flat.normalize().scale(3.5);
+            correction = flat.add(0, Mth.clamp(correction.y, -1.6, 2.2), 0);
+            return stanceFrame(start, action, age, yaw, surface, base, frame, correction,amplitude);
+        }
+        return stanceFrame(start, action, age, yaw, surface, base, frame, Vec3.ZERO,1);
+    }
+
+    private static List<NagaCombat.PartPose> stanceFrame(List<NagaCombat.PartPose> start, NagaAction action,
+                                                          int age, float yaw, Surface surface,
+                                                          NagaSourceMotion.Frame base, NagaSourceMotion.Frame frame,
+                                                          Vec3 correction,double amplitude) {
+        int entry = NagaSourceMotion.entry(action), end = NagaSourceMotion.sourceEnd(action);
+        double fade = age > end ? 1 - smooth((age - end) / (double) Math.max(1, action.duration - end)) : 1;
+        double track = action.activeStart < 0 ? 0
+                : smooth((age - entry) / (double) Math.max(1, action.activeStart - entry))
+                * (1 - smooth((age - action.lastActiveTick()) / 16.0));
+        int fixed = Math.min(7, start.size() - 1);
+        var points = new ArrayList<>(start.stream().map(NagaCombat.PartPose::center).toList());
+        for (int i = fixed - 1; i >= 0; i--) {
+            double weight = 1 - i / (double) fixed;
+            Vec3 delta = rotate(frame.points().get(i).subtract(base.points().get(i)), yaw);
+            Vec3 desired = points.get(i).add(delta.scale(.7 * amplitude * weight * fade))
+                    .add(correction.scale(track * weight * weight));
+            Vec3 joint = points.get(i + 1);
+            Vec3 link = desired.subtract(joint);
+            double length = link.length();
+            if (length > 3.65) desired = joint.add(link.scale(3.65 / length));
+            else if (length < 2.15) desired = joint.add((length > .01 ? link.normalize() : forward(yaw)).scale(2.15));
+            points.set(i, desired);
+        }
+        var head = start.get(0);
+        Vec3 neutral = forward(head.yaw()).scale(Math.cos(Math.toRadians(head.pitch())))
+                .add(0, -Math.sin(Math.toRadians(head.pitch())), 0);
+        Vec3 look = neutral.lerp(rotate(frame.head(), yaw), smooth(age / (double) Math.max(1, entry)) * fade);
+        return fit(points, look, surface);
     }
     public static List<NagaCombat.PartPose> idle(Vec3 root, float yaw, int count, double age, Surface surface) {
         return fromFrame(NagaSourceMotion.idle(age), root, yaw, count, 0, surface);
@@ -118,6 +197,8 @@ public final class NagaRig {
             Vec3 expected = origin.add(rotate(contact.points().get(0),yaw));
             Vec3 correction = aim.subtract(expected).multiply(1,0,1);
             if (correction.length() > 2.25) correction = correction.normalize().scale(2.25);
+            var contactPose=fromFrame(contact,origin,yaw,start.size()-1,rootScale,surface);
+            if(!contactPose.isEmpty())correction=correction.add(0,Mth.clamp(aim.y+1.3-contactPose.get(0).center().y,-2,2),0);
             double weight = smooth((age-entry)/Math.max(1,action.activeStart-entry));
             if (age > action.lastActiveTick()) weight *= 1-smooth((age-action.lastActiveTick())/14);
             List<Vec3> points = new ArrayList<>();

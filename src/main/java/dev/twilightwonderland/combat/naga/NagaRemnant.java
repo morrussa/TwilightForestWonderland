@@ -30,6 +30,8 @@ public final class NagaRemnant extends Monster implements GeoEntity {
     private List<NagaCombat.PartPose> initial=List.of(),poses=List.of(),previous=List.of();
     private double[] floors=new double[0];
     private long started;
+    private long twitchSeed;
+    private NagaSpasm spasms=new NagaSpasm(0);
     public NagaRemnant(EntityType<? extends NagaRemnant> type,Level level){
         super(type,level);setNoAi(true);setNoGravity(true);setPersistenceRequired();xpReward=0;
     }
@@ -49,13 +51,16 @@ public final class NagaRemnant extends Monster implements GeoEntity {
     public UUID encounter(){return owner;}
     public List<NagaCombat.PartPose> poses(){return poses;}
     public List<NagaCombat.PartPose> renderPoses(float partial){return NagaCombat.interpolate(previous,poses,partial);}
+    public double jawMotion(){return 12+spasms.offset(Math.max(0,level().getGameTime()-started),first).length()*18;}
     public static NagaRemnant spawn(ServerLevel level,UUID owner,int first,int last,List<NagaCombat.PartPose> shape,
                                     boolean front,boolean back,float health,float threshold){
         if(first>last||shape.size()!=last-first+1)return null;
         NagaRemnant part=NagaEntities.REMNANT.get().create(level);
         if(part==null)return null;
         part.owner=owner;part.first=first;part.last=last;part.frontCut=front;part.backCut=back;part.threshold=threshold;
-        part.started=level.getGameTime();part.initial=List.copyOf(shape);part.poses=shape;part.previous=shape;part.initialized=true;
+        part.started=level.getGameTime();part.twitchSeed=part.getUUID().getLeastSignificantBits();
+        part.spasms=new NagaSpasm(part.twitchSeed);
+        part.initial=List.copyOf(shape);part.poses=shape;part.previous=shape;part.initialized=true;
         part.floors=new double[shape.size()];
         Entity encounterOwner=level.getEntity(owner);
         double surfaceReference=encounterOwner==null?shape.get(0).center().y:encounterOwner.getY();
@@ -73,7 +78,7 @@ public final class NagaRemnant extends Monster implements GeoEntity {
     }
     private CompoundTag shapeTag(){
         CompoundTag tag=new CompoundTag();tag.putInt("First",first);tag.putInt("Last",last);tag.putBoolean("Front",frontCut);tag.putBoolean("Back",backCut);
-        tag.putLong("Started",started);ListTag points=new ListTag();
+        tag.putLong("Started",started);tag.putLong("TwitchSeed",twitchSeed);ListTag points=new ListTag();
         for(int i=0;i<initial.size();i++){
             var p=initial.get(i);CompoundTag row=new CompoundTag();row.putDouble("X",p.center().x);row.putDouble("Y",p.center().y);row.putDouble("Z",p.center().z);
             row.putFloat("Yaw",p.yaw());row.putFloat("Pitch",p.pitch());row.putDouble("Floor",floors[i]);points.add(row);
@@ -83,6 +88,8 @@ public final class NagaRemnant extends Monster implements GeoEntity {
     private void readShape(CompoundTag tag){
         first=Math.max(0,Math.min(12,tag.getInt("First")));last=Math.max(first,Math.min(12,tag.getInt("Last")));
         frontCut=tag.getBoolean("Front");backCut=tag.getBoolean("Back");started=tag.getLong("Started");
+        twitchSeed=tag.contains("TwitchSeed")?tag.getLong("TwitchSeed"):started^first*137L;
+        spasms=new NagaSpasm(twitchSeed);
         var rows=tag.getList("Points",10);if(rows.size()!=last-first+1)return;
         List<NagaCombat.PartPose> points=new ArrayList<>();floors=new double[rows.size()];
         for(int i=0;i<rows.size();i++){var p=rows.getCompound(i);Vec3 pos=new Vec3(p.getDouble("X"),p.getDouble("Y"),p.getDouble("Z"));
@@ -103,8 +110,7 @@ public final class NagaRemnant extends Monster implements GeoEntity {
             var p=initial.get(i);
             double heightToGround=floors[i]+NagaDimensions.height(first+i)-p.center().y;
             double settle=Math.copySign(Math.min(Math.abs(heightToGround),.025*age*age),heightToGround);
-            double phase=age*.55+(first+i)*1.25;double strength=.08+.07*Math.pow(Math.sin(age*.06),2);
-            points.add(new Vec3(p.center().x+Math.sin(phase)*strength,p.center().y+settle+Math.max(0,Math.sin(phase))*.12,p.center().z+Math.cos(phase*.9)*strength));
+            points.add(p.center().add(0,settle,0).add(spasms.offset((long)age,first+i)));
         }
         Vec3 look=points.size()>1?points.get(0).subtract(points.get(1)).multiply(1,0,1):NagaRig.forward(initial.get(0).yaw());
         poses=NagaRig.orient(points,look);setPos(poses.get(0).center());updateBounds();

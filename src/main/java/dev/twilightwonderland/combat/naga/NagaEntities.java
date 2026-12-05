@@ -21,6 +21,9 @@ public final class NagaEntities {
     public static final RegistryObject<EntityType<NagaRemnant>> REMNANT=ENTITIES.register("naga_remnant",
             ()->EntityType.Builder.<NagaRemnant>of(NagaRemnant::new,MobCategory.MONSTER).sized(3,2.5F)
                     .clientTrackingRange(12).updateInterval(1).build("twilight_wonderland:naga_remnant"));
+    public static final RegistryObject<EntityType<NagaBloodStain>> BLOOD_STAIN=ENTITIES.register("naga_blood",
+            ()->EntityType.Builder.<NagaBloodStain>of(NagaBloodStain::new,MobCategory.MISC).sized(6,.1F)
+                    .clientTrackingRange(10).updateInterval(20).build("twilight_wonderland:naga_blood"));
     @SubscribeEvent public static void attributes(EntityAttributeCreationEvent event){event.put(REMNANT.get(),NagaRemnant.attributes().build());}
     private NagaEntities() {}
 }

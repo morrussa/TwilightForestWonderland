@@ -36,6 +36,11 @@ class NagaAirPathTest {
         for(int z:new int[]{2,5,9})assertTrue(NagaAirPath.sweptMouth(from,to,new AABB(-.3,8,z-.3,.3,11,z+.3)));
         assertFalse(NagaAirPath.sweptMouth(from,to,new AABB(5,8,2,6,10,3)));
     }
+    @Test void aBeautifulArcThatMissesThePrimaryIsNotAnAttackPlan(){
+        var groundTarget=new NagaAirPath.Target(new Vec3(0,.7,18),Vec3.ZERO,.3,true);
+        assertTrue(NagaAirPath.select(Vec3.ZERO,List.of(groundTarget),(x,z)->0,p->true,1).isEmpty(),
+                "Do not repeatedly jump over a ground target just because the path is clear");
+    }
     @Test void onlySustainedFlightOverridesRepetitionAndCooldown(){
         var memory=new NagaAirMemory();var tactics=new NagaTactics();
         for(int i=0;i<15;i++)memory.tick(true);

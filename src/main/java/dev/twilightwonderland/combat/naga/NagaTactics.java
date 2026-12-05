@@ -52,11 +52,11 @@ public final class NagaTactics {
         beforeLast = last; last = action;
         int rest = switch (action) {
             case SCATTER -> 240;
-            case CHARGE -> 140;
-            case TAIL -> 75;
+            case CHARGE -> 100;
+            case TAIL -> 50;
             case RESONATE -> 100;
             case BURROW -> 500;
-            default -> 42;
+            default -> 8;
         };
         cooldowns.put(action, action.duration + rest);
     }
@@ -66,11 +66,11 @@ public final class NagaTactics {
         if (interrupted || action == NagaAction.STAGGER) { exertion = 0; return 40; }
         if (action == NagaAction.ROAR) { exertion = 0; return 32; }
         exertion += action == NagaAction.CHARGE || action == NagaAction.RESONATE ? 2 : 1;
-        if (exertion >= (enraged ? 5 : 4)) { exertion = 0; return 64; }
+        if (exertion >= (enraged ? 5 : 4)) { exertion = 0; return 36; }
         return switch (action) {
-            case CHARGE -> 42;
-            case RESONATE -> 34;
-            default -> enraged ? 16 : 26;
+            case CHARGE -> 32;
+            case RESONATE -> 20;
+            default -> enraged ? 8 : 12;
         };
     }
 }

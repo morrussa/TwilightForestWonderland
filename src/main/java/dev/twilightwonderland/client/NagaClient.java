@@ -4,6 +4,7 @@ import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.client.naga.NagaGeoRenderer;
 import dev.twilightwonderland.client.naga.ResonantScaleRenderer;
 import dev.twilightwonderland.client.naga.NagaRemnantRenderer;
+import dev.twilightwonderland.client.naga.NagaBloodRenderer;
 import dev.twilightwonderland.combat.naga.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.ThrownItemRenderer;
@@ -31,6 +32,7 @@ public final class NagaClient {
             event.registerEntityRenderer(TFEntities.NAGA.get(), NagaGeoRenderer::new);
             event.registerEntityRenderer(NagaEntities.SCALE.get(), ResonantScaleRenderer::new);
             event.registerEntityRenderer(NagaEntities.REMNANT.get(), NagaRemnantRenderer::new);
+            event.registerEntityRenderer(NagaEntities.BLOOD_STAIN.get(),NagaBloodRenderer::new);
         }
     }
 }

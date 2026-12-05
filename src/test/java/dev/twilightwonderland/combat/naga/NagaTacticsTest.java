@@ -29,8 +29,8 @@ class NagaTacticsTest {
     @Test void shieldBreakAndExertionAlwaysOfferAPunishWindow() {
         var tactics = new NagaTactics();
         assertEquals(40, tactics.recovery(NagaAction.BITE, true, true));
-        assertEquals(42, tactics.recovery(NagaAction.CHARGE, false, false));
-        assertEquals(64, tactics.recovery(NagaAction.RESONATE, false, false));
+        assertEquals(32, tactics.recovery(NagaAction.CHARGE, false, false));
+        assertEquals(36, tactics.recovery(NagaAction.RESONATE, false, false));
         assertTrue(tactics.recovery(NagaAction.BITE, false, true) < tactics.recovery(NagaAction.BITE, false, false));
     }
 }
