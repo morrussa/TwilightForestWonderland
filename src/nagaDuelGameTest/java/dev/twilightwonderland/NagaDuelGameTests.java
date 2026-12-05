@@ -88,6 +88,12 @@ public final class NagaDuelGameTests {
             helper.runAtTickTime(tick, () -> {
                 if (score.resolvedAt >= 0) return;
                 score.actions.merge(combat.action(), 1, Integer::sum);
+                if(Boolean.getBoolean("wonderland.traceDuel")&&combat.action()==NagaAction.AIR_HUNT&&combat.age()%6==0){
+                    var path=combat.air().path();var head=combat.poses().get(0);
+                    System.out.println("NAGA_DUEL_ARC "+id+" tick="+time+" age="+combat.age()+" head="+head.center()
+                            +" quarry="+boss.position()+" health="+boss.getHealth()+" captured="+combat.air().capturedCount()
+                            +" countered="+combat.air().countered()+" velocity="+boss.getDeltaMovement()+" "+combat.air().planStatus());
+                }
                 if (combat.action() == NagaAction.ADVANCE)
                     score.groundTravel += score.position.subtract(naga.position()).horizontalDistance();
                 score.position = naga.position();

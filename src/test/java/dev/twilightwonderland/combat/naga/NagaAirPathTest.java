@@ -15,9 +15,23 @@ class NagaAirPathTest {
         for(int i=0;i<=path.flightTicks();i++){
             closest=Math.min(closest,path.at(i/(double)path.flightTicks()).distanceTo(target.center().add(target.velocity().scale(18+i))));
             var body=path.body(i/(double)path.flightTicks(),12);
-            for(int p=1;p<13;p++)assertEquals(3,body.get(p).center().distanceTo(body.get(p-1).center()),1e-7);
+            for(int p=1;p<13;p++){
+                double chord=body.get(p).center().distanceTo(body.get(p-1).center());
+                assertTrue(chord>2&&chord<3.03,"Arc distance may compress the chord at bends, never separate it: "+chord);
+            }
         }
         assertTrue(closest<2.5,"The selected diagonal must intercept predicted movement");
+    }
+    @Test void wormLeapBreaksOutGlidesAndDivesWithoutATangentSeam(){
+        var path=new NagaAirPath(new Vec3(0,1.5,0),new Vec3(0,1.5,28),9,2,44);
+        assertTrue(path.at(.23).y>path.at(.05).y+4);
+        assertEquals(path.at(.34).y,path.at(.57).y,1e-7,"The crest is a forward glide, not a ballistic peak");
+        assertTrue(path.at(.71).y>path.at(.96).y+4);
+        for(double join:new double[]{0,1}){
+            Vec3 in=path.at(join).subtract(path.at(join-.002)).normalize();
+            Vec3 out=path.at(join+.002).subtract(path.at(join)).normalize();
+            assertTrue(in.dot(out)>.999,"No hinge at the soil line: "+join);
+        }
     }
     @Test void blockedOrUnsupportedLaunchesAreRejected(){
         var target=new NagaAirPath.Target(new Vec3(0,12,14),Vec3.ZERO,.5,true);

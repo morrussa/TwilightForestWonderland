@@ -157,7 +157,7 @@ public final class NagaRebuildGameTests {
         c.onHeadDamage(10);
         h.assertTrue(c.recovering(),"Initial heavy hit flinches");
         for(int tick=0;tick<NagaAction.STAGGER.duration/2;tick++)c.updateBody();
-        h.assertTrue(!c.busy()&&c.restTicks()==16,"Ordinary damage recoil returns control without the long shield punish");
+        h.assertTrue(!c.busy()&&c.restTicks()==0,"Ordinary damage recoil returns control without the long shield punish");
         Zombie shield=EntityType.ZOMBIE.create(h.getLevel());shield.setNoAi(true);
         shield.setPos(n.position().add(0,0,4.5));
         shield.setItemSlot(EquipmentSlot.OFFHAND,new ItemStack(Items.SHIELD));
@@ -196,6 +196,101 @@ public final class NagaRebuildGameTests {
                     "Emergence cannot destroy the floor, even with mobGriefing enabled");
         h.assertTrue(!n.noPhysics&&!n.isNoGravity(),"Restore ordinary physics on exit");
         cow.discard();n.discard();h.succeed();
+    }
+    private static void pressureDive(GameTestHelper h,Naga n,LivingEntity attacker){
+        var c=combat(n);n.setTarget(attacker);
+        float before=n.getHealth();
+        for(int i=0;i<3;i++){
+            n.invulnerableTime=0;
+            h.assertTrue(n.hurt(n.damageSources().mobAttack(attacker),9),"A real hostile hit must count toward pressure");
+        }
+        h.assertTrue(before-n.getHealth()>=n.getMaxHealth()*.14F,"The pressure threshold was actually crossed");
+        c.tickDecision();
+        h.assertTrue(c.enraged()&&c.action()==NagaAction.BURROW,"Burst damage must choose a dive ahead of ordinary pursuit: "+c.action());
+        for(int i=0;i<NagaAction.BURROW.duration&&c.action()==NagaAction.BURROW;i++)c.updateBody();
+        h.assertTrue(c.action()==NagaAction.SUBMERGED&&c.hidden(),"Whole-body dive must transition into actual concealment");
+    }
+    private static int awaitAmbush(Naga n){
+        var c=combat(n);int waited=0;
+        while(c.hidden()&&waited<=NagaAction.SUBMERGED.duration){c.tickDecision();c.updateBody();waited++;}
+        return waited;
+    }
+    private static void awaitPressureExit(GameTestHelper h,Naga n){
+        var c=combat(n);
+        for(int i=0;i<260&&c.subterranean();i++)c.updateBody();
+        h.assertTrue(!c.subterranean()&&!n.isInvisible()&&n.isPickable()&&!n.noPhysics&&!n.isNoGravity()
+                &&NagaTerrain.clear(n,c.poses(),true),"Exit must restore the visible, supported, targetable Naga");
+    }
+    @GameTest(template="empty",timeoutTicks=160)
+    public static void pressureAmbushDealsTheCompleteGrabSequence(GameTestHelper h){
+        Naga n=spawn(h);Cow victim=target(h,n,14);var c=combat(n);
+        pressureDive(h,n,victim);
+        int waited=awaitAmbush(n);
+        var path=c.air().path();
+        h.assertTrue(c.action()==NagaAction.AIR_HUNT&&path!=null&&path.height()<=3.5,"Open ground needs a low committed breakout: "+c.air().planStatus());
+        h.assertTrue(waited>=36&&waited<NagaAction.SUBMERGED.duration,"The timing planner must wait, then take a good opening");
+        int caught=-1,landing=NagaAction.ERUPTION_WARNING+path.flightTicks();
+        for(int tick=1;tick<landing;tick++){
+            c.updateBody();
+            if(victim.getVehicle()==n&&caught<0)caught=tick;
+            float expected=caught<0?500:480-5*((tick-caught)/10);
+            h.assertTrue(victim.getHealth()==expected,"Unexpected capture/hold clock at "+tick+" HP="+victim.getHealth());
+        }
+        h.assertTrue(caught>=0&&landing-caught>2*NagaAirAttack.HOLD_INTERVAL,"Score must favor early contact and multiple hold hits");
+        float before=victim.getHealth();c.updateBody();
+        h.assertTrue(!victim.isPassenger()&&victim.getHealth()==before-40,"The forty-point slam hits exactly once and releases the quarry");
+        awaitPressureExit(h,n);
+        h.assertTrue(victim.getHealth()==before-40,"Emergency exits cannot generate a duplicate attack");
+        System.out.println("NAGA_AMBUSH wait="+waited+" capture="+caught+" landing="+landing+" damage="+(500-victim.getHealth()));
+        victim.discard();n.discard();h.succeed();
+    }
+    @GameTest(template="empty",timeoutTicks=160)
+    public static void pressureWaitTimesOutWithoutInvisibleHitboxesOrWallDamage(GameTestHelper h){
+        Naga n=spawn(h);Cow victim=target(h,n,23);var c=combat(n);
+        pressureDive(h,n,victim);
+        BlockPos cell=victim.blockPosition();
+        for(var p:BlockPos.betweenClosed(cell.offset(-2,0,-2),cell.offset(2,5,2)))
+            if(p.getX()!=cell.getX()||p.getZ()!=cell.getZ()||p.getY()>=cell.getY()+2)
+                h.getLevel().setBlock(p,Blocks.STONE.defaultBlockState(),2);
+        h.assertTrue(n.isInvisible()&&!n.isPickable(),"The underground model and parent hitbox must disappear");
+        h.assertTrue(java.util.Arrays.stream(n.getParts()).allMatch(p->p.getBbWidth()==0),"The full multipart hitbox must be inactive");
+        float health=n.getHealth();n.invulnerableTime=0;
+        h.assertTrue(!n.hurt(n.damageSources().mobAttack(victim),20)&&n.getHealth()==health,"No direct damage to the hidden boss");
+        h.assertTrue(!c.hurtPart(n.damageSources().mobAttack(victim),20,0),"No hits on an underground vertebra");
+        h.assertTrue(awaitAmbush(n)==NagaAction.SUBMERGED.duration&&c.action()==NagaAction.EMERGE,
+                "With no line of attack, underground wait must end at exactly 200 ticks: "+c.air().planStatus());
+        awaitPressureExit(h,n);
+        h.assertTrue(victim.getHealth()==500,"Timeout cannot hurt the sealed quarry");
+        victim.discard();n.discard();h.succeed();
+    }
+    @GameTest(template="empty",timeoutTicks=160)
+    public static void lateShieldStopsAPressureAmbush(GameTestHelper h){
+        Naga n=spawn(h);var c=combat(n);
+        Zombie guard=shieldTarget(h,n,0,14);
+        guard.stopUsingItem();pressureDive(h,n,guard);awaitAmbush(n);
+        h.assertTrue(c.action()==NagaAction.AIR_HUNT,"Shield was down when the route was selected");
+        guard.startUsingItem(InteractionHand.OFF_HAND);
+        for(int i=0;i<6;i++)guard.tick();
+        face(guard,c.air().path().start(),false);
+        float before=guard.getHealth();
+        for(int i=0;i<80&&!c.air().countered();i++)c.updateBody();
+        h.assertTrue(c.air().countered()&&!guard.isPassenger()&&guard.getHealth()==before,"A guard raised during the tell still stops the combo");
+        awaitPressureExit(h,n);
+        h.assertTrue(guard.getHealth()==before,"A blocked ambush must not apply slam damage later");
+        guard.discard();n.discard();h.succeed();
+    }
+    @GameTest(template="empty",timeoutTicks=160)
+    public static void pressureFlightAbortsWhenItsCommittedArcBecomesBlocked(GameTestHelper h){
+        Naga n=spawn(h);Cow victim=target(h,n,14);var c=combat(n);
+        pressureDive(h,n,victim);awaitAmbush(n);
+        h.assertTrue(c.action()==NagaAction.AIR_HUNT,"Open runway is initially legal");
+        var spot=BlockPos.containing(c.air().path().start());
+        for(var p:BlockPos.betweenClosed(spot.offset(-1,-1,-1),spot.offset(1,4,1)))
+            h.getLevel().setBlock(p,Blocks.STONE.defaultBlockState(),2);
+        awaitPressureExit(h,n);
+        h.assertTrue(h.getLevel().getBlockState(spot).is(Blocks.STONE)&&victim.getHealth()==500,
+                "A new pillar must be respected instead of destroyed or attacked through");
+        victim.discard();n.discard();h.succeed();
     }
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void severingPersistsAndRemovesHitboxes(GameTestHelper h) {
@@ -289,7 +384,7 @@ public final class NagaRebuildGameTests {
         for (int i = 0; i < NagaAction.ROAR.duration; i++) c.updateBody();
         h.assertTrue(cow.hasEffect(MobEffects.MOVEMENT_SLOWDOWN) && cow.getHealth() == 500,
                 "Roar flinches without damage origin=" + c.roarOrigin() + " victim=" + cow.position() + " recovering=" + c.recovering());
-        h.assertTrue(c.restTicks() >= 32, "Roar must finish with a punish window");
+        h.assertTrue(c.restTicks() == 0, "Roar should flow straight into the next move");
         CompoundTag tag = new CompoundTag(); c.saveTail(tag); c.loadTail(tag); c.updateBody();
         Cow replacement = target(h, n, 12);
         for (int i = 0; i < 80 && !c.busy(); i++) c.tickDecision();
@@ -381,7 +476,7 @@ public final class NagaRebuildGameTests {
         for(int i=0;i<90;i++)c.updateBody();
         h.assertTrue(c.aim().distanceTo(locked)<.001,"Contact must not magnetically follow a dodge");
         h.assertTrue(cow.getHealth()==500,"A committed bite must miss a lateral dodge");
-        h.assertTrue(c.restTicks()>=24,"Whiff exposes a punish window");
+        h.assertTrue(c.restTicks()==0,"Whiff recovers through its animation without an idle hold");
         cow.discard();n.discard();h.succeed();
     }
     @GameTest(template = "empty", timeoutTicks = 120)
@@ -389,7 +484,7 @@ public final class NagaRebuildGameTests {
         Naga n=spawn(h);Cow cow=target(h,n,5.5);var c=combat(n);
         h.assertTrue(c.start(NagaAction.DOUBLE_BITE),"Double bite starts");
         for(int i=0;i<NagaAction.DOUBLE_BITE.duration;i++){cow.invulnerableTime=0;c.updateBody();}
-        h.assertTrue(cow.getHealth()==488,"Two separate bites must hit exactly twice: "+cow.getHealth());
+        h.assertTrue(cow.getHealth()==460,"Two separate bites must each deal twenty damage: "+cow.getHealth());
         h.assertTrue(c.start(NagaAction.BITE),"Next probe starts");
         for(int i=0;i<30;i++)c.updateBody();
         c.stagger();
@@ -425,15 +520,15 @@ public final class NagaRebuildGameTests {
         h.assertTrue(last.get(0).center().distanceTo(c.poses().get(0).center())<.01,"Native ending cannot pull head across the body");
         h.assertTrue(!c.start(NagaAction.SCATTER),"Observation cannot be skipped by the next attack");
         float observedFacing=c.facing();
-        for(int i=0;i<NagaAction.OBSERVE.duration;i++){
+        for(int i=0;i<8;i++){
             var before=c.poses();c.updateBody();
             for(int p=0;p<c.poses().size();p++)
-                h.assertTrue(before.get(p).center().distanceTo(c.poses().get(p).center())<3.01,"Observation must turn continuously");
+                h.assertTrue(before.get(p).center().distanceTo(c.poses().get(p).center())<3.01,"Observation cannot snap the tail");
             h.assertTrue(c.facing()==observedFacing,"Observation cannot spin the neutral body");
         }
-        h.assertTrue(c.action().turning(),"Enemy behind the tail recovery must trigger a native turn");
-        for(int i=0;i<144;i++)c.updateBody();
-        h.assertTrue(c.action()==NagaAction.IDLE,"Native turn must recover to its new heading");
+        h.assertTrue(c.action()==NagaAction.IDLE&&c.restTicks()==0,"Tail follow-up must not force a long turn or idle");
+        c.tickDecision();
+        h.assertTrue(c.action()!=NagaAction.IDLE,"Next decision must go straight into pursuit or an attack");
         cow.discard();n.discard();h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=160)
@@ -515,9 +610,9 @@ public final class NagaRebuildGameTests {
             for(Cow victim:new Cow[]{a,b}){
                 if(victim.getVehicle()==n)captureTimes.putIfAbsent(victim,tick);
                 Integer caught=captureTimes.get(victim);
-                float expected=caught==null?500:490-2*((tick-caught)/10);
+                float expected=caught==null?500:480-5*((tick-caught)/10);
                 h.assertTrue(victim.getHealth()==expected,
-                        "10 damage on capture, then 2 every 10 personal ticks; tick="+tick+" capture="+caught+" hp="+victim.getHealth());
+                        "20 damage on capture, then 5 every 10 personal ticks; tick="+tick+" capture="+caught+" hp="+victim.getHealth());
             }
         }
         h.assertTrue(maximum>=2,"The mouth sweep must catch all intersected living bodies: "+maximum);
@@ -525,10 +620,10 @@ public final class NagaRebuildGameTests {
         h.assertTrue(captureTimes.values().stream().anyMatch(t->landing-1-t>=10),"At least one pressure pulse must occur");
         float beforeA=a.getHealth(),beforeB=b.getHealth();
         c.updateBody();
-        h.assertTrue(a.getHealth()==beforeA-10&&b.getHealth()==beforeB-10,
-                "Landing delivers 10 once even during the previous hit's cooldown");
+        h.assertTrue(a.getHealth()==beforeA-40&&b.getHealth()==beforeB-40,
+                "Landing delivers 40 once even during the previous hit's cooldown");
         for(int i=0;i<8;i++)c.updateBody();
-        h.assertTrue(a.getHealth()==beforeA-10&&b.getHealth()==beforeB-10&&!a.isPassenger()&&!b.isPassenger(),
+        h.assertTrue(a.getHealth()==beforeA-40&&b.getHealth()==beforeB-40&&!a.isPassenger()&&!b.isPassenger(),
                 "No pressure or duplicate slam after release");
         c.cleanUp();h.assertTrue(!n.isNoGravity()&&!n.noPhysics,"Cleanup restores physics");
         a.discard();b.discard();n.discard();h.succeed();
@@ -549,7 +644,7 @@ public final class NagaRebuildGameTests {
         h.assertTrue(caught,"Earlier body should be captured before the guard");
         h.assertTrue(c.air().countered(),"A front-facing shield must stop the grab");
         h.assertTrue(!cow.isPassenger()&&!shield.isPassenger(),"Counter releases everyone");
-        h.assertTrue(cow.getHealth()<=490&&shield.getHealth()==shield.getMaxHealth(),
+        h.assertTrue(cow.getHealth()<=480&&shield.getHealth()==shield.getMaxHealth(),
                 "Earlier bite damage remains; the shield bearer blocks capture and takes no damage");
         c.cleanUp();cow.discard();shield.discard();n.discard();h.succeed();
     }
@@ -571,7 +666,7 @@ public final class NagaRebuildGameTests {
         float before=shield.getHealth();
         c.updateBody();
         h.assertTrue(c.air().countered()&&!shield.isPassenger(),"Late guard releases the captured target");
-        h.assertTrue(shield.getHealth()==before,"Late guard blocks all ten points of slam");
+        h.assertTrue(shield.getHealth()==before,"Late guard blocks all forty points of slam");
         for(int i=0;i<12;i++)c.updateBody();
         h.assertTrue(shield.getHealth()==before,"No delayed pressure after the shield release");
         c.cleanUp();cow.discard();shield.discard();n.discard();h.succeed();
@@ -592,12 +687,12 @@ public final class NagaRebuildGameTests {
         burrowToLaunch(h,n,cow);cow.setPos(c.air().path().at(.35).add(0,-.5,0));
         for(int i=0;i<50&&!cow.isPassenger();i++)c.updateBody();
         h.assertTrue(cow.isPassenger(),"Armored target caught");
-        h.assertTrue(Math.abs(cow.getHealth()-496.8F)<.01,"Armor and resistance reduce the initial 10 to 3.2");
+        h.assertTrue(Math.abs(cow.getHealth()-490.4F)<.01,"Armor and resistance reduce the initial 20 to 9.6");
         float afterBite=cow.getHealth();
         for(int i=0;i<9;i++)c.updateBody();
         h.assertTrue(cow.getHealth()==afterBite,"No early pressure tick");
         c.updateBody();
-        h.assertTrue(Math.abs(cow.getHealth()-(afterBite-.384F))<.01,"Armor and resistance also reduce the 2-point pressure");
+        h.assertTrue(Math.abs(cow.getHealth()-(afterBite-1.2F))<.01,"Armor and resistance also reduce the 5-point pressure");
         c.cleanUp();float released=cow.getHealth();
         for(int i=0;i<20;i++)c.air().tick(200+i,c.poses(),c.poses());
         h.assertTrue(cow.getHealth()==released,"Cleanup removes every periodic damage timer");

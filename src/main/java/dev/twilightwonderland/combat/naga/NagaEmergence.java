@@ -8,7 +8,7 @@ import java.util.List;
 
 /** A checked exit from the soil, including its final support and every frame above the surface. */
 record NagaEmergence(Vec3 root, float yaw, double floor, List<NagaCombat.PartPose> settled, boolean nativeMotion) {
-    private static final int ENTRY = 16;
+    static final int ENTRY = 16;
 
     static NagaEmergence plan(Naga naga, Vec3 root, float yaw, double floor, int count, boolean tryNative) {
         var surface = NagaTerrain.surface(naga, floor);
@@ -42,7 +42,12 @@ record NagaEmergence(Vec3 root, float yaw, double floor, List<NagaCombat.PartPos
         return null;
     }
 
-    private boolean fits(Naga naga, NagaRig.Surface surface) {
+    NagaEmergence trim(int count) {
+        return settled.size()<=count+1?this:new NagaEmergence(root,yaw,floor,settled.subList(0,count+1),nativeMotion);
+    }
+
+    boolean fits(Naga naga, NagaRig.Surface surface) {
+        if (!NagaTerrain.clear(naga, settled, true, surface)) return false;
         var previous = shape(0, surface);
         for (int tick = ENTRY + 1; tick <= NagaAction.EMERGE.duration; tick++) {
             var frame = shape(tick, surface);
@@ -58,16 +63,23 @@ record NagaEmergence(Vec3 root, float yaw, double floor, List<NagaCombat.PartPos
         return NagaCombat.interpolate(start, frame, NagaRig.smooth(age / (double) ENTRY));
     }
 
+    List<NagaCombat.PartPose> entryPose(NagaRig.Surface surface) { return shape(0, surface); }
+
     private List<NagaCombat.PartPose> shape(int age, NagaRig.Surface surface) {
         if (!nativeMotion) {
             double depth = 8 * (1 - NagaRig.smooth((age - ENTRY) / 74.0));
             return settled.stream().map(p -> new NagaCombat.PartPose(
                     p.center().add(0, -depth, 0), p.yaw(), p.pitch())).toList();
         }
-        int end = NagaSourceMotion.sourceEnd(NagaAction.EMERGE);
         Vec3 origin = root.subtract(NagaRig.rotate(NagaSourceMotion.endOffset(NagaAction.EMERGE), yaw));
-        double t = Math.max(0, (age - ENTRY) / (double) (NagaAction.EMERGE.duration - ENTRY)) * NagaAction.EMERGE.duration;
-        return t >= NagaAction.EMERGE.duration ? settled
-                : NagaRig.subterranean(settled, NagaAction.EMERGE, t, yaw, origin, surface);
+        double phase = Math.max(0,(age-ENTRY)/(double)(NagaAction.EMERGE.duration-ENTRY));
+        double t = (phase-.14*Math.sin(Math.PI*phase))*NagaAction.EMERGE.duration;
+        if(t>=NagaAction.EMERGE.duration)return settled;
+        var frame = new ArrayList<>(NagaRig.subterranean(settled,NagaAction.EMERGE,t,yaw,origin,surface));
+        var head=frame.get(0);
+        // The source's near-vertical head axis crosses through the yaw pole.
+        // Keep the crown facing the actual exit; its rise and pitch are still animated.
+        frame.set(0,new NagaCombat.PartPose(head.center(),settled.get(0).yaw(),head.pitch()));
+        return List.copyOf(frame);
     }
 }

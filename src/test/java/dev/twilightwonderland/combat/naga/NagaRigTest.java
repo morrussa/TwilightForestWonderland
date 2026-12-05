@@ -12,7 +12,7 @@ class NagaRigTest {
     @Test void wholeBodyMovesHaveContinuousSupportedEndpoints() {
         for (var action : NagaAction.values()) {
             if (action == NagaAction.IDLE||action==NagaAction.OBSERVE||action==NagaAction.BURROW
-                    ||action==NagaAction.AIR_HUNT||action==NagaAction.EMERGE) continue;
+                    ||action==NagaAction.SUBMERGED||action==NagaAction.AIR_HUNT||action==NagaAction.EMERGE) continue;
             for (int count : new int[]{3,6,12}) {
                 if (action == NagaAction.TAIL && count < 8 || action == NagaAction.SCATTER && count < 6) continue;
                 var initial = rest(count, 0); var previous = initial;

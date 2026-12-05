@@ -243,6 +243,7 @@ if (providers.gradleProperty('enableGameTests').isPresent()) {
         workingDir = layout.projectDirectory.dir(gameTestDirectory)
         if (providers.gradleProperty('nagaDuelTests').isPresent()) {
             systemProperty 'wonderland.duelReport', layout.buildDirectory.file('verification/naga-duel/gametest.json').get().asFile.absolutePath
+            if (providers.gradleProperty('nagaDuelTrace').isPresent()) systemProperty 'wonderland.traceDuel', 'true'
         }
         systemProperty 'wonderland.terrainReport', layout.buildDirectory.file('verification/naga-terrain/gametest.json').get().asFile.absolutePath
         systemProperty 'wonderland.pressureReport', layout.buildDirectory.file('verification/naga-pressure/gametest.json').get().asFile.absolutePath

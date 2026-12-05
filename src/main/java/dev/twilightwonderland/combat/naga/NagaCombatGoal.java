@@ -14,9 +14,15 @@ public final class NagaCombatGoal extends NagaMovementPattern {
     @Override public boolean canUse() {
         return naga != null && naga.isAlive() && (combat().busy() || combat().validTarget(naga.getTarget()));
     }
+    @Override public boolean canContinueToUse() { return canUse(); }
     @Override public boolean requiresUpdateEveryTick() { return true; }
     @Override public void tick() { combat().tickDecision(); }
-    @Override public void stop() { if (naga != null) combat().cancel(); }
+    @Override public void stop() {
+        if (naga == null) return;
+        // A captured mob can disable vanilla MOVE while riding. The body clock still owns the attack.
+        if (combat().subterranean()) combat().stopMovement();
+        else combat().cancel();
+    }
     @Override public void doDaze() { if (naga != null) combat().stagger(); }
     @Override public void doCircle() { if (naga != null) combat().cancel(); }
     @Override public void forceCircle() { if (naga != null) combat().cancel(); }

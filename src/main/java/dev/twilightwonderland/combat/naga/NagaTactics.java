@@ -11,7 +11,6 @@ import java.util.Set;
 public final class NagaTactics {
     private final Map<NagaAction, Integer> cooldowns = new EnumMap<>(NagaAction.class);
     private NagaAction last = NagaAction.IDLE, beforeLast = NagaAction.IDLE;
-    private int exertion;
 
     public void tick() { cooldowns.replaceAll((action, ticks) -> Math.max(0, ticks - 1)); }
     public boolean ready(NagaAction action) { return cooldowns.getOrDefault(action, 0) == 0; }
@@ -56,21 +55,13 @@ public final class NagaTactics {
             case TAIL -> 50;
             case RESONATE -> 100;
             case BURROW -> 500;
-            default -> 8;
+            default -> 0;
         };
         cooldowns.put(action, action.duration + rest);
     }
 
-    /** Guaranteed idle time starts AFTER the accepted recovery has finished. */
-    public int recovery(NagaAction action, boolean interrupted, boolean enraged) {
-        if (interrupted || action == NagaAction.STAGGER) { exertion = 0; return 40; }
-        if (action == NagaAction.ROAR) { exertion = 0; return 32; }
-        exertion += action == NagaAction.CHARGE || action == NagaAction.RESONATE ? 2 : 1;
-        if (exertion >= (enraged ? 5 : 4)) { exertion = 0; return 36; }
-        return switch (action) {
-            case CHARGE -> 32;
-            case RESONATE -> 20;
-            default -> enraged ? 8 : 12;
-        };
+    /** The authored recovery is the opening. Only an actual counter adds a brief stop. */
+    public int recovery(NagaAction action, boolean interrupted) {
+        return interrupted || action == NagaAction.STAGGER ? 6 : 0;
     }
 }

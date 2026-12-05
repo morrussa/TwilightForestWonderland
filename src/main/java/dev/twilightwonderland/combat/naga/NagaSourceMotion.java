@@ -88,7 +88,9 @@ public final class NagaSourceMotion {
                 if(!Float.isFinite(endYaw))throw new IllegalStateException("Invalid end heading");
                 clips.put(action, new Clip(in, source, out, List.copyOf(frames),endYaw,vector(c.getAsJsonArray("endOffset"))));
             }
-            if (clips.size() != NagaAction.values().length - 1) throw new IllegalStateException("Missing action source");
+            for (var action : NagaAction.values())
+                if (action != NagaAction.AIR_HUNT && action != NagaAction.SUBMERGED && !clips.containsKey(action))
+                    throw new IllegalStateException("Missing action source: " + action);
             return Map.copyOf(clips);
         } catch (Exception e) { throw new IllegalStateException("Cannot load full-body Najarala motions", e); }
     }

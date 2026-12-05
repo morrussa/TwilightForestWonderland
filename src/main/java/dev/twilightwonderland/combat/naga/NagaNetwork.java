@@ -16,7 +16,7 @@ import java.util.function.Supplier;
 /** Motion clocks and jaw sampling require matching client and server resources. */
 public final class NagaNetwork {
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(TwilightWonderland.MOD_ID, "naga"), () -> "14", "14"::equals, "14"::equals);
+            new ResourceLocation(TwilightWonderland.MOD_ID, "naga"), () -> "15", "15"::equals, "15"::equals);
     public record State(int id, UUID uuid, long tick, int sequence, NagaAction action, int age, int count,
                         List<NagaCombat.PartPose> poses, boolean recovering, boolean enraged, Vec3 roarOrigin, double jaw,double fan,boolean dismembered) {
         static void encode(State s, FriendlyByteBuf b) {

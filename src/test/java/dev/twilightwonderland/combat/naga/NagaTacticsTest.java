@@ -26,11 +26,10 @@ class NagaTacticsTest {
         assertTrue(close > bites * 5);
         assertEquals(NagaAction.BITE, tactics.choose(EnumSet.of(NagaAction.BITE), 4, false, false, .99));
     }
-    @Test void shieldBreakAndExertionAlwaysOfferAPunishWindow() {
+    @Test void sourceRecoveryNeedsNoExtraIdleUnlessTheMoveWasCountered() {
         var tactics = new NagaTactics();
-        assertEquals(40, tactics.recovery(NagaAction.BITE, true, true));
-        assertEquals(32, tactics.recovery(NagaAction.CHARGE, false, false));
-        assertEquals(36, tactics.recovery(NagaAction.RESONATE, false, false));
-        assertTrue(tactics.recovery(NagaAction.BITE, false, true) < tactics.recovery(NagaAction.BITE, false, false));
+        assertEquals(6, tactics.recovery(NagaAction.BITE, true));
+        for (var action : new NagaAction[]{NagaAction.BITE, NagaAction.CHARGE, NagaAction.ROAR, NagaAction.RESONATE})
+            assertEquals(0, tactics.recovery(action, false));
     }
 }

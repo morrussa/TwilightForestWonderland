@@ -28,7 +28,8 @@ public final class NagaPressureGameTests {
     private static final class Target extends Cow {
         final Naga naga;
         final Map<NagaAction, Integer> hits = new EnumMap<>(NagaAction.class);
-        int tick, firstHit = -1, lastHit, quiet, meleeHits, airHits;
+        int tick, firstHit = -1, lastHit, quiet, meleeHits, airHits, grabs, holds, slams;
+        float airDamage;
         Target(Naga naga) { super(EntityType.COW, naga.level()); this.naga = naga; }
         @Override public boolean hurt(DamageSource source, float amount) {
             if (source.getEntity() != naga) return false;
@@ -37,7 +38,13 @@ public final class NagaPressureGameTests {
             var action = ((NagaAccess) naga).twilightWonderland$combat().action();
             hits.merge(action, 1, Integer::sum);
             if (action == NagaAction.BITE || action == NagaAction.DOUBLE_BITE || action == NagaAction.CHARGE) meleeHits++;
-            if (action == NagaAction.AIR_HUNT) airHits++;
+            if (action == NagaAction.AIR_HUNT) {
+                airHits++;
+                airDamage += before - getHealth();
+                if (amount == NagaAirAttack.CAPTURE_DAMAGE) grabs++;
+                if (amount == NagaAirAttack.HOLD_DAMAGE) holds++;
+                if (amount == NagaAction.AIR_HUNT.damage) slams++;
+            }
             if (firstHit < 0) firstHit = tick;
             quiet = Math.max(quiet, tick - lastHit); lastHit = tick;
             return true;
@@ -100,7 +107,8 @@ public final class NagaPressureGameTests {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("ticks", duration); row.put("damage", 1000 - target.getHealth());
             row.put("firstHit", target.firstHit); row.put("maxQuiet", Math.max(target.quiet, duration - target.lastHit));
-            row.put("meleeHits", target.meleeHits); row.put("airHits", target.airHits);
+            row.put("meleeHits", target.meleeHits); row.put("airHits", target.airHits); row.put("airDamage", target.airDamage);
+            row.put("grabs", target.grabs); row.put("holds", target.holds); row.put("slams", target.slams);
             row.put("hitActions", target.hits); row.put("actionTicks", actions); row.put("groundTravel", travel[0]);
             row.put("burrows", jumps[0]); row.put("steers", steers[0]); row.put("unsafe", unsafe);
             row.put("lostTargetTicks",lostTarget[0]);
@@ -115,7 +123,9 @@ public final class NagaPressureGameTests {
                 h.assertTrue(unsafe.isEmpty(), "Unsafe ground poses: " + row);
                 boolean air = kind.equals("air");
                 h.assertTrue(target.firstHit >= 0 && target.firstHit <= (air ? 500 : 350), "First contact is too late: " + row);
-                h.assertTrue(air ? target.airHits >= 2 : target.meleeHits >= 4, "Insufficient purposeful attacks: " + row);
+                h.assertTrue(air ? target.grabs >= 2 && target.holds >= 2 && target.slams >= 2 : target.meleeHits >= 4,
+                        "Insufficient purposeful attacks: " + row);
+                h.assertTrue(actions.getOrDefault(NagaAction.IDLE, 0) <= 24, "Actions must not stack idle waits: " + row);
                 h.assertTrue(air || jumps[0] == 0, "Open ground must not require burrowing: " + row);
                 h.assertTrue(air || (int) row.get("maxQuiet") <= 320, "Prolonged idle/chasing loop: " + row);
                 h.succeed();

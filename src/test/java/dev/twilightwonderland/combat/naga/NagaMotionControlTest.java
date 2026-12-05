@@ -55,4 +55,38 @@ class NagaMotionControlTest {
         assertTrue(poses.get(0).center().distanceTo(stance.get(0).center()) > 45);
         assertTrue(poses.get(12).center().distanceTo(stance.get(12).center()) > 30, "The tail must follow, not keep recoiling");
     }
+
+    @Test void travellingBitesLoadTheRearAndSettleBackIntoOneSupportedSpine() {
+        NagaRig.Surface ground=(x,z)->0;
+        var poses=NagaRig.spawn(Vec3.ZERO,0,12,1,ground);
+        var crawl=new NagaCrawl(poses,0);
+        for(int tick=0;tick<125;tick++){
+            var move=crawl.probe(tick<110?0:2*(tick-110),.43,poses,ground);
+            assertNotNull(move);crawl.commit(move);poses=move.poses();
+        }
+        assertTrue(poses.stream().mapToDouble(p->p.center().x).max().orElseThrow()
+                -poses.stream().mapToDouble(p->p.center().x).min().orElseThrow()>2,"Flat travel must show an S across the spine");
+        for(var action:new NagaAction[]{NagaAction.BITE,NagaAction.DOUBLE_BITE}){
+            var previous=poses;
+            float yaw=crawl.yaw();
+            double rear=0;
+            Vec3 aim=poses.get(0).center().add(NagaRig.forward(yaw+12).scale(7));
+            for(int age=1;age<=action.duration;age++){
+                var next=NagaRig.stanceAction(poses,action,age,yaw,ground,aim);
+                double lowest=Double.MAX_VALUE;
+                for(int i=0;i<next.size();i++){
+                    var part=next.get(i);
+                    lowest=Math.min(lowest,NagaDimensions.box(part,i,false).boundsMin().y);
+                    assertTrue(part.center().distanceTo(previous.get(i).center())<3.4,action+" discontinuity at "+age+" part "+i);
+                    if(i>0)assertTrue(part.center().distanceTo(next.get(i-1).center())<3.8,action+" split spine at "+age);
+                }
+                assertTrue(lowest>=0&&lowest<.2,action+" needs a grounded belly");
+                assertTrue(next.get(0).center().y-next.get(1).center().y<2.8,"Head detached from loading neck");
+                rear=Math.max(rear,next.get(10).center().distanceTo(poses.get(10).center()));
+                previous=next;
+            }
+            assertTrue(rear>1.6,"Rear must share the travelling bite's force");
+            assertEquals(poses,previous);
+        }
+    }
 }

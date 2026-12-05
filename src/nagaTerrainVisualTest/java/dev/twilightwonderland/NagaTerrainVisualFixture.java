@@ -5,6 +5,7 @@ import dev.twilightwonderland.combat.naga.*;
 import net.minecraft.client.*;
 import net.minecraft.client.tutorial.TutorialSteps;
 import net.minecraft.core.*;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.damagesource.DamageSource;
@@ -31,9 +32,13 @@ import java.util.*;
 public final class NagaTerrainVisualFixture {
     private static final String RUN=Long.toString(System.currentTimeMillis());
     private static final String ONLY=System.getProperty("wonderland.terrainScenario","");
-    private static final int END=ONLY.isEmpty()?5000:1800;
+    private static final int AMBUSH_TAKE=720;
+    private static final int END=ONLY.isEmpty()?5000:ONLY.equals("ambush")?2*AMBUSH_TAKE:1800;
+    private static final String OUTPUT=ONLY.equals("ambush")?"naga-ambush":"naga-terrain";
     private static Naga naga;private static Cow target;private static ServerPlayer observer;
     private static Vec3 targetOrigin;
+    private static int pressureAt;
+    private static String view="oblique";
     private static volatile int tick;private static volatile boolean ready;
     private static String stage="up";private static final List<Object> frames=new ArrayList<>();
     private static volatile List<Object> completed=List.of();
@@ -72,7 +77,12 @@ public final class NagaTerrainVisualFixture {
         target=new Target(naga);target.setNoAi(true);target.setNoGravity(true);target.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);target.setHealth(1000);
         targetOrigin=naga.position();
         target.setPos(naga.getX(),scenario.equals("up")?73:floor,naga.getZ()+(scenario.equals("courtyard")?24:42));
-        if(scenario.equals("orbit"))target.setPos(targetOrigin.add(0,0,26));
+        if(scenario.equals("ambush")){
+            CompoundTag opened=new CompoundTag();
+            c().saveTail(opened);opened.putBoolean("WonderlandNagaOpened",true);
+            c().loadTail(opened);c().updateBody();
+            target.setPos(targetOrigin.add(14,0,32));
+        }else if(scenario.equals("orbit"))target.setPos(targetOrigin.add(0,0,26));
         if(scenario.equals("courtyard")){
             boolean placed=false;
             for(int dz:new int[]{24,20,28,16,30})for(int dx:new int[]{0,4,-4,8,-8}){
@@ -90,9 +100,16 @@ public final class NagaTerrainVisualFixture {
     }
     private static void frameCamera(){
         if(!c().hasPose())return;
-        AABB box=new AABB(naga.position(),target.position());for(var p:c().poses())box=box.minmax(new AABB(p.center(),p.center()));
+        AABB box=new AABB(target.position(),target.position());
+        for(var p:c().poses())if(!stage.equals("ambush")||p.center().y>=65)
+            box=box.minmax(new AABB(p.center(),p.center()));
         Vec3 center=box.getCenter();double radius=Math.max(20,Math.max(box.getXsize(),box.getZsize())*.5+6);
-        Vec3 eye=center.add(radius*1.5,radius+8,radius*1.7),d=center.subtract(eye);
+        Vec3 eye=center.add(radius*1.5,radius+8,radius*1.7);
+        if(stage.equals("ambush")){
+            center=new Vec3(center.x,66.5,center.z);
+            eye=view.equals("side")?center.add(radius*1.62,7,radius*.48):center.add(0,radius*1.93,-7);
+        }
+        Vec3 d=center.subtract(eye);
         observer.teleportTo(observer.serverLevel(),eye.x,eye.y-observer.getEyeHeight(),eye.z,
                 (float)Math.toDegrees(Math.atan2(-d.x,d.z)),(float)-Math.toDegrees(Math.atan2(d.y,d.horizontalDistance())));
         observer.getAbilities().flying=true;observer.onUpdateAbilities();
@@ -106,11 +123,35 @@ public final class NagaTerrainVisualFixture {
             target.setPos(targetOrigin.add(14*Math.sin(tick*.014),0,12+14*Math.cos(tick*.014)));
             target.setDeltaMovement(Vec3.ZERO);
         }
+        if(stage.equals("ambush")){
+            int local=(tick-1)%AMBUSH_TAKE+1;
+            if(local==1){
+                view=tick==1?"top":"side";pressureAt=0;
+                if(tick>1)create("ambush");
+                frameCamera();
+            }
+            if(pressureAt==0){
+                target.setPos(targetOrigin.add(14+2*Math.sin(local*.022),0,32));
+                target.setDeltaMovement(Vec3.ZERO);
+                if(local>=235&&c().action()==NagaAction.ADVANCE||local==300){
+                    pressureAt=local;target.setPos(naga.position().add(NagaRig.forward(c().facing()).scale(14)));
+                    for(int i=0;i<3;i++){
+                        naga.invulnerableTime=0;
+                        naga.hurt(naga.damageSources().mobAttack(target),9);
+                    }
+                    target.setDeltaMovement(Vec3.ZERO);
+                }
+            }
+            if(local%35==0)frameCamera();
+        }
         if(tick%200==0){frameCamera();System.out.println("NAGA_TERRAIN_VISUAL "+stage+" tick="+tick+" action="+c().action()+" hp="+target.getHealth());}
-        if(tick%4==0){
+        if(tick%4==0||stage.equals("ambush")){
             var data=new LinkedHashMap<String,Object>();data.put("run",RUN);data.put("tick",tick);data.put("stage",stage);data.put("action",c().action().name());
             data.put("root",new double[]{naga.getX(),naga.getY(),naga.getZ()});data.put("hp",target.getHealth());
-            data.put("age",c().age());data.put("sequence",c().sequence());
+            data.put("age",c().age());data.put("sequence",c().sequence());data.put("view",view);
+            data.put("hidden",c().hidden());data.put("captured",c().air().capturedCount());data.put("floor",65);
+            data.put("headYaw",c().poses().get(0).yaw());data.put("headPitch",c().poses().get(0).pitch());
+            data.put("countered",c().air().countered());
             data.put("parts",c().poses().stream().map(p->new double[]{p.center().x,p.center().y,p.center().z}).toList());
             data.put("supported",c().subterranean()||NagaTerrain.clear(naga,c().poses(),true));data.put("replans",c().routeReplans());
             data.put("rejections",c().rejectedMoves());frames.add(data);
@@ -124,13 +165,17 @@ public final class NagaTerrainVisualFixture {
             var mc=Minecraft.getInstance();if(event.phase!=TickEvent.Phase.END||mc.player==null||mc.level==null||mc.screen!=null||saved||naga==null)return;
             ready=true;mc.options.hideGui=true;mc.options.pauseOnLostFocus=false;mc.options.fov().set(50);mc.options.framerateLimit().set(60);
             mc.options.tutorialStep=TutorialSteps.NONE;mc.getTutorial().stop();
-            int now=tick;if(now>=24&&now<END-4&&now%8==0&&now!=last){
-                last=now;String file="naga-terrain-"+RUN+"-%04d.png".formatted(now);
-                shots.add(Map.of("run",RUN,"tick",now,"stage",stage,"file",file));Screenshot.grab(mc.gameDirectory,file,mc.getMainRenderTarget(),m->{});
+            int now=tick,spacing=ONLY.equals("ambush")?4:8;
+            if(now>=24&&now<END-4&&now%spacing==0&&now!=last){
+                last=now;String file=OUTPUT+"-"+RUN+"-%04d.png".formatted(now);
+                var observed=mc.level.getEntity(naga.getId());
+                boolean hidden=observed instanceof Naga clientNaga&&((NagaAccess)clientNaga).twilightWonderland$combat().hidden();
+                shots.add(Map.of("run",RUN,"tick",now,"stage",stage,"view",view,"file",file,"clientHidden",hidden));
+                Screenshot.grab(mc.gameDirectory,file,mc.getMainRenderTarget(),m->{});
             }
             if(!completed.isEmpty()){
-                saved=true;try{var dir=mc.gameDirectory.toPath();Files.writeString(dir.resolve("naga-terrain-server.json"),new Gson().toJson(completed));
-                    Files.writeString(dir.resolve("naga-terrain-captures.json"),new Gson().toJson(shots));}catch(Exception e){throw new IllegalStateException(e);}
+                saved=true;try{var dir=mc.gameDirectory.toPath();Files.writeString(dir.resolve(OUTPUT+"-server.json"),new Gson().toJson(completed));
+                    Files.writeString(dir.resolve(OUTPUT+"-captures.json"),new Gson().toJson(shots));}catch(Exception e){throw new IllegalStateException(e);}
                 System.out.println("NAGA_TERRAIN_VISUAL_DONE");mc.stop();
             }
         }
