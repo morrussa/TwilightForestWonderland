@@ -35,6 +35,14 @@ pickupItems = true
 isolationWarnings = true
 # 10 分钟失控期内的「未来外泄」负面脉动总开关；玩家首次经历并恢复重逢后也可与白兔对话单独封缄。
 futureLeakEnabled = true
+# 启用与零时白兔的「零时誓约」4 阶关系递进与哥特式耳语/抚慰/共眠私密互动演出。
+intimacyEnabled = true
+
+[narrative]
+# 踏入暮色森林各关键生态群系时，按高/低 SEN 浮现不同的《爱丽丝梦游仙境》黑童话环境低语。
+biomeWhispers = true
+# 向暮色森林结构宝箱注入 7 卷散落的《仙境童话残卷》，可阅读或交予零时白兔归档。
+archiveLootEnabled = true
 
 [isolation]
 # 真实局部分叉已接入；自动分离默认关闭，管理员可用命令在测试世界验证。

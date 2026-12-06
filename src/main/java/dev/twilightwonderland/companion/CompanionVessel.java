@@ -193,7 +193,9 @@ public final class CompanionVessel {
                     .withStyle(ChatFormatting.GRAY));
             return false;
         }
+        boolean firstChoice = !rec.futureLeakSealed() && sealed;
         rec.setFutureLeakSealed(sealed);
+        int newTier = firstChoice ? rec.addBond(8) : -1;
         saveRecord(player);
         WonderlandCompanion companion = active(player);
         if (companion != null) companion.gestureTalk(45);
@@ -202,6 +204,9 @@ public final class CompanionVessel {
                 ? "message.twilight_wonderland.future_leak_sealed"
                 : "message.twilight_wonderland.future_leak_kept")
                 .withStyle(sealed ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.DARK_RED));
+        if (newTier > 0) {
+            CompanionIntimacy.announceCovenantRankUp(player, companion, newTier);
+        }
         return true;
     }
 
@@ -290,6 +295,8 @@ public final class CompanionVessel {
                 || mirror.getInt("RewindTicks") != rec.rewindTicks()
                 || mirror.getBoolean("Manifested") != rec.manifested()
                 || mirror.getInt("ProgMask") != rec.progressMask()
+                || mirror.getInt("Bond") != rec.bond()
+                || mirror.getInt("ArchiveMask") != rec.archiveMask()
                 || mirror.getBoolean("FutureSealed") != rec.futureLeakSealed();
         if (!changed) return false;
         mirror.putString("Task", rec.taskId().toString());
@@ -298,6 +305,8 @@ public final class CompanionVessel {
         mirror.putInt("RewindTicks", rec.rewindTicks());
         mirror.putBoolean("Manifested", rec.manifested());
         mirror.putInt("ProgMask", rec.progressMask());
+        mirror.putInt("Bond", rec.bond());
+        mirror.putInt("ArchiveMask", rec.archiveMask());
         mirror.putBoolean("FutureSealed", rec.futureLeakSealed());
         return true;
     }

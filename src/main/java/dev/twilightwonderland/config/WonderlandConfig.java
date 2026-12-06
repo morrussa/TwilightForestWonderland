@@ -19,6 +19,9 @@ public final class WonderlandConfig {
     public static final ForgeConfigSpec.BooleanValue COMPANION_PICKUP_ITEMS;
     public static final ForgeConfigSpec.BooleanValue COMPANION_ISOLATION_WARNINGS;
     public static final ForgeConfigSpec.BooleanValue FUTURE_LEAK_ENABLED;
+    public static final ForgeConfigSpec.BooleanValue COMPANION_INTIMACY_ENABLED;
+    public static final ForgeConfigSpec.BooleanValue NARRATIVE_BIOME_WHISPERS;
+    public static final ForgeConfigSpec.BooleanValue NARRATIVE_ARCHIVE_LOOT;
     public static final ForgeConfigSpec.BooleanValue ISOLATION_ENABLED;
     public static final ForgeConfigSpec.IntValue ISOLATION_MAX_FORKS;
     public static final ForgeConfigSpec.IntValue ISOLATION_VIEW_DISTANCE;
@@ -77,6 +80,17 @@ public final class WonderlandConfig {
                         "「去往未来的白兔」10 分钟失控期内的未来外泄负面副作用总开关（缓慢扣减 SEN 与短暂失明/虚弱脉动）。",
                         "玩家在经历首次失控并在恢复后与白兔交谈，也可在游戏内单独永久关闭自身的未来外泄。")
                 .define("futureLeakEnabled", true);
+        COMPANION_INTIMACY_ENABLED = builder.comment(
+                        "启用与零时白兔的「零时誓约」关系递进与私密互动演出（EULA 合规削弱版哥特式耳语、抚慰与共眠）。")
+                .define("intimacyEnabled", true);
+        builder.pop();
+        builder.push("narrative");
+        NARRATIVE_BIOME_WHISPERS = builder.comment(
+                        "踏入暮色森林各关键生态群系时，按高/低 SEN 浮现不同的《爱丽丝梦游仙境》黑童话环境低语。")
+                .define("biomeWhispers", true);
+        NARRATIVE_ARCHIVE_LOOT = builder.comment(
+                        "向暮色森林结构宝箱注入 7 卷散落的《仙境童话残卷》，可阅读或交予零时白兔归档。")
+                .define("archiveLootEnabled", true);
         builder.pop();
         builder.push("isolation");
         ISOLATION_ENABLED = builder.comment(

@@ -1,28 +1,55 @@
 package dev.twilightwonderland.companion;
 
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.narrative.WonderlandArchiveBooks;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+
+import java.util.Arrays;
+import java.util.stream.Stream;
 
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID)
 public final class CompanionCommands {
     @SubscribeEvent
     public static void register(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("wonderland")
-                // Permission-0 player commands gated to actually wearing the cursed watch (and chat dialogue click choices)
+                // Permission-0 player commands gated to wearing the cursed watch (and chat dialogue click choices)
                 .then(Commands.literal("watch")
                         .then(Commands.literal("seal").executes(ctx ->
                                 CompanionVessel.setFutureLeakSealed(ctx.getSource().getPlayerOrException(), true) ? 1 : 0))
                         .then(Commands.literal("keep").executes(ctx ->
                                 CompanionVessel.setFutureLeakSealed(ctx.getSource().getPlayerOrException(), false) ? 1 : 0))
+                        .then(Commands.literal("future_menu").executes(ctx -> {
+                            ServerPlayer player = ctx.getSource().getPlayerOrException();
+                            CompanionVessel.offerFutureLeakDialogue(player, CompanionVessel.active(player));
+                            return 1;
+                        }))
+                        .then(Commands.literal("talk").executes(ctx -> {
+                            ServerPlayer player = ctx.getSource().getPlayerOrException();
+                            if (!SevenCursesWatch.isEquipped(player) && CompanionVessel.active(player) == null) return 0;
+                            CompanionIntimacy.openDialogueMenu(player, CompanionVessel.active(player));
+                            return 1;
+                        }))
+                        .then(Commands.literal("lore").executes(ctx -> {
+                            ServerPlayer player = ctx.getSource().getPlayerOrException();
+                            if (!SevenCursesWatch.isEquipped(player) && CompanionVessel.active(player) == null) return 0;
+                            return CompanionIntimacy.askWonderlandLore(player) ? 1 : 0;
+                        }))
+                        .then(Commands.literal("intimacy").executes(ctx -> {
+                            ServerPlayer player = ctx.getSource().getPlayerOrException();
+                            if (!SevenCursesWatch.isEquipped(player) && CompanionVessel.active(player) == null) return 0;
+                            return CompanionIntimacy.performIntimacy(player) ? 1 : 0;
+                        }))
                         .then(Commands.literal("summon").executes(ctx -> {
                             ServerPlayer player = ctx.getSource().getPlayerOrException();
                             if (!SevenCursesWatch.isEquipped(player)) return 0;
@@ -50,6 +77,17 @@ public final class CompanionCommands {
                         .then(Commands.literal("recall").executes(ctx ->
                                 CompanionVessel.recall(ctx.getSource().getPlayerOrException(), false) ? 1 : 0))
                         .then(Commands.literal("status").executes(ctx -> status(ctx.getSource().getPlayerOrException())))
+                        .then(Commands.literal("bond")
+                                .then(Commands.argument("value", IntegerArgumentType.integer(0, CompanionRecord.MAX_BOND))
+                                        .executes(ctx -> {
+                                            ServerPlayer player = ctx.getSource().getPlayerOrException();
+                                            int val = IntegerArgumentType.getInteger(ctx, "value");
+                                            CompanionRecord rec = CompanionVessel.record(player);
+                                            rec.setBond(val);
+                                            CompanionVessel.saveRecord(player);
+                                            status(player);
+                                            return 1;
+                                        })))
                         .then(Commands.literal("task")
                                 .then(Commands.argument("mode", StringArgumentType.word())
                                         .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(
@@ -63,7 +101,35 @@ public final class CompanionCommands {
                                             CompanionTask task = CompanionTasks.byId(id);
                                             CompanionVessel.setTask(player, task, null);
                                             return 1;
+                                        }))))
+                .then(Commands.literal("archive").requires(source -> source.hasPermission(2))
+                        .then(Commands.literal("give")
+                                .then(Commands.argument("folio", StringArgumentType.word())
+                                        .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(
+                                                Stream.concat(Stream.of("all"),
+                                                        Arrays.stream(WonderlandArchiveBooks.Folio.values())
+                                                                .map(WonderlandArchiveBooks.Folio::id)),
+                                                builder))
+                                        .executes(ctx -> {
+                                            ServerPlayer player = ctx.getSource().getPlayerOrException();
+                                            String raw = StringArgumentType.getString(ctx, "folio");
+                                            if ("all".equalsIgnoreCase(raw)) {
+                                                for (WonderlandArchiveBooks.Folio folio : WonderlandArchiveBooks.Folio.values()) {
+                                                    giveBook(player, WonderlandArchiveBooks.create(folio));
+                                                }
+                                                return WonderlandArchiveBooks.Folio.values().length;
+                                            }
+                                            WonderlandArchiveBooks.Folio folio = WonderlandArchiveBooks.Folio.byId(raw);
+                                            if (folio == null) return 0;
+                                            giveBook(player, WonderlandArchiveBooks.create(folio));
+                                            return 1;
                                         })))));
+    }
+
+    private static void giveBook(ServerPlayer player, ItemStack stack) {
+        if (!player.getInventory().add(stack)) {
+            player.drop(stack, false);
+        }
     }
 
     private static int status(ServerPlayer player) {
@@ -88,6 +154,14 @@ public final class CompanionCommands {
                 CompanionRecord.SATCHEL_SLOTS,
                 presence)
                 .withStyle(ChatFormatting.LIGHT_PURPLE));
+        player.sendSystemMessage(Component.translatable(
+                "tooltip.twilight_wonderland.rabbit_charm.covenant",
+                Component.translatable(CompanionIntimacy.covenantTitleKey(rec.covenantLevel())),
+                rec.bond(),
+                CompanionRecord.MAX_BOND,
+                rec.archiveCount(),
+                WonderlandArchiveBooks.Folio.values().length)
+                .withStyle(ChatFormatting.AQUA));
         return 1;
     }
 

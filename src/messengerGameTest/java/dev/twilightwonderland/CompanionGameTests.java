@@ -7,6 +7,7 @@ import dev.twilightwonderland.isolation.IsolationArea;
 import dev.twilightwonderland.isolation.IsolationService;
 import dev.twilightwonderland.item.RabbitCharmItem;
 import dev.twilightwonderland.item.WonderlandItems;
+import dev.twilightwonderland.narrative.WonderlandArchiveBooks;
 import dev.twilightwonderland.sen.PlayerSen;
 import net.minecraft.advancements.Advancement;
 import net.minecraft.core.BlockPos;
@@ -317,6 +318,55 @@ public final class CompanionGameTests {
                 "Sealed watch must never trigger Future Leak side-effects again");
 
         rec.clearRewind();
+        CompanionVessel.recall(owner, true);
+        clearPlatform(level, center);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void archiveFoliosTeaFeedingAndZeroHourIntimacyDeepenCovenant(GameTestHelper helper) {
+        BlockPos center = preparePlatform(helper);
+        ServerLevel level = helper.getLevel();
+        CompanionTestPlayer owner = createPlayer(level, center);
+        PlayerSen.set(owner, 12);
+
+        WonderlandCompanion companion = CompanionVessel.manifest(owner, null);
+        helper.assertTrue(companion != null, "Companion manifests for Covenant test");
+        CompanionRecord rec = CompanionVessel.record(owner);
+        helper.assertTrue(rec.covenantLevel() == 0, "Initial Covenant level starts at 0");
+
+        // 1. Present a Fairytale Folio: archives without consuming the book and raises bond
+        ItemStack folioStack = WonderlandArchiveBooks.create(WonderlandArchiveBooks.Folio.LOOKING_GLASS);
+        owner.setItemInHand(InteractionHand.MAIN_HAND, folioStack);
+        companion.interact(owner, InteractionHand.MAIN_HAND);
+        helper.assertTrue(rec.hasFolio(WonderlandArchiveBooks.Folio.LOOKING_GLASS),
+                "Showing Looking-Glass folio records it in archive");
+        helper.assertTrue(folioStack.getCount() == 1, "Presenting a folio must not consume the player's book");
+        helper.assertTrue(rec.bond() == 12, "New folio grants +12 bond");
+
+        // 2. Full-HP tea feeding grants bond once and prevents accidental spam-consumption
+        ItemStack sweets = new ItemStack(WonderlandItems.EAT_ME.get(), 3);
+        owner.setItemInHand(InteractionHand.MAIN_HAND, sweets);
+        companion.interact(owner, InteractionHand.MAIN_HAND);
+        helper.assertTrue(sweets.getCount() == 2 && rec.covenantLevel() >= 1,
+                "Feeding Eat Me at full HP consumes 1 item and crosses Covenant Lv.1");
+        companion.interact(owner, InteractionHand.MAIN_HAND);
+        helper.assertTrue(sweets.getCount() == 2,
+                "Immediate second click during savoring cooldown must not waste player's food");
+
+        // 3. Advance to Covenant Lv.3 and trigger Zero-Hour Embrace at low SEN
+        rec.setBond(CompanionRecord.COVENANT_LV3_BOND);
+        CompanionVessel.saveRecord(owner);
+        owner.messages.clear();
+        helper.assertTrue(CompanionIntimacy.performIntimacy(owner),
+                "Covenant Lv.3 intimacy scene must execute");
+        helper.assertTrue(PlayerSen.get(owner) == 37,
+                "Lv.3 intimacy restores +25 SEN (12 -> 37)");
+        helper.assertTrue(owner.hasEffect(MobEffects.REGENERATION) && owner.hasEffect(MobEffects.ABSORPTION),
+                "Lv.3 intimacy grants lingering warmth Regeneration and Absorption");
+        helper.assertTrue(owner.messages.size() >= 3,
+                "Lv.3 intimacy emits multi-line narrative vignette");
+
         CompanionVessel.recall(owner, true);
         clearPlatform(level, center);
         helper.succeed();

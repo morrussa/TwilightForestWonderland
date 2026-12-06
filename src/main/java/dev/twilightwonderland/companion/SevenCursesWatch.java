@@ -270,14 +270,27 @@ public final class SevenCursesWatch {
     }
 
     public static void announceReversals(ServerPlayer player, int newlyUnlockedBits) {
+        CompanionRecord rec = CompanionVessel.record(player);
+        WonderlandCompanion active = CompanionVessel.active(player);
+        int highestTier = -1;
         for (Stage stage : Stage.values()) {
             if ((newlyUnlockedBits & stage.bit()) != 0) {
+                int reached = rec.addBond(6);
+                if (reached > highestTier) highestTier = reached;
+
                 player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.8F, 1.55F);
                 player.sendSystemMessage(Component.translatable(
                         "message.twilight_wonderland.watch_curse_reversed",
                         Component.translatable(stage.blessingTooltipKey()))
                         .withStyle(ChatFormatting.LIGHT_PURPLE));
+                CompanionIntimacy.sendRabbitLine(player, Component.translatable(
+                        "dialogue.twilight_wonderland.companion.reversal." + stage.key())
+                        .withStyle(ChatFormatting.WHITE));
             }
+        }
+        CompanionVessel.saveRecord(player);
+        if (highestTier > 0) {
+            CompanionIntimacy.announceCovenantRankUp(player, active, highestTier);
         }
     }
 

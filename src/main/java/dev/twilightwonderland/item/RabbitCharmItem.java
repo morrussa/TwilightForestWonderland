@@ -1,10 +1,12 @@
 package dev.twilightwonderland.item;
 
 import com.google.common.collect.Multimap;
+import dev.twilightwonderland.companion.CompanionIntimacy;
 import dev.twilightwonderland.companion.CompanionRecord;
 import dev.twilightwonderland.companion.CompanionTasks;
 import dev.twilightwonderland.companion.CompanionVessel;
 import dev.twilightwonderland.companion.SevenCursesWatch;
+import dev.twilightwonderland.narrative.WonderlandArchiveBooks;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -176,10 +178,18 @@ public final class RabbitCharmItem extends Item implements ICurioItem {
                 String taskKey = CompanionTasks.byId(taskId).translationKey();
                 int hp = Math.max(1, Math.round(mirror.getFloat("Health")));
                 int slots = mirror.getInt("UsedSlots");
+                int bond = mirror.getInt("Bond");
+                int covenantTier = CompanionRecord.covenantLevelForBond(bond);
+                int archives = WonderlandArchiveBooks.countCollected(mirror.getInt("ArchiveMask"));
                 lines.add(Component.translatable("tooltip.twilight_wonderland.rabbit_charm.state",
                         Component.translatable(taskKey),
                         hp, (int) CompanionRecord.MAX_HEALTH,
                         slots, CompanionRecord.SATCHEL_SLOTS).withStyle(ChatFormatting.LIGHT_PURPLE));
+                lines.add(Component.translatable("tooltip.twilight_wonderland.rabbit_charm.covenant",
+                        Component.translatable(CompanionIntimacy.covenantTitleKey(covenantTier)),
+                        bond, CompanionRecord.MAX_BOND,
+                        archives, WonderlandArchiveBooks.Folio.values().length)
+                        .withStyle(covenantTier >= 3 ? ChatFormatting.RED : ChatFormatting.AQUA));
             }
         }
 

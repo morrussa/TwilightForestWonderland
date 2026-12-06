@@ -48,11 +48,21 @@ public final class CompanionTasks {
             followOwner(companion, owner, 3.4, 7.5);
             if (companion.tickCount % 600 == 200 && companion.distanceToSqr(owner) <= 8 * 8) {
                 boolean lowSen = PlayerSen.get(owner) <= WonderlandConfig.LOW_SEN_THRESHOLD.get();
+                boolean deepBond = CompanionVessel.record(owner).covenantLevel() >= 3
+                        && owner.getRandom().nextBoolean();
                 companion.gestureTalk(45);
-                owner.displayClientMessage(Component.translatable(lowSen
-                        ? "dialogue.twilight_wonderland.companion.murmur_low"
-                        : "dialogue.twilight_wonderland.companion.murmur_high")
-                        .withStyle(ChatFormatting.GRAY), true);
+                String murmurKey;
+                if (deepBond) {
+                    murmurKey = lowSen
+                            ? "dialogue.twilight_wonderland.companion.murmur_covenant3_low"
+                            : "dialogue.twilight_wonderland.companion.murmur_covenant3_high";
+                } else {
+                    murmurKey = lowSen
+                            ? "dialogue.twilight_wonderland.companion.murmur_low"
+                            : "dialogue.twilight_wonderland.companion.murmur_high";
+                }
+                owner.displayClientMessage(Component.translatable(murmurKey)
+                        .withStyle(deepBond ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.GRAY), true);
             }
         }
     });

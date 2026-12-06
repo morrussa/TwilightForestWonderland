@@ -1,6 +1,7 @@
 package dev.twilightwonderland.companion;
 
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.narrative.WonderlandArchiveBooks;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -17,6 +18,10 @@ import net.minecraft.world.item.ItemStack;
 public final class CompanionRecord {
     public static final int SATCHEL_SLOTS = 9;
     public static final float MAX_HEALTH = 40.0F;
+    public static final int MAX_BOND = 100;
+    public static final int COVENANT_LV1_BOND = 15;
+    public static final int COVENANT_LV2_BOND = 40;
+    public static final int COVENANT_LV3_BOND = 75;
     public static final ResourceLocation DEFAULT_TASK =
             new ResourceLocation(TwilightWonderland.MOD_ID, "idle");
 
@@ -25,6 +30,8 @@ public final class CompanionRecord {
     private int rewindTicks;
     private boolean manifested;
     private int progressMask;
+    private int bond;
+    private int archiveMask;
     private boolean futureIncidentSeen;
     private boolean futureLeakSealed;
     private boolean futureDialoguePrompted;
@@ -101,6 +108,53 @@ public final class CompanionRecord {
         return (progressMask & (1 << stageOrdinal)) != 0;
     }
 
+    public int bond() {
+        return bond;
+    }
+
+    public void setBond(int value) {
+        this.bond = Mth.clamp(value, 0, MAX_BOND);
+    }
+
+    /** Adds bond points and returns the newly reached Covenant level if it increased, or -1 otherwise. */
+    public int addBond(int delta) {
+        int prevTier = covenantLevel();
+        setBond(this.bond + delta);
+        int nextTier = covenantLevel();
+        return nextTier > prevTier ? nextTier : -1;
+    }
+
+    public int covenantLevel() {
+        return covenantLevelForBond(bond);
+    }
+
+    public static int covenantLevelForBond(int bondValue) {
+        if (bondValue >= COVENANT_LV3_BOND) return 3;
+        if (bondValue >= COVENANT_LV2_BOND) return 2;
+        if (bondValue >= COVENANT_LV1_BOND) return 1;
+        return 0;
+    }
+
+    public int archiveMask() {
+        return archiveMask;
+    }
+
+    public boolean hasFolio(WonderlandArchiveBooks.Folio folio) {
+        return (archiveMask & folio.bit()) != 0;
+    }
+
+    /** Marks a Fairytale Archive folio as shown to the White Rabbit; returns true if newly recorded. */
+    public boolean recordFolio(WonderlandArchiveBooks.Folio folio) {
+        int next = (archiveMask | folio.bit()) & WonderlandArchiveBooks.ALL_FOLIOS_MASK;
+        if (next == archiveMask) return false;
+        archiveMask = next;
+        return true;
+    }
+
+    public int archiveCount() {
+        return WonderlandArchiveBooks.countCollected(archiveMask);
+    }
+
     public boolean futureIncidentSeen() {
         return futureIncidentSeen;
     }
@@ -166,6 +220,8 @@ public final class CompanionRecord {
         tag.putInt("RewindTicks", rewindTicks);
         tag.putBoolean("Manifested", manifested);
         tag.putInt("ProgressMask", progressMask);
+        tag.putInt("Bond", bond);
+        tag.putInt("ArchiveMask", archiveMask);
         tag.putBoolean("FutureSeen", futureIncidentSeen);
         tag.putBoolean("FutureSealed", futureLeakSealed);
         tag.putBoolean("FuturePrompted", futureDialoguePrompted);
@@ -200,6 +256,8 @@ public final class CompanionRecord {
         record.rewindTicks = Math.max(0, tag.getInt("RewindTicks"));
         record.manifested = tag.getBoolean("Manifested");
         record.progressMask = tag.getInt("ProgressMask") & 0x3F;
+        record.setBond(tag.getInt("Bond"));
+        record.archiveMask = tag.getInt("ArchiveMask") & WonderlandArchiveBooks.ALL_FOLIOS_MASK;
         record.futureIncidentSeen = tag.getBoolean("FutureSeen");
         record.futureLeakSealed = tag.getBoolean("FutureSealed");
         record.futureDialoguePrompted = tag.getBoolean("FuturePrompted");

@@ -12,6 +12,7 @@
     "TFBiomeProviderMixin",
     "ChunkGeneratorTwilightMixin",
     "LegacyLandmarkPlacementsMixin",
+    "FinalCastleGazeboMixin",
     "NagaMixin",
     "NagaSegmentMixin",
     "EntityNagaImpactMixin",

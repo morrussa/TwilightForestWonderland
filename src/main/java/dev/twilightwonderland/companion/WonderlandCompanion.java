@@ -3,6 +3,7 @@ package dev.twilightwonderland.companion;
 import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.item.WonderlandItems;
 import dev.twilightwonderland.messenger.MessengerBook;
+import dev.twilightwonderland.narrative.WonderlandArchiveBooks;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -247,26 +248,23 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
             return InteractionResult.CONSUME;
         }
         CompanionRecord rec = CompanionVessel.record(serverPlayer);
+        Optional<WonderlandArchiveBooks.Folio> folio = WonderlandArchiveBooks.identify(held);
+        if (folio.isPresent()) {
+            CompanionIntimacy.presentFolio(serverPlayer, this, folio.get());
+            return InteractionResult.CONSUME;
+        }
         boolean holdingMemoryItem = held.is(Items.CLOCK)
                 || (held.is(Items.WRITTEN_BOOK) && held.hasTag() && held.getTag().getBoolean(MessengerBook.MARKER));
-        if (WonderlandConfig.FUTURE_LEAK_ENABLED.get()
-                && (rec.shouldOfferFutureDialogue() || (holdingMemoryItem && rec.futureIncidentSeen()))) {
+        if (WonderlandConfig.FUTURE_LEAK_ENABLED.get() && rec.shouldOfferFutureDialogue()) {
             CompanionVessel.offerFutureLeakDialogue(serverPlayer, this);
             return InteractionResult.CONSUME;
         }
-        if (isCareItem(held) && getHealth() < getMaxHealth()) {
-            heal(10.0F);
-            CompanionVessel.record(serverPlayer).setHealth(getHealth());
-            CompanionVessel.saveRecord(serverPlayer);
-            if (!player.getAbilities().instabuild) held.shrink(1);
-            gestureTalk(40);
-            if (level() instanceof ServerLevel server) {
-                server.sendParticles(ParticleTypes.HEART, getX(), getY() + 1.4, getZ(), 5, 0.25, 0.2, 0.25, 0.02);
-            }
-            serverPlayer.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, 0.6F, 1.5F);
-            serverPlayer.displayClientMessage(Component.translatable(
-                    "message.twilight_wonderland.companion_healed",
-                    (int) Math.ceil(getHealth()), (int) getMaxHealth()).withStyle(ChatFormatting.LIGHT_PURPLE), true);
+        if (holdingMemoryItem) {
+            CompanionIntimacy.openDialogueMenu(serverPlayer, this);
+            return InteractionResult.CONSUME;
+        }
+        if (CompanionIntimacy.isCareItem(held)) {
+            CompanionIntimacy.feedCareItem(serverPlayer, this, held);
             return InteractionResult.CONSUME;
         }
 
@@ -277,16 +275,8 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
                         MenuType.GENERIC_9x1, containerId, inv, CompanionVessel.satchel(serverPlayer), 1),
                 Component.translatable("container.twilight_wonderland.companion_satchel")));
         serverPlayer.playNotifySound(SoundEvents.BOOK_PAGE_TURN, SoundSource.NEUTRAL, 0.65F, 1.2F);
+        CompanionIntimacy.maybeSendSatchelWhisperHint(serverPlayer);
         return InteractionResult.CONSUME;
-    }
-
-    private static boolean isCareItem(ItemStack stack) {
-        return stack.is(WonderlandItems.EAT_ME.get())
-                || stack.is(WonderlandItems.DRINK_ME.get())
-                || stack.is(Items.SUGAR)
-                || stack.is(Items.GOLDEN_CARROT)
-                || stack.is(Items.COOKIE)
-                || stack.is(Items.PUMPKIN_PIE);
     }
 
     @Override
