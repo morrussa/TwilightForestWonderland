@@ -109,6 +109,16 @@ public final class NagaTerrain {
         return false;
     }
 
+    static boolean roomToUnfold(Naga naga, List<NagaCombat.PartPose> poses) {
+        for (int part = 0; part < poses.size(); part++) {
+            var bounds = NagaCombat.bounds(NagaDimensions.box(poses.get(part), part, false));
+            var envelope = new AABB(bounds.minX - 2.25, bounds.minY + .18, bounds.minZ - 2.25,
+                    bounds.maxX + 2.25, bounds.maxY, bounds.maxZ + 2.25);
+            if (naga.level().getBlockCollisions(naga, envelope).iterator().hasNext()) return false;
+        }
+        return true;
+    }
+
     static int obstructedRear(Naga naga, List<NagaCombat.PartPose> from, List<NagaCombat.PartPose> to) {
         int first = to.size();
         for (var frame : List.of(to, NagaCombat.interpolate(from, to, .5))) {

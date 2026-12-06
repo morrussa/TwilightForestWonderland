@@ -13,23 +13,30 @@ final class NagaCrawl {
     record Step(Vec3 head,Vec3 centerline,double distance,double phase,double amplitude,float yaw,
                 List<NagaCombat.PartPose> poses) {}
 
-    private static final double WAVELENGTH = 18, SWAY = 1.22;
+    private static final double WAVELENGTH = 18, SWAY = 1.22, MAX_RELEASE_STEP = 1;
     private final ArrayDeque<Sample> trail = new ArrayDeque<>();
     private final double[] entrySpacing;
     private final Vec3 entryHead;
+    private final boolean unfold;
     private Vec3 centerline;
     private double distance,phase,amplitude;
     private float yaw;
 
     NagaCrawl(List<NagaCombat.PartPose> stance, float yaw) {
+        this(stance, yaw, true);
+    }
+
+    NagaCrawl(List<NagaCombat.PartPose> stance, float yaw, boolean unfold) {
         this.yaw = yaw;
+        this.unfold = unfold;
         entryHead = stance.get(0).center();
         centerline = entryHead;
         entrySpacing = new double[stance.size()];
-        // Keep each actual gap when taking over a loaded coil, then ease toward travelling spacing.
-        for (int i = 0; i < stance.size(); i++) {
-            if (i > 0) entrySpacing[i] = entrySpacing[i - 1] + Math.max(.35, stance.get(i).center().distanceTo(stance.get(i - 1).center()));
-            trail.addLast(new Sample(-entrySpacing[i], stance.get(i).center()));
+        trail.addLast(new Sample(0, entryHead));
+        // In a tight corridor, draw the body through its occupied footprint instead of opening it sideways.
+        for (int i = 1; i < stance.size(); i++) {
+            entrySpacing[i] = entrySpacing[i - 1] + Math.max(.35, stance.get(i).center().distanceTo(stance.get(i - 1).center()));
+            if (!unfold) trail.addLast(new Sample(-entrySpacing[i], stance.get(i).center()));
         }
     }
 
@@ -71,21 +78,43 @@ final class NagaCrawl {
         var samples = trail.iterator();
         Sample newer = new Sample(end, next), older = samples.next();
         double spacingBlend = NagaRig.smooth(end / 18);
+        boolean[] onTrail = new boolean[previous.size()];
+        onTrail[0] = true;
         for (int i = 1; i < previous.size(); i++) {
+            Vec3 old = previous.get(i).center();
             double at = end - Mth.lerp(spacingBlend, entrySpacing[i], i * NagaRig.LINK);
-            while (older.distance() > at && samples.hasNext()) {
-                newer = older;
-                older = samples.next();
+            Vec3 p = old;
+            if (at >= 0 || !unfold) {
+                while (older.distance() > at && samples.hasNext()) {
+                    newer = older;
+                    older = samples.next();
+                }
+                double span = newer.distance() - older.distance();
+                double t = span > 1e-6 ? Mth.clamp((at - older.distance()) / span, 0, 1) : 0;
+                Vec3 trace = older.center().lerp(newer.center(), t);
+                if (!unfold) p = trace;
+                else {
+                    double join = NagaRig.smooth(at / (2.65 * NagaRig.LINK));
+                    Vec3 pull = trace.subtract(old).multiply(1, 0, 1).scale(join);
+                    onTrail[i] = onTrail[i - 1] && join == 1 && pull.lengthSqr() <= MAX_RELEASE_STEP * MAX_RELEASE_STEP;
+                    p = old.add(limit(pull, MAX_RELEASE_STEP));
+                }
             }
-            double t = Mth.clamp((at - older.distance()) / (newer.distance() - older.distance()), 0, 1);
-            Vec3 p = older.center().lerp(newer.center(), t);
             double ground = surface.height(p.x, p.z);
             if (!Double.isFinite(ground)) return null;
-            double y = at < 0 ? p.y : ground + NagaDimensions.height(i) + .10;
-            // Fade the initial neck elevation over the last link of the old trail.
-            if (at < 0 && at > -NagaRig.LINK)
-                y = Mth.lerp(1 + at / NagaRig.LINK, y, ground + NagaDimensions.height(i) + .10);
-            points.add(new Vec3(p.x, Math.max(y, previous.get(i).center().y - .55), p.z));
+            double y = ground + NagaDimensions.height(i) + .10;
+            if (!unfold && at < 0) y = Mth.lerp(Mth.clamp(1 + at / NagaRig.LINK, 0, 1), p.y, y);
+            points.add(new Vec3(p.x, Math.max(y, old.y - .55), p.z));
+        }
+        if (unfold && !onTrail[onTrail.length - 1]) {
+            unload(points, onTrail, previous, spacingBlend, heading, NagaRig.smooth(end / 4) * (.45 + .55 * room));
+            for (int i = 1; i < points.size(); i++) {
+                Vec3 p = points.get(i);
+                double ground = surface.height(p.x, p.z);
+                if (!Double.isFinite(ground)) return null;
+                points.set(i, new Vec3(p.x, Math.max(ground + NagaDimensions.height(i) + .10,
+                        previous.get(i).center().y - .55), p.z));
+            }
         }
         Vec3 tangent=next.subtract(from).multiply(1,0,1).normalize().add(0,-.07,0);
         var head=previous.get(0);
@@ -94,6 +123,57 @@ final class NagaCrawl {
         float pitch=head.pitch()+Mth.clamp(desired.pitch()-head.pitch(),-11,11);
         var pose=NagaRig.fit(points,NagaRig.direction(new NagaCombat.PartPose(next,yaw,pitch)),surface);
         return pose.isEmpty()?null:new Step(next,center,end,nextPhase,nextAmplitude,heading,pose);
+    }
+
+    // A parked coil is a pose, not a path the head took. Relax sharp turns and keep
+    // the loose links spaced until they can join the actual travelled line.
+    private void unload(List<Vec3> points, boolean[] onTrail, List<NagaCombat.PartPose> previous,
+                        double spacingBlend, float heading, double release) {
+        for (int pass = 0; pass < 6; pass++) {
+            for (int i = 1; i < points.size(); i++) {
+                if (onTrail[i]) continue;
+                Vec3 front = points.get(i - 1), link = points.get(i).subtract(front).multiply(1, 0, 1);
+                Vec3 along = i == 1 ? NagaRig.forward(heading).reverse() : front.subtract(points.get(i - 2)).multiply(1, 0, 1);
+                float rear = NagaRig.pose(Vec3.ZERO, along).yaw();
+                float bend = Mth.wrapDegrees(NagaRig.pose(Vec3.ZERO, link).yaw() - rear);
+                double length = Mth.clamp(link.length(), 2.58, 3.14);
+                Vec3 wish = NagaRig.forward(rear + Mth.clamp(bend, -62, 62)).scale(length);
+                shift(points, previous, i, wish.subtract(link).scale(.7 * release));
+            }
+            for (int i = 0; i < points.size(); i++) for (int j = i + 3; j < points.size(); j++) {
+                if (onTrail[i] && onTrail[j]) continue;
+                Vec3 delta = points.get(j).subtract(points.get(i));
+                double gap = 1.4 + 1.25 * NagaDimensions.taper(j), length = delta.length();
+                if (length >= gap || delta.horizontalDistanceSqr() < 1e-6) continue;
+                Vec3 apart = delta.multiply(1, 0, 1).normalize().scale((gap - length) * .42 * release);
+                if (!onTrail[i]) shift(points, previous, i, apart.reverse());
+                if (!onTrail[j]) shift(points, previous, j, apart);
+            }
+            for (int link = 1; link < points.size(); link++) {
+                int j = pass % 2 == 0 ? link : points.size() - link, i = j - 1;
+                if (onTrail[i] && onTrail[j]) continue;
+                Vec3 delta = points.get(j).subtract(points.get(i));
+                double length = delta.length();
+                double rest = Mth.lerp(spacingBlend, entrySpacing[j] - entrySpacing[i], NagaRig.LINK);
+                double tight = Math.max(.35, Math.min(2.82, rest) - .25), loose = Math.max(3.18, rest + .22);
+                Vec3 change = delta.multiply(1, 0, 1).normalize().scale((length - Mth.clamp(length, tight, loose))
+                        * (onTrail[i] || onTrail[j] ? 1 : .5));
+                if (!onTrail[i]) shift(points, previous, i, change);
+                if (!onTrail[j]) shift(points, previous, j, change.reverse());
+            }
+        }
+    }
+
+    private static void shift(List<Vec3> points, List<NagaCombat.PartPose> previous, int part, Vec3 change) {
+        Vec3 p = points.get(part), old = previous.get(part).center();
+        Vec3 travel = p.subtract(old).add(change).multiply(1, 0, 1);
+        Vec3 next = old.add(limit(travel, MAX_RELEASE_STEP));
+        points.set(part, new Vec3(next.x, p.y, next.z));
+    }
+
+    private static Vec3 limit(Vec3 delta, double maximum) {
+        double length = delta.length();
+        return length > maximum ? delta.scale(maximum / length) : delta;
     }
 
     /** Pull a pinned outer curve off the old trail without re-posing the rest of the snake. */

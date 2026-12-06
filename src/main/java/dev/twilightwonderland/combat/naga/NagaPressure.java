@@ -20,7 +20,8 @@ final class NagaPressure {
         if (total >= Math.max(12, maxHealth * .14F)) armedUntil = tick + RESPONSE;
     }
 
-    boolean ready(long tick) { return tick >= readyAt && tick <= armedUntil; }
+    boolean available(long tick) { return tick >= readyAt; }
+    boolean ready(long tick) { return available(tick) && tick <= armedUntil; }
 
     void spent(long tick) {
         hits.clear();

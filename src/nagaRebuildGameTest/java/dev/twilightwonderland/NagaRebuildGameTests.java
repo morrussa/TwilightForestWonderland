@@ -1,5 +1,6 @@
 package dev.twilightwonderland;
 
+import com.mojang.authlib.GameProfile;
 import dev.twilightwonderland.combat.naga.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.*;
@@ -11,6 +12,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Cow;
+import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.core.GlobalPos;
@@ -25,6 +27,7 @@ import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import twilightforest.entity.boss.Naga;
@@ -219,6 +222,114 @@ public final class NagaRebuildGameTests {
         for(int tick=0;tick<NagaAction.BITE.activeEnd&&!c.recovering();tick++)c.updateBody();
         h.assertTrue(c.recovering()&&shield.getHealth()==health,"Shield bypasses damage-flinch grace");
         shield.discard();n.discard();h.succeed();
+    }
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void survivalPlayerStopsRivalWithdrawalWithoutRewindingTheBite(GameTestHelper h) {
+        Naga n = spawn(h);
+        var c = combat(n);
+        var level = h.getLevel();
+        var rival = EntityType.WITHER.create(level);
+        rival.setNoAi(true);
+        rival.setNoGravity(true);
+        rival.setPos(n.position().add(0, 0, 5.5));
+        level.addFreshEntity(rival);
+        rival.setTarget(n);
+        n.setTarget(rival);
+        var player = new FakePlayer(level, new GameProfile(java.util.UUID.randomUUID(), "naga-survival"));
+        try {
+            h.assertTrue(c.start(NagaAction.BITE), "A grounded bite can start against a tagged rival");
+            while (c.action() == NagaAction.BITE && c.age() < NagaAction.BITE.lastActiveTick()) c.updateBody();
+            h.assertTrue(c.rivalRecoverySteps() == 0, "Withdrawal cannot change the active window");
+            for (int i = 0; i < 5; i++) c.updateBody();
+            int steps = c.rivalRecoverySteps();
+            h.assertTrue(c.action() == NagaAction.BITE && steps > 0, "A mutual Boss duel may step away during recovery");
+            int age = c.age();
+            player.setPos(n.position().add(12, 0, 0));
+            level.addNewPlayer(player);
+            h.assertTrue(level.players().contains(player) && !player.isCreative() && !player.isSpectator(),
+                    "Register a survival participant in the arena");
+            c.updateBody();
+            h.assertTrue(c.action() == NagaAction.BITE && c.age() > age, "The current recovery must continue forward");
+            while (c.action() == NagaAction.BITE) c.updateBody();
+            h.assertTrue(c.action() == NagaAction.IDLE && c.rivalRecoverySteps() == steps,
+                    "A nearby survival player stops the withdrawal before the next action");
+            h.assertTrue(NagaTerrain.clear(n, c.poses(), true), "Finish in a supported pose");
+            h.succeed();
+        } finally {
+            if (level.players().contains(player)) level.removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
+            rival.discard();
+            n.discard();
+        }
+    }
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void survivalPlayerDisarmsAnExposedRivalAmbush(GameTestHelper h) {
+        Naga n = spawn(h);
+        alreadyOpened(n);
+        var c = combat(n);
+        var level = h.getLevel();
+        int[] contacts = {0};
+        var rival = new WitherBoss(EntityType.WITHER, level) {
+            @Override public boolean hurt(DamageSource source, float amount) {
+                if (source.getEntity() == n) contacts[0]++;
+                return false;
+            }
+        };
+        rival.setNoAi(true);
+        rival.setNoGravity(true);
+        Vec3 start = n.position();
+        rival.moveTo(start.x, start.y, start.z + 5.5, 180, 0);
+        level.addFreshEntity(rival);
+        rival.setYHeadRot(180);
+        rival.yBodyRot = 180;
+        rival.setTarget(n);
+        n.setTarget(rival);
+        c.tickDecision();
+        h.assertTrue(c.action() == NagaAction.BITE || c.start(NagaAction.BITE), "Start a bite into the rival's front");
+        for (int i = 0; i < NagaAction.BITE.duration && c.action() == NagaAction.BITE; i++) c.updateBody();
+        h.assertTrue(contacts[0] == 1, "Observe one native frontal refusal");
+        n.setPersistenceRequired();
+        rival.setPersistenceRequired();
+        var home = n.chunkPosition();
+        for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++)
+            level.setChunkForced(home.x + dx, home.z + dz, true);
+
+        h.runAfterDelay(48, () -> {
+            var player = new FakePlayer(level, new GameProfile(java.util.UUID.randomUUID(), "naga-ambush"));
+            try {
+                h.assertTrue(n.isAlive() && rival.isAlive() && level.getEntity(rival.getUUID()) == rival,
+                        "Both opponents must remain loaded through the decision delay");
+                rival.setPos(start.add(0, 0, 14));
+                rival.setDeltaMovement(Vec3.ZERO);
+                rival.setTarget(n);
+                n.setTarget(rival);
+                c.tickDecision();
+                h.assertTrue(c.action() == NagaAction.BURROW && !c.enraged(),
+                        "A prolonged refusal permits one non-rage ambush, got " + c.action() + " / " + c.age());
+                for (int i = 0; i < NagaAction.BURROW.duration && c.action() == NagaAction.BURROW; i++) c.updateBody();
+                awaitAmbush(n);
+                h.assertTrue(c.action() == NagaAction.AIR_HUNT, "The guarded rival has a supported ambush route");
+                int joinAge = NagaAction.ERUPTION_WARNING + 1;
+                for (int i = 0; i < joinAge; i++) c.updateBody();
+                h.assertTrue(c.action() == NagaAction.AIR_HUNT && c.age() == joinAge, "Join after eruption, while the arc is committed");
+                var landing = c.air().path().end();
+                rival.setPos(landing.x, start.y, landing.z);
+                player.setPos(start.add(12, 0, 0));
+                level.addNewPlayer(player);
+                h.assertTrue(level.players().contains(player), "Register a survival participant in the arena");
+                int before = contacts[0];
+                c.updateBody();
+                h.assertTrue(c.action() == NagaAction.AIR_HUNT && c.age() > joinAge, "Continue the exposed motion without rewinding");
+                awaitPressureExit(h, n);
+                h.assertTrue(contacts[0] == before && !rival.isPassenger(), "An interrupted rival ambush must not grab or slam");
+                h.succeed();
+            } finally {
+                if (level.players().contains(player)) level.removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
+                rival.discard();
+                n.discard();
+                for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++)
+                    level.setChunkForced(home.x + dx, home.z + dz, false);
+            }
+        });
     }
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void halfHealthAtMeleeRangeDefersTheSecondRoar(GameTestHelper h) {

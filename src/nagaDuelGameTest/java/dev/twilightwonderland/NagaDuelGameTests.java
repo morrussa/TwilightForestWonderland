@@ -258,6 +258,7 @@ public final class NagaDuelGameTests {
             row.put("targetLocks", score.targetLocks);
             row.put("replans", combat.routeReplans());
             row.put("lastRejection", combat.lastRejection());
+            row.put("recoverySteps", combat.rivalRecoverySteps());
             row.put("holdCountersDenied", combat.holdCountersDenied());
             row.put("staggerCountersDenied", combat.staggerCountersDenied());
             row.put("air", score.air);

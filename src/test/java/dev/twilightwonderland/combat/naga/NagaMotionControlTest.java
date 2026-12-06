@@ -55,6 +55,38 @@ class NagaMotionControlTest {
         assertTrue(poses.get(12).center().distanceTo(stance.get(12).center()) > 30, "The tail must follow, not keep recoiling");
     }
 
+    @Test void aTightCoilUnloadsInPlaceInsteadOfSendingAKinkDownTheTrail() {
+        NagaRig.Surface ground = (x,z) -> 0;
+        for (float heading : new float[]{0, 60, 180}) {
+            var poses = NagaRig.spawn(Vec3.ZERO, heading, 12, 1, ground);
+            var crawl = new NagaCrawl(poses, heading);
+            Vec3 start = poses.get(0).center();
+            double tightest = 1;
+            String tightestAt = "";
+            for (int tick = 1; tick <= 128; tick++) {
+                float yaw = heading + Math.min(35, tick * 1.75F);
+                var step = crawl.probe(yaw, .43, poses, ground);
+                assertNotNull(step);
+                var next = step.poses();
+                for (int part = 0; part < next.size(); part++) {
+                    String at = "yaw=" + heading + " tick=" + tick + " part=" + part;
+                    assertTrue(next.get(part).center().distanceTo(poses.get(part).center()) < 1.35, at + " snapped");
+                    if (part > 0)
+                        assertTrue(next.get(part).center().distanceTo(next.get(part - 1).center()) <= 3.8, at + " stretched");
+                    if (part <= 0 || part >= next.size() - 1 || tick < 10) continue;
+                    Vec3 before = next.get(part - 1).center().subtract(next.get(part).center()).multiply(1, 0, 1).normalize();
+                    Vec3 after = next.get(part).center().subtract(next.get(part + 1).center()).multiply(1, 0, 1).normalize();
+                    double bend = before.dot(after);
+                    if (bend < tightest) { tightest = bend; tightestAt = at; }
+                }
+                crawl.commit(step);
+                poses = next;
+            }
+            assertTrue(tightest > -.26, tightestAt + " folded back onto itself, dot=" + tightest);
+            assertTrue(poses.get(12).center().subtract(start).dot(NagaRig.forward(heading + 35)) > 12);
+        }
+    }
+
     @Test void travellingBitesLoadTheRearAndSettleBackIntoOneSupportedSpine() {
         NagaRig.Surface ground=(x,z)->0;
         var poses=NagaRig.spawn(Vec3.ZERO,0,12,1,ground);
