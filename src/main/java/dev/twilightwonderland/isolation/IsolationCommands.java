@@ -25,6 +25,11 @@ public final class IsolationCommands {
                             c.getSource().sendSuccess(() -> Component.literal(metrics), false);
                             return 1;
                         }))
+                        .then(Commands.literal("retry_reset").executes(c -> {
+                            IsolationService.get(c.getSource().getServer()).retryReset(
+                                    IsolationArea.at(c.getSource().getPlayerOrException().blockPosition()));
+                            return 1;
+                        }))
                         .then(Commands.literal("status").executes(c -> {
                             var service = IsolationService.get(c.getSource().getServer());
                             String status = service.status(IsolationArea.at(c.getSource().getPlayerOrException().blockPosition()));

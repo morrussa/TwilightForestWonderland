@@ -82,6 +82,8 @@ public final class IsolationService {
     private final Map<UUID, Integer> unseenTicks = new HashMap<>();
     private final Map<Long, CompletableFuture<Void>> resetBarriers = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<Long, String> resetStatus = new HashMap<>();
+    private final ResetRetryPolicy resetRetries = new ResetRetryPolicy();
+    private long lastResetCandidate = Long.MIN_VALUE;
     private boolean stopped;
 
     private IsolationService(MinecraftServer server) throws IOException {
@@ -291,12 +293,20 @@ public final class IsolationService {
         if (now() % 10 == 0) routePlayers();
         closeIdleForks();
         if (now() % 40 == 0) {
-            for (IsolationDirectory.Region region : List.copyOf(directory.regions())) {
+            List<IsolationDirectory.Region> candidates = new ArrayList<>(directory.regions());
+            int previous = -1;
+            for (int i = 0; i < candidates.size(); i++)
+                if (candidates.get(i).area.key() == lastResetCandidate) previous = i;
+            if (!candidates.isEmpty()) Collections.rotate(candidates, -(previous + 1));
+            for (IsolationDirectory.Region region : candidates) {
                 boolean occupied = sessions.values().stream().anyMatch(s -> s.area.equals(region.area))
                         || preparing.values().stream().anyMatch(p -> p.area().equals(region.area));
                 boolean open = levels.values().stream().anyMatch(l -> l.area.equals(region.area));
-                if (!occupied && !open && region.resetPending && !resetBarriers.containsKey(region.area.key())) {
-                    if (tryReset(region)) break; // At most one bounded region cleanup per scheduling slice.
+                if (!occupied && !open && region.resetPending && !resetBarriers.containsKey(region.area.key())
+                        && resetRetries.ready(region.area.key(), region.epoch, now())) {
+                    lastResetCandidate = region.area.key();
+                    tryReset(region);
+                    break; // One attempt, including a failed one; round-robin avoids starvation.
                 }
                 else if (!occupied && !open && !region.resetPending && !region.branches.isEmpty()) {
                     Set<UUID> retired = region.settle();
@@ -411,12 +421,14 @@ public final class IsolationService {
     /** Invoked only after every relevant chunk and entity section has completed unloading. */
     public boolean tryReset(IsolationDirectory.Region region) {
         IsolationArea area = region.area;
+        if (!region.resetting && !resetRetries.ready(area.key(), region.epoch, now())) return false;
         if (!region.resetPending || resetBarriers.containsKey(area.key())
                 || levels.values().stream().anyMatch(l -> l.area.equals(area))
                 || root.players().stream().anyMatch(p -> area.near(p.blockPosition(), server.getPlayerList().getViewDistance() + 8))) return false;
         IsolationAccess.Chunks chunks = (IsolationAccess.Chunks) root.getChunkSource().chunkMap;
         IsolationAccess.Entities entities = (IsolationAccess.Entities) ((IsolationAccess.Level) root).isolation$entities();
         if (chunks.isolation$hasChunks(area, 1) || entities.isolation$busy(area)) {
+            resetRetries.defer(area.key(), region.epoch, now(), false);
             resetStatus.put(area.key(), "waiting_for_unload"); return false;
         }
         CompletableFuture<Void> barrier = new CompletableFuture<>();
@@ -430,9 +442,11 @@ public final class IsolationService {
             // Stay on the server thread across the verified quiescent interval: no new player or
             // chunk ticket can be admitted between the last old save and this bounded cleanup.
             List<CompletableFuture<Optional<CompoundTag>>> reads = positions.stream().map(terrain::loadAsync).toList();
+            metrics.count("reset_terrain_scans", reads.size());
             CompletableFuture.allOf(reads.toArray(CompletableFuture[]::new)).join();
             if (!region.resetting && reads.stream().anyMatch(f -> crossesBoundary(f.join(), area))) {
                 resetStatus.put(area.key(), "spanning_structure");
+                resetRetries.defer(area.key(), region.epoch, now(), true);
                 return false;
             }
             region.resetting = true;
@@ -458,6 +472,7 @@ public final class IsolationService {
             Set<UUID> retired = new HashSet<>(region.branches.keySet());
             if (region.retainedBranch != null) retired.add(region.retainedBranch);
             region.resetComplete();
+            resetRetries.invalidate(area.key());
             persist();
             retired.forEach(this::retireBranch);
             resetStatus.put(area.key(), "regenerated_on_next_load");
@@ -515,6 +530,10 @@ public final class IsolationService {
         return "region=" + area.x() + "," + area.z() + " epoch=" + region.epoch + " forks=" + region.branches.size()
                 + " retained=" + (region.retainedBranch == null ? "original" : region.retainedBranch)
                 + " pending=" + region.resetPending + " state=" + resetStatus.getOrDefault(area.key(), "active");
+    }
+    public void retryReset(IsolationArea area) {
+        resetRetries.invalidate(area.key());
+        resetStatus.remove(area.key());
     }
     private long now() { return root.getGameTime(); }
     public static void tickStarted(MinecraftServer server) {
