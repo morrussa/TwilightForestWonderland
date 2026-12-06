@@ -57,6 +57,9 @@ public final class IsolationDirectory {
         }
     }
     private final Map<Long, Region> regions = new LinkedHashMap<>();
+    private final Map<UUID, Region> owners = new HashMap<>();
+    private final Map<Long, Set<UUID>> indexedBranches = new HashMap<>();
+    private final Set<Region> work = new LinkedHashSet<>();
     private final Path path;
     private final Path journal;
     private long sequence;
@@ -70,11 +73,21 @@ public final class IsolationDirectory {
             read(snapshot);
         }
         replay();
+        regions.values().forEach(this::reindex);
     }
     public Region region(IsolationArea area) { return regions.computeIfAbsent(area.key(), key -> new Region(area)); }
     public Collection<Region> regions() { return Collections.unmodifiableCollection(regions.values()); }
-    public Optional<Region> owning(UUID branch) { return regions.values().stream()
-            .filter(r -> r.branches.containsKey(branch) || branch.equals(r.retainedBranch)).findFirst(); }
+    public Optional<Region> owning(UUID branch) { return Optional.ofNullable(owners.get(branch)); }
+    public Collection<Region> workRegions() { return Collections.unmodifiableSet(work); }
+    private void reindex(Region region) {
+        for (UUID id : indexedBranches.getOrDefault(region.area.key(), Set.of())) owners.remove(id, region);
+        Set<UUID> ids = new HashSet<>(region.branches.keySet());
+        if (region.retainedBranch != null) ids.add(region.retainedBranch);
+        ids.forEach(id -> owners.put(id, region));
+        if (ids.isEmpty()) indexedBranches.remove(region.area.key());
+        else indexedBranches.put(region.area.key(), ids);
+        if (region.resetPending || !region.branches.isEmpty()) work.add(region); else work.remove(region);
+    }
     public CompoundTag serialize() {
         CompoundTag root = new CompoundTag();
         root.putInt("Version", 1);
@@ -127,6 +140,7 @@ public final class IsolationDirectory {
         }
     }
     public void save() throws IOException {
+        regions.values().forEach(this::reindex);
         Files.createDirectories(path.getParent());
         Path pending = path.resolveSibling(path.getFileName() + ".pending");
         NbtIo.writeCompressed(serialize(), pending.toFile());
@@ -139,6 +153,7 @@ public final class IsolationDirectory {
     }
     /** Persist one region with a checksummed, force-to-disk append before allowing dependent actions. */
     public void save(Region region) throws IOException {
+        reindex(region);
         Files.createDirectories(path.getParent());
         CompoundTag update = new CompoundTag();
         update.putInt("Version", 1);

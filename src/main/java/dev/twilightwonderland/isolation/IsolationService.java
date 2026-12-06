@@ -76,6 +76,7 @@ public final class IsolationService {
     private long tickStarted;
     private final Path storageRoot;
     private final Map<UUID, ForkLevel> levels = new LinkedHashMap<>();
+    private List<ForkLevel> levelsSnapshot = List.of();
     private final Map<UUID, Session> sessions = new LinkedHashMap<>();
     private final Map<UUID, Preparing> preparing = new LinkedHashMap<>();
     private final Map<UUID, Long> idleSince = new HashMap<>();
@@ -104,7 +105,7 @@ public final class IsolationService {
     }
     public static Collection<ForkLevel> levels(MinecraftServer server) {
         IsolationService service = SERVICES.get(server);
-        return service == null ? List.of() : List.copyOf(service.levels.values());
+        return service == null ? List.of() : service.levelsSnapshot;
     }
     public static boolean managedDimension(ServerLevel level) {
         IsolationService service = SERVICES.get(level.getServer());
@@ -191,6 +192,7 @@ public final class IsolationService {
         fork.getChunkSource().setViewDistance(Math.min(server.getPlayerList().getViewDistance(), WonderlandConfig.ISOLATION_VIEW_DISTANCE.get()));
         fork.getChunkSource().setSimulationDistance(Math.min(server.getPlayerList().getSimulationDistance(), WonderlandConfig.ISOLATION_SIMULATION_DISTANCE.get()));
         levels.put(id, fork);
+        levelsSnapshot = List.copyOf(levels.values());
         MinecraftForge.EVENT_BUS.post(new LevelEvent.Load(fork));
         // Vanilla only restores these while preparing registered dimensions at server startup.
         // Sparse scenes can reopen later and must restore their own saved tickets as well.
@@ -305,15 +307,19 @@ public final class IsolationService {
         if (now() % 10 == 0) routePlayers();
         closeIdleForks();
         if (now() % 40 == 0) {
-            List<IsolationDirectory.Region> candidates = new ArrayList<>(directory.regions());
+            Set<IsolationArea> occupiedAreas = new HashSet<>();
+            sessions.values().forEach(s -> occupiedAreas.add(s.area));
+            preparing.values().forEach(p -> occupiedAreas.add(p.area()));
+            Set<IsolationArea> openAreas = new HashSet<>();
+            levelsSnapshot.forEach(l -> openAreas.add(l.area));
+            List<IsolationDirectory.Region> candidates = new ArrayList<>(directory.workRegions());
             int previous = -1;
             for (int i = 0; i < candidates.size(); i++)
                 if (candidates.get(i).area.key() == lastResetCandidate) previous = i;
             if (!candidates.isEmpty()) Collections.rotate(candidates, -(previous + 1));
             for (IsolationDirectory.Region region : candidates) {
-                boolean occupied = sessions.values().stream().anyMatch(s -> s.area.equals(region.area))
-                        || preparing.values().stream().anyMatch(p -> p.area().equals(region.area));
-                boolean open = levels.values().stream().anyMatch(l -> l.area.equals(region.area));
+                boolean occupied = occupiedAreas.contains(region.area);
+                boolean open = openAreas.contains(region.area);
                 if (!occupied && !open && region.resetPending && !resetBarriers.containsKey(region.area.key())
                         && resetRetries.ready(region.area.key(), region.epoch, now())) {
                     lastResetCandidate = region.area.key();
@@ -345,6 +351,8 @@ public final class IsolationService {
             }
         }
         if (!WonderlandConfig.ISOLATION_ENABLED.get()) return;
+        IsolationSpatialIndex<Session> nearby = new IsolationSpatialIndex<>();
+        sessions.values().forEach(s -> nearby.add(s.player.serverLevel(), s.player.getX(), s.player.getZ(), s));
         for (ServerPlayer player : List.copyOf(server.getPlayerList().getPlayers())) {
             if (player.level().dimension() != root.dimension() || !player.isAlive() || player.isSpectator() || player.isCreative()) continue;
             Session old = sessions.get(player.getUUID());
@@ -365,13 +373,14 @@ public final class IsolationService {
                 continue;
             }
             if (old.graceUntil > now() || preparing.containsKey(player.getUUID()) || player.isPassenger() || player.isVehicle()) continue;
-            boolean olderPeer = sessions.values().stream().anyMatch(peer -> peer.player != player && peer.area.equals(area)
+            List<Session> peers = nearby.nearby(player.serverLevel(), player.getX(), player.getZ());
+            boolean olderPeer = peers.stream().anyMatch(peer -> peer.player != player && peer.area.equals(area)
                     && Objects.equals(peer.branch, old.branch) && peer.player.serverLevel() == player.serverLevel()
                     && peer.player.position().distanceToSqr(player.position()) < 96 * 96
                     && (peer.graceUntil < old.graceUntil || peer.graceUntil == old.graceUntil
                     && peer.player.getUUID().compareTo(player.getUUID()) < 0));
             if (!olderPeer) { unseenTicks.remove(player.getUUID()); continue; }
-            boolean observed = sessions.values().stream().anyMatch(peer -> peer.player != player && peer.area.equals(area)
+            boolean observed = peers.stream().anyMatch(peer -> peer.player != player && peer.area.equals(area)
                     && Objects.equals(peer.branch, old.branch) && peer.player.serverLevel() == player.serverLevel()
                     && (sees(peer.player, player) || sees(player, peer.player)));
             if (observed || combatLocked(player)) { unseenTicks.remove(player.getUUID()); continue; }
@@ -407,6 +416,7 @@ public final class IsolationService {
         MinecraftForge.EVENT_BUS.post(new LevelEvent.Unload(level));
         level.close();
         levels.remove(level.branch);
+        levelsSnapshot = List.copyOf(levels.values());
         idleSince.remove(level.branch);
     }
     public static void broken(ServerPlayer player, BlockPos pos, BlockState original) {
