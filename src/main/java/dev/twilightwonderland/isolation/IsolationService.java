@@ -42,6 +42,7 @@ import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BooleanSupplier;
 
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID)
 public final class IsolationService {
@@ -57,6 +58,8 @@ public final class IsolationService {
     public final MinecraftServer server;
     public final ServerLevel root;
     public final IsolationDirectory directory;
+    public final IsolationMetrics metrics = new IsolationMetrics();
+    private long tickStarted;
     private final Path storageRoot;
     private final Map<UUID, ForkLevel> levels = new LinkedHashMap<>();
     private final Map<UUID, Session> sessions = new LinkedHashMap<>();
@@ -232,13 +235,19 @@ public final class IsolationService {
         return null;
     }
 
-    public void tick() {
+    public void tick(BooleanSupplier haveTime) {
         if (stopped) return;
+        long started = System.nanoTime();
+        long maintenanceDeadline = started + 2_000_000;
+        BooleanSupplier maintenance = () -> haveTime.getAsBoolean() && System.nanoTime() < maintenanceDeadline;
         for (ForkLevel level : List.copyOf(levels.values())) {
-            MinecraftForge.EVENT_BUS.post(new TickEvent.LevelTickEvent(net.minecraftforge.fml.LogicalSide.SERVER, TickEvent.Phase.START, level, () -> true));
-            level.tick(() -> true);
-            MinecraftForge.EVENT_BUS.post(new TickEvent.LevelTickEvent(net.minecraftforge.fml.LogicalSide.SERVER, TickEvent.Phase.END, level, () -> true));
+            long sceneStarted = System.nanoTime();
+            MinecraftForge.EVENT_BUS.post(new TickEvent.LevelTickEvent(net.minecraftforge.fml.LogicalSide.SERVER, TickEvent.Phase.START, level, maintenance));
+            level.tick(maintenance);
+            MinecraftForge.EVENT_BUS.post(new TickEvent.LevelTickEvent(net.minecraftforge.fml.LogicalSide.SERVER, TickEvent.Phase.END, level, maintenance));
+            metrics.record("scene_tick", System.nanoTime() - sceneStarted);
         }
+        metrics.record("all_scenes", System.nanoTime() - started);
         for (Preparing pending : List.copyOf(preparing.values())) {
             ServerPlayer player = pending.player;
             if (!player.isAlive() || player.hasDisconnected() || player.serverLevel() != pending.source
@@ -270,6 +279,7 @@ public final class IsolationService {
                 }
             }
         }
+        metrics.record("isolation_total", System.nanoTime() - started);
     }
     private void cancelPreparation(Preparing pending) {
         preparing.remove(pending.player.getUUID());
@@ -481,6 +491,17 @@ public final class IsolationService {
                 + " pending=" + region.resetPending + " state=" + resetStatus.getOrDefault(area.key(), "active");
     }
     private long now() { return root.getGameTime(); }
+    public static void tickStarted(MinecraftServer server) {
+        IsolationService service = SERVICES.get(server);
+        if (service != null) service.tickStarted = System.nanoTime();
+    }
+    public static void tickFinished(MinecraftServer server) {
+        IsolationService service = SERVICES.get(server);
+        if (service != null && service.tickStarted != 0) {
+            service.metrics.record("full_tick", System.nanoTime() - service.tickStarted);
+            service.tickStarted = 0;
+        }
+    }
     private void persist() {
         try { directory.save(); }
         catch (IOException e) { throw new IllegalStateException("Cannot persist isolation history; refusing unsafe continuation", e); }
@@ -510,7 +531,7 @@ public final class IsolationService {
         MinecraftServer server = event.getServer();
         if (WonderlandConfig.ISOLATION_ENABLED.get() && server.getLevel(TFGenerationSettings.DIMENSION_KEY) != null) get(server);
         IsolationService service = SERVICES.get(server);
-        if (service != null) service.tick();
+        if (service != null) service.tick(event::haveTime);
     }
     @SubscribeEvent public static void loaded(LevelEvent.Load event) {
         if (!(event.getLevel() instanceof ServerLevel level) || level instanceof ForkLevel
