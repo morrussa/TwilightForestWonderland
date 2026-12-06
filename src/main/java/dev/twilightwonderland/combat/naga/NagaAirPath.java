@@ -66,12 +66,15 @@ public final class NagaAirPath {
 
     record Ambush(NagaAirPath path, int contact, int damage, double score) {}
 
-    record Target(Vec3 center, Vec3 velocity) {
+    record Target(Vec3 center, Vec3 velocity, double horizontalHorizon) {
+        Target(Vec3 center, Vec3 velocity) { this(center, velocity, 48); }
+
         Vec3 predicted(double ticks) {
             Vec3 horizontal = velocity.multiply(1, 0, 1);
             if (horizontal.lengthSqr() > .55 * .55) horizontal = horizontal.normalize().scale(.55);
             double horizon = Math.max(0, Math.min(ticks, 48));
-            return center.add(horizontal.scale(horizon)).add(0, Math.max(-4, Math.min(4, velocity.y * horizon)), 0);
+            return center.add(horizontal.scale(Math.min(horizon, horizontalHorizon)))
+                    .add(0, Math.max(-4, Math.min(4, velocity.y * horizon)), 0);
         }
     }
 

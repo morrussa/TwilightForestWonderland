@@ -1,17 +1,11 @@
 package dev.twilightwonderland.combat.naga;
 
-import dev.twilightwonderland.TwilightWonderland;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.effect.*;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.level.ClipContext;
@@ -23,8 +17,6 @@ import java.util.*;
 public final class NagaAirAttack {
     public static final float CAPTURE_DAMAGE=20, HOLD_DAMAGE=5;
     public static final int HOLD_INTERVAL=10;
-    private static final ResourceKey<DamageType> GRAB_DAMAGE=ResourceKey.create(Registries.DAMAGE_TYPE,
-            new ResourceLocation(TwilightWonderland.MOD_ID,"naga_grab"));
     private static final int MAX_FLIGHT_PLANS = 24;
     private final Naga naga;
     private final NagaCombat combat;
@@ -36,6 +28,7 @@ public final class NagaAirAttack {
     private boolean countered,releasing,slam,oldGravity,oldPhysics,ownsPhysics,refugeExit;
     private double groundY;
     private NagaEmergence arrival,departure,exit;
+    private NagaEmergence.Tell exitWarning;
     private Vec3 lastRelocation, lastRefuge;
     private UUID tracked, quarry;
     private Vec3 lastTargetPosition, velocity=Vec3.ZERO;
@@ -56,7 +49,9 @@ public final class NagaAirAttack {
     public String slamResult(){return slamResult;}
     public int holdAttempts(){return holdAttempts;}
     public int holdHits(){return holdHits;}
-    public Vec3 exitTell(){return exit==null?null:exit.tell(NagaTerrain.surface(naga,exit.floor()));}
+    public Vec3 exitTell(){
+        return exit==null?null:(exitWarning!=null?exitWarning:exit.tell(NagaTerrain.surface(naga,exit.floor()))).point();
+    }
 
     public void track(LivingEntity target) {
         long now=naga.level().getGameTime();
@@ -72,16 +67,20 @@ public final class NagaAirAttack {
         velocity=velocity.lerp(measured,.36);
         samples=Math.min(8,samples+1);
     }
+    boolean readsMotion(LivingEntity target) {
+        return samples >= 3 && target.getUUID().equals(tracked) && naga.level().getGameTime() - trackedAt <= 2;
+    }
     Vec3 predictedOffset(LivingEntity target, double ticks) {
-        Vec3 movement = samples >= 3 && target.getUUID().equals(tracked)
-                ? velocity : target.getDeltaMovement();
+        Vec3 movement = readsMotion(target) ? velocity : target.getDeltaMovement();
         if (target.onGround()) movement = movement.multiply(1, 0, 1);
         return new NagaAirPath.Target(Vec3.ZERO, movement).predicted(ticks);
     }
     private NagaAirPath.Target intercept(LivingEntity target,boolean primary){
         Vec3 movement=primary&&samples>=3&&target.getUUID().equals(tracked)?velocity:target.getDeltaMovement();
         if(target.onGround())movement=movement.multiply(1,0,1);
-        return new NagaAirPath.Target(target.getBoundingBox().getCenter(),movement);
+        // A heavy ground burst may stop long before the eruption warning ends.
+        double horizon = !fitsMouth(target) && target.onGround() ? 12 : 48;
+        return new NagaAirPath.Target(target.getBoundingBox().getCenter(),movement,horizon);
     }
     public boolean prepareRelocation(LivingEntity target){
         record Landing(Vec3 head,Vec3 root,float yaw,double score,List<NagaCombat.PartPose> pose,NagaRig.Surface surface){}
@@ -194,7 +193,8 @@ public final class NagaAirAttack {
                     || !clearHeadRoute(flight))) continue;
             if (tested++ >= budget) break;
             checks[0]++;
-            if (!clearAmbushFlight(flight)) { checks[1]++; continue; }
+            if (!NagaTerrain.buried(flight.body(flight.progress(0),combat.count()),flight.start().y-1.5)
+                    || !clearAmbushFlight(flight)) { checks[1]++; continue; }
             var recovery = supportedRecovery(flight, target);
             if (recovery == null || primary.carryable() && groundRelease(target, flight.impactPoint()) == null) { checks[2]++; continue; }
             var nativeExit = NagaEmergence.plan(naga, recovery.root(), recovery.yaw(), recovery.floor(), combat.count(), true);
@@ -256,14 +256,38 @@ public final class NagaAirAttack {
         return Math.abs(p.x-home.getX())<=42&&Math.abs(p.z-home.getZ())<=42&&p.y<=home.getY()+64;
     }
     public void begin() {
-        release(false);touched.clear();refusedContact.clear();countered=false;slam=false;
-        contactResult=slamResult="none";holdAttempts=holdHits=0;
+        release(false);resetFlight();
         groundY=naga.getY();
         departure=new NagaEmergence(combat.anchor(),combat.facing(),groundY,combat.poses(),false);
-        exit=null;steers=0;
+        exit=null;exitWarning=null;steers=0;
         if(!ownsPhysics){oldGravity=naga.isNoGravity();oldPhysics=naga.noPhysics;ownsPhysics=true;}
         naga.setDeltaMovement(Vec3.ZERO);naga.setNoGravity(true);naga.noPhysics=true;
     }
+    boolean impactResolved(){return slam;}
+
+    void resetFlight() {
+        touched.clear();refusedContact.clear();countered=false;slam=false;
+        contactResult=slamResult="none";holdAttempts=holdHits=0;
+        steers=0;
+    }
+
+    boolean prepareRepeat(LivingEntity target) {
+        var fallback = exit;
+        if (!prepareFlight(target, 36)) return false;
+        departure = fallback;
+        resetFlight();
+        return true;
+    }
+
+    boolean pressuresEmergingHead(LivingEntity target, NagaCombat.PartPose head) {
+        if (!combat.validTarget(target) || !combat.watchesApproach(target) || naga.isAlliedTo(target)) return false;
+        double reach=5.5+Math.min(2,target.getBbWidth()*.4);
+        var gap=NagaTactics.exitGap(head.center(),target.getBoundingBox());
+        if(gap>reach||!combat.visible(head.center(),target))return false;
+        var forecast=target.getBoundingBox().move(predictedOffset(target,8));
+        return gap<3.5 || NagaTactics.exitGap(head.center(),forecast)<gap-.4;
+    }
+
     void emerge(boolean land){
         // Face the released position, not the original perch. Never change the flown path.
         if(land&&!countered&&combat.action()==NagaAction.AIR_HUNT&&combat.validTarget(naga.getTarget())){
@@ -278,52 +302,92 @@ public final class NagaAirAttack {
 
     private void setExit(NagaEmergence candidate) {
         refugeExit = false;
+        exitWarning = null;
         exit = candidate.trim(combat.count());
         groundY = exit.floor();
     }
 
-    boolean chooseRefuge(LivingEntity target, Vec3 slamPoint) {
+    boolean chooseRefuge(LivingEntity target, Vec3 slamPoint, boolean evade) {
         if (!combat.validTarget(target)) return false;
         record Refuge(Vec3 head, float yaw, double score) {}
         double floor = slamPoint.y - .35;
-        Vec3 future = target.position().add(predictedOffset(target, 12).multiply(1, 0, 1));
         Vec3 coming = predictedOffset(target, 12).multiply(1, 0, 1).normalize();
+        boolean dangerous = !fitsMouth(target) && combat.watchesApproach(target);
+        Vec3 lead = refugeLead(target, dangerous ? 52 : 12);
+        Vec3 future = target.position().add(lead);
         Vec3 view = target.getViewVector(1).multiply(1, 0, 1).normalize();
         var surface = NagaTerrain.surface(naga, floor);
-        var threats = naga.level().getEntitiesOfClass(LivingEntity.class, new AABB(slamPoint, slamPoint).inflate(24, 8, 24),
+        var threats = naga.level().getEntitiesOfClass(LivingEntity.class, new AABB(slamPoint, slamPoint).inflate(28, 8, 28),
                 e -> e != target && combat.validTarget(e) && !naga.isAlliedTo(e)
                         && (e instanceof net.minecraft.world.entity.player.Player || e instanceof Mob mob && mob.getTarget() == naga));
         var candidates = new ArrayList<Refuge>();
-        for (double radius : new double[]{10, 14, 18}) for (int i = 0; i < 12; i++) {
+        double[] radii = dangerous ? new double[]{13, 18, 22, 26} : new double[]{10, 14, 18};
+        double previousRisk = evade ? refugeRisk(target, exitWarning.point(), exitWarning.age()) : 0;
+        for (double radius : radii) for (int i = 0; i < 12; i++) {
             Vec3 horizontal = future.add(NagaRig.forward(combat.facing() + i * 30).scale(radius));
             double y = surface.height(horizontal.x, horizontal.z);
             Vec3 head = new Vec3(horizontal.x, y + 1.5, horizontal.z);
             if (!Double.isFinite(y) || Math.abs(y - floor) > 4 || !safeRefugeHead(head, target, slamPoint)) continue;
+            if (evade && head.subtract(exitWarning.point()).horizontalDistanceSqr() < 6 * 6) continue;
             Vec3 outward = head.subtract(future).multiply(1, 0, 1).normalize();
             double score = Math.max(0, outward.dot(view)) * 7 + Math.max(0, outward.dot(coming)) * 6
-                    + Math.abs(radius - 12) * .55 + head.subtract(slamPoint).horizontalDistance() * .12;
+                    + Math.abs(radius - (dangerous ? 18 : 12)) * .55 + head.subtract(slamPoint).horizontalDistance() * .12;
+            if (dangerous) score += 3 * NagaTactics.exitRisk(head, target.getBoundingBox(), lead, threatReach(target));
             if (!clearSight(target.getEyePosition(), head)) score -= 3.5;
             if (lastRefuge != null && head.subtract(lastRefuge).horizontalDistanceSqr() < 36) score += 9;
-            for (var threat : threats) score += Math.max(0, 11 - threat.position().subtract(head).horizontalDistance()) * 2;
+            for (var threat : threats)
+                score += 2 * NagaTactics.exitRisk(head, threat.getBoundingBox(), refugeLead(threat, 28), threatReach(threat));
             Vec3 toward = future.subtract(head);
             candidates.add(new Refuge(head, (float) Math.toDegrees(Math.atan2(-toward.x, toward.z)), score));
         }
         candidates.sort(Comparator.comparingDouble(Refuge::score));
         Vec3 neutral = NagaSourceMotion.idle(0).points().get(0).multiply(1, 0, 1);
+        NagaEmergence fallback = null;
         for (var candidate : candidates.stream().limit(10).toList()) for (float turn : new float[]{0, -35, 35}) {
             float yaw = candidate.yaw() + turn;
             Vec3 head = candidate.head();
             double y = head.y - 1.5;
             Vec3 root = new Vec3(head.x, y, head.z).subtract(NagaRig.rotate(neutral, yaw));
             var found = NagaEmergence.plan(naga, root, yaw, y, combat.count(), true);
-            if (found == null || !safeRefugeHead(found.tell(NagaTerrain.surface(naga, y)).add(0, 1.5, 0), target, slamPoint)) continue;
-            setExit(found);
-            refugeExit = true;
-            lastRefuge = head;
-            planStatus += " refuge=" + BlockPos.containing(head).toShortString();
-            return true;
+            if (found == null) continue;
+            var tell = found.tell(NagaTerrain.surface(naga, y));
+            if (!safeRefugeHead(tell.point().add(0, 1.5, 0), target, slamPoint)) continue;
+            double actualRisk = dangerous ? refugeRisk(target, tell.point(), tell.age() + 2 * NagaAction.REFUGE.duration) : 0;
+            if (evade && (tell.point().subtract(exitWarning.point()).horizontalDistanceSqr() < 6 * 6
+                    || actualRisk + 1.5 >= previousRisk)) continue;
+            if (fallback == null) fallback = found;
+            if (actualRisk <= 1 || evade) return useRefuge(found);
         }
-        return false;
+        return fallback != null && useRefuge(fallback);
+    }
+
+    private boolean useRefuge(NagaEmergence found) {
+        setExit(found);
+        refugeExit = true;
+        lastRefuge = exitTell();
+        planStatus += " refuge=" + BlockPos.containing(lastRefuge).toShortString();
+        return true;
+    }
+
+    private static double threatReach(LivingEntity target) {
+        return 7 + Math.min(5, target.getBbWidth() * .8);
+    }
+
+    private Vec3 refugeLead(LivingEntity target, int ticks) {
+        var lead = predictedOffset(target, ticks);
+        if (lead.horizontalDistanceSqr() > 10 * 10)
+            return lead.multiply(1, 0, 1).normalize().scale(10).add(0, lead.y, 0);
+        return lead;
+    }
+
+    private double refugeRisk(LivingEntity target, Vec3 tell, int age) {
+        int horizon = (age + NagaEmergence.ENTRY + 1) / 2; // Earliest reveal while the exit runs at double speed.
+        return NagaTactics.exitRisk(tell.add(0, 1.5, 0), target.getBoundingBox(), refugeLead(target, horizon), threatReach(target));
+    }
+
+    boolean exitPressured(LivingEntity target) {
+        return combat.validTarget(target) && !fitsMouth(target) && combat.watchesApproach(target) && exitWarning != null
+                && refugeRisk(target, exitWarning.point(), exitWarning.age()) > 2;
     }
 
     private boolean safeRefugeHead(Vec3 head, LivingEntity target, Vec3 slamPoint) {
@@ -334,7 +398,8 @@ public final class NagaAirAttack {
 
     void warnExit() {
         if (!(naga.level() instanceof ServerLevel level)) return;
-        Vec3 p = exitTell();
+        exitWarning = exit.tell(NagaTerrain.surface(naga,exit.floor()));
+        Vec3 p = exitWarning.point();
         level.sendParticles(ParticleTypes.CLOUD, p.x, p.y + .12, p.z, 22, 1.3, .08, 1.3, .035);
         level.playSound(null, p.x, p.y, p.z, SoundEvents.WARDEN_DIG, naga.getSoundSource(), 1.3F, 1.25F);
     }
@@ -357,7 +422,7 @@ public final class NagaAirAttack {
             if(!Double.isFinite(y)||!withinArena(head))continue;
             Vec3 root=new Vec3(head.x,y,head.z).subtract(NagaRig.rotate(neutral,yaw));
             var alternative=NagaEmergence.plan(naga,root,yaw,y,combat.count(),false);
-            if(alternative!=null){exit=alternative;groundY=exit.floor();return true;}
+            if(alternative!=null){setExit(alternative);return true;}
         }
         // A player can seal every nearby opening. Retry from below without phasing
         // through the new blocks or restarting the damaging part of the ambush.
@@ -418,11 +483,12 @@ public final class NagaAirAttack {
         }
         if(age==NagaAction.ERUPTION_WARNING)naga.playSound(SoundEvents.GENERIC_EXPLODE,2,.75F);
         captured.keySet().removeIf(id->!(level.getEntity(id) instanceof LivingEntity e)||!e.isAlive()||e.level()!=level);
+        Vec3 guardSource = age >= landing ? path.impactPoint() : NagaRoar.mouth(poses.get(0));
         for(UUID id:List.copyOf(captured.keySet())){
             if(level.getEntity(id) instanceof LivingEntity victim){
                 if(victim.getVehicle()!=naga){captured.remove(id);continue;}
                 if(!combat.validTarget(victim)){release(true);break;}
-                if(combat.block(victim,poses.get(0).center())){counter();break;}
+                if(combat.guardCapture(victim,guardSource)){counter();break;}
                 victim.fallDistance=0;
             }
         }
@@ -432,8 +498,9 @@ public final class NagaAirAttack {
             if(capture!=null&&age>=capture.nextDamage()&&level.getEntity(id) instanceof LivingEntity victim
                     &&victim.isAlive()&&victim.getVehicle()==naga){
                 captured.put(id,new Capture(age+HOLD_INTERVAL,capture.releaseFallback()));
-                boolean hit=capturedDamage(victim,NagaRoar.mouth(poses.get(0)),HOLD_DAMAGE);
-                if(id.equals(quarry)){holdAttempts++;if(hit)holdHits++;}
+                var hit=combat.hit(NagaHit.Kind.HOLD,victim,guardSource,HOLD_DAMAGE,true);
+                if(id.equals(quarry)){holdAttempts++;if(hit.landed())holdHits++;}
+                if(hit.outcome()==NagaHit.Outcome.SHIELD){counter();break;}
             }
         }
         if(!countered&&age>=NagaAction.ERUPTION_WARNING&&age<landing&&!previous.isEmpty()){
@@ -448,19 +515,20 @@ public final class NagaAirAttack {
                 Vec3 closest=NagaAirPath.closest(from,to,victim.getBoundingBox().getCenter());
                 if(!clearSight(closest,victim.getEyePosition()))continue;
                 boolean primary = id.equals(quarry);
-                if(combat.block(victim,from)){
+                boolean carry=canCarry(victim);
+                var hit=combat.hit(NagaHit.Kind.CAPTURE,victim,from,CAPTURE_DAMAGE,carry);
+                if(hit.outcome()==NagaHit.Outcome.SHIELD){
                     if(primary)contactResult="shield";
                     counter();break;
                 }
-                boolean carry=canCarry(victim);
-                if(!(carry?capturedDamage(victim,from,CAPTURE_DAMAGE):damage(victim,from,CAPTURE_DAMAGE))){
+                if(hit.outcome()==NagaHit.Outcome.REFUSED){
                     // A protected pose can end while it is still in the sweep.
                     if(primary)contactResult="refused";
                     refusedContact.put(id,age+4);continue;
                 }
                 touched.add(id);
-                if(primary)contactResult="direct";
-                if(!carry||!victim.isAlive())continue;
+                if(primary)contactResult=hit.landed()?"direct":"no_loss";
+                if(!hit.landed()||!carry||!victim.isAlive())continue;
                 Vec3 fallback = victim.position();
                 if(victim.isPassenger())victim.stopRiding();
                 if(victim.startRiding(naga,true)){
@@ -496,14 +564,12 @@ public final class NagaAirAttack {
         Vec3 at=path.impactPoint();
         Set<UUID> held=Set.copyOf(captured.keySet());
         if(!countered){
-            for(UUID id:held)if(level.getEntity(id) instanceof LivingEntity victim&&combat.validTarget(victim)){
-                if(combat.block(victim,combat.poses().get(0).center())){counter();break;}
+            for(UUID id:held)if(level.getEntity(id) instanceof LivingEntity victim&&victim.isAlive()&&victim.getVehicle()==naga){
+                var hit=combat.hit(NagaHit.Kind.SLAM,victim,at,NagaAction.AIR_HUNT.damage,true);
+                if(id.equals(quarry))slamResult=outcome(hit);
+                if(hit.outcome()==NagaHit.Outcome.SHIELD){counter();break;}
             }
             if(!countered){
-                for(UUID id:held)if(level.getEntity(id) instanceof LivingEntity victim&&victim.isAlive()){
-                    boolean hit=capturedDamage(victim,at,NagaAction.AIR_HUNT.damage);
-                    if(id.equals(quarry))slamResult=hit?"hit":"refused";
-                }
                 if(quarry!=null&&level.getEntity(quarry) instanceof LivingEntity victim&&combat.validTarget(victim)
                         &&!naga.isAlliedTo(victim)&&!held.contains(quarry))
                     slamResult=splash(victim,at);
@@ -523,16 +589,10 @@ public final class NagaAirAttack {
         var box=victim.getBoundingBox();
         if(!NagaAirPath.slamReaches(at,box,victim.getY()))return "out_of_range";
         if(!clearSight(at,NagaAirPath.slamContact(at,box)))return "occluded";
-        if(combat.block(victim,at))return "shield";
-        return damage(victim,at,NagaAction.AIR_HUNT.damage)?"hit":"refused";
+        return outcome(combat.hit(NagaHit.Kind.SLAM,victim,at,NagaAction.AIR_HUNT.damage,false));
     }
-    private boolean damage(LivingEntity victim,Vec3 source,float damage){
-        return victim.hurt(new DamageSource(naga.damageSources().mobAttack(naga).typeHolder(),naga,naga,source),damage);
-    }
-    private boolean capturedDamage(LivingEntity victim,Vec3 source,float damage){
-        // Bypasses only the hurt cooldown: armor, resistance, enchantments and shields still apply.
-        return victim.hurt(new DamageSource(naga.level().registryAccess().registryOrThrow(Registries.DAMAGE_TYPE)
-                .getHolderOrThrow(GRAB_DAMAGE),naga,naga,source),damage);
+    private static String outcome(NagaHit hit) {
+        return hit.outcome().name().toLowerCase(Locale.ROOT);
     }
     public void release(boolean protectFall) { release(protectFall, false); }
 
@@ -579,7 +639,7 @@ public final class NagaAirAttack {
         if(tag.contains("WonderlandNagaAirRestoreGravity"))naga.setNoGravity(tag.getBoolean("WonderlandNagaAirRestoreGravity"));
     }
     public void end() {
-        release(true);path=null;arrival=departure=exit=null;
+        release(true);path=null;arrival=departure=exit=null;exitWarning=null;
         if(ownsPhysics){naga.setNoGravity(oldGravity);naga.noPhysics=oldPhysics;ownsPhysics=false;}
     }
 }

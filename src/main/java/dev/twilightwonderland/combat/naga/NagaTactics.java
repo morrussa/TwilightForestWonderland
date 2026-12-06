@@ -1,5 +1,8 @@
 package dev.twilightwonderland.combat.naga;
 
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Set;
@@ -11,8 +14,20 @@ import java.util.Set;
 public final class NagaTactics {
     private final Map<NagaAction, Integer> cooldowns = new EnumMap<>(NagaAction.class);
     private NagaAction last = NagaAction.IDLE, beforeLast = NagaAction.IDLE;
+    private NagaAction rebuffed = NagaAction.IDLE;
+    private int rebuffTicks;
 
-    public void tick() { cooldowns.replaceAll((action, ticks) -> Math.max(0, ticks - 1)); }
+    public void tick() {
+        cooldowns.replaceAll((action, ticks) -> Math.max(0, ticks - 1));
+        if (rebuffTicks > 0) rebuffTicks--;
+    }
+    void rebuff(NagaAction action, int age) {
+        rebuffed = action;
+        rebuffTicks = Math.max(0, action.duration - age) + 36;
+    }
+    void resetRebuff() { rebuffed = NagaAction.IDLE; rebuffTicks = 0; }
+    boolean rebuffed() { return rebuffTicks > 0; }
+    boolean rebuffed(NagaAction action) { return rebuffed() && rebuffed == action; }
     public boolean ready(NagaAction action) { return cooldowns.getOrDefault(action, 0) == 0; }
 
     public NagaAction choose(Set<NagaAction> legal, double distance, boolean guarding, boolean retreating, double roll) {
@@ -58,6 +73,30 @@ public final class NagaTactics {
             default -> 0;
         };
         cooldowns.put(action, action.duration + rest);
+    }
+
+    static boolean chargeLane(Vec3 early, Vec3 late, Vec3 forward, double range, double width, boolean threatening) {
+        early = early.multiply(1, 0, 1);
+        late = late.multiply(1, 0, 1);
+        double a = early.dot(forward), b = late.dot(forward);
+        double across = 2.25 + Math.min(1, width * .25);
+        double reserve = threatening ? 11 + width * .5 : 7;
+        return range + Math.min(a, b) > reserve
+                && early.subtract(forward.scale(a)).horizontalDistanceSqr() <= across * across
+                && late.subtract(forward.scale(b)).horizontalDistanceSqr() <= across * across;
+    }
+
+    static double exitGap(Vec3 head, AABB box) {
+        if (head.y < box.minY - 3.5 || head.y > box.maxY + 5) return Double.POSITIVE_INFINITY;
+        double x = Math.max(0, Math.max(box.minX - head.x, head.x - box.maxX));
+        double z = Math.max(0, Math.max(box.minZ - head.z, head.z - box.maxZ));
+        return Math.hypot(x, z);
+    }
+
+    static double exitRisk(Vec3 head, AABB target, Vec3 forecast, double reach) {
+        double gap = Math.min(exitGap(head, target), Math.min(exitGap(head, target.move(forecast.scale(.5))),
+                exitGap(head, target.move(forecast))));
+        return Math.max(0, reach - gap);
     }
 
     static boolean safeToRoar(double range, double projectedRange, double width, boolean phaseChange, boolean threatening) {

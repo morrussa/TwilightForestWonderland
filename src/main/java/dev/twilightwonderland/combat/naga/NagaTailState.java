@@ -1,5 +1,7 @@
 package dev.twilightwonderland.combat.naga;
 
+import net.minecraft.world.Difficulty;
+
 import java.util.Arrays;
 
 /** Independent, persistent structural damage. Boss health never determines the body length. */
@@ -10,14 +12,21 @@ public final class NagaTailState {
 
     public int count() { return count; }
     public float damage(int index) { return damage[index]; }
-    public static float threshold(float maximumHealth) { return Math.max(80, maximumHealth * 1.25F); }
+    public static float threshold(Difficulty difficulty) {
+        return switch (difficulty) {
+            case PEACEFUL, EASY -> 120;
+            case NORMAL -> 200;
+            case HARD -> 250;
+        };
+    }
 
     /** Durability is local. The combat controller decides what survives either side of the cut. */
-    public boolean hurt(int index, float acceptedDamage, float maximumHealth) {
+    public boolean hurt(int index, float acceptedDamage, Difficulty difficulty) {
         if (index < MIN_SEGMENTS || index >= count || !Float.isFinite(acceptedDamage) || acceptedDamage <= 0)
             return false;
-        damage[index] = Math.min(1, damage[index] + acceptedDamage / threshold(maximumHealth));
-        if (damage[index] < 1) return false;
+        damage[index] = Math.min(1, damage[index] + acceptedDamage / threshold(difficulty));
+        if (damage[index] < 1 - 1e-6F) return false;
+        damage[index] = 1;
         count = index;
         return true;
     }

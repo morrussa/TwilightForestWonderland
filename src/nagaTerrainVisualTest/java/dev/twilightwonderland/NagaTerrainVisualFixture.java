@@ -32,13 +32,14 @@ import java.util.*;
 public final class NagaTerrainVisualFixture {
     private static final String RUN=Long.toString(System.currentTimeMillis());
     private static final String ONLY=System.getProperty("wonderland.terrainScenario","");
-    private static final int AMBUSH_TAKE=720;
-    private static final boolean AIR_REFUGE=ONLY.equals("air-refuge"), AMBUSH=ONLY.equals("ambush")||AIR_REFUGE;
-    private static final int END=ONLY.isEmpty()?5000:AMBUSH?2*AMBUSH_TAKE:1800;
-    private static final String OUTPUT=AIR_REFUGE?"naga-air-refuge":AMBUSH?"naga-ambush":"naga-terrain";
+    private static final int AMBUSH_TAKE=720, ARENA_GROUND_TICKS=235;
+    private static final boolean ARENA=ONLY.equals("arena"), AIR_REFUGE=ONLY.equals("air-refuge"), AMBUSH=ONLY.equals("ambush")||AIR_REFUGE;
+    private static final int END=ARENA?790:ONLY.isEmpty()?5000:AMBUSH?2*AMBUSH_TAKE:1800;
+    private static final String OUTPUT=ARENA?"naga-arena":AIR_REFUGE?"naga-air-refuge":AMBUSH?"naga-ambush":"naga-terrain";
     private static Naga naga;private static Cow target;private static ServerPlayer observer;
     private static Vec3 targetOrigin;
-    private static int pressureAt;
+    private static int pressureAt, arenaFlightCount, arenaSequence=-1;
+    private static boolean arenaPursued;
     private static String view="oblique";
     private static volatile int tick;private static volatile boolean ready;
     private static String stage="up";private static final List<Object> frames=new ArrayList<>();
@@ -77,7 +78,8 @@ public final class NagaTerrainVisualFixture {
         c().updateBody();naga.setRestrictionPoint(GlobalPos.of(level.dimension(),BlockPos.containing(naga.position())));naga.getRandom().setSeed(0x4e414741);
         target=new Target(naga);target.setNoAi(true);target.setNoGravity(true);target.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);target.setHealth(1000);
         targetOrigin=naga.position();
-        target.setPos(naga.getX(),scenario.equals("up")?73:floor,naga.getZ()+(scenario.equals("courtyard")?24:42));
+        if(ARENA){target.setTarget(naga);target.setPos(targetOrigin.add(0,0,28));}
+        else target.setPos(naga.getX(),scenario.equals("up")?73:floor,naga.getZ()+(scenario.equals("courtyard")?24:42));
         if(AMBUSH){
             CompoundTag opened=new CompoundTag();
             c().saveTail(opened);opened.putBoolean("WonderlandNagaOpened",true);
@@ -102,10 +104,20 @@ public final class NagaTerrainVisualFixture {
     private static void frameCamera(){
         if(!c().hasPose())return;
         AABB box=new AABB(target.position(),target.position());
-        for(var p:c().poses())if(!AMBUSH||p.center().y>=65)
+        for(var p:c().poses())if(!(AMBUSH||ARENA)||p.center().y>=65)
             box=box.minmax(new AABB(p.center(),p.center()));
         Vec3 center=box.getCenter();double radius=Math.max(20,Math.max(box.getXsize(),box.getZsize())*.5+6);
         Vec3 eye=center.add(radius*1.5,radius+8,radius*1.7);
+        if(ARENA){
+            if(pressureAt==0){
+                center=targetOrigin.add(0,1.5,5);
+                double scale=c().action()==NagaAction.ROAR?32:Math.max(20,radius);
+                eye=center.add(scale*.92,scale*1.67,-scale*1.28);
+            }else{
+                center=new Vec3(center.x,67,center.z);
+                eye=center.add(radius*.92,radius*1.38,-radius*1.38);
+            }
+        }
         if(AMBUSH){
             double lift=AIR_REFUGE?view.equals("side")?29:10:0;
             center=new Vec3(center.x,66.5+lift*.43,center.z);
@@ -116,6 +128,28 @@ public final class NagaTerrainVisualFixture {
                 (float)Math.toDegrees(Math.atan2(-d.x,d.z)),(float)-Math.toDegrees(Math.atan2(d.y,d.horizontalDistance())));
         observer.getAbilities().flying=true;observer.onUpdateAbilities();
     }
+    private static void tickArena(){
+        var combat=c();
+        if(pressureAt==0&&tick>=ARENA_GROUND_TICKS&&(combat.action()==NagaAction.ADVANCE||!combat.busy())){
+            pressureAt=tick;
+            target.setPos(naga.position().add(NagaRig.forward(combat.facing()).scale(14)));
+            target.setDeltaMovement(Vec3.ZERO);target.setTarget(naga);
+            for(int i=0;i<3;i++){
+                naga.invulnerableTime=0;
+                naga.hurt(naga.damageSources().mobAttack(target),naga.getMaxHealth()*.052F);
+            }
+        }
+        if(combat.action()==NagaAction.AIR_HUNT&&arenaSequence!=combat.sequence()){
+            arenaSequence=combat.sequence();arenaFlightCount++;
+        }
+        if(arenaFlightCount==1&&combat.action()==NagaAction.EMERGE&&!arenaPursued&&combat.air().exitTell()!=null){
+            arenaPursued=true;
+            target.setPos(combat.air().exitTell().add(2,0,0));
+            target.setDeltaMovement(Vec3.ZERO);target.setTarget(naga);
+            frameCamera();
+        }
+        if(tick%28==0)frameCamera();
+    }
     @SubscribeEvent public static void server(TickEvent.ServerTickEvent event){
         if(event.phase!=TickEvent.Phase.END||naga==null||!ready||tick>=END)return;tick++;
         if(tick==1)naga.setNoAi(false);
@@ -125,6 +159,7 @@ public final class NagaTerrainVisualFixture {
             target.setPos(targetOrigin.add(14*Math.sin(tick*.014),0,12+14*Math.cos(tick*.014)));
             target.setDeltaMovement(Vec3.ZERO);
         }
+        if(ARENA)tickArena();
         if(AMBUSH){
             int local=(tick-1)%AMBUSH_TAKE+1;
             if(local==1){
@@ -141,7 +176,7 @@ public final class NagaTerrainVisualFixture {
                     target.setPos(naga.position().add(NagaRig.forward(c().facing()).scale(AIR_REFUGE?11:14)).add(0,lift,0));
                     for(int i=0;i<3;i++){
                         naga.invulnerableTime=0;
-                        naga.hurt(naga.damageSources().mobAttack(target),9);
+                        naga.hurt(naga.damageSources().mobAttack(target),naga.getMaxHealth()*.052F);
                     }
                     target.setDeltaMovement(Vec3.ZERO);
                 }
@@ -149,7 +184,7 @@ public final class NagaTerrainVisualFixture {
             if(local%35==0)frameCamera();
         }
         if(tick%200==0){frameCamera();System.out.println("NAGA_TERRAIN_VISUAL "+stage+" tick="+tick+" action="+c().action()+" hp="+target.getHealth());}
-        if(tick%4==0||AMBUSH){
+        if(tick%4==0||AMBUSH||ARENA){
             var data=new LinkedHashMap<String,Object>();data.put("run",RUN);data.put("tick",tick);data.put("stage",stage);data.put("action",c().action().name());
             data.put("root",new double[]{naga.getX(),naga.getY(),naga.getZ()});data.put("hp",target.getHealth());
             data.put("age",c().age());data.put("sequence",c().sequence());data.put("view",view);
@@ -165,7 +200,13 @@ public final class NagaTerrainVisualFixture {
             if(exit!=null)data.put("exit",new double[]{exit.x,exit.y,exit.z});
             data.put("parts",c().poses().stream().map(p->new double[]{p.center().x,p.center().y,p.center().z}).toList());
             data.put("supported",c().subterranean()||NagaTerrain.clear(naga,c().poses(),true));data.put("replans",c().routeReplans());
-            data.put("rejections",c().rejectedMoves());frames.add(data);
+            data.put("rejections",c().rejectedMoves());
+            if(ARENA){
+                data.put("maxHealth",naga.getMaxHealth());data.put("headExposed",c().headExposed());
+                data.put("rearReleases",c().rearReleases());
+                if(c().action()==NagaAction.ROAR)data.put("roarRadius",NagaRoar.radius(c().age()));
+            }
+            frames.add(data);
         }
         if(tick==END)completed=List.copyOf(frames);
     }
@@ -176,12 +217,14 @@ public final class NagaTerrainVisualFixture {
             var mc=Minecraft.getInstance();if(event.phase!=TickEvent.Phase.END||mc.player==null||mc.level==null||mc.screen!=null||saved||naga==null)return;
             ready=true;mc.options.hideGui=true;mc.options.pauseOnLostFocus=false;mc.options.fov().set(50);mc.options.framerateLimit().set(60);
             mc.options.tutorialStep=TutorialSteps.NONE;mc.getTutorial().stop();
-            int now=tick,spacing=AMBUSH?4:8;
+            int now=tick,spacing=ARENA?2:AMBUSH?4:8;
             if(now>=24&&now<END-4&&now%spacing==0&&now!=last){
                 last=now;String file=OUTPUT+"-"+RUN+"-%04d.png".formatted(now);
                 var observed=mc.level.getEntity(naga.getId());
-                boolean hidden=observed instanceof Naga clientNaga&&((NagaAccess)clientNaga).twilightWonderland$combat().hidden();
-                shots.add(Map.of("run",RUN,"tick",now,"stage",stage,"view",view,"file",file,"clientHidden",hidden));
+                var client=observed instanceof Naga clientNaga?((NagaAccess)clientNaga).twilightWonderland$combat():null;
+                shots.add(Map.of("run",RUN,"tick",now,"stage",stage,"view",view,"file",file,
+                        "clientHidden",client!=null&&client.hidden(),"clientAction",client==null?"unknown":client.action().name(),
+                        "clientAge",client==null?-1:client.age()));
                 Screenshot.grab(mc.gameDirectory,file,mc.getMainRenderTarget(),m->{});
             }
             if(!completed.isEmpty()){

@@ -15,6 +15,7 @@ final class NagaCrawl {
 
     private static final double WAVELENGTH = 18, SWAY = 1.22;
     private final ArrayDeque<Sample> trail = new ArrayDeque<>();
+    private final double[] entrySpacing;
     private final Vec3 entryHead;
     private Vec3 centerline;
     private double distance,phase,amplitude;
@@ -24,9 +25,12 @@ final class NagaCrawl {
         this.yaw = yaw;
         entryHead = stance.get(0).center();
         centerline = entryHead;
-        // Index the actual starting pose by joint, so straightening the coil can't snap a joint.
-        for (int i = 0; i < stance.size(); i++)
-            trail.addLast(new Sample(-i * NagaRig.LINK, stance.get(i).center()));
+        entrySpacing = new double[stance.size()];
+        // Keep each actual gap when taking over a loaded coil, then ease toward travelling spacing.
+        for (int i = 0; i < stance.size(); i++) {
+            if (i > 0) entrySpacing[i] = entrySpacing[i - 1] + Math.max(.35, stance.get(i).center().distanceTo(stance.get(i - 1).center()));
+            trail.addLast(new Sample(-entrySpacing[i], stance.get(i).center()));
+        }
     }
 
     float yaw() { return yaw; }
@@ -66,8 +70,9 @@ final class NagaCrawl {
         points.add(next);
         var samples = trail.iterator();
         Sample newer = new Sample(end, next), older = samples.next();
+        double spacingBlend = NagaRig.smooth(end / 18);
         for (int i = 1; i < previous.size(); i++) {
-            double at = end - i * NagaRig.LINK;
+            double at = end - Mth.lerp(spacingBlend, entrySpacing[i], i * NagaRig.LINK);
             while (older.distance() > at && samples.hasNext()) {
                 newer = older;
                 older = samples.next();
@@ -91,12 +96,34 @@ final class NagaCrawl {
         return pose.isEmpty()?null:new Step(next,center,end,nextPhase,nextAmplitude,heading,pose);
     }
 
+    /** Pull a pinned outer curve off the old trail without re-posing the rest of the snake. */
+    static List<NagaCombat.PartPose> releaseRear(Step lead, List<NagaCombat.PartPose> previous,
+                                                 NagaRig.Surface surface, int first, double side) {
+        var points = new ArrayList<Vec3>(previous.size());
+        for (int part = 0; part < first; part++) points.add(lead.poses().get(part).center());
+        for (int part = first; part < previous.size(); part++) {
+            Vec3 old = previous.get(part).center(), front = previous.get(part - 1).center();
+            Vec3 along = front.subtract(old).multiply(1, 0, 1).normalize();
+            double yield = Math.max(.4, 1 - (part - first) * .17);
+            Vec3 move = along.scale(.14).add(new Vec3(-along.z, 0, along.x).scale(side * yield));
+            Vec3 next = old.add(move);
+            double floor = surface.height(next.x, next.z), base = surface.height(old.x, old.z);
+            if (!Double.isFinite(floor) || !Double.isFinite(base)) return List.of();
+            next = next.add(0, Mth.clamp(floor - base, -.37, .37), 0);
+            double link = points.get(part - 1).distanceTo(next);
+            if (link < Math.min(1.95, front.distanceTo(old) - .12) || link > Math.max(3.8, front.distanceTo(old) + .06))
+                return List.of();
+            points.add(next);
+        }
+        return NagaRig.fit(points, NagaRig.direction(lead.poses().get(0)), surface);
+    }
+
     void commit(Step step) {
         distance = step.distance();
         centerline=step.centerline();phase=step.phase();amplitude=step.amplitude();
         yaw = step.yaw();
         trail.addFirst(new Sample(distance, step.head()));
-        double keep = distance - 13 * NagaRig.LINK;
+        double keep = distance - Math.max(13 * NagaRig.LINK, entrySpacing[entrySpacing.length - 1] + NagaRig.LINK);
         while (trail.getLast().distance() < keep) trail.removeLast();
     }
 }

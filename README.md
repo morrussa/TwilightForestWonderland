@@ -22,8 +22,10 @@
 [娜迦地形适应](docs/naga-terrain.md)。
 连续爬行、移动靶预测、出土保护和灾变 Boss 对战的前一轮记录见
 [娜迦追击与持续攻击](docs/naga-ai-pressure.md) 和 [高压伏击与战斗节奏](docs/naga-ambush.md)。
-当前版加入分高度的蛇身抓摔、高压后的异处出土，以及三场灾变 Boss 的逐项复盘，
-见 [娜迦空中抓摔与灾变对照](docs/naga-pursuit.md)。
+分高度的蛇身抓摔、高压后的异处出土与上一轮对战，见 [娜迦空中抓摔与灾变对照](docs/naga-pursuit.md)。
+上一轮盾挡优先的抓取和失衡、冲锋择机与出土避险，见 [娜迦失衡与灾变复盘](docs/naga-retaliation.md)。
+当前娜迦有 500 点本体生命、32 格咆哮冲击环、扫尾撞墙失衡、咬击吸血和怒态二次破土，
+见 [娜迦庭院战斗](docs/naga-arena.md)。
 这是为 Minecraft 设计的行为组合；原生怪猎状态机的研究另见
 [MHGURecomp 与绞蛇龙 AI](docs/naga-mhgu-ai-reference.md)。
 

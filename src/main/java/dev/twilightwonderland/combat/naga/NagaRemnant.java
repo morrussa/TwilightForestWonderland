@@ -25,8 +25,7 @@ public final class NagaRemnant extends Monster implements GeoEntity {
     private UUID owner;
     private int first,last;
     private boolean frontCut,backCut,initialized,reported;
-    private float threshold=150;
-    private float[] structure=new float[13];
+    private final float[] structure=new float[13];
     private List<NagaCombat.PartPose> initial=List.of(),poses=List.of(),previous=List.of();
     private double[] floors=new double[0];
     private long started;
@@ -53,11 +52,11 @@ public final class NagaRemnant extends Monster implements GeoEntity {
     public List<NagaCombat.PartPose> renderPoses(float partial){return NagaCombat.interpolate(previous,poses,partial);}
     public double jawMotion(){return 12+spasms.offset(Math.max(0,level().getGameTime()-started),first).length()*18;}
     public static NagaRemnant spawn(ServerLevel level,UUID owner,int first,int last,List<NagaCombat.PartPose> shape,
-                                    boolean front,boolean back,float health,float threshold){
+                                    boolean front,boolean back,float health){
         if(first>last||shape.size()!=last-first+1)return null;
         NagaRemnant part=NagaEntities.REMNANT.get().create(level);
         if(part==null)return null;
-        part.owner=owner;part.first=first;part.last=last;part.frontCut=front;part.backCut=back;part.threshold=threshold;
+        part.owner=owner;part.first=first;part.last=last;part.frontCut=front;part.backCut=back;
         part.started=level.getGameTime();part.twitchSeed=part.getUUID().getLeastSignificantBits();
         part.spasms=new NagaSpasm(part.twitchSeed);
         part.initial=List.copyOf(shape);part.poses=shape;part.previous=shape;part.initialized=true;
@@ -148,22 +147,23 @@ public final class NagaRemnant extends Monster implements GeoEntity {
         if(source.getEntity() instanceof ServerPlayer player)ledger.credit(owner,player.getUUID());
         if(!isAlive())return true;
         float actual=Math.max(0,before-getHealth())/.35F;
-        structure[first+part]+=actual;
+        structure[first+part]=Math.min(1,structure[first+part]+actual/NagaTailState.threshold(level.getDifficulty()));
         ledger.put(owner,getUUID(),getHealth(),getMaxHealth());
-        if(structure[first+part]>=threshold)splitAt(part,source);
+        if(structure[first+part]>=1-1e-6F)splitAt(part,source);
         return true;
     }
     public boolean splitAt(int index,DamageSource source){
         if(!(level() instanceof ServerLevel level)||!isAlive()||index<0||index>=poses.size())return false;
         if(poses.size()==1){die(source);return true;}
         float perPart=getHealth()/poses.size();
-        NagaRemnant a=index>0?spawn(level,owner,first,first+index-1,poses.subList(0,index),frontCut,true,perPart*index,threshold):null;
-        NagaRemnant b=index+1<poses.size()?spawn(level,owner,first+index+1,last,poses.subList(index+1,poses.size()),true,backCut,perPart*(poses.size()-index-1),threshold):null;
+        NagaRemnant a=index>0?spawn(level,owner,first,first+index-1,poses.subList(0,index),frontCut,true,perPart*index):null;
+        NagaRemnant b=index+1<poses.size()?spawn(level,owner,first+index+1,last,poses.subList(index+1,poses.size()),true,backCut,perPart*(poses.size()-index-1)):null;
         if(index>0&&a==null||index+1<poses.size()&&b==null){
             for(var child:new NagaRemnant[]{a,b})if(child!=null){NagaRemnantLedger.get(level).remove(owner,child.getUUID());child.discard();}
             return false;
         }
-        if(a!=null)a.structure=structure.clone();if(b!=null)b.structure=structure.clone();
+        if(a!=null)System.arraycopy(structure,0,a.structure,0,structure.length);
+        if(b!=null)System.arraycopy(structure,0,b.structure,0,structure.length);
         NagaSeverEffects.burst(level,poses.get(index).center());NagaRemnantLedger.get(level).remove(owner,getUUID());reported=true;discard();return true;
     }
     @Override public void die(DamageSource source){
@@ -175,15 +175,26 @@ public final class NagaRemnant extends Monster implements GeoEntity {
         }
         super.die(source);if(!level().isClientSide)discard();
     }
+    void inheritBodyDamage(float[] body) {
+        for (int i = Math.max(1, first); i <= last; i++) structure[i] = body[i - 1];
+    }
+
     @Override public void addAdditionalSaveData(CompoundTag tag){
         super.addAdditionalSaveData(tag);if(owner!=null)tag.putUUID("Encounter",owner);
-        tag.put("RemnantShape",shapeTag());tag.putFloat("SeverThreshold",threshold);
-        ListTag durability=new ListTag();for(float f:structure)durability.add(FloatTag.valueOf(f));tag.put("Structure",durability);
+        tag.put("RemnantShape",shapeTag());
+        ListTag durability=new ListTag();for(float f:structure)durability.add(FloatTag.valueOf(f));tag.put("StructureFractions",durability);
     }
     @Override public void readAdditionalSaveData(CompoundTag tag){
         super.readAdditionalSaveData(tag);if(tag.hasUUID("Encounter"))owner=tag.getUUID("Encounter");
-        threshold=Math.max(80,tag.getFloat("SeverThreshold"));readShape(tag.getCompound("RemnantShape"));entityData.set(SHAPE,tag.getCompound("RemnantShape"));
-        var values=tag.getList("Structure",5);for(int i=0;i<Math.min(13,values.size());i++)structure[i]=Math.max(0,values.getFloat(i));
+        readShape(tag.getCompound("RemnantShape"));entityData.set(SHAPE,tag.getCompound("RemnantShape"));
+        boolean normalized=tag.contains("StructureFractions",Tag.TAG_LIST);
+        float scale=normalized?1:tag.contains("SeverThreshold")?Math.max(80,tag.getFloat("SeverThreshold")):150;
+        var values=tag.getList(normalized?"StructureFractions":"Structure",Tag.TAG_FLOAT);
+        Arrays.fill(structure,0);
+        for(int i=0;i<Math.min(structure.length,values.size());i++){
+            float wear=values.getFloat(i)/scale;
+            if(Float.isFinite(wear))structure[i]=Math.max(0,Math.min(1,wear));
+        }
         setNoAi(true);setNoGravity(true);setPersistenceRequired();
     }
     @Override public AnimatableInstanceCache getAnimatableInstanceCache(){return cache;}

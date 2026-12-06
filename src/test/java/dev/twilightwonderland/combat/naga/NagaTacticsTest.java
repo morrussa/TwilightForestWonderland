@@ -1,5 +1,7 @@
 package dev.twilightwonderland.combat.naga;
 
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 import java.util.EnumSet;
 import static org.junit.jupiter.api.Assertions.*;
@@ -37,6 +39,26 @@ class NagaTacticsTest {
         assertFalse(NagaTactics.canHurry(NagaAction.ROAR, 35, true));
         assertTrue(NagaTactics.canHurry(NagaAction.DOUBLE_BITE, 83, true));
         assertFalse(NagaTactics.canHurry(NagaAction.DOUBLE_BITE, 83, false));
+    }
+    @Test void closingOrCrossingThreatIsNotAChargeLane() {
+        Vec3 straight = new Vec3(0, 0, 1), crossing = new Vec3(4, 0, 0), closing = new Vec3(0, 0, -6);
+        assertTrue(NagaTactics.chargeLane(Vec3.ZERO, Vec3.ZERO, straight, 18, 1.5, true));
+        assertFalse(NagaTactics.chargeLane(Vec3.ZERO, crossing, straight, 18, 1.5, true));
+        assertFalse(NagaTactics.chargeLane(closing, closing, straight, 18, 4, true));
+    }
+    @Test void exitRiskAccountsForWidthAndTheEnemyCrossingBeforeReveal() {
+        var box = new AABB(-2, 0, -2, 2, 4, 2);
+        assertEquals(0, NagaTactics.exitRisk(new Vec3(12, 2, 0), box, Vec3.ZERO, 9));
+        assertEquals(9, NagaTactics.exitRisk(new Vec3(12, 2, 0), box, new Vec3(24, 0, 0), 9));
+        assertEquals(0, NagaTactics.exitRisk(new Vec3(12, 20, 0), box, new Vec3(24, 0, 0), 9));
+    }
+    @Test void rebuffMemoryAppliesToTheFailedMoveAndExpires() {
+        var tactics = new NagaTactics();
+        tactics.rebuff(NagaAction.BITE, NagaAction.BITE.duration - 1);
+        assertTrue(tactics.rebuffed(NagaAction.BITE));
+        assertFalse(tactics.rebuffed(NagaAction.DOUBLE_BITE));
+        for (int i = 0; i < 37; i++) tactics.tick();
+        assertFalse(tactics.rebuffed());
     }
     @Test void sourceRecoveryNeedsNoExtraIdleUnlessTheMoveWasCountered() {
         var tactics = new NagaTactics();

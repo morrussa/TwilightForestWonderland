@@ -30,8 +30,8 @@ final class NagaRoarRenderer {
             float red = combat.enraged() ? 1 : .65F, green = combat.enraged() ? .45F : 1;
             for (int plane = 0; plane < 3; plane++)
                 ring(vertices, matrix, center, radius, .09 + radius * .012, plane, red, green, .8F, alpha);
-            double height = combat.roarOrigin().y - naga.getY();
-            if (radius > height)
+            double height = center.y;
+            if (radius > Math.abs(height))
                 ring(vertices, matrix, new Vec3(center.x, .08, center.z), Math.sqrt(radius * radius - height * height),
                         .18, 0, 1, .84F, .4F, alpha);
         }
@@ -40,11 +40,17 @@ final class NagaRoarRenderer {
                              int plane, float red, float green, float blue, float alpha) {
         for (int i = 0; i < 64; i++) {
             double a = i * Math.PI / 32, b = (i + 1) * Math.PI / 32;
-            vertex(vertices, matrix, center, Math.max(0, radius - width), a, plane, red, green, blue, alpha);
-            vertex(vertices, matrix, center, radius + width, a, plane, red, green, blue, alpha);
-            vertex(vertices, matrix, center, radius + width, b, plane, red, green, blue, alpha);
-            vertex(vertices, matrix, center, Math.max(0, radius - width), b, plane, red, green, blue, alpha);
+            double inner = Math.max(0, radius - width), outer = radius + width;
+            quad(vertices, matrix, center, inner, outer, a, b, plane, red, green, blue, alpha);
+            quad(vertices, matrix, center, inner, outer, b, a, plane, red, green, blue, alpha);
         }
+    }
+    private static void quad(VertexConsumer vertices, Matrix4f matrix, Vec3 center, double inner, double outer,
+                             double a, double b, int plane, float red, float green, float blue, float alpha) {
+        vertex(vertices, matrix, center, inner, a, plane, red, green, blue, alpha);
+        vertex(vertices, matrix, center, outer, a, plane, red, green, blue, alpha);
+        vertex(vertices, matrix, center, outer, b, plane, red, green, blue, alpha);
+        vertex(vertices, matrix, center, inner, b, plane, red, green, blue, alpha);
     }
     private static void vertex(VertexConsumer vertices, Matrix4f matrix, Vec3 center, double r, double angle,
                                int plane, float red, float green, float blue, float alpha) {

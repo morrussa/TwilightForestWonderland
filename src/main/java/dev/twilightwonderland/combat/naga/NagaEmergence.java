@@ -64,16 +64,36 @@ record NagaEmergence(Vec3 root, float yaw, double floor, List<NagaCombat.PartPos
         return NagaCombat.interpolate(start, frame, NagaRig.smooth(age / (double) ENTRY));
     }
 
+    /** Recheck the same exit frames in retreat order, before committing the visible reversal. */
+    boolean canRetract(Naga naga, List<NagaCombat.PartPose> start, List<NagaCombat.PartPose> current, int age, NagaRig.Surface surface) {
+        for (int tick = age - 1; tick >= 0; tick--) {
+            var next = pose(start, tick, surface);
+            if (!retractStep(naga, current, next)) return false;
+            if (NagaTerrain.buried(next, floor)) return true;
+            current = next;
+        }
+        return false;
+    }
+
+    boolean retractStep(Naga naga, List<NagaCombat.PartPose> from, List<NagaCombat.PartPose> to) {
+        if (from.size() != to.size()) return false;
+        for (int part = 0; part < to.size(); part++)
+            if (from.get(part).center().distanceToSqr(to.get(part).center()) > 2.2 * 2.2) return false;
+        return NagaTerrain.exitStep(naga, from, to, floor);
+    }
+
     List<NagaCombat.PartPose> entryPose(NagaRig.Surface surface) { return shape(0, surface); }
 
-    Vec3 tell(NagaRig.Surface surface) {
+    record Tell(Vec3 point, int age) {}
+
+    Tell tell(NagaRig.Surface surface) {
         for (int age = ENTRY; age <= NagaAction.EMERGE.duration; age += 2) {
             var head = shape(age, surface).get(0);
             if (NagaDimensions.box(head, 0, false).boundsMax().y > floor + .025)
-                return new Vec3(head.center().x, floor, head.center().z);
+                return new Tell(new Vec3(head.center().x, floor, head.center().z), age);
         }
         var head = settled.get(0).center();
-        return new Vec3(head.x, floor, head.z);
+        return new Tell(new Vec3(head.x, floor, head.z), NagaAction.EMERGE.duration);
     }
 
     private List<NagaCombat.PartPose> shape(int age, NagaRig.Surface surface) {

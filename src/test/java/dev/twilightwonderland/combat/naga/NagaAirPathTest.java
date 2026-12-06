@@ -67,6 +67,14 @@ class NagaAirPathTest {
         assertFalse(NagaAirPath.sweptMouth(from,to,new AABB(5,8,2,6,10,3)));
     }
 
+    @Test void heavyGroundBurstDoesNotPredictMovementThroughTheWholeWarning() {
+        Vec3 center = new Vec3(0,2,18), burst = new Vec3(0,0,-.55);
+        var heavy = new NagaAirPath.Target(center,burst,12);
+        assertEquals(11.4,heavy.predicted(42).z,1e-6);
+        assertEquals(heavy.predicted(18),heavy.predicted(52));
+        assertTrue(new NagaAirPath.Target(center,burst).predicted(42).z<0);
+    }
+
     @Test void slamMeasuresTheBodyEdgeButDoesNotHitAFlyerAboveTheImpact() {
         var at=new Vec3(0,.35,0);
         assertTrue(NagaAirPath.slamReaches(at,new AABB(3,0,-2,8,5,2),0));

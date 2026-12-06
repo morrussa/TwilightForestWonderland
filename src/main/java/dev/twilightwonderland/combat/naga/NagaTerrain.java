@@ -82,14 +82,7 @@ public final class NagaTerrain {
                 if (Math.abs(p.center().x - home.getX()) > 46 || Math.abs(p.center().z - home.getZ()) > 46) return false;
             }
             var box = NagaDimensions.box(p, i, false);
-            var broad = NagaCombat.bounds(box).deflate(.025);
-            for (var shape : naga.level().getBlockCollisions(naga, broad))
-                for (AABB block : shape.toAabbs()) {
-                    double inset = Math.min(.025, Math.min(block.getXsize(), Math.min(block.getYsize(), block.getZsize())) * .2);
-                    if (box.intersects(OrientedBox.axisAligned(
-                            new Vector3d(block.minX + inset, block.minY + inset, block.minZ + inset),
-                            new Vector3d(block.maxX - inset, block.maxY - inset, block.maxZ - inset)))) return false;
-                }
+            if (hitsBlock(naga, box)) return false;
             if (support) {
                 double floor = terrain.height(p.center().x, p.center().z);
                 if (!Double.isFinite(floor)) return false;
@@ -105,6 +98,26 @@ public final class NagaTerrain {
         }
         return !support || contacts > 0;
     }
+    private static boolean hitsBlock(Naga naga, OrientedBox box) {
+        var broad = NagaCombat.bounds(box).deflate(.025);
+        for (var shape : naga.level().getBlockCollisions(naga, broad)) for (AABB block : shape.toAabbs()) {
+            double inset = Math.min(.025, Math.min(block.getXsize(), Math.min(block.getYsize(), block.getZsize())) * .2);
+            if (box.intersects(OrientedBox.axisAligned(
+                    new Vector3d(block.minX + inset, block.minY + inset, block.minZ + inset),
+                    new Vector3d(block.maxX - inset, block.maxY - inset, block.maxZ - inset)))) return true;
+        }
+        return false;
+    }
+
+    static int obstructedRear(Naga naga, List<NagaCombat.PartPose> from, List<NagaCombat.PartPose> to) {
+        int first = to.size();
+        for (var frame : List.of(to, NagaCombat.interpolate(from, to, .5))) {
+            for (int part = 0; part < first; part++)
+                if (hitsBlock(naga, NagaDimensions.box(frame.get(part), part, false))) { first = part; break; }
+        }
+        return first >= 7 && first < to.size() ? first : -1;
+    }
+
     static boolean buried(List<NagaCombat.PartPose> poses, double floor) {
         for (int part = 0; part < poses.size(); part++)
             if (NagaDimensions.box(poses.get(part), part, false).boundsMax().y > floor + .025) return false;

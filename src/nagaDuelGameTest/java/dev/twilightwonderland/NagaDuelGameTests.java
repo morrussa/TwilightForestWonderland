@@ -4,12 +4,15 @@ import com.google.gson.GsonBuilder;
 import dev.twilightwonderland.combat.naga.NagaAccess;
 import dev.twilightwonderland.combat.naga.NagaAction;
 import dev.twilightwonderland.combat.naga.NagaCombat;
+import dev.twilightwonderland.combat.naga.NagaHit;
 import dev.twilightwonderland.combat.naga.NagaTerrain;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.level.GameRules;
@@ -17,6 +20,8 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
+import net.minecraftforge.event.entity.living.LivingHurtEvent;
+import net.minecraftforge.event.entity.living.ShieldBlockEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -45,7 +50,11 @@ public final class NagaDuelGameTests {
     private static final int DURATION = 900;
 
     private record Damage(long tick, String stage, String defender, NagaAction action, int age,
-                          String type, String attacker, float amount, boolean canceled) {}
+                          String type, String attacker, float amount, boolean canceled, Integer attempt) {}
+    private record Attempt(int id, long tick, NagaAction action, int age, NagaHit.Kind kind, String type,
+                           float requested, NagaHit.Outcome outcome, boolean hurtInvoked, boolean accepted,
+                           float healthLost, float absorptionLost, double sourceDistance, boolean sourceInFront,
+                           boolean mounted) {}
     private record Health(int tick, String defender, NagaAction action, int age, float change, float health) {}
     private record Air(int tick, int age, String moment, double distanceToSlam, float health, boolean held,
                        boolean countered, String contact, String slam, int holdsAccepted, int holdsAttempted) {}
@@ -58,6 +67,8 @@ public final class NagaDuelGameTests {
         final Map<NagaAction, Integer> actions = new EnumMap<>(NagaAction.class);
         final Map<NagaAction, Float> damageByAction = new EnumMap<>(NagaAction.class);
         final List<Damage> damage = new ArrayList<>();
+        final List<Attempt> attempts = new ArrayList<>();
+        final Map<DamageSource, Integer> hitIds = new IdentityHashMap<>();
         final List<Health> health = new ArrayList<>();
         final List<Air> air = new ArrayList<>();
         int nagaHits, bossHits, firstNagaHit = -1, firstBossHit = -1, unsafe, targetLocks;
@@ -76,6 +87,18 @@ public final class NagaDuelGameTests {
             position = naga.position();
             previousNaga = naga.getHealth();
             previousBoss = boss.getHealth();
+        }
+
+        int id(DamageSource source) { return hitIds.computeIfAbsent(source, key -> hitIds.size() + 1); }
+
+        void contact(NagaHit hit) {
+            if (hit.victim() != boss || resolvedAt >= 0) return;
+            var source = hit.source();
+            Vec3 offset = source.getSourcePosition().subtract(boss.position());
+            boolean front = offset.multiply(1, 0, 1).dot(boss.getViewVector(1)) > 0;
+            attempts.add(new Attempt(id(source), naga.level().getGameTime() - start, combat.action(), combat.age(),
+                    hit.kind(), damageType(source), hit.requested(), hit.outcome(), hit.outcome() != NagaHit.Outcome.SHIELD,
+                    hit.accepted(), hit.healthLost(), hit.absorptionLost(), offset.length(), front, boss.getVehicle() == naga));
         }
 
         void sample(int tick) {
@@ -123,19 +146,32 @@ public final class NagaDuelGameTests {
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
+    public static void shield(ShieldBlockEvent event) {
+        recordDamage(event.getEntity(), event.getDamageSource(), event.getBlockedDamage(), "shield", event.isCanceled());
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
+    public static void hurt(LivingHurtEvent event) {
+        recordDamage(event.getEntity(), event.getSource(), event.getAmount(), "hurt", event.isCanceled());
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
     public static void damage(LivingDamageEvent event) {
         recordDamage(event.getEntity(), event.getSource(), event.getAmount(), "post_mitigation", event.isCanceled());
     }
 
-    private static void recordDamage(net.minecraft.world.entity.LivingEntity victim,
-                                     net.minecraft.world.damagesource.DamageSource source,
-                                     float amount, String stage, boolean canceled) {
+    private static String damageType(DamageSource source) {
+        return source.typeHolder().unwrapKey().map(key -> key.location().toString()).orElse(source.getMsgId());
+    }
+
+    private static void recordDamage(LivingEntity victim, DamageSource source, float amount, String stage, boolean canceled) {
         var score = RUNNING.get(victim);
         if (score == null || score.resolvedAt >= 0) return;
         boolean naga = victim == score.naga;
         String attacker = source.getEntity() == null ? "none" : String.valueOf(ForgeRegistries.ENTITY_TYPES.getKey(source.getEntity().getType()));
+        Integer attempt = !naga && source.getEntity() == score.naga ? score.id(source) : null;
         score.damage.add(new Damage(victim.level().getGameTime() - score.start, stage, naga ? "naga" : "boss",
-                score.combat.action(), score.combat.age(), source.getMsgId(), attacker, amount, canceled));
+                score.combat.action(), score.combat.age(), damageType(source), attacker, amount, canceled, attempt));
         if (naga && stage.equals("post_mitigation") && !canceled)
             score.damageByAction.merge(score.combat.action(), amount, Float::sum);
     }
@@ -176,6 +212,7 @@ public final class NagaDuelGameTests {
         boss.setTarget(naga);
 
         var score = new Score(naga, boss, combat);
+        combat.observeHits(score::contact);
         RUNNING.put(naga, score);
         RUNNING.put(boss, score);
         for (int tick = 1; tick < DURATION; tick++) {
@@ -221,7 +258,10 @@ public final class NagaDuelGameTests {
             row.put("targetLocks", score.targetLocks);
             row.put("replans", combat.routeReplans());
             row.put("lastRejection", combat.lastRejection());
+            row.put("holdCountersDenied", combat.holdCountersDenied());
+            row.put("staggerCountersDenied", combat.staggerCountersDenied());
             row.put("air", score.air);
+            row.put("contactAttempts", score.attempts);
             row.put("healthChanges", score.health);
             row.put("forgeDamageEvents", score.damage);
             REPORT.put(id, row);
@@ -232,6 +272,7 @@ public final class NagaDuelGameTests {
             } catch (IOException e) {
                 throw new IllegalStateException(e);
             } finally {
+                combat.observeHits(null);
                 RUNNING.remove(naga);
                 RUNNING.remove(boss);
                 naga.discard();

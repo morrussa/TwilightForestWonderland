@@ -34,7 +34,8 @@ public final class NagaTerrainGameTests {
         @Override public boolean hurt(DamageSource source,float amount){
             float before=getHealth();
             if(source.getEntity()!=attacker||!super.hurt(source,amount))return false;
-            if(getHealth()<before&&c(attacker).action().activeStart>=0)deliberateHits++;
+            var action=c(attacker).action();
+            if(getHealth()<before&&(action.activeStart>=0||action==NagaAction.ROAR))deliberateHits++;
             return true;
         }
     }

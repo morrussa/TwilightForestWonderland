@@ -2,15 +2,23 @@ package dev.twilightwonderland.mixin;
 
 import dev.twilightwonderland.combat.naga.*;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.SpawnGroupData;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
@@ -22,7 +30,7 @@ import java.util.UUID;
 import java.util.List;
 import net.minecraft.server.level.ServerBossEvent;
 
-/** Keep TF's identity, health, home, loot and progression; replace only snake combat ownership. */
+/** Keep TF's identity, home, loot and progression; replace snake combat ownership. */
 @Mixin(Naga.class)
 public abstract class NagaMixin extends Monster implements NagaAccess {
     @Shadow(remap = false) private NagaMovementPattern movementAI;
@@ -40,6 +48,35 @@ public abstract class NagaMixin extends Monster implements NagaAccess {
         return twilightWonderland$controller;
     }
     @Override public void twilightWonderland$creditPlayer(ServerPlayer player){if(!hurtBy.contains(player))hurtBy.add(player);}
+    @Inject(method = "registerAttributes", at = @At("RETURN"), remap = false)
+    private static void twilightWonderland$attributes(CallbackInfoReturnable<AttributeSupplier.Builder> cir) {
+        cir.getReturnValue().add(Attributes.MAX_HEALTH, NagaCombat.MAX_HEALTH);
+    }
+    @Inject(method = "finalizeSpawn", at = @At("RETURN"))
+    private void twilightWonderland$spawnHealth(ServerLevelAccessor level, DifficultyInstance difficulty,
+            MobSpawnType type, SpawnGroupData group, CompoundTag tag, CallbackInfoReturnable<SpawnGroupData> cir) {
+        var health = getAttribute(Attributes.MAX_HEALTH);
+        if (health != null && twilightWonderland$removeDifficultyHealth(health)) setHealth(getMaxHealth());
+    }
+    @Unique private static boolean twilightWonderland$removeDifficultyHealth(AttributeInstance health) {
+        var boosts = health.getModifiers().stream().filter(mod -> mod.getName().equals("Difficulty Health Boost")
+                && mod.getOperation() == AttributeModifier.Operation.ADDITION && (mod.getAmount() == 80 || mod.getAmount() == 130)).toList();
+        boosts.forEach(health::removeModifier);
+        return !boosts.isEmpty();
+    }
+    @Unique private void twilightWonderland$migrateHealth(CompoundTag tag) {
+        var health = getAttribute(Attributes.MAX_HEALTH);
+        if (level().isClientSide || health == null || tag.getBoolean("WonderlandNagaHealthV2") || !tag.contains("Health", Tag.TAG_ANY_NUMERIC)) return;
+        var attributes = tag.getList("Attributes", Tag.TAG_COMPOUND);
+        boolean savedMax = false;
+        for (int i = 0; i < attributes.size(); i++)
+            savedMax |= attributes.getCompound(i).getString("Name").equals("minecraft:generic.max_health");
+        if (!savedMax) health.setBaseValue(120); // Old unmodified base values were not always serialized.
+        float fraction = Math.max(0, Math.min(1, tag.getFloat("Health") / Math.max(1, getMaxHealth())));
+        twilightWonderland$removeDifficultyHealth(health);
+        health.setBaseValue(NagaCombat.MAX_HEALTH);
+        if (!twilightWonderland$combat().dismembered()) setHealth(fraction * getMaxHealth());
+    }
     @Inject(method = "registerGoals", at = @At("TAIL"))
     private void twilightWonderland$goals(CallbackInfo ci) {
         goalSelector.getAvailableGoals().stream().map(g -> g.getGoal()).filter(g ->
@@ -135,7 +172,8 @@ public abstract class NagaMixin extends Monster implements NagaAccess {
     @Inject(method = "hurt", at = @At("HEAD"),cancellable=true)
     private void twilightWonderland$beforeHit(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
         var combat = twilightWonderland$combat();
-        if(combat.dismembered() || !combat.headExposed() && !combat.bodyDamage() && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)){
+        if(combat.dismembered() || !combat.headExposed() && !combat.bodyDamage() && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)
+                || combat.suppressesRetaliation(source)){
             cir.setReturnValue(false);return;
         }
         twilightWonderland$beforeHealth = getHealth();
@@ -147,9 +185,15 @@ public abstract class NagaMixin extends Monster implements NagaAccess {
     @Inject(method = "startSeenByPlayer", at = @At("TAIL"))
     private void twilightWonderland$tracking(ServerPlayer player, CallbackInfo ci) { NagaNetwork.send(player, (Naga) (Object) this); }
     @Inject(method = "addAdditionalSaveData", at = @At("TAIL"))
-    private void twilightWonderland$save(CompoundTag tag, CallbackInfo ci) { twilightWonderland$combat().saveTail(tag); }
+    private void twilightWonderland$save(CompoundTag tag, CallbackInfo ci) {
+        twilightWonderland$combat().saveTail(tag);
+        tag.putBoolean("WonderlandNagaHealthV2", true);
+    }
     @Inject(method = "readAdditionalSaveData", at = @At("TAIL"))
-    private void twilightWonderland$load(CompoundTag tag, CallbackInfo ci) { twilightWonderland$combat().loadTail(tag); }
+    private void twilightWonderland$load(CompoundTag tag, CallbackInfo ci) {
+        twilightWonderland$combat().loadTail(tag);
+        twilightWonderland$migrateHealth(tag);
+    }
     @Inject(method = "die", at = @At("HEAD"),cancellable=true)
     private void twilightWonderland$death(DamageSource source, CallbackInfo ci) {
         if(twilightWonderland$combat().deferDeath(source)){ci.cancel();return;}

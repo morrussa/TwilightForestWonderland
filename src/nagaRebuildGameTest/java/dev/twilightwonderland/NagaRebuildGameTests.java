@@ -4,6 +4,9 @@ import dev.twilightwonderland.combat.naga.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.*;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.FloatTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -33,6 +36,7 @@ import twilightforest.init.TFItems;
 public final class NagaRebuildGameTests {
     private static int arenas;
     private static NagaCombat combat(Naga n) { return ((NagaAccess) n).twilightWonderland$combat(); }
+    private static float cutDamage(GameTestHelper h) { return NagaTailState.threshold(h.getLevel().getDifficulty()) + 1; }
     private static Naga spawn(GameTestHelper h) {
         int x = 1000 + 120 * arenas++, z = 1000;
         var area = new net.minecraft.world.phys.AABB(x - 45, 75, z - 45, x + 45, 100, z + 55);
@@ -90,6 +94,48 @@ public final class NagaRebuildGameTests {
                 + " predicted=" + NagaRig.action(c.poses(), NagaAction.BITE, 43, yaw, 1).get(0).center()
                 + " preflight=" + failure + " lineOfSight=" + n.hasLineOfSight(target);
     }
+    @GameTest(template="empty",timeoutTicks=100)
+    public static void fixedHealthAndLegacyWoundsSurviveDifficultyAndReload(GameTestHelper h){
+        Naga n=spawn(h);
+        var level=h.getLevel();var server=level.getServer();var difficulty=level.getDifficulty();
+        try{
+            for(var diff:new Difficulty[]{Difficulty.EASY,Difficulty.NORMAL,Difficulty.HARD}){
+                server.setDifficulty(diff,true);
+                Naga fresh=TFEntities.NAGA.get().create(level);
+                fresh.setNoAi(true);fresh.setPos(n.position());
+                fresh.finalizeSpawn(level,level.getCurrentDifficultyAt(n.blockPosition()),MobSpawnType.COMMAND,null,null);
+                h.assertTrue(fresh.getMaxHealth()==500&&fresh.getHealth()==500,"New Naga must spawn at 500/500 on "+diff);
+                var c=combat(fresh);c.updateBody();
+                float threshold=NagaTailState.threshold(diff);
+                h.assertTrue(c.hurtPart(fresh.damageSources().generic(),threshold-1,10)&&c.count()==12,
+                        "One point below "+threshold+" cannot sever on "+diff);
+                fresh.invulnerableTime=0;
+                h.assertTrue(c.hurtPart(fresh.damageSources().generic(),threshold+.1F,11)&&c.count()==11,
+                        "A section breaks at its own difficulty threshold on "+diff);
+                fresh.discard();
+            }
+        }finally{server.setDifficulty(difficulty,true);}
+        var health=n.getAttribute(Attributes.MAX_HEALTH);
+        health.setBaseValue(120);
+        health.addPermanentModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier("Difficulty Health Boost",80,
+                net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADDITION));
+        n.setHealth(100);
+        CompoundTag old=n.saveWithoutId(new CompoundTag());old.remove("WonderlandNagaHealthV2");
+        old.putInt("WonderlandNagaSegments",10);
+        var wear=new ListTag();wear.add(FloatTag.valueOf(.35F));old.put("WonderlandNagaDamage",wear);
+        n.load(old);
+        h.assertTrue(n.getMaxHealth()==500&&n.getHealth()==250&&combat(n).count()==10,
+                "A half-health old entity migrates without restoring its missing body");
+        var saved=n.saveWithoutId(new CompoundTag());
+        h.assertTrue(saved.getList("WonderlandNagaDamage",5).getFloat(0)==.35F,"Structural wear is preserved");
+        n.load(saved);
+        h.assertTrue(n.getHealth()==250,"A second reload must not re-scale a migrated boss");
+        old.remove("Attributes");old.putFloat("Health",60);
+        Naga bare=TFEntities.NAGA.get().create(level);bare.load(old);
+        h.assertTrue(bare.getHealth()==250&&bare.getMaxHealth()==500,"Old unmodified attributes may be absent from disk");
+        bare.discard();n.discard();h.succeed();
+    }
+
     @GameTest(template = "empty", timeoutTicks = 200)
     public static void completeMovesStayGroundedAndRecover(GameTestHelper h) {
         Naga n = spawn(h); Cow cow = target(h, n, 4.5); var c = combat(n);
@@ -147,14 +193,15 @@ public final class NagaRebuildGameTests {
         float health = shield.getHealth();
         for (int i = 0; i < NagaAction.BITE.activeEnd && !c.recovering(); i++) c.updateBody();
         h.assertTrue(c.recovering(), "Shield contact must interrupt");
-        h.assertTrue(shield.getHealth() == health, "Front shield must absorb damage");
+        h.assertTrue(shield.getHealth() == health && !shield.hasEffect(MobEffects.MOVEMENT_SLOWDOWN),
+                "Front shield must absorb damage without stagger");
         shield.discard(); n.discard(); h.succeed();
     }
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void damageFlinchGraceStillAllowsRealShieldCounter(GameTestHelper h) {
         Naga n=spawn(h); var c=combat(n); Cow cow=target(h,n,4.5);
         h.assertTrue(c.start(NagaAction.BITE),"Initial attack");
-        c.onHeadDamage(10);
+        c.onHeadDamage(n.getMaxHealth() * .05F);
         h.assertTrue(c.recovering(),"Initial heavy hit flinches");
         for(int tick=0;tick<NagaAction.STAGGER.duration/2;tick++)c.updateBody();
         h.assertTrue(!c.busy()&&c.restTicks()==0,"Ordinary damage recoil returns control without the long shield punish");
@@ -166,7 +213,7 @@ public final class NagaRebuildGameTests {
         face(shield,c.poses().get(0).center(),false);
         n.setTarget(shield);cow.discard();
         h.assertTrue(c.start(NagaAction.BITE),"Can retaliate after damage flinch");
-        c.onHeadDamage(10);
+        c.onHeadDamage(n.getMaxHealth() * .05F);
         h.assertTrue(c.action()==NagaAction.BITE,"Damage flinches cannot chain indefinitely");
         float health=shield.getHealth();
         for(int tick=0;tick<NagaAction.BITE.activeEnd&&!c.recovering();tick++)c.updateBody();
@@ -202,7 +249,7 @@ public final class NagaRebuildGameTests {
         float before=n.getHealth();
         for(int i=0;i<3;i++){
             n.invulnerableTime=0;
-            h.assertTrue(n.hurt(n.damageSources().mobAttack(attacker),9),"A real hostile hit must count toward pressure");
+            h.assertTrue(n.hurt(n.damageSources().mobAttack(attacker),n.getMaxHealth()*.052F),"A real hostile hit must count toward pressure");
         }
         h.assertTrue(before-n.getHealth()>=n.getMaxHealth()*.14F,"The pressure threshold was actually crossed");
         c.tickDecision();
@@ -300,7 +347,7 @@ public final class NagaRebuildGameTests {
         var heavy=EntityType.SLIME.create(h.getLevel());
         heavy.setNoAi(true);heavy.setSize(7,true);
         heavy.getAttribute(Attributes.MAX_HEALTH).setBaseValue(500);heavy.setHealth(500);
-        heavy.setPos(n.position().add(0,0,14));h.getLevel().addFreshEntity(heavy);
+        heavy.setPos(n.position().add(0,0,14));h.getLevel().addFreshEntity(heavy);heavy.setTarget(n);
         pressureDive(h,n,heavy);awaitAmbush(n);
         h.assertTrue(c.action()==NagaAction.AIR_HUNT,"A flat, close heavy target admits a short slam");
         int impact=c.air().path().impactAge();
@@ -310,8 +357,63 @@ public final class NagaRebuildGameTests {
         }
         h.assertTrue(heavy.getHealth()==440&&c.air().contactResult().equals("direct")&&c.air().slamResult().equals("hit"),
                 "The heavy target must take both independent impacts: "+heavy.getHealth());
+        while(c.action()==NagaAction.AIR_HUNT)c.updateBody();
+        Vec3 first=c.air().exitTell();
+        h.assertTrue(c.action()==NagaAction.REFUGE&&first!=null,"A heavy quarry still gets an advertised exit");
+        heavy.setPos(first);heavy.setDeltaMovement(Vec3.ZERO);
+        for(int i=0;i<=NagaAction.REFUGE.duration;i++)c.updateBody();
+        Vec3 second=c.air().exitTell();
+        h.assertTrue(c.action()==NagaAction.REFUGE&&c.age()==0&&second!=null
+                &&second.subtract(first).horizontalDistance()>=6,"A threatened exit restarts the tell while still completely concealed");
+        heavy.setPos(second);heavy.setDeltaMovement(Vec3.ZERO);
+        for(int i=0;i<NagaAction.REFUGE.duration;i++){
+            c.updateBody();
+            h.assertTrue(c.hidden()&&second.equals(c.air().exitTell()),"The second warning must run its full length");
+        }
+        c.updateBody();
+        h.assertTrue(c.action()==NagaAction.EMERGE,"A pursuer cannot force endless safety reroutes");
+        heavy.setPos(first); // This test exercises the concealed warning, not the visible retreat.
         awaitPressureExit(h,n);
+        h.assertTrue(heavy.getHealth()==440,"Neither exit can replay the slam");
         heavy.discard();n.discard();h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=180)
+    public static void enragedExitRetractsInPlaceAndOnlyReeruptsOnce(GameTestHelper h){
+        Naga n=spawn(h);Cow victim=target(h,n,14);var c=combat(n);victim.setTarget(n);
+        pressureDive(h,n,victim);awaitAmbush(n);
+        int[] slams={0};
+        c.observeHits(hit->{if(hit.victim()==victim&&hit.kind()==NagaHit.Kind.SLAM)slams[0]++;});
+        for(int i=0;i<NagaAction.AIR_HUNT.duration&&c.action()==NagaAction.AIR_HUNT;i++)c.updateBody();
+        for(int i=0;i<25&&c.action()==NagaAction.REFUGE;i++)c.updateBody();
+        h.assertTrue(c.action()==NagaAction.EMERGE&&slams[0]==1,"First slam must release before the planned exit");
+        Vec3 tell=c.air().exitTell();
+        victim.setPos(tell.add(2,0,0));victim.setDeltaMovement(Vec3.ZERO);
+        for(int i=0;i<NagaAction.EMERGE.duration&&c.action()==NagaAction.EMERGE;i++)c.updateBody();
+        h.assertTrue(c.action()==NagaAction.RETRACT_EXIT&&c.headExposed(),"A close pursuer forces a visible retreat: "+c.action());
+        float before=victim.getHealth();
+        int frames=0;
+        for(;frames<NagaAction.RETRACT_EXIT.duration&&c.action()==NagaAction.RETRACT_EXIT;frames++){
+            var previous=c.poses();c.updateBody();
+            if(c.action()==NagaAction.RETRACT_EXIT)for(int part=0;part<previous.size();part++)
+                h.assertTrue(previous.get(part).center().distanceTo(c.poses().get(part).center())<=2.2,"No snap in retreat");
+            h.assertTrue(victim.getHealth()==before&&!victim.isPassenger(),"No replayed slam while retreating");
+        }
+        h.assertTrue(frames>0&&c.action()==NagaAction.AIR_HUNT&&c.age()==0&&!c.headExposed(),
+                "Second flight starts only after burial: "+c.action()+" "+c.air().planStatus());
+        for(int i=1;i<NagaAction.ERUPTION_WARNING;i++){
+            c.updateBody();
+            h.assertTrue(victim.getHealth()==before,"Second impact cannot precede the full warning");
+        }
+        for(int i=0;i<NagaAction.AIR_HUNT.duration&&c.action()==NagaAction.AIR_HUNT;i++)c.updateBody();
+        h.assertTrue(slams[0]==2,"The second flight has a fresh slam ledger: "+slams[0]);
+        for(int i=0;i<25&&c.action()==NagaAction.REFUGE;i++)c.updateBody();
+        if(c.action()==NagaAction.EMERGE&&c.air().exitTell()!=null)victim.setPos(c.air().exitTell().add(2,0,0));
+        for(int i=0;i<130&&c.subterranean();i++){
+            c.updateBody();h.assertTrue(c.action()!=NagaAction.RETRACT_EXIT&&c.action()!=NagaAction.AIR_HUNT,"No third leap");
+        }
+        h.assertTrue(!c.subterranean()&&NagaTerrain.clear(n,c.poses(),true),"The second exit restores ground combat");
+        victim.discard();n.discard();h.succeed();
     }
 
     @GameTest(template="empty",timeoutTicks=160)
@@ -345,6 +447,15 @@ public final class NagaRebuildGameTests {
         float before=guard.getHealth();
         for(int i=0;i<80&&!c.air().countered();i++)c.updateBody();
         h.assertTrue(c.air().countered()&&!guard.isPassenger()&&guard.getHealth()==before,"A guard raised during the tell still stops the combo");
+        guard.setTarget(n);
+        for(int i=0;i<250&&c.subterranean();i++){
+            if(c.action()==NagaAction.EMERGE){
+                var head=c.poses().get(0).center();
+                guard.setPos(head.x+2,80,head.z);
+            }
+            c.updateBody();
+            h.assertTrue(c.action()!=NagaAction.RETRACT_EXIT,"A shield counter cannot be escaped with a second leap");
+        }
         awaitPressureExit(h,n);
         h.assertTrue(guard.getHealth()==before,"A blocked ambush must not apply slam damage later");
         guard.discard();n.discard();h.succeed();
@@ -366,7 +477,7 @@ public final class NagaRebuildGameTests {
     public static void severingPersistsAndRemovesHitboxes(GameTestHelper h) {
         Naga n = spawn(h); var c = combat(n);
         n.invulnerableTime = 0;
-        h.assertTrue(c.hurtPart(n.damageSources().generic(), NagaTailState.threshold(n.getMaxHealth())+1, 8), "Body hit accepted");
+        h.assertTrue(c.hurtPart(n.damageSources().generic(), NagaTailState.threshold(h.getLevel().getDifficulty())+1, 8), "Body hit accepted");
         h.assertTrue(c.count() == 8 && c.poses().size() == 9, "Severed section and distal tail removed");
         CompoundTag saved = new CompoundTag(); c.saveTail(saved);
         h.assertTrue(!c.hurtPart(n.damageSources().generic(), 100, 10), "Removed hitbox cannot damage parent");
@@ -377,7 +488,7 @@ public final class NagaRebuildGameTests {
     @GameTest(template = "empty", timeoutTicks = 120)
     public static void neckSeverFallsOntoNewSupport(GameTestHelper h) {
         Naga n = spawn(h); var c = combat(n);
-        c.hurtPart(n.damageSources().generic(), NagaTailState.threshold(n.getMaxHealth())+1, 3);
+        c.hurtPart(n.damageSources().generic(), NagaTailState.threshold(h.getLevel().getDifficulty())+1, 3);
         h.assertTrue(c.count() == 3, "Neck sever must shorten the body");
         h.assertTrue(c.dismembered()&&!c.busy(),"Severed Naga cannot attack or resume navigation");
         var pieces=h.getLevel().getEntitiesOfClass(NagaRemnant.class,n.getBoundingBox().inflate(48))
@@ -413,7 +524,40 @@ public final class NagaRebuildGameTests {
         h.assertTrue(c.start(NagaAction.TAIL), "Native whole-body tail strike must start");
         for (int i = 0; i < NagaAction.TAIL.duration; i++) c.updateBody();
         h.assertTrue(cow.getHealth() >= 500 - NagaAction.TAIL.damage && cow.getHealth() < 500, "The source tail path must actually hit once");
+        Vec3 launch=cow.getDeltaMovement(), landed=cow.position();
+        h.assertTrue(launch.horizontalDistance()>2,"An open sweep has real launch speed");
+        for(int i=0;i<3;i++)cow.move(MoverType.SELF,launch.scale(Math.pow(.84,i)));
+        h.assertTrue(cow.position().subtract(landed).horizontalDistance()>7&&!cow.hasEffect(MobEffects.MOVEMENT_SLOWDOWN),
+                "Open ground throws the target but cannot give a wall stagger");
         cow.discard(); n.discard(); h.succeed();
+    }
+    @GameTest(template="empty",timeoutTicks=120)
+    public static void tailLaunchStaggersOnlyOnActualWallAndRespectsResistance(GameTestHelper h){
+        Naga n=spawn(h);Cow victim=target(h,n,5), resistant=target(h,n,5);var c=combat(n);
+        resistant.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+        alreadyOpened(n);n.setTarget(victim);
+        Vec3 contact=NagaRig.action(c.poses(),NagaAction.TAIL,39,0,-1).get(11).center();
+        victim.setPos(contact.x,n.getY(),contact.z);resistant.setPos(victim.position());
+        h.assertTrue(c.start(NagaAction.TAIL),"Sweep starts on a supported whole-body path");
+        for(int i=0;i<67&&victim.getHealth()==500;i++)c.updateBody();
+        Vec3 push=victim.getDeltaMovement();
+        h.assertTrue(victim.getHealth()<500&&push.horizontalDistance()>2&&!victim.hasEffect(MobEffects.MOVEMENT_SLOWDOWN),
+                "Tail contact launches but does not yet stagger");
+        h.assertTrue(resistant.getHealth()<500&&resistant.getDeltaMovement().horizontalDistance()<.1,
+                "Fully resistant targets take the hit without a launch");
+        resistant.discard();
+        Vec3 wall=victim.position().add(push.multiply(1,0,1).normalize().scale(2.45));
+        BlockPos cell=BlockPos.containing(wall);
+        boolean x=Math.abs(push.x)>Math.abs(push.z);
+        for(int across=-4;across<=4;across++)for(int y=0;y<5;y++)
+            h.getLevel().setBlock(cell.offset(x?0:across,y,x?across:0),Blocks.BEDROCK.defaultBlockState(),2);
+        victim.move(MoverType.SELF,push);
+        if(!victim.hasEffect(MobEffects.MOVEMENT_SLOWDOWN))victim.move(MoverType.SELF,push.scale(.84));
+        var effect=victim.getEffect(MobEffects.MOVEMENT_SLOWDOWN);
+        h.assertTrue(effect!=null&&effect.getDuration()==32&&victim.horizontalCollision,"A side-wall impact staggers once");
+        var source=n.damageSources().mobAttack(victim);
+        h.assertTrue(!n.hurt(source,2)&&c.staggerCountersDenied()==1,"Wall stagger closes immediate melee retaliation");
+        victim.discard();n.discard();h.succeed();
     }
     @GameTest(template = "empty", timeoutTicks = 180)
     public static void resonanceRequiresALandedScaleNearTheTarget(GameTestHelper h) {
@@ -452,8 +596,8 @@ public final class NagaRebuildGameTests {
         c.tickDecision();
         h.assertTrue(c.action() == NagaAction.ROAR, "First encounter must telegraph a roar before choosing attacks");
         for (int i = 0; i < NagaAction.ROAR.duration; i++) c.updateBody();
-        h.assertTrue(cow.hasEffect(MobEffects.MOVEMENT_SLOWDOWN) && cow.getHealth() == 500,
-                "Roar flinches without damage origin=" + c.roarOrigin() + " victim=" + cow.position() + " recovering=" + c.recovering());
+        h.assertTrue(cow.hasEffect(MobEffects.MOVEMENT_SLOWDOWN) && cow.hasEffect(MobEffects.WEAKNESS) && cow.getHealth() == 488,
+                "The opening wave deals exactly twelve damage and weakens the target: " + cow.getHealth());
         h.assertTrue(c.restTicks() == 0, "Roar should flow straight into the next move");
         CompoundTag tag = new CompoundTag(); c.saveTail(tag); c.loadTail(tag); c.updateBody();
         Cow replacement = target(h, n, 12);
@@ -498,22 +642,36 @@ public final class NagaRebuildGameTests {
         Cow covered = target(h, n, 12);
         h.assertTrue(c.start(NagaAction.ROAR), "Roar preflight" + explainRoar(n));
         for (int i = 0; i < NagaAction.ROAR.eventTick(); i++) c.updateBody();
-        face(front, c.roarOrigin(), false); face(back, c.roarOrigin(), true);
-        Vec3 wall = c.roarOrigin().lerp(covered.getBoundingBox().getCenter(), .85);
+        h.assertTrue(c.roarOrigin().equals(NagaRoar.mouth(c.poses().get(0))), "The original visual still starts at the mouth");
+        Vec3 origin=c.roarHitOrigin();
+        face(front, origin, false); face(back, origin, true);
+        Cow rear=target(h,n,12), high=target(h,n,12), far=target(h,n,30);
+        rear.setPos(origin.x,80,origin.z-29);
+        high.setPos(origin.add(6,NagaRoar.HEIGHT+2,0));
+        far.setPos(origin.x-35,80,origin.z);
+        Vec3 wall = origin.lerp(covered.getBoundingBox().getCenter(), .85);
         for (int x = -1; x <= 1; x++) for (int y = 80; y < 94; y++)
             h.getLevel().setBlock(new BlockPos((int)Math.floor(wall.x) + x, y, (int)Math.floor(wall.z)),
                     Blocks.STONE.defaultBlockState(), 2);
-        for (int i = 0; i < NagaRoar.WAVE_TICKS; i++) c.updateBody();
+        for (int i = 0; i < NagaRoar.WAVE_TICKS - 2; i++) c.updateBody();
+        h.assertTrue(rear.getHealth()==500,"The 29-block target must not be hit while the ring is still at 28");
+        for (int i = 0; i < 2; i++) c.updateBody();
         h.assertTrue(!c.recovering(), "A correctly blocked roar does not stun the boss");
         h.assertTrue(front.isBlocking() && !front.hasEffect(MobEffects.MOVEMENT_SLOWDOWN), "Front shield absorbs the pressure");
         h.assertTrue(back.hasEffect(MobEffects.MOVEMENT_SLOWDOWN), "A backwards shield cannot absorb pressure");
         h.assertTrue(!covered.hasEffect(MobEffects.MOVEMENT_SLOWDOWN), "Solid cover must stop the roar");
-        h.assertTrue(front.getHealth() == front.getMaxHealth() && back.getHealth() == back.getMaxHealth(), "Roar must not deal health damage");
+        h.assertTrue(front.getHealth() == front.getMaxHealth() && !front.hasEffect(MobEffects.WEAKNESS)
+                && back.getHealth() < back.getMaxHealth() && back.hasEffect(MobEffects.WEAKNESS),
+                "A real shield denies both damage and weakness; turning it away does not");
+        h.assertTrue(covered.getHealth() == 500,"Solid cover also denies damage");
+        h.assertTrue(rear.getHealth()==488&&rear.hasEffect(MobEffects.WEAKNESS),"The wave reaches 29 blocks behind the Naga too");
+        h.assertTrue(high.getHealth()==500&&far.getHealth()==500,"Neither a high flyer nor a target beyond the ring is hit");
         var effect = back.getEffect(MobEffects.MOVEMENT_SLOWDOWN);
         int duration = effect.getDuration();
         for (int i = 0; i < 8; i++) c.updateBody();
         h.assertTrue(back.getEffect(MobEffects.MOVEMENT_SLOWDOWN).getDuration() == duration, "Echoes must not reapply flinch");
-        front.discard(); back.discard(); covered.discard(); n.discard(); h.succeed();
+        for (var victim : new LivingEntity[]{front, back, covered, rear, high, far}) victim.discard();
+        n.discard(); h.succeed();
     }
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void interruptedRoarDoesNotReleaseAndHalfHealthAnnouncesOnce(GameTestHelper h) {
@@ -552,9 +710,10 @@ public final class NagaRebuildGameTests {
     @GameTest(template = "empty", timeoutTicks = 120)
     public static void doubleBiteHasExactlyTwoContactsAndNativeForwardRecovery(GameTestHelper h) {
         Naga n=spawn(h);Cow cow=target(h,n,5.5);var c=combat(n);
+        n.setHealth(400);
         h.assertTrue(c.start(NagaAction.DOUBLE_BITE),"Double bite starts");
         for(int i=0;i<NagaAction.DOUBLE_BITE.duration;i++){cow.invulnerableTime=0;c.updateBody();}
-        h.assertTrue(cow.getHealth()==460,"Two separate bites must each deal twenty damage: "+cow.getHealth());
+        h.assertTrue(cow.getHealth()==460&&n.getHealth()==416,"Two separate coil bites heal eight each after twenty real damage");
         h.assertTrue(c.start(NagaAction.BITE),"Next probe starts");
         for(int i=0;i<30;i++)c.updateBody();
         c.stagger();
@@ -564,6 +723,27 @@ public final class NagaRebuildGameTests {
         h.assertTrue(cow.getHealth()==health,"Recoil cannot retain bite damage");
         cow.discard();n.discard();h.succeed();
     }
+    @GameTest(template="empty",timeoutTicks=120)
+    public static void travellingBiteHealsActualHealthLossButNotAbsorption(GameTestHelper h){
+        Naga n=spawn(h);Cow victim=target(h,n,30);var c=combat(n);alreadyOpened(n);
+        c.tickDecision();
+        h.assertTrue(c.action()==NagaAction.ADVANCE,"The long target should start a travelling stance");
+        for(int i=0;i<14;i++)c.updateBody();
+        Vec3 at=n.position().add(NagaRig.forward(c.facing()).scale(5));
+        victim.setPos(at);victim.getAttribute(Attributes.ARMOR).setBaseValue(18);
+        n.setHealth(400);
+        h.assertTrue(c.start(NagaAction.BITE),"Travelling bite uses the live stance");
+        for(int i=0;i<NagaAction.BITE.duration;i++)c.updateBody();
+        float loss=500-victim.getHealth();
+        h.assertTrue(loss>0&&loss<20&&Math.abs(n.getHealth()-(400+loss*.4F))<.01,
+                "Armor-reduced real damage pays the travelling bite's heal: "+loss+" / "+n.getHealth());
+        float before=n.getHealth();victim.setAbsorptionAmount(30);victim.invulnerableTime=0;victim.setPos(at);
+        h.assertTrue(c.start(NagaAction.BITE),"Second travelling bite starts");
+        for(int i=0;i<NagaAction.BITE.duration;i++)c.updateBody();
+        h.assertTrue(victim.getAbsorptionAmount()<30&&n.getHealth()==before,"Absorption cannot feed the bite");
+        victim.discard();n.discard();h.succeed();
+    }
+
     @GameTest(template = "empty", timeoutTicks = 120)
     public static void breakingTwoScalesDuringTheCallBackfiresWithoutDetonating(GameTestHelper h) {
         Naga n=spawn(h);Cow cow=target(h,n,9);var c=combat(n);
@@ -742,6 +922,63 @@ public final class NagaRebuildGameTests {
         c.cleanUp();cow.discard();shield.discard();n.discard();h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=160)
+    public static void mouthControlStopsOnlyDirectCounterattacksUntilRelease(GameTestHelper h){
+        Naga n=spawn(h);Cow victim=target(h,n,8);var c=combat(n);
+        Cow rescuer=target(h,n,35);n.setTarget(victim);
+        burrowToLaunch(h,n,victim);
+        victim.setPos(c.air().path().at(.34).add(0,-.5,0));
+        for(int i=0;i<55&&victim.getVehicle()!=n;i++)c.updateBody();
+        h.assertTrue(victim.getVehicle()==n,"Test needs a real mouth passenger");
+        var direct=n.damageSources().mobAttack(victim);
+        float health=n.getHealth();
+        h.assertTrue(!n.hurt(direct,2)&&n.getHealth()==health&&c.holdCountersDenied()==1,
+                "An actual rider cannot trade direct damage against its captor");
+        var indirect=n.damageSources().indirectMagic(victim,victim);
+        h.assertTrue(n.hurt(indirect,2)&&n.getHealth()<health,"A spell isn't direct melee, even when both entities are equal");
+        n.invulnerableTime=0;
+        h.assertTrue(n.hurt(n.damageSources().mobAttack(rescuer),2),"Other entities can attack the captor as normal");
+        c.cleanUp();n.invulnerableTime=0;
+        h.assertTrue(!victim.isPassenger()&&n.hurt(direct,2),"Releasing the rider immediately restores direct attacks");
+        rescuer.discard();victim.discard();n.discard();h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=160)
+    public static void chargeUnbalancesAbsorptionButNotAnImmuneTarget(GameTestHelper h){
+        Naga n=spawn(h);Cow victim=target(h,n,7);var c=combat(n);
+        Cow immune=target(h,n,7);immune.setInvulnerable(true);n.setTarget(victim);
+        victim.setAbsorptionAmount(30);
+        var contact=NagaRig.action(c.poses(),NagaAction.CHARGE,NagaAction.CHARGE.activeStart,0,c.anchor(),1,
+                (x,z)->n.getY()).get(0).center();
+        h.assertTrue(c.start(NagaAction.CHARGE),"A legal charge on open ground");
+        victim.setPos(contact.add(0,-.6,0));immune.setPos(victim.position());
+        for(int i=0;i<NagaAction.CHARGE.activeStart;i++)c.updateBody();
+        h.assertTrue(victim.getHealth()==500&&victim.getAbsorptionAmount()<30&&victim.hasEffect(MobEffects.MOVEMENT_SLOWDOWN),
+                "An unguarded heavy hit spends absorption and applies a visible stagger");
+        h.assertTrue(immune.getHealth()==500&&!immune.hasEffect(MobEffects.MOVEMENT_SLOWDOWN),"An immune contact cannot stagger");
+        var direct=n.damageSources().mobAttack(victim);
+        var part=n.getParts()[0];
+        h.assertTrue(!n.hurt(direct,1)&&!part.hurt(direct,1)&&c.staggerCountersDenied()==2,
+                "Head and body share the same recoil window");
+        var blocked=n.damageSources().mobAttack(immune);
+        h.assertTrue(!c.suppressesRetaliation(blocked),"Immunity cannot grant the Naga a melee denial window");
+        var nagaChunk=n.chunkPosition();var victimChunk=victim.chunkPosition();
+        h.getLevel().setChunkForced(nagaChunk.x,nagaChunk.z,true);
+        h.getLevel().setChunkForced(victimChunk.x,victimChunk.z,true);
+        h.runAfterDelay(19,()->{
+            try {
+                h.assertTrue(!c.suppressesRetaliation(direct),"The short stagger expires on the world clock");
+                n.invulnerableTime=0;
+                h.assertTrue(n.isAlive()&&n.hurt(direct,1),"The living Naga accepts a direct hit again after stagger");
+                h.succeed();
+            } finally {
+                immune.discard();victim.discard();n.discard();
+                h.getLevel().setChunkForced(nagaChunk.x,nagaChunk.z,false);
+                h.getLevel().setChunkForced(victimChunk.x,victimChunk.z,false);
+            }
+        });
+    }
+
+    @GameTest(template="empty",timeoutTicks=160)
     public static void grabPressureRemainsOrdinaryArmorAndResistanceDamage(GameTestHelper h){
         Naga n=spawn(h);Cow cow=target(h,n,8);var c=combat(n);
         ResourceKey<DamageType> type=ResourceKey.create(Registries.DAMAGE_TYPE,
@@ -784,7 +1021,7 @@ public final class NagaRebuildGameTests {
     @GameTest(template="empty",timeoutTicks=160)
     public static void tailFanSeverDisablesScaleThrowsButPreservesHeadCombat(GameTestHelper h){
         Naga n=spawn(h);Cow cow=target(h,n,5.5);var c=combat(n);
-        h.assertTrue(c.hurtPart(n.damageSources().generic(),151,11),"Tail fan section takes structural damage");
+        h.assertTrue(c.hurtPart(n.damageSources().generic(),cutDamage(h),11),"Tail fan section takes structural damage");
         h.assertTrue(c.count()==11&&!c.dismembered()&&!c.hasTailFan(),"Only the fan was lost");
         for(int i=0;i<100;i++)c.updateBody();
         h.assertTrue(!c.start(NagaAction.SCATTER)&&!c.start(NagaAction.TAIL),"Lost fan cannot scatter or sweep");
@@ -834,7 +1071,7 @@ public final class NagaRebuildGameTests {
     @GameTest(template="empty",timeoutTicks=160)
     public static void middleCutAndRecutRequireEveryRemnantToDieBeforeBossCompletion(GameTestHelper h){
         Naga n=spawn(h);Cow cow=target(h,n,5.5);var c=combat(n);
-        h.assertTrue(c.hurtPart(n.damageSources().generic(),151,6),"Trunk cut accepted");
+        h.assertTrue(c.hurtPart(n.damageSources().generic(),cutDamage(h),6),"Trunk cut accepted");
         var ledger=NagaRemnantLedger.get(h.getLevel());
         h.assertTrue(c.dismembered()&&n.isAlive()&&ledger.remaining(n.getUUID())==2,"Breaking apart is not victory");
         h.assertTrue(!c.start(NagaAction.BITE)&&!c.start(NagaAction.BURROW),"All attacks disabled");
@@ -842,7 +1079,7 @@ public final class NagaRebuildGameTests {
                 .stream().filter(p->n.getUUID().equals(p.encounter())).toList();
         var head=pieces.stream().filter(p->p.first()==0).findFirst().orElseThrow();
         Vec3 cut=head.poses().get(3).center();
-        h.assertTrue(head.hurt(new DamageSource(n.damageSources().generic().typeHolder(),cut),151),
+        h.assertTrue(head.hurt(new DamageSource(n.damageSources().generic().typeHolder(),cut),cutDamage(h)),
                 "A real hit can destroy a second section of the head-side chain");
         h.assertTrue(ledger.remaining(n.getUUID())==3,"Re-cut creates three surviving chains");
         c.updateBody();h.assertTrue(n.isAlive()&&n.deathTime==0,"No early death sequence or courtyard completion");
@@ -857,7 +1094,7 @@ public final class NagaRebuildGameTests {
     }
     @GameTest(template="empty",timeoutTicks=160)
     public static void dismemberedSaveDoesNotRegrowOrTreatUnloadedPiecesAsDead(GameTestHelper h){
-        Naga n=spawn(h);var c=combat(n);c.hurtPart(n.damageSources().generic(),151,5);
+        Naga n=spawn(h);var c=combat(n);c.hurtPart(n.damageSources().generic(),cutDamage(h),5);
         CompoundTag saved=new CompoundTag();c.saveTail(saved);c.loadTail(saved);c.updateBody();
         h.assertTrue(c.dismembered()&&n.isAlive(),"Reload preserves incapacitation and battle");
         var pieces=h.getLevel().getEntitiesOfClass(NagaRemnant.class,n.getBoundingBox().inflate(48))
@@ -874,7 +1111,7 @@ public final class NagaRebuildGameTests {
     @GameTest(template="empty",timeoutTicks=160)
     public static void firstNeckSectionCanLeaveAnIndependentHead(GameTestHelper h){
         Naga n=spawn(h);var c=combat(n);
-        h.assertTrue(c.hurtPart(n.damageSources().generic(),151,0),"First neck section can be broken");
+        h.assertTrue(c.hurtPart(n.damageSources().generic(),cutDamage(h),0),"First neck section can be broken");
         h.assertTrue(c.count()==0&&c.dismembered(),"No hidden protected neck sections");
         c.updateBody();
         var parts=h.getLevel().getEntitiesOfClass(NagaRemnant.class,n.getBoundingBox().inflate(48)).stream()
@@ -891,7 +1128,7 @@ public final class NagaRebuildGameTests {
     }
     @GameTest(template="empty",timeoutTicks=160)
     public static void liveDetachedTailDefersAnOtherwiseLethalHeadHit(GameTestHelper h){
-        Naga n=spawn(h);var c=combat(n);c.hurtPart(n.damageSources().generic(),151,10);
+        Naga n=spawn(h);var c=combat(n);c.hurtPart(n.damageSources().generic(),cutDamage(h),10);
         h.assertTrue(!c.dismembered()&&c.remainingRemnants()==1,"Tail-base cut leaves an active head and a detached tail");
         n.invulnerableTime=0;n.hurt(n.damageSources().generic(),10000);
         h.assertTrue(n.isAlive()&&c.dismembered()&&n.deathTime==0,"Head defeat must wait for the tail");
@@ -906,7 +1143,7 @@ public final class NagaRebuildGameTests {
         Naga n=spawn(h);
         var shape=combat(n).poses().subList(8,13).stream()
                 .map(p->new NagaCombat.PartPose(p.center().add(0,-12,0),p.yaw(),p.pitch())).toList();
-        var piece=NagaRemnant.spawn(h.getLevel(),n.getUUID(),8,12,shape,true,false,60,150);
+        var piece=NagaRemnant.spawn(h.getLevel(),n.getUUID(),8,12,shape,true,false,60);
         h.assertTrue(piece!=null,"Buried distal body spawns");
         int chunkX=piece.getBlockX()>>4,chunkZ=piece.getBlockZ()>>4;
         for(int dx=-1;dx<=1;dx++)for(int dz=-1;dz<=1;dz++)h.getLevel().setChunkForced(chunkX+dx,chunkZ+dz,true);
