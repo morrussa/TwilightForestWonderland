@@ -155,7 +155,7 @@ public final class IsolationRecoveryGameTests {
         region.resetPending = true;
         region.resetting = true;
         region.retiredEncounters.add(RETIRED);
-        service.directory.save();
+        service.directory.save(region); // Newer than the shutdown snapshot: the next JVM must replay the journal.
     }
 
     private static IOWorker terrain(IsolationService service) {
