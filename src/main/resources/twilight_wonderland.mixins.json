@@ -18,6 +18,8 @@
     "ProjectileUtilNagaMixin",
     "PlayerNagaReachMixin",
     "IsolationChunkStorageMixin",
+    "IsolationRegionStorageMixin",
+    "IsolationIOWorkerMixin",
     "IsolationChunkPreparationMixin",
     "IsolationChunkMapMixin",
     "IsolationEntityStorageMixin",

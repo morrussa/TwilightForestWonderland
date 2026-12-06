@@ -15,6 +15,7 @@ public abstract class IsolationChunkMapMixin implements IsolationAccess.Chunks {
     @Shadow @Final private Long2ObjectLinkedOpenHashMap<ChunkHolder> pendingUnloads;
     @Shadow @Final private Long2ByteMap chunkTypeCache;
     @Shadow @Final private Long2LongMap chunkSaveCooldowns;
+    @Shadow @Final private net.minecraft.util.thread.BlockableEventLoop<Runnable> mainThreadExecutor;
     @Override public ServerLevel isolation$level() { return level; }
     @Override public boolean isolation$hasChunks(IsolationArea area, int margin) {
         for (var map : java.util.List.of(updatingChunkMap, visibleChunkMap, pendingUnloads))
@@ -29,5 +30,17 @@ public abstract class IsolationChunkMapMixin implements IsolationAccess.Chunks {
         chunkTypeCache.remove(pos.toLong());
         chunkSaveCooldowns.remove(pos.toLong());
         return ((IsolationAccess.Storage) this).isolation$worker().store(pos, null);
+    }
+    @Override public void isolation$forget(IsolationArea area) {
+        for (int x = area.minX(); x <= area.maxX(); x++) for (int z = area.minZ(); z <= area.maxZ(); z++) {
+            long key = ChunkPos.asLong(x, z);
+            chunkTypeCache.remove(key);
+            chunkSaveCooldowns.remove(key);
+        }
+    }
+    @Override public java.util.concurrent.Executor isolation$executor() { return mainThreadExecutor; }
+    @Override public void isolation$await(CompletableFuture<?> completion) {
+        mainThreadExecutor.managedBlock(completion::isDone);
+        completion.join();
     }
 }

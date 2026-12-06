@@ -116,6 +116,16 @@ public final class IsolationService {
         return service == null || level != service.root ? null
                 : service.resetBarriers.get(IsolationArea.atChunk(pos.x, pos.z).key());
     }
+    public static void awaitReset(ServerLevel level, ChunkPos pos) {
+        CompletableFuture<Void> barrier = readBarrier(level, pos);
+        if (barrier == null) return;
+        if (level.getServer().isSameThread())
+            ((IsolationAccess.Chunks) level.getChunkSource().chunkMap).isolation$await(barrier);
+        else barrier.join();
+    }
+    public CompletableFuture<Void> resetCompletion(IsolationArea area) {
+        return resetBarriers.getOrDefault(area.key(), CompletableFuture.completedFuture(null));
+    }
     public int activeForks() { return levels.size(); }
     public boolean isPreparing(UUID player) { return preparing.containsKey(player); }
 
@@ -285,7 +295,9 @@ public final class IsolationService {
                     cancelPreparation(pending); continue;
                 }
                 Vec3 pos = safePosition(pending.level, player.position(), player);
-                if (pos != null) transfer(player, pending.level, pos);
+                // FULL generation can finish before the holder is promoted to an accessible chunk.
+                if (pos == null) continue;
+                transfer(player, pending.level, pos);
                 metrics.record("prepare_latency", System.nanoTime() - pending.startedNanos);
             } catch (RuntimeException e) { LOGGER.warn("Fork preparation failed", e); }
             cancelPreparation(pending);
@@ -422,7 +434,7 @@ public final class IsolationService {
     public boolean tryReset(IsolationDirectory.Region region) {
         IsolationArea area = region.area;
         if (!region.resetting && !resetRetries.ready(area.key(), region.epoch, now())) return false;
-        if (!region.resetPending || resetBarriers.containsKey(area.key())
+        if (!region.resetPending || !resetBarriers.isEmpty()
                 || levels.values().stream().anyMatch(l -> l.area.equals(area))
                 || root.players().stream().anyMatch(p -> area.near(p.blockPosition(), server.getPlayerList().getViewDistance() + 8))) return false;
         IsolationAccess.Chunks chunks = (IsolationAccess.Chunks) root.getChunkSource().chunkMap;
@@ -435,59 +447,81 @@ public final class IsolationService {
         resetBarriers.put(area.key(), barrier);
         IOWorker terrain = ((IsolationAccess.Storage) root.getChunkSource().chunkMap).isolation$worker();
         IOWorker entityStore = entities.isolation$worker();
-        List<ChunkPos> positions = new ArrayList<>();
-        for (int x = area.minX(); x <= area.maxX(); x++) for (int z = area.minZ(); z <= area.maxZ(); z++) positions.add(new ChunkPos(x, z));
+        IOWorker poiStore = ((IsolationAccess.Storage) root.getPoiManager()).isolation$worker();
+        var executor = chunks.isolation$executor();
         long started = System.nanoTime();
-        try {
-            // Stay on the server thread across the verified quiescent interval: no new player or
-            // chunk ticket can be admitted between the last old save and this bounded cleanup.
-            List<CompletableFuture<Optional<CompoundTag>>> reads = positions.stream().map(terrain::loadAsync).toList();
-            metrics.count("reset_terrain_scans", reads.size());
-            CompletableFuture.allOf(reads.toArray(CompletableFuture[]::new)).join();
-            if (!region.resetting && reads.stream().anyMatch(f -> crossesBoundary(f.join(), area))) {
-                resetStatus.put(area.key(), "spanning_structure");
-                resetRetries.defer(area.key(), region.epoch, now(), true);
-                return false;
+        resetStatus.put(area.key(), "checking_storage");
+        var terrainPositions = ((IsolationAccess.Worker) terrain).isolation$existing(area);
+        var entityPositions = ((IsolationAccess.Worker) entityStore).isolation$existing(area);
+        var poiPositions = ((IsolationAccess.Worker) poiStore).isolation$existing(area);
+        Set<UUID> encounters = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        encounters.addAll(region.retiredEncounters);
+        java.util.concurrent.atomic.AtomicBoolean spanning = new java.util.concurrent.atomic.AtomicBoolean();
+        boolean recovering = region.resetting;
+        CompletableFuture<Void> work = CompletableFuture.allOf(terrainPositions, entityPositions, poiPositions)
+                .thenComposeAsync(ignored -> {
+                    metrics.count("reset_terrain_scans", terrainPositions.join().size());
+                    return IsolationStorageJobs.scan(terrain, terrainPositions.join(),
+                            new net.minecraft.nbt.visitors.FieldSelector(CompoundTag.TYPE, "structures"),
+                            tag -> { if (!recovering && crossesBoundary(Optional.of(tag), area)) spanning.set(true); });
+                }, executor).thenCompose(ignored -> {
+                    if (spanning.get()) return CompletableFuture.completedFuture(null);
+                    return IsolationStorageJobs.scan(entityStore, entityPositions.join(),
+                            new net.minecraft.nbt.visitors.FieldSelector(net.minecraft.nbt.ListTag.TYPE, "Entities"),
+                            tag -> collectRetiredEncounters(tag, encounters));
+                }).thenComposeAsync(ignored -> {
+                    if (spanning.get()) return CompletableFuture.completedFuture(null);
+                    // Persist the complete recovery intent before any destructive operation.
+                    region.resetting = true;
+                    region.retiredEncounters.addAll(encounters);
+                    persist();
+                    chunks.isolation$forget(area);
+                    ((IsolationAccess.Level) root).isolation$clearStructureCache(area);
+                    ((IsolationAccess.Poi) root.getPoiManager()).isolation$evict(area);
+                    resetStatus.put(area.key(), "clearing_storage");
+                    metrics.count("reset_records_erased", terrainPositions.join().size()
+                            + entityPositions.join().size() + poiPositions.join().size());
+                    return CompletableFuture.allOf(IsolationStorageJobs.erase(terrain, terrainPositions.join()),
+                            IsolationStorageJobs.erase(entityStore, entityPositions.join()),
+                            IsolationStorageJobs.erase(poiStore, poiPositions.join()))
+                            .thenCompose(done -> CompletableFuture.allOf(terrain.synchronize(true),
+                                    entityStore.synchronize(true), poiStore.synchronize(true)));
+                }, executor);
+        work.whenCompleteAsync((ignored, failure) -> {
+            if (failure != null) {
+                resetStatus.put(area.key(), "reset_io_failed");
+                barrier.completeExceptionally(failure); // Keep failed reads gated until recovery/restart.
+                LOGGER.error("Isolation reset failed; reads remain gated and recovery intent is retained", failure);
+                return;
             }
-            region.resetting = true;
-            persist(); // A crash after this point replays the entire verified region on next load.
-            ((IsolationAccess.Level) root).isolation$clearStructureCache(area);
-            List<CompletableFuture<Optional<CompoundTag>>> entityReads = positions.stream().map(entityStore::loadAsync).toList();
-            CompletableFuture.allOf(entityReads.toArray(CompletableFuture[]::new)).join();
-            Set<UUID> encounters = new HashSet<>(region.retiredEncounters);
-            entityReads.forEach(f -> f.join().ifPresent(tag -> collectRetiredEncounters(tag, encounters)));
-            region.retiredEncounters.addAll(encounters);
-            persist();
-            List<CompletableFuture<?>> erasures = new ArrayList<>();
-            IsolationAccess.Poi poi = (IsolationAccess.Poi) root.getPoiManager();
-            for (ChunkPos pos : positions) {
-                erasures.add(chunks.isolation$clearChunk(pos));
-                erasures.add(entityStore.store(pos, null));
-                erasures.add(poi.isolation$clearColumn(pos));
+            try {
+                if (spanning.get()) {
+                    resetStatus.put(area.key(), "spanning_structure");
+                    resetRetries.defer(area.key(), region.epoch, now(), true);
+                } else {
+                    encounters.forEach(id -> NagaRemnantLedger.get(root).finish(id));
+                    root.getDataStorage().save();
+                    Set<UUID> retired = new HashSet<>(region.branches.keySet());
+                    if (region.retainedBranch != null) retired.add(region.retainedBranch);
+                    region.resetComplete();
+                    resetRetries.invalidate(area.key());
+                    persist();
+                    retired.forEach(this::retireBranch);
+                    resetStatus.put(area.key(), "regenerated_on_next_load");
+                    LOGGER.info("Retired isolation region {},{} asynchronously; {} stored records; {} ms elapsed",
+                            area.x(), area.z(), terrainPositions.join().size() + entityPositions.join().size()
+                                    + poiPositions.join().size(), (System.nanoTime() - started) / 1_000_000);
+                }
+                metrics.record("reset_elapsed", System.nanoTime() - started);
+                resetBarriers.remove(area.key());
+                barrier.complete(null);
+            } catch (RuntimeException e) {
+                resetStatus.put(area.key(), "reset_io_failed");
+                barrier.completeExceptionally(e);
+                LOGGER.error("Could not finalize isolation reset", e);
             }
-            CompletableFuture.allOf(erasures.toArray(CompletableFuture[]::new)).join();
-            CompletableFuture.allOf(terrain.synchronize(true), entityStore.synchronize(true), poi.isolation$flush()).join();
-            encounters.forEach(id -> NagaRemnantLedger.get(root).finish(id));
-            root.getDataStorage().save();
-            Set<UUID> retired = new HashSet<>(region.branches.keySet());
-            if (region.retainedBranch != null) retired.add(region.retainedBranch);
-            region.resetComplete();
-            resetRetries.invalidate(area.key());
-            persist();
-            retired.forEach(this::retireBranch);
-            resetStatus.put(area.key(), "regenerated_on_next_load");
-            LOGGER.info("Retired isolation region {},{}; {} chunk positions; {} ms", area.x(), area.z(),
-                    positions.size(), (System.nanoTime() - started) / 1_000_000);
-            return true;
-        } catch (RuntimeException failure) {
-            resetStatus.put(area.key(), "reset_io_failed");
-            barrier.completeExceptionally(failure);
-            LOGGER.error("Isolation reset failed; the persistent recovery marker remains", failure);
-            throw failure;
-        } finally {
-            resetBarriers.remove(area.key());
-            barrier.complete(null);
-        }
+        }, executor);
+        return true;
     }
     /** Closed private scene data is discarded only after metadata no longer refers to it. */
     private void retireBranch(UUID id) {
@@ -587,8 +621,11 @@ public final class IsolationService {
             IsolationService service = new IsolationService(level.getServer(), level);
             SERVICES.put(level.getServer(), service);
             for (var region : service.directory.regions())
-                if (region.resetting && !service.tryReset(region))
-                    throw new IllegalStateException("Interrupted isolation reset could not be recovered before loading players: " + region.area);
+                if (region.resetting) {
+                    if (!service.tryReset(region))
+                        throw new IllegalStateException("Interrupted isolation reset could not be recovered before loading players: " + region.area);
+                    ((IsolationAccess.Chunks) level.getChunkSource().chunkMap).isolation$await(service.resetCompletion(region.area));
+                }
         } catch (IOException e) { throw new IllegalStateException("Cannot recover isolation index", e); }
     }
     @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
@@ -616,7 +653,14 @@ public final class IsolationService {
     }
     @SubscribeEvent public static void stopping(ServerStoppingEvent event) {
         IsolationService service = SERVICES.get(event.getServer());
-        if (service != null) { service.stopped = true; service.persist(); }
+        if (service != null) {
+            service.stopped = true;
+            for (CompletableFuture<Void> reset : List.copyOf(service.resetBarriers.values())) {
+                try { ((IsolationAccess.Chunks) service.root.getChunkSource().chunkMap).isolation$await(reset); }
+                catch (RuntimeException e) { LOGGER.error("Preserving failed reset for restart recovery", e); }
+            }
+            service.persist();
+        }
     }
     @SubscribeEvent public static void stopped(ServerStoppedEvent event) {
         SERVICES.remove(event.getServer());

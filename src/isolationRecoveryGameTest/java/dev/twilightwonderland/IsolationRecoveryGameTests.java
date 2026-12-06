@@ -97,7 +97,8 @@ public final class IsolationRecoveryGameTests {
         }).thenWaitUntil(() -> helper.assertTrue(returning[0].serverLevel() == reopened,
                 "The login handler must restore the saved history asynchronously"))
           .thenExecute(() -> helper.assertTrue(service.leave(returning[0]), "Return preparation must be accepted"))
-          .thenWaitUntil(() -> helper.assertTrue(returning[0].serverLevel() == service.root, "Waiting for prepared return"))
+          .thenWaitUntil(() -> helper.assertTrue(returning[0].serverLevel() == service.root,
+                  "Waiting for prepared return; queued=" + service.isPreparing(returning[0].getUUID()) + " " + service.metrics.describe()))
           .thenExecute(() -> {
             ReturningPlayer player = returning[0];
             service.root.removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);

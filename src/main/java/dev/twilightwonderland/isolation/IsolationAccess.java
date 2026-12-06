@@ -17,6 +17,9 @@ public final class IsolationAccess {
         ServerLevel isolation$level();
         boolean isolation$hasChunks(IsolationArea area, int margin);
         CompletableFuture<Void> isolation$clearChunk(ChunkPos pos);
+        void isolation$forget(IsolationArea area);
+        java.util.concurrent.Executor isolation$executor();
+        void isolation$await(CompletableFuture<?> completion);
     }
     public interface Entities {
         boolean isolation$busy(IsolationArea area);
@@ -30,8 +33,15 @@ public final class IsolationAccess {
         CompletableFuture<Void> isolation$clearColumn(ChunkPos pos);
         CompletableFuture<Void> isolation$flush();
         int isolation$cachedSections(IsolationArea area);
+        void isolation$evict(IsolationArea area);
     }
     public interface Storage { IOWorker isolation$worker(); }
+    public interface Worker {
+        CompletableFuture<java.util.List<ChunkPos>> isolation$existing(IsolationArea area);
+    }
+    public interface RegionStorage {
+        java.util.Set<ChunkPos> isolation$existing(IsolationArea area) throws java.io.IOException;
+    }
     public interface PoiCache { void isolation$forget(ChunkPos pos); }
     public interface StructureCache { void isolation$clear(IsolationArea area); }
     private IsolationAccess() {}

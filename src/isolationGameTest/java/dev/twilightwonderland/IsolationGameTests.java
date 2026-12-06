@@ -218,16 +218,25 @@ public final class IsolationGameTests {
         region.resetPending = true;
         long epoch = region.epoch;
         helper.assertTrue(service.tryReset(region), "Unloaded isolated region must reset");
-        helper.assertTrue(region.epoch == epoch + 1 && !region.resetPending, "Reset must advance history only after storage is cleared");
-        helper.assertTrue(terrain.loadAsync(pos).join().isEmpty() && entities.loadAsync(pos).join().isEmpty()
-                && poi.loadAsync(pos).join().isEmpty(), "Old terrain, entities and POI must all be absent");
-        helper.assertTrue(((IsolationAccess.Poi) service.root.getPoiManager()).isolation$cachedSections(area) == 0,
-                "Clearing an unused region must not allocate thousands of empty POI cache entries");
-        helper.assertTrue(terrain.loadAsync(neighbor).join().orElseThrow().getString("Marker").equals("old-history"), "Outside chunk must survive cleanup");
-        terrain.store(neighbor, null).join();
-        var fresh = service.root.getChunk(pos.x, pos.z);
-        helper.assertTrue(fresh.getStatus() == net.minecraft.world.level.chunk.ChunkStatus.FULL, "Next demand must run real terrain generation");
-        helper.succeed();
+        var completion = service.resetCompletion(area);
+        var readDuringReset = service.root.getChunkSource().chunkMap.read(pos);
+        helper.assertTrue(!completion.isDone() && !readDuringReset.isDone() && region.epoch == epoch,
+                "Reset must return before I/O finishes, and new terrain reads must wait");
+        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(completion.isDone(), "Waiting for bounded reset"))
+                .thenExecute(() -> {
+                    completion.join();
+                    helper.assertTrue(region.epoch == epoch + 1 && !region.resetPending, "Advance only after durable cleanup");
+                    helper.assertTrue(readDuringReset.join().isEmpty() && entities.loadAsync(pos).join().isEmpty()
+                                    && poi.loadAsync(pos).join().isEmpty(), "Old terrain, entities and POI must all be absent");
+                    helper.assertTrue(((IsolationAccess.Poi) service.root.getPoiManager()).isolation$cachedSections(area) == 0,
+                            "Clearing an unused region must not allocate empty POI cache entries");
+                    helper.assertTrue(terrain.loadAsync(neighbor).join().orElseThrow().getString("Marker").equals("old-history"),
+                            "Outside chunk must survive cleanup");
+                    terrain.store(neighbor, null).join();
+                    var fresh = service.root.getChunk(pos.x, pos.z);
+                    helper.assertTrue(fresh.getStatus() == net.minecraft.world.level.chunk.ChunkStatus.FULL,
+                            "Next demand must run real terrain generation");
+                }).thenSucceed();
     }
 
     @GameTest(template = "empty", timeoutTicks = 1200)
