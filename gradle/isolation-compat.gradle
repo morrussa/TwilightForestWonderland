@@ -1,0 +1,62 @@
+import groovy.json.JsonSlurper
+
+def lockFile = file('build/isolation-compat/modrinth-lock.json')
+if (!lockFile.isFile()) throw new GradleException('Run node tools/isolation-compat/download.mjs first')
+def locked = new JsonSlurper().parse(lockFile).mods.collectEntries { [(it.slug): it] }
+def common = ['modernfix', 'ferrite-core', 'starlight-forge', 'saturn', 'alternate-current', 'clumps', 'fastsuite', 'placebo']
+def profiles = [
+        'baseline': [],
+        'memory': ['modernfix', 'ferrite-core'],
+        'server-canary': common + ['canary'],
+        'server-radium': common + ['radium'],
+        'client-canary': common + ['canary', 'embeddium', 'entityculling', 'immediatelyfast'],
+        'client-radium': common + ['radium', 'embeddium', 'entityculling', 'immediatelyfast']
+]
+def request = providers.gradleProperty('compatMods').get()
+def chosen = new LinkedHashSet(profiles.getOrDefault(request, request.split(',').toList()))
+if (!chosen.every { locked.containsKey(it) }) throw new GradleException("Unknown compatibility selection: ${request}")
+def changed = true
+while (changed) {
+    changed = false
+    for (def slug : chosen.toList()) {
+        for (def dep : locked[slug].dependencies.findAll { it.dependency_type == 'required' }) {
+            def required = locked.values().find { it.projectId == dep.project_id }
+            if (required == null) throw new GradleException("Missing locked dependency of ${slug}")
+            if (chosen.add(required.slug)) changed = true
+        }
+    }
+}
+for (def slug : chosen) {
+    for (def dep : locked[slug].dependencies.findAll { it.dependency_type == 'incompatible' }) {
+        if (chosen.any { locked[it].projectId == dep.project_id })
+            throw new GradleException("Modrinth declares incompatible mods in ${request}: ${slug}")
+    }
+}
+repositories {
+    flatDir {
+        name = 'IsolationCompatibilityArtifacts'
+        dirs file('build/isolation-compat/deps')
+        content { includeGroup('wonderland.compat') }
+    }
+}
+dependencies {
+    for (def slug : chosen) runtimeOnly renamer.dependency(locked[slug].coordinate)
+}
+println 'Compatibility profile: ' + chosen.collect { "${it} ${locked[it].version}" }.join(', ')
+if (providers.gradleProperty('enableGameTests').isPresent()) {
+    sourceSets.main.java.srcDir('src/isolationCompatGameTest/java')
+    sourceSets.main.resources.srcDir('src/isolationCompatGameTest/resources')
+    minecraft.runs.named('gameTestServer') {
+        systemProperty 'wonderland.compatProfile', request
+        args '--mixin.config', 'isolation_compat.mixins.json'
+    }
+}
+if (providers.gradleProperty('compatClient').isPresent()) {
+    sourceSets.main.java.srcDir('src/isolationCompatClient/java')
+    minecraft.runs.named('client') {
+        workingDir = layout.projectDirectory.dir(providers.gradleProperty('compatClientDir')
+                .getOrElse("run-gametest/isolation-compat/${request}-client"))
+        args '--quickPlaySingleplayer', 'isolation-compat-client', '--width', '1280', '--height', '800'
+        systemProperty 'wonderland.compatProfile', request
+    }
+}

@@ -12,6 +12,9 @@ public final class WonderlandConfig {
     public static final ForgeConfigSpec.IntValue LOW_SEN_THRESHOLD;
     public static final ForgeConfigSpec.IntValue CHESHIRE_HINT_INTERVAL;
     public static final ForgeConfigSpec.IntValue CHESHIRE_SEARCH_RADIUS;
+    public static final ForgeConfigSpec.BooleanValue RABBIT_MESSENGER_ENABLED;
+    public static final ForgeConfigSpec.IntValue RABBIT_MESSENGER_LIFETIME;
+    public static final ForgeConfigSpec.IntValue RABBIT_MESSENGER_RETRY;
     public static final ForgeConfigSpec.BooleanValue ISOLATION_ENABLED;
     public static final ForgeConfigSpec.IntValue ISOLATION_MAX_FORKS;
     public static final ForgeConfigSpec.IntValue ISOLATION_VIEW_DISTANCE;
@@ -49,6 +52,16 @@ public final class WonderlandConfig {
                 .defineInRange("cheshireHintInterval", 240, 80, 2400);
         CHESHIRE_SEARCH_RADIUS = builder.comment("猫笑寻找未开启战利品容器的半径（方块）；只查已加载区块。")
                 .defineInRange("cheshireSearchRadius", 32, 8, 64);
+        builder.pop();
+        builder.push("messenger");
+        RABBIT_MESSENGER_ENABLED = builder.comment(
+                        "首次进入暮色后遇见衔书白兔；完成一次交谈或取得它的遗书后不再自然出现。",
+                        "模型仍在制作验收，当前默认关闭；资源就绪后可显式开启。")
+                .define("enabled", false);
+        RABBIT_MESSENGER_LIFETIME = builder.comment("信使最长停留时间（tick）；超时化烟离开，不强制加载区块。")
+                .defineInRange("lifetime", 1200, 400, 3600);
+        RABBIT_MESSENGER_RETRY = builder.comment("错过信使、死亡或离开后，再次尝试投递的间隔（tick）。")
+                .defineInRange("retryInterval", 2400, 600, 24000);
         builder.pop();
         builder.push("isolation");
         ISOLATION_ENABLED = builder.comment(

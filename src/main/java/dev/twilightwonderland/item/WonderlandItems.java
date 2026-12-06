@@ -20,6 +20,7 @@ public final class WonderlandItems {
     public static final RegistryObject<Item> EAT_ME = ITEMS.register("eat_me",
             () -> new SenConsumableItem(new Item.Properties().food(new FoodProperties.Builder()
                     .nutrition(4).saturationMod(0.3F).alwaysEat().build()), false, WonderlandConfig.EAT_ME_SEN_CHANGE::get));
+    public static final RegistryObject<Item> RABBIT_CHARM = ITEMS.register("rabbit_charm", RabbitCharmItem::new);
 
     @SubscribeEvent
     public static void creativeTab(BuildCreativeModeTabContentsEvent event) {
@@ -27,6 +28,7 @@ public final class WonderlandItems {
             event.accept(DRINK_ME);
             event.accept(EAT_ME);
         }
+        if (event.getTabKey().equals(CreativeModeTabs.TOOLS_AND_UTILITIES)) event.accept(RABBIT_CHARM);
     }
 
     private WonderlandItems() {}

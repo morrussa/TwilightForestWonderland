@@ -239,6 +239,7 @@ if (providers.gradleProperty('enableGameTests').isPresent()) {
             : providers.gradleProperty('nagaTerrainTests').isPresent() ? 'src/nagaTerrainGameTest/java'
             : providers.gradleProperty('isolationRecoveryTests').isPresent() ? 'src/isolationRecoveryGameTest/java'
             : providers.gradleProperty('isolationGameTests').isPresent() ? 'src/isolationGameTest/java'
+            : providers.gradleProperty('messengerGameTests').isPresent() ? 'src/messengerGameTest/java'
             : providers.gradleProperty('senGameTests').isPresent() ? 'src/senGameTest/java'
             : providers.gradleProperty('nagaGameTests').isPresent() ? 'src/nagaRebuildGameTest/java' : 'src/gameTest/java')
     minecraft.runs.named('gameTestServer') {
@@ -265,3 +266,6 @@ if (providers.gradleProperty('enableGameTests').isPresent()) {
         dependsOn 'prepareGameTestStructure'
     }
 }
+
+// Downloaded optimization mods are opt-in test inputs, never production dependencies.
+if (providers.gradleProperty('compatMods').isPresent()) apply from: 'gradle/isolation-compat.gradle'
