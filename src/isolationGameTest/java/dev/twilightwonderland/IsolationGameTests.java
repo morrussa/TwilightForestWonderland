@@ -29,6 +29,34 @@ import java.util.*;
 @GameTestHolder(TwilightWonderland.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class IsolationGameTests {
+    @GameTest(template = "empty", timeoutTicks = 1200, batch = "boundary_routing")
+    public static void boundaryRoutesDirectlyToRetainedHistory(GameTestHelper helper) throws Exception {
+        var service = IsolationService.get(helper.getLevel().getServer());
+        IsolationArea first = new IsolationArea(12, 12), second = new IsolationArea(13, 12);
+        UUID sourceId = UUID.randomUUID(), targetId = UUID.randomUUID();
+        var region = service.directory.region(second);
+        region.retainedBranch = targetId; region.retainedBroken = true; service.directory.save(region);
+        ForkLevel source = service.open(first, sourceId, 0);
+        ForkLevel target = service.open(second, targetId, region.epoch);
+        BlockPos at = new BlockPos(second.minX() * 16 + 8, 220, second.z() * 512);
+        source.setBlock(at.below(), Blocks.STONE.defaultBlockState(), 3);
+        target.setBlock(at.below(), Blocks.STONE.defaultBlockState(), 3);
+        PlayerFixture player = new PlayerFixture(source);
+        player.moveTo(at.getX() + .5, at.getY(), at.getZ() + .5, 0, 0);
+        source.addNewPlayer(player);
+        boolean enabled = dev.twilightwonderland.config.WonderlandConfig.ISOLATION_ENABLED.get();
+        dev.twilightwonderland.config.WonderlandConfig.ISOLATION_ENABLED.set(true);
+        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(player.serverLevel() == target, "Waiting for direct boundary transfer"))
+                .thenExecute(() -> {
+                    dev.twilightwonderland.config.WonderlandConfig.ISOLATION_ENABLED.set(enabled);
+                    helper.assertTrue(player.packets.stream().filter(p -> p instanceof ClientboundRespawnPacket).count() == 1,
+                            "Boundary routing must not produce an intermediate root-world respawn");
+                    IsolationService.logout(new net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent(player));
+                    target.removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
+                    try { service.closeFork(source); service.closeFork(target); }
+                    catch (Exception e) { throw new RuntimeException(e); }
+                }).thenSucceed();
+    }
     @GameTest(template = "empty", timeoutTicks = 100)
     @SuppressWarnings({"rawtypes", "unchecked"})
     public static void structureCacheEvictionPreservesNeighborQueries(GameTestHelper helper) throws Exception {
@@ -147,7 +175,7 @@ public final class IsolationGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 1200)
+    @GameTest(template = "empty", timeoutTicks = 1200, batch = "player_transfer")
     public static void aRealPlayerTransfersAndOnlySuccessfulMiningCounts(GameTestHelper helper) {
         var service = IsolationService.get(helper.getLevel().getServer());
         PlayerFixture player = new PlayerFixture(service.root);
@@ -170,7 +198,8 @@ public final class IsolationGameTests {
                         .allMatch(f -> f.getChunkSource().getChunkNow(base.getX() >> 4, base.getZ() >> 4) == null),
                 "Admission must return before cold chunks are materialized");
         ForkLevel[] transferred = new ForkLevel[1];
-        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(player.serverLevel() instanceof ForkLevel, "Waiting for actual player transfer"))
+        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(player.serverLevel() instanceof ForkLevel,
+                        "Waiting for actual player transfer " + service.metrics.describe()))
                 .thenExecute(() -> {
                     ForkLevel fork = (ForkLevel) player.serverLevel();
                     transferred[0] = fork;
@@ -239,7 +268,7 @@ public final class IsolationGameTests {
                 }).thenSucceed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 1200)
+    @GameTest(template = "empty", timeoutTicks = 1200, batch = "retained_history")
     public static void aLaterVisitorReceivesTheSoleEditedHistory(GameTestHelper helper) throws Exception {
         var service = IsolationService.get(helper.getLevel().getServer());
         IsolationArea area = new IsolationArea(4, -4);
@@ -261,7 +290,8 @@ public final class IsolationGameTests {
         service.root.addNewPlayer(visitor);
         helper.assertTrue(service.enter(visitor, false), "Later visitor must enter the settled scene");
         ForkLevel[] retained = new ForkLevel[1];
-        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(visitor.serverLevel() instanceof ForkLevel, "Waiting for retained history"))
+        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(visitor.serverLevel() instanceof ForkLevel,
+                        "Waiting for retained history " + service.metrics.describe()))
                 .thenExecute(() -> {
                     ForkLevel reopened = (ForkLevel) visitor.serverLevel();
                     retained[0] = reopened;

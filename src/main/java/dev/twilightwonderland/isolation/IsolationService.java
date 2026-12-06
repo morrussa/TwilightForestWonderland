@@ -50,7 +50,7 @@ public final class IsolationService {
     private static final Map<MinecraftServer, IsolationService> SERVICES = new java.util.concurrent.ConcurrentHashMap<>();
     public static final TagKey<Block> EXEMPT = TagKey.create(Registries.BLOCK,
             new ResourceLocation(TwilightWonderland.MOD_ID, "isolation_break_exempt"));
-    private static final TicketType<UUID> PREPARATION = TicketType.create("wonderland_fork", UUID::compareTo, 200);
+    private static final TicketType<UUID> PREPARATION = TicketType.create("wonderland_fork", UUID::compareTo);
     private static final String BRANCH = "isolationBranch";
     private record Session(ServerPlayer player, IsolationArea area, UUID branch, long graceUntil) {}
     private static final class Preparing {
@@ -80,6 +80,8 @@ public final class IsolationService {
     private final Map<UUID, Session> sessions = new LinkedHashMap<>();
     private final Map<UUID, Preparing> preparing = new LinkedHashMap<>();
     private final Map<UUID, Long> idleSince = new HashMap<>();
+    private final Set<UUID> draining = new HashSet<>();
+    private final RetiredBranchCleanup cleanup;
     private final Map<UUID, Integer> unseenTicks = new HashMap<>();
     private final Map<Long, CompletableFuture<Void>> resetBarriers = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<Long, String> resetStatus = new HashMap<>();
@@ -95,6 +97,7 @@ public final class IsolationService {
         this.root = root;
         storageRoot = server.getWorldPath(LevelResource.ROOT).resolve("twilight_wonderland/isolation").toAbsolutePath().normalize();
         directory = new IsolationDirectory(storageRoot.resolve("index.dat"));
+        cleanup = new RetiredBranchCleanup(storageRoot.resolve("branches"));
     }
 
     public static IsolationService get(MinecraftServer server) {
@@ -138,7 +141,7 @@ public final class IsolationService {
         IsolationDirectory.Region region = directory.region(area);
         if (region.resetting || resetBarriers.containsKey(area.key()) || preparing.containsKey(player.getUUID())) return false;
         if (preparing.size() >= 2) return false;
-        if (player.serverLevel() instanceof ForkLevel fork && !forceFork) {
+        if (player.serverLevel() instanceof ForkLevel fork && fork.area.equals(area) && !forceFork) {
             sessions.put(player.getUUID(), new Session(player, fork.area, fork.branch, now() + 100));
             return true;
         }
@@ -181,7 +184,7 @@ public final class IsolationService {
 
     public ForkLevel open(IsolationArea area, UUID id, long epoch) throws IOException {
         ForkLevel found = levels.get(id);
-        if (found != null) return found;
+        if (found != null) { draining.remove(id); idleSince.remove(id); return found; }
         if (levels.size() >= WonderlandConfig.ISOLATION_MAX_FORKS.get()) throw new IOException("Active scene budget exhausted");
         Path branches = storageRoot.resolve("branches");
         Files.createDirectories(branches);
@@ -277,15 +280,28 @@ public final class IsolationService {
             metrics.record("scene_tick", System.nanoTime() - sceneStarted);
         }
         metrics.record("all_scenes", System.nanoTime() - started);
+        // A recovering server can report no spare time for many ticks. Provide bounded progress
+        // without waiting for completion; ticket cleanup is owned by cancel/transfer/logout.
+        if (!preparing.isEmpty() && now() % 10 == 0) {
+            long deadline = System.nanoTime() + 1_000_000;
+            int polled = 0;
+            for (Preparing pending : List.copyOf(preparing.values()))
+                while (polled < 2 && System.nanoTime() < deadline && pending.level.getChunkSource().pollTask()) polled++;
+        }
         int requests = 2;
         for (Preparing pending : List.copyOf(preparing.values())) {
             ServerPlayer player = pending.player;
             if (!player.isAlive() || player.hasDisconnected() || player.serverLevel() != pending.source
-                    || now() - pending.started > 200 || player.position().distanceToSqr(pending.sourcePosition) > 8 * 8) {
+                    || System.nanoTime() - pending.startedNanos > 10_000_000_000L
+                    || player.position().distanceToSqr(pending.sourcePosition) > 8 * 8) {
                 metrics.count("preparation_cancelled", 1);
+                LOGGER.debug("Cancelled preparation: age={} requested={} ready={} alive={} same_source={} distance={}",
+                        now() - pending.started, pending.ready.size(), pending.ready.stream().filter(CompletableFuture::isDone).count(),
+                        player.isAlive(), player.serverLevel() == pending.source, player.position().distanceToSqr(pending.sourcePosition));
                 cancelPreparation(pending); continue;
             }
-            while (requests > 0 && pending.ready.size() < 9 && haveTime.getAsBoolean()) {
+            while (requests > 0 && pending.ready.size() < 9
+                    && (haveTime.getAsBoolean() || now() % 10 == 0)) {
                 int index = pending.ready.size();
                 pending.ready.add(((IsolationAccess.Preparation) pending.level.getChunkSource()).isolation$request(
                         pending.center.x + index / 3 - 1, pending.center.z + index % 3 - 1, ChunkStatus.FULL, true));
@@ -305,7 +321,7 @@ public final class IsolationService {
             cancelPreparation(pending);
         }
         if (now() % 10 == 0) routePlayers();
-        closeIdleForks();
+        if (now() % 10 == 0 && haveTime.getAsBoolean()) closeIdleForks();
         if (now() % 40 == 0) {
             Set<IsolationArea> occupiedAreas = new HashSet<>();
             sessions.values().forEach(s -> occupiedAreas.add(s.area));
@@ -345,7 +361,7 @@ public final class IsolationService {
         for (ForkLevel level : List.copyOf(levels.values())) {
             for (ServerPlayer player : List.copyOf(level.players())) {
                 if (!level.area.equals(IsolationArea.at(player.blockPosition())) && !preparing.containsKey(player.getUUID()))
-                    leave(player);
+                    routeBoundary(player);
                 else if (!sessions.containsKey(player.getUUID()))
                     sessions.put(player.getUUID(), new Session(player, level.area, level.branch, now() + 100));
             }
@@ -355,10 +371,11 @@ public final class IsolationService {
         sessions.values().forEach(s -> nearby.add(s.player.serverLevel(), s.player.getX(), s.player.getZ(), s));
         for (ServerPlayer player : List.copyOf(server.getPlayerList().getPlayers())) {
             if (player.level().dimension() != root.dimension() || !player.isAlive() || player.isSpectator() || player.isCreative()) continue;
+            if (preparing.containsKey(player.getUUID())) continue;
             Session old = sessions.get(player.getUUID());
             IsolationArea area = IsolationArea.at(player.blockPosition());
             if (player.serverLevel() instanceof ForkLevel fork) {
-                if (!fork.area.equals(area)) { leave(player); continue; }
+                if (!fork.area.equals(area)) { routeBoundary(player); continue; }
                 if (old == null || !Objects.equals(old.branch, fork.branch)) {
                     sessions.put(player.getUUID(), new Session(player, fork.area, fork.branch, now() + 100));
                     continue;
@@ -398,19 +415,35 @@ public final class IsolationService {
                 || !player.level().getEntitiesOfClass(Mob.class, player.getBoundingBox().inflate(32),
                 mob -> mob.getTarget() == player).isEmpty();
     }
+    private void routeBoundary(ServerPlayer player) {
+        IsolationArea next = IsolationArea.at(player.blockPosition());
+        if (!WonderlandConfig.ISOLATION_ENABLED.get() || directory.region(next).retainedBranch == null) {
+            leave(player); return;
+        }
+        enter(player, false); // Resolve the final retained scene directly; no intermediate root respawn.
+    }
     private void closeIdleForks() {
         for (ForkLevel level : List.copyOf(levels.values())) {
             boolean inUse = !level.players().isEmpty() || preparing.values().stream().anyMatch(p -> p.level == level);
-            if (inUse) { idleSince.remove(level.branch); continue; }
+            if (inUse) { idleSince.remove(level.branch); draining.remove(level.branch); continue; }
             long idle = idleSince.computeIfAbsent(level.branch, id -> now());
-            if (now() - idle < 40) continue;
+            int grace = levels.size() >= WonderlandConfig.ISOLATION_MAX_FORKS.get() ? 40 : 200;
+            if (now() - idle < grace) continue;
             if (net.minecraftforge.common.world.ForgeChunkManager.hasForcedChunks(level)) continue;
+            if (draining.add(level.branch)) {
+                level.getChunkSource().removeTicketsOnClosing();
+                level.save(null, false, false);
+                break;
+            }
+            if (level.getChunkSource().chunkMap.hasWork()) continue;
             try { closeFork(level); }
             catch (IOException e) { LOGGER.error("Could not close fork {}", level.branch, e); }
+            break; // Never synchronously close several worlds in one maintenance slice.
         }
     }
     public void closeFork(ForkLevel level) throws IOException {
         if (!level.players().isEmpty()) throw new IllegalStateException("Cannot close occupied fork");
+        long started = System.nanoTime();
         level.getChunkSource().removeTicketsOnClosing();
         level.save(null, true, false);
         MinecraftForge.EVENT_BUS.post(new LevelEvent.Unload(level));
@@ -418,6 +451,8 @@ public final class IsolationService {
         levels.remove(level.branch);
         levelsSnapshot = List.copyOf(levels.values());
         idleSince.remove(level.branch);
+        draining.remove(level.branch);
+        metrics.record("scene_close", System.nanoTime() - started);
     }
     public static void broken(ServerPlayer player, BlockPos pos, BlockState original) {
         if (player instanceof FakePlayer || original.isAir() || original.is(EXEMPT)) return;
@@ -536,16 +571,7 @@ public final class IsolationService {
     /** Closed private scene data is discarded only after metadata no longer refers to it. */
     private void retireBranch(UUID id) {
         if (levels.containsKey(id) || directory.owning(id).isPresent()) return;
-        Path base = storageRoot.resolve("branches").toAbsolutePath().normalize();
-        Path target = base.resolve(id.toString()).normalize();
-        if (!target.getParent().equals(base) || !target.getFileName().toString().equals(id.toString())) return;
-        if (!Files.exists(target)) return;
-        try (var paths = Files.walk(target)) {
-            for (Path file : paths.sorted(Comparator.reverseOrder()).toList()) {
-                if (!file.normalize().startsWith(target)) throw new IOException("Unexpected branch cleanup path");
-                Files.deleteIfExists(file);
-            }
-        } catch (IOException e) { LOGGER.warn("Closed scene cleanup deferred for {}", id, e); }
+        cleanup.enqueue(id);
     }
     private static void collectRetiredEncounters(CompoundTag tag, Set<UUID> retired) {
         for (var entity : tag.getList("Entities", 10)) {
@@ -679,6 +705,7 @@ public final class IsolationService {
         }
     }
     @SubscribeEvent public static void stopped(ServerStoppedEvent event) {
-        SERVICES.remove(event.getServer());
+        IsolationService service = SERVICES.remove(event.getServer());
+        if (service != null) service.cleanup.close();
     }
 }
