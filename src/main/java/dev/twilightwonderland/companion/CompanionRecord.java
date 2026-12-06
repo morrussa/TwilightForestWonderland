@@ -10,8 +10,9 @@ import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Serializable Soul-Vessel state for a player's Alice companion (task, health, zero-hour rewind clock,
- * 9-slot pocket-watch satchel, and isolation warning memory).
+ * Serializable Soul-Vessel state for a player's Cursed Watch & Alice companion:
+ * task, health, 10-minute "Future Rabbit" mutation timer, progression curse-reversal mask,
+ * future-leak dialogue sealing state, and 9-slot pocket-watch satchel.
  */
 public final class CompanionRecord {
     public static final int SATCHEL_SLOTS = 9;
@@ -23,6 +24,10 @@ public final class CompanionRecord {
     private float health = MAX_HEALTH;
     private int rewindTicks;
     private boolean manifested;
+    private int progressMask;
+    private boolean futureIncidentSeen;
+    private boolean futureLeakSealed;
+    private boolean futureDialoguePrompted;
     private long lastWarnedRegion = Long.MIN_VALUE;
     private boolean lastWarnedResetPending;
     private SimpleContainer satchel;
@@ -53,16 +58,17 @@ public final class CompanionRecord {
 
     public void triggerRewind(int cooldownTicks) {
         this.rewindTicks = Math.max(20, cooldownTicks);
-        this.health = MAX_HEALTH * 0.5F;
+        this.health = MAX_HEALTH * 0.6F;
         this.manifested = false;
+        this.futureIncidentSeen = true;
     }
 
-    /** Returns true on the tick a pending rewind finishes. */
+    /** Returns true on the tick the 10-minute Future Rabbit mutation ends and reverts to normal. */
     public boolean tickRewind() {
         if (rewindTicks <= 0) return false;
         rewindTicks--;
         if (rewindTicks == 0) {
-            health = Math.max(health, MAX_HEALTH * 0.6F);
+            health = MAX_HEALTH;
             return true;
         }
         return false;
@@ -78,6 +84,50 @@ public final class CompanionRecord {
 
     public void setManifested(boolean manifested) {
         this.manifested = manifested;
+    }
+
+    public int progressMask() {
+        return progressMask;
+    }
+
+    public boolean setProgressMask(int mask) {
+        int clamped = mask & 0x3F;
+        if (this.progressMask == clamped) return false;
+        this.progressMask = clamped;
+        return true;
+    }
+
+    public boolean hasStage(int stageOrdinal) {
+        return (progressMask & (1 << stageOrdinal)) != 0;
+    }
+
+    public boolean futureIncidentSeen() {
+        return futureIncidentSeen;
+    }
+
+    public void setFutureIncidentSeen(boolean seen) {
+        this.futureIncidentSeen = seen;
+    }
+
+    public boolean futureLeakSealed() {
+        return futureLeakSealed;
+    }
+
+    public void setFutureLeakSealed(boolean sealed) {
+        this.futureLeakSealed = sealed;
+        this.futureDialoguePrompted = true;
+    }
+
+    public boolean futureDialoguePrompted() {
+        return futureDialoguePrompted;
+    }
+
+    public void setFutureDialoguePrompted(boolean prompted) {
+        this.futureDialoguePrompted = prompted;
+    }
+
+    public boolean shouldOfferFutureDialogue() {
+        return futureIncidentSeen && !futureDialoguePrompted && !futureLeakSealed;
     }
 
     public SimpleContainer satchel() {
@@ -115,6 +165,10 @@ public final class CompanionRecord {
         tag.putFloat("Health", health);
         tag.putInt("RewindTicks", rewindTicks);
         tag.putBoolean("Manifested", manifested);
+        tag.putInt("ProgressMask", progressMask);
+        tag.putBoolean("FutureSeen", futureIncidentSeen);
+        tag.putBoolean("FutureSealed", futureLeakSealed);
+        tag.putBoolean("FuturePrompted", futureDialoguePrompted);
         tag.putLong("LastWarnedRegion", lastWarnedRegion);
         tag.putBoolean("LastWarnedReset", lastWarnedResetPending);
         ListTag items = new ListTag();
@@ -145,6 +199,10 @@ public final class CompanionRecord {
         }
         record.rewindTicks = Math.max(0, tag.getInt("RewindTicks"));
         record.manifested = tag.getBoolean("Manifested");
+        record.progressMask = tag.getInt("ProgressMask") & 0x3F;
+        record.futureIncidentSeen = tag.getBoolean("FutureSeen");
+        record.futureLeakSealed = tag.getBoolean("FutureSealed");
+        record.futureDialoguePrompted = tag.getBoolean("FuturePrompted");
         if (tag.contains("LastWarnedRegion", Tag.TAG_LONG)) {
             record.lastWarnedRegion = tag.getLong("LastWarnedRegion");
         }

@@ -1,19 +1,41 @@
 package dev.twilightwonderland.client.messenger;
 
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.client.companion.CompanionKeyHandler;
 import dev.twilightwonderland.client.companion.CompanionRenderer;
 import dev.twilightwonderland.companion.CompanionEntities;
+import dev.twilightwonderland.item.RabbitCharmItem;
+import dev.twilightwonderland.item.WonderlandItems;
 import dev.twilightwonderland.messenger.MessengerEntities;
+import net.minecraft.client.renderer.item.ItemProperties;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
+import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class MessengerClient {
-    @SubscribeEvent public static void renderers(EntityRenderersEvent.RegisterRenderers event) {
+    @SubscribeEvent
+    public static void renderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(MessengerEntities.RABBIT.get(), MessengerRenderer::new);
         event.registerEntityRenderer(CompanionEntities.ALICE_COMPANION.get(), CompanionRenderer::new);
     }
+
+    @SubscribeEvent
+    public static void keys(RegisterKeyMappingsEvent event) {
+        event.register(CompanionKeyHandler.WATCH_KEY);
+    }
+
+    @SubscribeEvent
+    public static void clientSetup(FMLClientSetupEvent event) {
+        event.enqueueWork(() -> ItemProperties.register(
+                WonderlandItems.RABBIT_CHARM.get(),
+                new ResourceLocation(TwilightWonderland.MOD_ID, "future"),
+                (stack, level, entity, seed) -> RabbitCharmItem.isFutureState(stack) ? 1.0F : 0.0F));
+    }
+
     private MessengerClient() {}
 }

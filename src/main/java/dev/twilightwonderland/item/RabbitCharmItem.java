@@ -1,8 +1,10 @@
 package dev.twilightwonderland.item;
 
+import com.google.common.collect.Multimap;
 import dev.twilightwonderland.companion.CompanionRecord;
 import dev.twilightwonderland.companion.CompanionTasks;
 import dev.twilightwonderland.companion.CompanionVessel;
+import dev.twilightwonderland.companion.SevenCursesWatch;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -12,6 +14,10 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -20,17 +26,89 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.util.FakePlayer;
+import top.theillusivec4.curios.api.SlotContext;
+import top.theillusivec4.curios.api.type.capability.ICurio;
+import top.theillusivec4.curios.api.type.capability.ICurioItem;
 
 import javax.annotation.Nullable;
 import java.util.List;
+import java.util.UUID;
 
 /**
- * Keepsake & Soul-Vessel pocket watch ("停在零时的白兔"), inspired by TouhouLittleMaid's SmartSlab.
- * Also compatible with the optional Curios charm slot via data tags.
+ * Cursed Soul-Vessel pocket watch ("停在零时的白兔" ⇄ "去往未来的白兔").
+ * Welds itself into the Curios 'charm' slot in survival mode like Ring of the Seven Curses,
+ * reverses its 6 curses as Twilight Forest milestones are conquered, and mutates into an
+ * eldritch horror for 10 minutes whenever the manifested rabbit companion suffers fatal damage.
  */
-public final class RabbitCharmItem extends Item {
+public final class RabbitCharmItem extends Item implements ICurioItem {
     public RabbitCharmItem() {
-        super(new Properties().stacksTo(1).rarity(Rarity.UNCOMMON));
+        super(new Properties().stacksTo(1).rarity(Rarity.RARE).fireResistant());
+    }
+
+    public static boolean isFutureState(ItemStack stack) {
+        CompoundTag mirror = stack.getTagElement(CompanionVessel.CHARM_MIRROR_TAG);
+        return mirror != null && mirror.getInt("RewindTicks") > 0;
+    }
+
+    @Override
+    public Component getName(ItemStack stack) {
+        if (isFutureState(stack)) {
+            return Component.translatable("item.twilight_wonderland.rabbit_charm_future")
+                    .withStyle(ChatFormatting.DARK_RED);
+        }
+        return super.getName(stack);
+    }
+
+    @Override
+    public void inventoryTick(ItemStack stack, Level level, Entity entity, int slotId, boolean isSelected) {
+        if (level.isClientSide) return;
+        if (entity instanceof ServerPlayer player
+                && !(player instanceof FakePlayer)
+                && !player.isCreative()
+                && !player.isSpectator()
+                && player.isAlive()) {
+            SevenCursesWatch.tryForceEquip(player, stack);
+        }
+    }
+
+    @Override
+    public void curioTick(SlotContext slotContext, ItemStack stack) {
+        if (slotContext.entity().level().isClientSide) return;
+        if (slotContext.entity() instanceof ServerPlayer player && player.tickCount % 40 == 0) {
+            int newlyUnlocked = SevenCursesWatch.refreshProgressMask(player);
+            if (newlyUnlocked != 0) {
+                SevenCursesWatch.announceReversals(player, newlyUnlocked);
+            }
+        }
+    }
+
+    @Override
+    public boolean canEquipFromUse(SlotContext slotContext, ItemStack stack) {
+        return SevenCursesWatch.SLOT_CHARM.equals(slotContext.identifier());
+    }
+
+    @Override
+    public boolean canUnequip(SlotContext slotContext, ItemStack stack) {
+        return slotContext.entity() instanceof Player player && player.isCreative();
+    }
+
+    @Override
+    public ICurio.DropRule getDropRule(SlotContext slotContext, DamageSource source,
+                                       int lootingLevel, boolean recentlyHit, ItemStack stack) {
+        return ICurio.DropRule.ALWAYS_KEEP;
+    }
+
+    @Override
+    public Multimap<Attribute, AttributeModifier> getAttributeModifiers(
+            SlotContext slotContext, UUID uuid, ItemStack stack) {
+        return SevenCursesWatch.buildAttributeModifiers(slotContext, uuid, stack);
+    }
+
+    @Override
+    public List<Component> getAttributesTooltip(List<Component> tooltips, ItemStack stack) {
+        // Hide raw noisy UUID modifier numbers; we render clean localized curse/blessing lines in appendHoverText
+        return List.of();
     }
 
     @Override
@@ -39,8 +117,12 @@ public final class RabbitCharmItem extends Item {
         if (player == null) return InteractionResult.PASS;
         if (context.getLevel().isClientSide) return InteractionResult.SUCCESS;
         if (player instanceof ServerPlayer serverPlayer) {
+            ItemStack held = context.getItemInHand();
+            if (!player.isCreative() && SevenCursesWatch.tryForceEquip(serverPlayer, held)) {
+                return InteractionResult.CONSUME;
+            }
             BlockPos targetPos = context.getClickedPos().relative(context.getClickedFace());
-            CompanionVessel.toggleWithCharm(serverPlayer, context.getItemInHand(), Vec3.atBottomCenterOf(targetPos));
+            CompanionVessel.toggleWithCharm(serverPlayer, held, Vec3.atBottomCenterOf(targetPos));
         }
         return InteractionResult.CONSUME;
     }
@@ -50,6 +132,9 @@ public final class RabbitCharmItem extends Item {
         ItemStack stack = player.getItemInHand(hand);
         if (level.isClientSide) return InteractionResultHolder.success(stack);
         if (player instanceof ServerPlayer serverPlayer) {
+            if (!player.isCreative() && SevenCursesWatch.tryForceEquip(serverPlayer, stack)) {
+                return InteractionResultHolder.consume(stack);
+            }
             if (player.isShiftKeyDown() && CompanionVessel.active(serverPlayer) == null) {
                 CompanionVessel.cycleTask(serverPlayer, stack);
             } else {
@@ -61,30 +146,55 @@ public final class RabbitCharmItem extends Item {
 
     @Override
     public boolean isFoil(ItemStack stack) {
+        if (isFutureState(stack)) return false;
         CompoundTag mirror = stack.getTagElement(CompanionVessel.CHARM_MIRROR_TAG);
         return mirror != null && mirror.getBoolean("Manifested");
     }
 
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> lines, TooltipFlag flags) {
-        lines.add(Component.translatable("tooltip.twilight_wonderland.rabbit_charm").withStyle(ChatFormatting.GRAY));
         CompoundTag mirror = stack.getTagElement(CompanionVessel.CHARM_MIRROR_TAG);
-        if (mirror != null) {
-            ResourceLocation taskId = ResourceLocation.tryParse(mirror.getString("Task"));
-            String taskKey = CompanionTasks.byId(taskId).translationKey();
-            int hp = Math.max(1, Math.round(mirror.getFloat("Health")));
-            int slots = mirror.getInt("UsedSlots");
-            int rewind = mirror.getInt("RewindTicks");
-            if (rewind > 0) {
-                lines.add(Component.translatable("tooltip.twilight_wonderland.rabbit_charm.rewinding",
-                        Math.max(1, (rewind + 19) / 20)).withStyle(ChatFormatting.GOLD));
-            } else {
+        boolean future = isFutureState(stack);
+
+        if (future) {
+            int ticks = mirror.getInt("RewindTicks");
+            int totalSec = Math.max(1, (ticks + 19) / 20);
+            String clock = "%02d:%02d".formatted(totalSec / 60, totalSec % 60);
+            lines.add(Component.translatable("tooltip.twilight_wonderland.rabbit_charm_future.lore")
+                    .withStyle(ChatFormatting.DARK_RED));
+            lines.add(Component.translatable("tooltip.twilight_wonderland.rabbit_charm.rewinding", clock)
+                    .withStyle(ChatFormatting.RED));
+            if (mirror.getBoolean("FutureSealed")) {
+                lines.add(Component.translatable("tooltip.twilight_wonderland.rabbit_charm_future.sealed")
+                        .withStyle(ChatFormatting.DARK_GRAY));
+            }
+        } else {
+            lines.add(Component.translatable("tooltip.twilight_wonderland.rabbit_charm")
+                    .withStyle(ChatFormatting.GRAY));
+            if (mirror != null) {
+                ResourceLocation taskId = ResourceLocation.tryParse(mirror.getString("Task"));
+                String taskKey = CompanionTasks.byId(taskId).translationKey();
+                int hp = Math.max(1, Math.round(mirror.getFloat("Health")));
+                int slots = mirror.getInt("UsedSlots");
                 lines.add(Component.translatable("tooltip.twilight_wonderland.rabbit_charm.state",
                         Component.translatable(taskKey),
                         hp, (int) CompanionRecord.MAX_HEALTH,
                         slots, CompanionRecord.SATCHEL_SLOTS).withStyle(ChatFormatting.LIGHT_PURPLE));
             }
         }
+
+        // Render the 6 Seven-Curses ⇄ Twilight Progression lines
+        int mask = SevenCursesWatch.getMaskFromStack(stack);
+        lines.add(Component.translatable("tooltip.twilight_wonderland.watch_header")
+                .withStyle(ChatFormatting.GOLD));
+        for (SevenCursesWatch.Stage stage : SevenCursesWatch.Stage.values()) {
+            boolean reversed = (mask & stage.bit()) != 0;
+            lines.add(Component.translatable(reversed ? stage.blessingTooltipKey() : stage.curseTooltipKey())
+                    .withStyle(reversed ? ChatFormatting.AQUA : ChatFormatting.RED));
+        }
+
+        lines.add(Component.translatable("tooltip.twilight_wonderland.watch_bound")
+                .withStyle(ChatFormatting.DARK_PURPLE));
         lines.add(Component.translatable("tooltip.twilight_wonderland.rabbit_charm.usage")
                 .withStyle(ChatFormatting.DARK_GRAY));
     }

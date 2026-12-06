@@ -32,9 +32,15 @@ run
 
 # Files from Forge MDK
 forge*changelog.txt
+forge*installer.jar.log
+
+# Local IDE / tool caches
+.zcode/
+__pycache__/
 
 # Upstream reference checkout (keeps its own Git repository)
 /reference/twilightforest/
 
 # Local research material, not part of the addon
 /_bswiki/
+/design/rabbit-messenger/reference/openysm-modern/

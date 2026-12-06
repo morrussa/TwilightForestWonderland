@@ -5,16 +5,22 @@ import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.isolation.ForkLevel;
 import dev.twilightwonderland.item.WonderlandItems;
 import dev.twilightwonderland.messenger.MessengerResources;
+import dev.twilightwonderland.sen.PlayerSen;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.Style;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -25,6 +31,8 @@ import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import top.theillusivec4.curios.api.CuriosApi;
+import top.theillusivec4.curios.api.type.inventory.IDynamicStackHandler;
 
 import javax.annotation.Nullable;
 import java.util.HashMap;
@@ -33,9 +41,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Server-authoritative Soul-Vessel manager inspired by TouhouLittleMaid's SmartSlab.
- * Guarantees single active instance per player, zero-loss cross-dimension / ForkLevel routing,
- * and automatic Zero-Hour Rewind instead of permanent NPC death.
+ * Server-authoritative Soul-Vessel manager for the Zero-Hour / Future Rabbit watch & companion.
  */
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID)
 public final class CompanionVessel {
@@ -69,7 +75,7 @@ public final class CompanionVessel {
         CompoundTag root = player.getPersistentData().getCompound(TwilightWonderland.MOD_ID);
         root.put(VESSEL_TAG, rec.save());
         player.getPersistentData().put(TwilightWonderland.MOD_ID, root);
-        syncHeldCharms(player, rec);
+        syncAllCharms(player, rec);
     }
 
     @Nullable
@@ -82,14 +88,14 @@ public final class CompanionVessel {
         return current;
     }
 
-    public static boolean toggleWithCharm(ServerPlayer player, ItemStack charm, @Nullable Vec3 preferredPos) {
+    public static boolean toggleWithCharm(ServerPlayer player, @Nullable ItemStack charm, @Nullable Vec3 preferredPos) {
         if (active(player) != null) {
             boolean ok = recall(player, false);
-            syncCharmStack(charm, record(player));
+            if (charm != null) syncCharmStack(charm, record(player));
             return ok;
         }
         boolean ok = manifest(player, preferredPos) != null;
-        syncCharmStack(charm, record(player));
+        if (charm != null) syncCharmStack(charm, record(player));
         return ok;
     }
 
@@ -103,12 +109,14 @@ public final class CompanionVessel {
         if (existing != null) return existing;
         if (!player.isAlive() || player.isSpectator()) return null;
 
+        SevenCursesWatch.refreshProgressMask(player);
         CompanionRecord rec = record(player);
         if (rec.rewinding() && !player.getAbilities().instabuild) {
-            int secs = Math.max(1, (rec.rewindTicks() + 19) / 20);
+            int totalSec = Math.max(1, (rec.rewindTicks() + 19) / 20);
+            String clock = "%02d:%02d".formatted(totalSec / 60, totalSec % 60);
             player.displayClientMessage(Component.translatable(
-                    "message.twilight_wonderland.companion_rewinding", secs)
-                    .withStyle(ChatFormatting.GRAY), true);
+                    "message.twilight_wonderland.companion_rewinding", clock)
+                    .withStyle(ChatFormatting.DARK_RED), true);
             return null;
         }
         if (rec.rewinding()) rec.clearRewind();
@@ -133,7 +141,68 @@ public final class CompanionVessel {
                 "message.twilight_wonderland.companion_manifested",
                 Component.translatable(companion.currentTask().translationKey()))
                 .withStyle(ChatFormatting.LIGHT_PURPLE), true);
+
+        // If she previously mutated into "去往未来的白兔", bring it up on reunion so the player can seal the leak!
+        if (WonderlandConfig.FUTURE_LEAK_ENABLED.get() && rec.shouldOfferFutureDialogue()) {
+            offerFutureLeakDialogue(player, companion);
+        }
         return companion;
+    }
+
+    public static void offerFutureLeakDialogue(ServerPlayer player, @Nullable WonderlandCompanion companion) {
+        CompanionRecord rec = record(player);
+        if (!rec.futureIncidentSeen()) {
+            player.displayClientMessage(Component.translatable("message.twilight_wonderland.future_leak_not_seen")
+                    .withStyle(ChatFormatting.GRAY), true);
+            return;
+        }
+        rec.setFutureDialoguePrompted(true);
+        saveRecord(player);
+        if (companion != null) companion.gestureTalk(80);
+        player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, 0.7F, 0.85F);
+
+        player.sendSystemMessage(Component.translatable("entity.twilight_wonderland.alice_companion")
+                .withStyle(ChatFormatting.LIGHT_PURPLE)
+                .append(Component.literal("：").withStyle(ChatFormatting.GRAY))
+                .append(Component.translatable("dialogue.twilight_wonderland.companion.future_apology")
+                        .withStyle(ChatFormatting.WHITE)));
+
+        Component sealChoice = Component.translatable("dialogue.twilight_wonderland.companion.choice_seal")
+                .withStyle(Style.EMPTY
+                        .withColor(ChatFormatting.AQUA)
+                        .withUnderlined(true)
+                        .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/wonderland watch seal"))
+                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                                Component.translatable("dialogue.twilight_wonderland.companion.choice_seal_hover"))));
+
+        Component keepChoice = Component.translatable("dialogue.twilight_wonderland.companion.choice_keep")
+                .withStyle(Style.EMPTY
+                        .withColor(ChatFormatting.GRAY)
+                        .withUnderlined(true)
+                        .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/wonderland watch keep"))
+                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                                Component.translatable("dialogue.twilight_wonderland.companion.choice_keep_hover"))));
+
+        player.sendSystemMessage(Component.literal("  ").append(sealChoice).append(Component.literal("    ")).append(keepChoice));
+    }
+
+    public static boolean setFutureLeakSealed(ServerPlayer player, boolean sealed) {
+        CompanionRecord rec = record(player);
+        if (!rec.futureIncidentSeen() && !player.hasPermissions(2)) {
+            player.sendSystemMessage(Component.translatable("message.twilight_wonderland.future_leak_not_seen")
+                    .withStyle(ChatFormatting.GRAY));
+            return false;
+        }
+        rec.setFutureLeakSealed(sealed);
+        saveRecord(player);
+        WonderlandCompanion companion = active(player);
+        if (companion != null) companion.gestureTalk(45);
+        player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.65F, sealed ? 1.4F : 0.8F);
+        player.sendSystemMessage(Component.translatable(sealed
+                ? "message.twilight_wonderland.future_leak_sealed"
+                : "message.twilight_wonderland.future_leak_kept")
+                .withStyle(sealed ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.DARK_RED));
+        return true;
     }
 
     @Nullable
@@ -194,38 +263,65 @@ public final class CompanionVessel {
 
     public static void rewindFromLethalDamage(WonderlandCompanion companion) {
         ServerPlayer owner = companion.resolveOwner();
-        companion.smoke(24);
+        companion.smoke(28);
         companion.ownerId().ifPresent(id -> ACTIVE.remove(id, companion));
         if (owner != null) {
             CompanionRecord rec = record(owner);
-            int cooldown = WonderlandConfig.COMPANION_REWIND_COOLDOWN.get();
-            rec.triggerRewind(cooldown);
+            int baseCooldown = WonderlandConfig.COMPANION_REWIND_COOLDOWN.get();
+            // Stage VI blessing shortens non-first recovery slightly, or keeps full configured 10-minute mutation
+            rec.triggerRewind(baseCooldown);
             saveRecord(owner);
-            owner.playNotifySound(SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.NEUTRAL, 0.7F, 0.75F);
+            owner.playNotifySound(SoundEvents.ELDER_GUARDIAN_CURSE, SoundSource.HOSTILE, 0.45F, 0.65F);
+            owner.playNotifySound(SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.8F, 0.55F);
+            int mins = Math.max(1, (baseCooldown + 1199) / 1200);
             owner.sendSystemMessage(Component.translatable(
-                    "message.twilight_wonderland.companion_rewound", Math.max(1, cooldown / 20))
-                    .withStyle(ChatFormatting.LIGHT_PURPLE));
+                    "message.twilight_wonderland.companion_rewound", mins)
+                    .withStyle(ChatFormatting.DARK_RED));
         }
         companion.discard();
     }
 
-    public static void syncCharmStack(ItemStack stack, CompanionRecord rec) {
-        if (stack.isEmpty() || !stack.is(WonderlandItems.RABBIT_CHARM.get())) return;
+    public static boolean syncCharmStack(ItemStack stack, CompanionRecord rec) {
+        if (stack.isEmpty() || !stack.is(WonderlandItems.RABBIT_CHARM.get())) return false;
         CompoundTag mirror = stack.getOrCreateTagElement(CHARM_MIRROR_TAG);
+        boolean changed = !rec.taskId().toString().equals(mirror.getString("Task"))
+                || Math.abs(mirror.getFloat("Health") - rec.health()) > 0.01F
+                || mirror.getInt("UsedSlots") != rec.occupiedSlots()
+                || mirror.getInt("RewindTicks") != rec.rewindTicks()
+                || mirror.getBoolean("Manifested") != rec.manifested()
+                || mirror.getInt("ProgMask") != rec.progressMask()
+                || mirror.getBoolean("FutureSealed") != rec.futureLeakSealed();
+        if (!changed) return false;
         mirror.putString("Task", rec.taskId().toString());
         mirror.putFloat("Health", rec.health());
         mirror.putInt("UsedSlots", rec.occupiedSlots());
         mirror.putInt("RewindTicks", rec.rewindTicks());
         mirror.putBoolean("Manifested", rec.manifested());
+        mirror.putInt("ProgMask", rec.progressMask());
+        mirror.putBoolean("FutureSealed", rec.futureLeakSealed());
+        return true;
     }
 
-    private static void syncHeldCharms(ServerPlayer player, CompanionRecord rec) {
+    private static void syncAllCharms(ServerPlayer player, CompanionRecord rec) {
         for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
             ItemStack item = player.getInventory().getItem(i);
             if (item.is(WonderlandItems.RABBIT_CHARM.get())) {
                 syncCharmStack(item, rec);
             }
         }
+        CuriosApi.getCuriosInventory(player).ifPresent(inv ->
+                inv.getStacksHandler(SevenCursesWatch.SLOT_CHARM).ifPresent(handler -> {
+                    IDynamicStackHandler stacks = handler.getStacks();
+                    for (int i = 0; i < stacks.getSlots(); i++) {
+                        ItemStack equipped = stacks.getStackInSlot(i);
+                        if (equipped.is(WonderlandItems.RABBIT_CHARM.get())) {
+                            ItemStack copy = equipped.copy();
+                            if (syncCharmStack(copy, rec)) {
+                                stacks.setStackInSlot(i, copy);
+                            }
+                        }
+                    }
+                }));
     }
 
     public static Optional<Vec3> validateSpot(ServerLevel level, Vec3 pos) {
@@ -247,7 +343,6 @@ public final class CompanionVessel {
         return level.noCollision(box) ? Optional.of(centered) : Optional.empty();
     }
 
-    /** Bounded safe-ground search near the owner; never forces chunk loading. */
     public static Optional<Vec3> findSafeSpotNear(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
         Vec3 forward = Vec3.directionFromRotation(0.0F, player.getYRot());
@@ -266,6 +361,22 @@ public final class CompanionVessel {
         return validateSpot(level, Vec3.atBottomCenterOf(player.blockPosition()));
     }
 
+    /** Applies one eldritch "Future Leak" pulse if enabled in config and not sealed by the player. */
+    public static boolean tryApplyFutureLeakPulse(ServerPlayer player) {
+        CompanionRecord rec = record(player);
+        if (!rec.rewinding() || rec.futureLeakSealed() || !WonderlandConfig.FUTURE_LEAK_ENABLED.get()) {
+            return false;
+        }
+        if (player.isCreative() || player.isSpectator() || !player.isAlive()) return false;
+        PlayerSen.set(player, PlayerSen.get(player) - 3);
+        player.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 65, 0, true, false, true));
+        player.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 80, 0, true, false, true));
+        player.playNotifySound(SoundEvents.WARDEN_HEARTBEAT, SoundSource.HOSTILE, 0.55F, 0.75F);
+        player.displayClientMessage(Component.translatable("message.twilight_wonderland.future_leak_pulse")
+                .withStyle(ChatFormatting.DARK_RED), true);
+        return true;
+    }
+
     @SubscribeEvent
     public static void playerTick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player)
@@ -273,11 +384,19 @@ public final class CompanionVessel {
             return;
         }
         CompanionRecord rec = record(player);
-        if (rec.tickRewind()) {
-            saveRecord(player);
-            player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, 0.65F, 1.45F);
-            player.displayClientMessage(Component.translatable("message.twilight_wonderland.companion_rewind_ready")
-                    .withStyle(ChatFormatting.LIGHT_PURPLE), true);
+        if (rec.rewinding()) {
+            if (rec.tickRewind()) {
+                saveRecord(player);
+                player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.75F, 1.45F);
+                player.sendSystemMessage(Component.translatable("message.twilight_wonderland.companion_rewind_ready")
+                        .withStyle(ChatFormatting.LIGHT_PURPLE));
+            } else if (player.tickCount % 20 == 0) {
+                // Keep tooltip countdown & Curio visual state synced once per second
+                syncAllCharms(player, rec);
+                if (player.tickCount % 200 == 0 && SevenCursesWatch.isEquipped(player)) {
+                    tryApplyFutureLeakPulse(player);
+                }
+            }
         }
         if (player.tickCount % 20 != 0) return;
 
@@ -285,12 +404,10 @@ public final class CompanionVessel {
         if (companion != null && companion.level() != player.serverLevel()) {
             handleLevelMismatch(player, rec, companion);
         } else if (companion == null && rec.manifested() && !rec.rewinding() && player.isAlive() && !player.isSpectator()) {
-            // Re-manifest cleanly after login, respawn, or temporary tight-corridor transfer
             findSafeSpotNear(player).ifPresent(spot -> spawnAt(player, rec, spot));
         }
     }
 
-    /** Called by PlayerTickEvent AND directly testable on ServerPlayer fixtures (including ForkLevel switches). */
     public static void syncLevelTransition(ServerPlayer player) {
         CompanionRecord rec = record(player);
         WonderlandCompanion companion = active(player);
@@ -306,8 +423,6 @@ public final class CompanionVessel {
         boolean wasInFork = oldCompanion.level() instanceof ForkLevel;
         oldCompanion.discard();
 
-        // If she was following, seamlessly manifest beside the owner in the new dimension / ForkLevel.
-        // If she was in STAY inside a transient ForkLevel, protect her from branch retirement by folding into the charm.
         if (CompanionTasks.byId(rec.taskId()).followsOwner() && player.isAlive() && !player.isSpectator()) {
             Optional<Vec3> spot = findSafeSpotNear(player);
             if (spot.isPresent()) {
@@ -318,7 +433,6 @@ public final class CompanionVessel {
                     return;
                 }
             }
-            // Keep manifested=true so she reappears as soon as the player steps onto open ground
             saveRecord(player);
         } else if (wasInFork) {
             rec.setManifested(false);

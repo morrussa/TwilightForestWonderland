@@ -1,6 +1,8 @@
 package dev.twilightwonderland.companion;
 
+import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.item.WonderlandItems;
+import dev.twilightwonderland.messenger.MessengerBook;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -213,6 +215,10 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
         entityData.set(ATTACK_TICKS, 9);
         boolean hit = doHurtTarget(target);
         if (hit && level() instanceof ServerLevel server) {
+            ServerPlayer owner = resolveOwner();
+            if (owner != null && CompanionVessel.record(owner).hasStage(SevenCursesWatch.Stage.HIGHLANDS.ordinal())) {
+                target.hurt(damageSources().mobAttack(this), 3.0F);
+            }
             server.playSound(null, blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, 0.55F, 1.35F);
         }
         return hit;
@@ -238,6 +244,14 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
         }
         if (held.is(WonderlandItems.RABBIT_CHARM.get())) {
             CompanionVessel.cycleTask(serverPlayer, held);
+            return InteractionResult.CONSUME;
+        }
+        CompanionRecord rec = CompanionVessel.record(serverPlayer);
+        boolean holdingMemoryItem = held.is(Items.CLOCK)
+                || (held.is(Items.WRITTEN_BOOK) && held.hasTag() && held.getTag().getBoolean(MessengerBook.MARKER));
+        if (WonderlandConfig.FUTURE_LEAK_ENABLED.get()
+                && (rec.shouldOfferFutureDialogue() || (holdingMemoryItem && rec.futureIncidentSeen()))) {
+            CompanionVessel.offerFutureLeakDialogue(serverPlayer, this);
             return InteractionResult.CONSUME;
         }
         if (isCareItem(held) && getHealth() < getMaxHealth()) {

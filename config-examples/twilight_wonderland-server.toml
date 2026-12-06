@@ -19,13 +19,22 @@ cheshireHintInterval = 240
 cheshireSearchRadius = 32
 
 [messenger]
-# 模型仍在制作验收，当前默认关闭；完整资源就绪后显式开启。
-# 每位玩家一次成功投递：高 SEN 衔书袭击，低 SEN 右键交流。
-enabled = false
+# 每位玩家一次成功投递：高 SEN 衔书袭击，低 SEN 右键交流并取得「停在零时的白兔」。
+enabled = true
 # 最长停留 60 秒；交谈约 13 秒，化烟约 1.6 秒。
 lifetime = 1200
 # 未完成投递时的再次尝试间隔；不会强制加载区块。
 retryInterval = 2400
+
+[companion]
+# 白兔同伴受致命伤异变为「去往未来的白兔」的恢复时间（默认 12000 tick = 10 分钟）。
+rewindCooldownTicks = 12000
+# 「孤立巡礼」职责下自动拾取身边散落物收入 9 格怀表行囊。
+pickupItems = true
+# 「孤立巡礼」职责下检测分叉与区域遗忘（离开后区块覆盖）并摇表预警。
+isolationWarnings = true
+# 10 分钟失控期内的「未来外泄」负面脉动总开关；玩家首次经历并恢复重逢后也可与白兔对话单独封缄。
+futureLeakEnabled = true
 
 [isolation]
 # 真实局部分叉已接入；自动分离默认关闭，管理员可用命令在测试世界验证。

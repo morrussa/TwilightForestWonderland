@@ -8,6 +8,7 @@ import dev.twilightwonderland.sen.WonderlandParticles;
 import dev.twilightwonderland.combat.naga.NagaEntities;
 import dev.twilightwonderland.combat.naga.NagaNetwork;
 import dev.twilightwonderland.companion.CompanionEntities;
+import dev.twilightwonderland.companion.CompanionNetwork;
 import dev.twilightwonderland.messenger.MessengerEntities;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.config.ModConfig;
@@ -27,6 +28,7 @@ public final class TwilightWonderland {
         NagaNetwork.register();
         MessengerEntities.ENTITIES.register(context.getModEventBus());
         CompanionEntities.ENTITIES.register(context.getModEventBus());
+        CompanionNetwork.register();
         dev.twilightwonderland.isolation.IsolationNetwork.register();
     }
 }

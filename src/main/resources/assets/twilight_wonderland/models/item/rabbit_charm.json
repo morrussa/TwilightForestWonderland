@@ -2,5 +2,13 @@
   "parent": "minecraft:item/generated",
   "textures": {
     "layer0": "twilight_wonderland:item/rabbit_charm"
-  }
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "twilight_wonderland:future": 1.0
+      },
+      "model": "twilight_wonderland:item/rabbit_charm_future"
+    }
+  ]
 }

@@ -17,6 +17,30 @@ public final class CompanionCommands {
     @SubscribeEvent
     public static void register(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("wonderland")
+                // Permission-0 player commands gated to actually wearing the cursed watch (and chat dialogue click choices)
+                .then(Commands.literal("watch")
+                        .then(Commands.literal("seal").executes(ctx ->
+                                CompanionVessel.setFutureLeakSealed(ctx.getSource().getPlayerOrException(), true) ? 1 : 0))
+                        .then(Commands.literal("keep").executes(ctx ->
+                                CompanionVessel.setFutureLeakSealed(ctx.getSource().getPlayerOrException(), false) ? 1 : 0))
+                        .then(Commands.literal("summon").executes(ctx -> {
+                            ServerPlayer player = ctx.getSource().getPlayerOrException();
+                            if (!SevenCursesWatch.isEquipped(player)) return 0;
+                            return CompanionVessel.manifest(player, null) != null ? 1 : 0;
+                        }))
+                        .then(Commands.literal("recall").executes(ctx -> {
+                            ServerPlayer player = ctx.getSource().getPlayerOrException();
+                            if (!SevenCursesWatch.isEquipped(player)) return 0;
+                            return CompanionVessel.recall(player, false) ? 1 : 0;
+                        }))
+                        .then(Commands.literal("task").executes(ctx -> {
+                            ServerPlayer player = ctx.getSource().getPlayerOrException();
+                            if (!SevenCursesWatch.isEquipped(player)) return 0;
+                            CompanionVessel.cycleTask(player, null);
+                            return 1;
+                        }))
+                        .then(Commands.literal("status").executes(ctx -> status(ctx.getSource().getPlayerOrException()))))
+                // Admin / testing commands (permission 2)
                 .then(Commands.literal("companion").requires(source -> source.hasPermission(2))
                         .then(Commands.literal("summon").executes(ctx -> {
                             ServerPlayer player = ctx.getSource().getPlayerOrException();
@@ -43,8 +67,18 @@ public final class CompanionCommands {
     }
 
     private static int status(ServerPlayer player) {
+        SevenCursesWatch.refreshProgressMask(player);
         CompanionRecord rec = CompanionVessel.record(player);
         WonderlandCompanion active = CompanionVessel.active(player);
+        String presence;
+        if (active != null) {
+            presence = "✓";
+        } else if (rec.rewinding()) {
+            int sec = Math.max(1, (rec.rewindTicks() + 19) / 20);
+            presence = "⏳%02d:%02d".formatted(sec / 60, sec % 60);
+        } else {
+            presence = "—";
+        }
         player.sendSystemMessage(Component.translatable(
                 "message.twilight_wonderland.companion_status",
                 Component.translatable(CompanionTasks.byId(rec.taskId()).translationKey()),
@@ -52,7 +86,7 @@ public final class CompanionCommands {
                 (int) CompanionRecord.MAX_HEALTH,
                 rec.occupiedSlots(),
                 CompanionRecord.SATCHEL_SLOTS,
-                active != null ? "✓" : (rec.rewinding() ? ("⏳" + (rec.rewindTicks() + 19) / 20 + "s") : "—"))
+                presence)
                 .withStyle(ChatFormatting.LIGHT_PURPLE));
         return 1;
     }

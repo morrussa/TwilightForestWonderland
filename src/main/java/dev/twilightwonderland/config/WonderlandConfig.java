@@ -18,6 +18,7 @@ public final class WonderlandConfig {
     public static final ForgeConfigSpec.IntValue COMPANION_REWIND_COOLDOWN;
     public static final ForgeConfigSpec.BooleanValue COMPANION_PICKUP_ITEMS;
     public static final ForgeConfigSpec.BooleanValue COMPANION_ISOLATION_WARNINGS;
+    public static final ForgeConfigSpec.BooleanValue FUTURE_LEAK_ENABLED;
     public static final ForgeConfigSpec.BooleanValue ISOLATION_ENABLED;
     public static final ForgeConfigSpec.IntValue ISOLATION_MAX_FORKS;
     public static final ForgeConfigSpec.IntValue ISOLATION_VIEW_DISTANCE;
@@ -66,12 +67,16 @@ public final class WonderlandConfig {
                 .defineInRange("retryInterval", 2400, 600, 24000);
         builder.pop();
         builder.push("companion");
-        COMPANION_REWIND_COOLDOWN = builder.comment("白兔同伴受致命伤归零回表后的恢复冷却时间（tick，20 tick = 1 秒）。")
-                .defineInRange("rewindCooldownTicks", 600, 40, 12000);
+        COMPANION_REWIND_COOLDOWN = builder.comment("白兔同伴受致命伤变为「去往未来的白兔」后的失控恢复时间（tick，默认 12000 = 10 分钟）。")
+                .defineInRange("rewindCooldownTicks", 12000, 40, 72000);
         COMPANION_PICKUP_ITEMS = builder.comment("白兔同伴在「孤立巡礼」职责下自动拾取身边散落物品放入怀表行囊。")
                 .define("pickupItems", true);
         COMPANION_ISOLATION_WARNINGS = builder.comment("白兔同伴在「孤立巡礼」职责下检测分叉与区域遗忘（区块覆盖）并提醒主人。")
                 .define("isolationWarnings", true);
+        FUTURE_LEAK_ENABLED = builder.comment(
+                        "「去往未来的白兔」10 分钟失控期内的未来外泄负面副作用总开关（缓慢扣减 SEN 与短暂失明/虚弱脉动）。",
+                        "玩家在经历首次失控并在恢复后与白兔交谈，也可在游戏内单独永久关闭自身的未来外泄。")
+                .define("futureLeakEnabled", true);
         builder.pop();
         builder.push("isolation");
         ISOLATION_ENABLED = builder.comment(

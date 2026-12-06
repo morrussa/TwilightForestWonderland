@@ -5,7 +5,10 @@ import dev.twilightwonderland.companion.*;
 import dev.twilightwonderland.isolation.ForkLevel;
 import dev.twilightwonderland.isolation.IsolationArea;
 import dev.twilightwonderland.isolation.IsolationService;
+import dev.twilightwonderland.item.RabbitCharmItem;
 import dev.twilightwonderland.item.WonderlandItems;
+import dev.twilightwonderland.sen.PlayerSen;
+import net.minecraft.advancements.Advancement;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -13,19 +16,25 @@ import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import top.theillusivec4.curios.api.SlotContext;
+import top.theillusivec4.curios.api.type.capability.ICurio;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -213,6 +222,103 @@ public final class CompanionGameTests {
             forest.setBlock(p, Blocks.AIR.defaultBlockState(), 3);
         }
         clearPlatform(activeLevel, center);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void curiosSevenCursesProgressionReversalAndFutureRabbitLeakSeal(GameTestHelper helper) {
+        BlockPos center = preparePlatform(helper);
+        ServerLevel level = helper.getLevel();
+        CompanionTestPlayer owner = createPlayer(level, center);
+        owner.setGameMode(GameType.SURVIVAL);
+        PlayerSen.set(owner, 80);
+
+        // 1. Force-equip into Curios charm slot & verify survival unequip lock + ALWAYS_KEEP
+        ItemStack charmStack = new ItemStack(WonderlandItems.RABBIT_CHARM.get());
+        helper.assertTrue(SevenCursesWatch.tryForceEquip(owner, charmStack),
+                "Rabbit charm must weld into Curios charm slot");
+        helper.assertTrue(charmStack.isEmpty() && SevenCursesWatch.isEquipped(owner),
+                "Source stack shrinks and Curios reports charm equipped");
+
+        RabbitCharmItem item = (RabbitCharmItem) WonderlandItems.RABBIT_CHARM.get();
+        SlotContext survivalCtx = new SlotContext(SevenCursesWatch.SLOT_CHARM, owner, 0, false, true);
+        ItemStack equipped = SevenCursesWatch.findEquipped(owner).orElseThrow().stack();
+        helper.assertTrue(!item.canUnequip(survivalCtx, equipped),
+                "Cursed watch cannot be unequipped in Survival mode");
+        helper.assertTrue(item.getDropRule(survivalCtx, level.damageSources().generic(), 0, false, equipped)
+                == ICurio.DropRule.ALWAYS_KEEP, "Cursed watch must always be kept across death");
+
+        owner.setGameMode(GameType.CREATIVE);
+        helper.assertTrue(item.canUnequip(survivalCtx, equipped), "Creative mode allows unequipping");
+        owner.setGameMode(GameType.SURVIVAL);
+
+        // 2. Verify initial Lich MaxHP curse (-20%) reverses to blessing (+25%) when Twilight Forest advancement is earned
+        var cursedMods = item.getAttributeModifiers(survivalCtx, UUID.randomUUID(), equipped);
+        double initialHealthMod = cursedMods.get(Attributes.MAX_HEALTH).iterator().next().getAmount();
+        helper.assertTrue(initialHealthMod < 0, "Unbeaten Lich stage must impose negative MaxHP curse");
+
+        Advancement lichAdv = level.getServer().getAdvancements()
+                .getAdvancement(new ResourceLocation("twilightforest", "progress_lich"));
+        helper.assertTrue(lichAdv != null, "Twilight Forest progress_lich advancement must exist");
+        var lichProgress = owner.getAdvancements().getOrStartProgress(lichAdv);
+        for (String criterion : lichAdv.getCriteria().keySet()) {
+            lichProgress.grantProgress(criterion);
+        }
+        int unlocked = SevenCursesWatch.refreshProgressMask(owner);
+        helper.assertTrue((unlocked & SevenCursesWatch.Stage.LICH.bit()) != 0,
+                "Earning progress_lich must unlock Stage II reversal bit");
+
+        ItemStack syncedEquipped = SevenCursesWatch.findEquipped(owner).orElseThrow().stack();
+        var blessedMods = item.getAttributeModifiers(survivalCtx, UUID.randomUUID(), syncedEquipped);
+        double reversedHealthMod = blessedMods.get(Attributes.MAX_HEALTH).iterator().next().getAmount();
+        helper.assertTrue(reversedHealthMod > 0, "Defeating Lich must invert MaxHP curse into positive blessing");
+
+        // 3. Companion fatal damage mutates watch into 10-minute '去往未来的白兔' & triggers Future Leak until sealed
+        WonderlandCompanion companion = CompanionVessel.manifest(owner, null);
+        helper.assertTrue(companion != null, "Companion manifests before fatal hit");
+        Zombie killer = EntityType.ZOMBIE.create(level);
+        killer.setPos(companion.position());
+        companion.hurt(level.damageSources().mobAttack(killer), 500.0F);
+        killer.discard();
+
+        ItemStack mutatedWatch = SevenCursesWatch.findEquipped(owner).orElseThrow().stack();
+        helper.assertTrue(RabbitCharmItem.isFutureState(mutatedWatch),
+                "Equipped watch must mutate into Eldritch Future Rabbit state");
+        helper.assertTrue(CompanionVessel.record(owner).rewindTicks() == 12000,
+                "Default Future Rabbit mutation lasts 10 minutes (12000 ticks)");
+
+        int senBefore = PlayerSen.get(owner);
+        helper.assertTrue(CompanionVessel.tryApplyFutureLeakPulse(owner), "Unsealed Future Leak should pulse");
+        helper.assertTrue(PlayerSen.get(owner) == senBefore - 3 && owner.hasEffect(MobEffects.DARKNESS),
+                "Future Leak pulse drains SEN and applies brief Darkness");
+
+        // 4. After 10 minutes elapse, reunion triggers dialogue & sealing permanently disables Future Leak
+        CompanionRecord rec = CompanionVessel.record(owner);
+        rec.clearRewind();
+        CompanionVessel.saveRecord(owner);
+        helper.assertTrue(!RabbitCharmItem.isFutureState(SevenCursesWatch.findEquipped(owner).orElseThrow().stack()),
+                "Watch reverts to normal '停在零时的白兔' after timer completes");
+
+        owner.messages.clear();
+        WonderlandCompanion reunited = CompanionVessel.manifest(owner, null);
+        helper.assertTrue(reunited != null && !owner.messages.isEmpty(),
+                "Next encounter with White Rabbit must offer Future Leak seal dialogue");
+        helper.assertTrue(CompanionVessel.setFutureLeakSealed(owner, true),
+                "Player can seal the Future Leak after witnessing the incident");
+
+        // Subsequent mutation still shows Eldritch icon, but Future Leak pulses are suppressed
+        Zombie secondKiller = EntityType.ZOMBIE.create(level);
+        secondKiller.setPos(reunited.position());
+        reunited.hurt(level.damageSources().mobAttack(secondKiller), 500.0F);
+        secondKiller.discard();
+        helper.assertTrue(RabbitCharmItem.isFutureState(SevenCursesWatch.findEquipped(owner).orElseThrow().stack()),
+                "Eldritch icon mutation still triggers on death");
+        helper.assertTrue(!CompanionVessel.tryApplyFutureLeakPulse(owner),
+                "Sealed watch must never trigger Future Leak side-effects again");
+
+        rec.clearRewind();
+        CompanionVessel.recall(owner, true);
+        clearPlatform(level, center);
         helper.succeed();
     }
 
