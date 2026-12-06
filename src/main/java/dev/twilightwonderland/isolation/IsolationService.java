@@ -158,13 +158,13 @@ public final class IsolationService {
         }
         UUID id = UUID.randomUUID();
         region.branches.put(id, false);
-        persist();
+        persist(region);
         try {
             ForkLevel fork = open(area, id, region.epoch);
             player.sendSystemMessage(Component.translatable("message.twilight_wonderland.isolation_warning"));
             return prepare(player, fork);
         } catch (IOException | RuntimeException e) {
-            region.branches.remove(id); persist();
+            region.branches.remove(id); persist(region);
             LOGGER.error("Could not prepare regional fork {}", id, e);
             return false;
         }
@@ -322,7 +322,7 @@ public final class IsolationService {
                 }
                 else if (!occupied && !open && !region.resetPending && !region.branches.isEmpty()) {
                     Set<UUID> retired = region.settle();
-                    persist();
+                    persist(region);
                     retired.forEach(this::retireBranch);
                 }
             }
@@ -422,7 +422,7 @@ public final class IsolationService {
         boolean already = Objects.equals(branch, region.retainedBranch) ? region.retainedBroken : region.branches.getOrDefault(branch, false);
         if (already) return;
         region.broken(branch);
-        service.persist();
+        service.persist(region);
         if (!wasPending && region.resetPending) {
             for (Session session : service.sessions.values())
                 if (session.area.equals(area)) session.player.sendSystemMessage(
@@ -474,7 +474,7 @@ public final class IsolationService {
                     // Persist the complete recovery intent before any destructive operation.
                     region.resetting = true;
                     region.retiredEncounters.addAll(encounters);
-                    persist();
+                    persist(region);
                     chunks.isolation$forget(area);
                     ((IsolationAccess.Level) root).isolation$clearStructureCache(area);
                     ((IsolationAccess.Poi) root.getPoiManager()).isolation$evict(area);
@@ -505,7 +505,7 @@ public final class IsolationService {
                     if (region.retainedBranch != null) retired.add(region.retainedBranch);
                     region.resetComplete();
                     resetRetries.invalidate(area.key());
-                    persist();
+                    persist(region);
                     retired.forEach(this::retireBranch);
                     resetStatus.put(area.key(), "regenerated_on_next_load");
                     LOGGER.info("Retired isolation region {},{} asynchronously; {} stored records; {} ms elapsed",
@@ -585,6 +585,12 @@ public final class IsolationService {
         try { directory.save(); }
         catch (IOException e) { throw new IllegalStateException("Cannot persist isolation history; refusing unsafe continuation", e); }
     }
+    private void persist(IsolationDirectory.Region region) {
+        long started = System.nanoTime();
+        try { directory.save(region); }
+        catch (IOException e) { throw new IllegalStateException("Cannot journal isolation history", e); }
+        metrics.record("metadata_append", System.nanoTime() - started);
+    }
     private static void clearBranch(ServerPlayer player) {
         CompoundTag data = player.getPersistentData().getCompound(TwilightWonderland.MOD_ID);
         data.remove(BRANCH); player.getPersistentData().put(TwilightWonderland.MOD_ID, data);
@@ -616,7 +622,7 @@ public final class IsolationService {
         if (!(event.getLevel() instanceof ServerLevel level) || level instanceof ForkLevel
                 || level.dimension() != TFGenerationSettings.DIMENSION_KEY) return;
         Path index = level.getServer().getWorldPath(LevelResource.ROOT).resolve("twilight_wonderland/isolation/index.dat");
-        if (!Files.exists(index)) return;
+        if (!Files.exists(index) && !Files.exists(index.resolveSibling("index.dat.journal"))) return;
         try {
             IsolationService service = new IsolationService(level.getServer(), level);
             SERVICES.put(level.getServer(), service);

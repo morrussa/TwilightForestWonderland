@@ -6,6 +6,10 @@ import net.minecraft.nbt.NbtIo;
 import net.minecraft.world.level.ChunkPos;
 
 import java.io.IOException;
+import java.io.*;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.util.zip.CRC32;
 import java.nio.file.*;
 import java.util.*;
 
@@ -54,10 +58,18 @@ public final class IsolationDirectory {
     }
     private final Map<Long, Region> regions = new LinkedHashMap<>();
     private final Path path;
+    private final Path journal;
+    private long sequence;
 
     public IsolationDirectory(Path path) throws IOException {
         this.path = path;
-        if (Files.exists(path)) read(NbtIo.readCompressed(path.toFile()));
+        journal = path.resolveSibling(path.getFileName() + ".journal");
+        if (Files.exists(path)) {
+            CompoundTag snapshot = NbtIo.readCompressed(path.toFile());
+            sequence = snapshot.getLong("Sequence");
+            read(snapshot);
+        }
+        replay();
     }
     public Region region(IsolationArea area) { return regions.computeIfAbsent(area.key(), key -> new Region(area)); }
     public Collection<Region> regions() { return Collections.unmodifiableCollection(regions.values()); }
@@ -66,8 +78,13 @@ public final class IsolationDirectory {
     public CompoundTag serialize() {
         CompoundTag root = new CompoundTag();
         root.putInt("Version", 1);
+        root.putLong("Sequence", sequence);
         ListTag rows = new ListTag();
-        for (Region region : regions.values()) {
+        for (Region region : regions.values()) rows.add(serializeRegion(region));
+        root.put("Regions", rows);
+        return root;
+    }
+    private static CompoundTag serializeRegion(Region region) {
             CompoundTag row = new CompoundTag();
             row.putInt("X", region.area.x()); row.putInt("Z", region.area.z());
             row.putLong("Epoch", region.epoch);
@@ -83,10 +100,8 @@ public final class IsolationDirectory {
                 CompoundTag branch = new CompoundTag();
                 branch.putUUID("Id", id); branch.putBoolean("Broken", broken); branches.add(branch);
             });
-            row.put("Branches", branches); rows.add(row);
-        }
-        root.put("Regions", rows);
-        return root;
+            row.put("Branches", branches);
+            return row;
     }
     private void read(CompoundTag root) throws IOException {
         if (root.getInt("Version") != 1) throw new IOException("Unsupported isolation directory version");
@@ -94,6 +109,8 @@ public final class IsolationDirectory {
             CompoundTag row = (CompoundTag) entry;
             IsolationArea area = new IsolationArea(row.getInt("X"), row.getInt("Z"));
             Region region = region(area);
+            region.retiredEncounters.clear();
+            region.branches.clear();
             region.epoch = Math.max(0, row.getLong("Epoch"));
             region.retainedBroken = row.getBoolean("RetainedBroken");
             region.resetPending = row.getBoolean("ResetPending");
@@ -116,5 +133,52 @@ public final class IsolationDirectory {
         try (var file = java.nio.channels.FileChannel.open(pending, StandardOpenOption.WRITE)) { file.force(true); }
         try { Files.move(pending, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING); }
         catch (AtomicMoveNotSupportedException e) { Files.move(pending, path, StandardCopyOption.REPLACE_EXISTING); }
+        try (FileChannel file = FileChannel.open(journal, StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
+            file.truncate(0); file.force(true);
+        }
+    }
+    /** Persist one region with a checksummed, force-to-disk append before allowing dependent actions. */
+    public void save(Region region) throws IOException {
+        Files.createDirectories(path.getParent());
+        CompoundTag update = new CompoundTag();
+        update.putInt("Version", 1);
+        update.putLong("Sequence", ++sequence);
+        ListTag rows = new ListTag();
+        rows.add(serializeRegion(region));
+        update.put("Regions", rows);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        NbtIo.write(update, new DataOutputStream(bytes));
+        byte[] payload = bytes.toByteArray();
+        CRC32 crc = new CRC32(); crc.update(payload);
+        ByteBuffer frame = ByteBuffer.allocate(8 + payload.length);
+        frame.putInt(payload.length).putInt((int) crc.getValue()).put(payload).flip();
+        try (FileChannel file = FileChannel.open(journal, StandardOpenOption.CREATE,
+                StandardOpenOption.WRITE, StandardOpenOption.APPEND)) {
+            while (frame.hasRemaining()) file.write(frame);
+            file.force(true);
+        }
+    }
+    private void replay() throws IOException {
+        if (!Files.exists(journal)) return;
+        try (RandomAccessFile file = new RandomAccessFile(journal.toFile(), "rw")) {
+            long valid = 0;
+            while (file.getFilePointer() < file.length()) {
+                if (file.length() - file.getFilePointer() < 8) break;
+                int length = file.readInt(), expected = file.readInt();
+                if (length < 1 || length > 8 * 1024 * 1024) throw new IOException("Invalid isolation journal frame");
+                if (file.length() - file.getFilePointer() < length) break;
+                byte[] payload = new byte[length]; file.readFully(payload);
+                CRC32 crc = new CRC32(); crc.update(payload);
+                if ((int) crc.getValue() != expected) throw new IOException("Corrupt isolation journal checksum");
+                CompoundTag update = NbtIo.read(new DataInputStream(new ByteArrayInputStream(payload)));
+                if (update.getLong("Sequence") > sequence) {
+                    read(update);
+                    sequence = update.getLong("Sequence");
+                }
+                valid = file.getFilePointer();
+            }
+            // A torn final append was never acknowledged. Do not discard any complete invalid frame.
+            if (valid != file.length()) { file.setLength(valid); file.getChannel().force(true); }
+        }
     }
 }
