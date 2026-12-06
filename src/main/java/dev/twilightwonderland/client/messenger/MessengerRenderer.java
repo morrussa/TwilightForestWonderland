@@ -32,7 +32,7 @@ public final class MessengerRenderer extends GeoEntityRenderer<RabbitMessenger> 
             @Override public void setCustomAnimations(RabbitMessenger entity, long id, AnimationState<RabbitMessenger> state) {
                 if (entity.talking() || entity.leaving() || entity.attackTicks() > 0) return;
                 var look = state.getData(DataTickets.ENTITY_MODEL_DATA);
-                if (look != null) getBone("head").ifPresent(head -> {
+                if (look != null) getBone("Head").or(() -> getBone("head")).ifPresent(head -> {
                     head.setRotX(look.headPitch() * net.minecraft.util.Mth.DEG_TO_RAD);
                     head.setRotY(look.netHeadYaw() * net.minecraft.util.Mth.DEG_TO_RAD);
                 });
@@ -53,6 +53,7 @@ public final class MessengerRenderer extends GeoEntityRenderer<RabbitMessenger> 
         float fade = entity.leaving() ? Math.min(1, (entity.fadeTicks() + partialTick) / MessengerLifecycle.FADE_TICKS) : 0;
         shadowRadius = (entity.maiden() ? .35F : .22F) * (1 - fade);
         pose.pushPose();
+        if (entity.maiden()) pose.scale(.76F, .76F, .76F);
         if (fade > 0) {
             pose.translate(0, fade * .7, 0);
             float scale = Math.max(.01F, 1 - fade * fade);

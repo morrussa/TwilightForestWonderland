@@ -15,6 +15,9 @@ public final class WonderlandConfig {
     public static final ForgeConfigSpec.BooleanValue RABBIT_MESSENGER_ENABLED;
     public static final ForgeConfigSpec.IntValue RABBIT_MESSENGER_LIFETIME;
     public static final ForgeConfigSpec.IntValue RABBIT_MESSENGER_RETRY;
+    public static final ForgeConfigSpec.IntValue COMPANION_REWIND_COOLDOWN;
+    public static final ForgeConfigSpec.BooleanValue COMPANION_PICKUP_ITEMS;
+    public static final ForgeConfigSpec.BooleanValue COMPANION_ISOLATION_WARNINGS;
     public static final ForgeConfigSpec.BooleanValue ISOLATION_ENABLED;
     public static final ForgeConfigSpec.IntValue ISOLATION_MAX_FORKS;
     public static final ForgeConfigSpec.IntValue ISOLATION_VIEW_DISTANCE;
@@ -55,13 +58,20 @@ public final class WonderlandConfig {
         builder.pop();
         builder.push("messenger");
         RABBIT_MESSENGER_ENABLED = builder.comment(
-                        "首次进入暮色后遇见衔书白兔；完成一次交谈或取得它的遗书后不再自然出现。",
-                        "模型仍在制作验收，当前默认关闭；资源就绪后可显式开启。")
-                .define("enabled", false);
+                        "首次进入暮色后遇见衔书白兔；完成一次交谈或取得它的遗书后不再自然出现。")
+                .define("enabled", true);
         RABBIT_MESSENGER_LIFETIME = builder.comment("信使最长停留时间（tick）；超时化烟离开，不强制加载区块。")
                 .defineInRange("lifetime", 1200, 400, 3600);
         RABBIT_MESSENGER_RETRY = builder.comment("错过信使、死亡或离开后，再次尝试投递的间隔（tick）。")
                 .defineInRange("retryInterval", 2400, 600, 24000);
+        builder.pop();
+        builder.push("companion");
+        COMPANION_REWIND_COOLDOWN = builder.comment("白兔同伴受致命伤归零回表后的恢复冷却时间（tick，20 tick = 1 秒）。")
+                .defineInRange("rewindCooldownTicks", 600, 40, 12000);
+        COMPANION_PICKUP_ITEMS = builder.comment("白兔同伴在「孤立巡礼」职责下自动拾取身边散落物品放入怀表行囊。")
+                .define("pickupItems", true);
+        COMPANION_ISOLATION_WARNINGS = builder.comment("白兔同伴在「孤立巡礼」职责下检测分叉与区域遗忘（区块覆盖）并提醒主人。")
+                .define("isolationWarnings", true);
         builder.pop();
         builder.push("isolation");
         ISOLATION_ENABLED = builder.comment(

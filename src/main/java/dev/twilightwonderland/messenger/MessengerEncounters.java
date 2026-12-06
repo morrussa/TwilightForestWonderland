@@ -50,6 +50,7 @@ public final class MessengerEncounters {
     @SubscribeEvent
     public static void tick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player)
+                || player instanceof net.minecraftforge.common.util.FakePlayer
                 || player.tickCount % 20 != 0 || !WonderlandConfig.RABBIT_MESSENGER_ENABLED.get()
                 || !MessengerResources.packaged()
                 || !player.level().dimension().equals(TFGenerationSettings.DIMENSION_KEY)

@@ -326,5 +326,9 @@ public final class RabbitMessenger extends PathfinderMob implements GeoEntity {
             return state.setAndContinue(RawAnimation.begin().then("animation.rabbit_messenger." + action,
                     leaving() || attackTicks() > 0 ? Animation.LoopType.HOLD_ON_LAST_FRAME : Animation.LoopType.LOOP));
         }));
+        controllers.add(new AnimationController<>(this, "blink", 0, state ->
+                maiden() && !leaving()
+                        ? state.setAndContinue(RawAnimation.begin().thenLoop("animation.rabbit_messenger.blink"))
+                        : software.bernie.geckolib.core.object.PlayState.STOP));
     }
 }
