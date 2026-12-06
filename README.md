@@ -21,8 +21,9 @@
 血液表现已改为贴地程序生成血浆，抽搐改为随机间隔；地形策略与庭院／坡道验证见
 [娜迦地形适应](docs/naga-terrain.md)。
 连续爬行、移动靶预测、出土保护和灾变 Boss 对战的前一轮记录见
-[娜迦追击与持续攻击](docs/naga-ai-pressure.md)。现版加入受压潜伏、程序化沙虫式破土、
-整身蛇行与强化咬击，见 [高压伏击与战斗节奏](docs/naga-ambush.md)。
+[娜迦追击与持续攻击](docs/naga-ai-pressure.md) 和 [高压伏击与战斗节奏](docs/naga-ambush.md)。
+当前版加入分高度的蛇身抓摔、高压后的异处出土，以及三场灾变 Boss 的逐项复盘，
+见 [娜迦空中抓摔与灾变对照](docs/naga-pursuit.md)。
 这是为 Minecraft 设计的行为组合；原生怪猎状态机的研究另见
 [MHGURecomp 与绞蛇龙 AI](docs/naga-mhgu-ai-reference.md)。
 

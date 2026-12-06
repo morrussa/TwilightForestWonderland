@@ -108,6 +108,8 @@ public final class NagaTerrainGameTests {
         List<String> supportFailures=new ArrayList<>();
         final int[] firstHit={-1},damageEvents={0},lastHit={0},maxQuiet={0};
         final float[] health={target.getHealth()};
+        if (kind.equals("courtyard_perch")) System.out.println("NAGA_PERCH start="+n.position()+" target="+target.position());
+        String[] lastAirPlan={""};
         for(int time=20;time<duration;time+=20){
             int t=time;
             h.runAtTickTime(time,()->{
@@ -120,6 +122,10 @@ public final class NagaTerrainGameTests {
                 if(!combat.subterranean()&&!NagaTerrain.clear(n,combat.poses(),true)){
                     unsupported[0]++;
                     if(supportFailures.size()<3)supportFailures.add(t+" "+combat.action()+" "+NagaTerrain.rejection(n,List.of(),combat.poses()));
+                }
+                if(kind.equals("courtyard_perch")&&!combat.air().planStatus().equals(lastAirPlan[0])){
+                    lastAirPlan[0]=combat.air().planStatus();
+                    System.out.println("NAGA_PERCH t="+t+" action="+combat.action()+" target="+target.position()+" "+lastAirPlan[0]);
                 }
                 if(t%200==0)System.out.println("NAGA_TERRAIN "+kind+" t="+t+" pos="+n.position()+" hp="+target.getHealth()
                         +" action="+combat.action()+" rejected="+combat.rejectedMoves()+" replans="+combat.routeReplans()+" cleared="+combat.clearedObstacles()+" reason="+combat.lastRejection());

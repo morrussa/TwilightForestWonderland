@@ -26,6 +26,18 @@ class NagaTacticsTest {
         assertTrue(close > bites * 5);
         assertEquals(NagaAction.BITE, tactics.choose(EnumSet.of(NagaAction.BITE), 4, false, false, .99));
     }
+    @Test void closingThreatsDelayRoarsAndOnlyCompletedWindowsCanRecoverFaster() {
+        assertTrue(NagaTactics.safeToRoar(24, 24, 2, false, true));
+        assertFalse(NagaTactics.safeToRoar(24, 15, 2, false, true));
+        assertFalse(NagaTactics.safeToRoar(18, 18, 3, true, true));
+        assertTrue(NagaTactics.safeToRoar(10, 10, 1.5, false, false));
+        assertFalse(NagaTactics.canHurry(NagaAction.BITE, 39, true));
+        assertFalse(NagaTactics.canHurry(NagaAction.DOUBLE_BITE, 59, true));
+        assertFalse(NagaTactics.canHurry(NagaAction.STAGGER, 65, true));
+        assertFalse(NagaTactics.canHurry(NagaAction.ROAR, 35, true));
+        assertTrue(NagaTactics.canHurry(NagaAction.DOUBLE_BITE, 83, true));
+        assertFalse(NagaTactics.canHurry(NagaAction.DOUBLE_BITE, 83, false));
+    }
     @Test void sourceRecoveryNeedsNoExtraIdleUnlessTheMoveWasCountered() {
         var tactics = new NagaTactics();
         assertEquals(6, tactics.recovery(NagaAction.BITE, true));

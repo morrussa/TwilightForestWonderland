@@ -30,7 +30,7 @@ class NagaPressureTest {
 
     private static NagaAirPath.Quarry quarry(boolean carryable,Vec3 guard) {
         var center = new Vec3(0,.75,18);
-        return new NagaAirPath.Quarry(new NagaAirPath.Target(center,Vec3.ZERO,.5,true),
+        return new NagaAirPath.Quarry(new NagaAirPath.Target(center,Vec3.ZERO),
                 new AABB(center,center).inflate(.5,.75,.5),center.add(0,-.75,0),center.add(0,.5,0),guard,carryable);
     }
 

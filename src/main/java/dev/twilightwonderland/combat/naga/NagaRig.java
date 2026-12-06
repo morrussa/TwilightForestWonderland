@@ -43,12 +43,15 @@ public final class NagaRig {
         return projected.scale(Math.max(.001,length)).add(0,look.y,0).normalize();
     }
     public static List<NagaCombat.PartPose> orient(List<Vec3> points, Vec3 look) {
-        List<NagaCombat.PartPose> result = new ArrayList<>();
-        result.add(pose(points.get(0), look));
+        return orient(points, pose(points.get(0), look), null);
+    }
+    static List<NagaCombat.PartPose> orient(List<Vec3> points, NagaCombat.PartPose head, Vec3 route) {
+        List<NagaCombat.PartPose> result = new ArrayList<>(points.size());
+        result.add(head);
         for (int i = 1; i < points.size(); i++) {
             Vec3 direction = i == points.size() - 1 ? points.get(i - 1).subtract(points.get(i))
                     : points.get(i - 1).subtract(points.get(i + 1));
-            result.add(pose(points.get(i), direction));
+            result.add(pose(points.get(i), route == null ? direction : stableLook(direction.normalize(), route)));
         }
         return List.copyOf(result);
     }

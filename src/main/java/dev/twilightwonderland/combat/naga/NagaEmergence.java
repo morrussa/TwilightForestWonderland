@@ -49,6 +49,7 @@ record NagaEmergence(Vec3 root, float yaw, double floor, List<NagaCombat.PartPos
     boolean fits(Naga naga, NagaRig.Surface surface) {
         if (!NagaTerrain.clear(naga, settled, true, surface)) return false;
         var previous = shape(0, surface);
+        if (!NagaTerrain.buried(previous, floor)) return false;
         for (int tick = ENTRY + 1; tick <= NagaAction.EMERGE.duration; tick++) {
             var frame = shape(tick, surface);
             if (!NagaTerrain.exitStep(naga, previous, frame, floor)) return false;
@@ -64,6 +65,16 @@ record NagaEmergence(Vec3 root, float yaw, double floor, List<NagaCombat.PartPos
     }
 
     List<NagaCombat.PartPose> entryPose(NagaRig.Surface surface) { return shape(0, surface); }
+
+    Vec3 tell(NagaRig.Surface surface) {
+        for (int age = ENTRY; age <= NagaAction.EMERGE.duration; age += 2) {
+            var head = shape(age, surface).get(0);
+            if (NagaDimensions.box(head, 0, false).boundsMax().y > floor + .025)
+                return new Vec3(head.center().x, floor, head.center().z);
+        }
+        var head = settled.get(0).center();
+        return new Vec3(head.x, floor, head.z);
+    }
 
     private List<NagaCombat.PartPose> shape(int age, NagaRig.Surface surface) {
         if (!nativeMotion) {

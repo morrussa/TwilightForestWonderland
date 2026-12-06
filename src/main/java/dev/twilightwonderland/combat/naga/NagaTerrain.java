@@ -105,6 +105,12 @@ public final class NagaTerrain {
         }
         return !support || contacts > 0;
     }
+    static boolean buried(List<NagaCombat.PartPose> poses, double floor) {
+        for (int part = 0; part < poses.size(); part++)
+            if (NagaDimensions.box(poses.get(part), part, false).boundsMax().y > floor + .025) return false;
+        return !poses.isEmpty();
+    }
+
     static boolean exitStep(Naga naga,List<NagaCombat.PartPose> from,List<NagaCombat.PartPose> to,double floor) {
         if(to.size()<3||to.size()!=from.size())return false;
         for(List<NagaCombat.PartPose> poses:List.of(to,NagaCombat.interpolate(from,to,.5))){

@@ -112,7 +112,7 @@ if (providers.gradleProperty('nagaVisualTest').isPresent() || providers.gradlePr
             ? 'src/nagaSeverVisualTest/java' : providers.gradleProperty('nagaTurnVisualTest').isPresent()
             ? 'src/nagaTurnVisualTest/java' : 'src/nagaRebuildVisualTest/java')
     minecraft.runs.named('client') {
-        workingDir = layout.projectDirectory.dir('run-naga-client')
+        workingDir = layout.projectDirectory.dir(providers.gradleProperty('nagaVisualDir').getOrElse('run-naga-client'))
         args '--quickPlaySingleplayer', 'naga-validation', '--width', '1280', '--height', '800'
         if(providers.gradleProperty('nagaTerrainScenario').isPresent())
             systemProperty 'wonderland.terrainScenario', providers.gradleProperty('nagaTerrainScenario').get()
@@ -242,7 +242,9 @@ if (providers.gradleProperty('enableGameTests').isPresent()) {
     minecraft.runs.named('gameTestServer') {
         workingDir = layout.projectDirectory.dir(gameTestDirectory)
         if (providers.gradleProperty('nagaDuelTests').isPresent()) {
-            systemProperty 'wonderland.duelReport', layout.buildDirectory.file('verification/naga-duel/gametest.json').get().asFile.absolutePath
+            def reportName = providers.gradleProperty('nagaDuelReportName').getOrElse('gametest')
+            if (!(reportName ==~ /[A-Za-z0-9_-]+/)) throw new GradleException('Invalid Naga duel report name')
+            systemProperty 'wonderland.duelReport', layout.buildDirectory.file("verification/naga-duel/${reportName}.json").get().asFile.absolutePath
             if (providers.gradleProperty('nagaDuelTrace').isPresent()) systemProperty 'wonderland.traceDuel', 'true'
         }
         systemProperty 'wonderland.terrainReport', layout.buildDirectory.file('verification/naga-terrain/gametest.json').get().asFile.absolutePath

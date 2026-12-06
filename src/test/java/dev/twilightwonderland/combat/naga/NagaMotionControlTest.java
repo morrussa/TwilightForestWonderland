@@ -8,27 +8,26 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class NagaMotionControlTest {
     @Test void steadyFlightPredictionReachesTheActualFutureTarget() {
-        var target = new NagaAirPath.Target(new Vec3(0, 14, 18), new Vec3(.3, 0, 0), .5, true);
-        var path = NagaAirPath.select(Vec3.ZERO, List.of(target), (x,z) -> 0, p -> true, 0).orElseThrow();
+        var target = NagaAirPathTest.quarry(new Vec3(0, 13, 18), new Vec3(.3, 0, 0));
+        var path = NagaAirPathTest.best(target);
         boolean contact = false;
-        for (int tick = 1; tick <= path.flightTicks(); tick++) {
-            Vec3 future = target.center().add(target.velocity().scale(18 + tick));
-            Vec3 before = path.at((tick-1.0)/path.flightTicks()).add(path.tangent((tick-1.0)/path.flightTicks()).scale(1.8));
-            Vec3 after = path.at(tick/(double)path.flightTicks()).add(path.tangent(tick/(double)path.flightTicks()).scale(1.8));
-            contact |= NagaAirPath.sweptMouth(before, after, new AABB(future, future).inflate(.3, .7, .3));
+        for (int tick = 0; tick < path.flightTicks(); tick++) {
+            Vec3 future = target.motion().center().add(target.motion().velocity().scale(Math.min(48,18+tick)));
+            Vec3 before = path.mouth((tick-1.0)/path.flightTicks()), after=path.mouth(tick/(double)path.flightTicks());
+            contact |= NagaAirPath.sweptMouth(before, after, new AABB(future, future).inflate(.5, .7, .5));
         }
         assertTrue(contact, "A constant lateral velocity must not be systematically under-led");
     }
 
     @Test void steeringKeepsTheFlownTrailAndLandingAndClosesBeforeContact() {
         var path = new NagaAirPath(Vec3.ZERO, new Vec3(0, 0, 32), 14, 0, 44);
-        var target = new NagaAirPath.Target(path.at(.45).add(path.tangent(.45).scale(1.8)).add(3,0,0), Vec3.ZERO, .5, true);
-        var steered = path.steer(.18, target);
+        var target = new NagaAirPath.Target(path.mouth(.45).add(3,0,0), Vec3.ZERO);
+        var steered = path.steer(.18, target, 15);
         assertNotSame(path, steered);
         for (double t = -.5; t <= .18; t += .01) assertEquals(path.at(t), steered.at(t));
         assertEquals(path.at(1), steered.at(1));
         assertTrue(steered.at(.45).x > path.at(.45).x);
-        assertSame(steered, steered.steer(.4, target), "Late dodges must remain effective");
+        assertSame(steered, steered.steer(.4, target, 15), "Late dodges must remain effective");
         var before = path.body(.18, 12);
         var after = steered.body(.18, 12);
         for (int i = 0; i < before.size(); i++) {

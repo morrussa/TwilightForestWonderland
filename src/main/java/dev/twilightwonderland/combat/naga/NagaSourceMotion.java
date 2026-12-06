@@ -89,7 +89,7 @@ public final class NagaSourceMotion {
                 clips.put(action, new Clip(in, source, out, List.copyOf(frames),endYaw,vector(c.getAsJsonArray("endOffset"))));
             }
             for (var action : NagaAction.values())
-                if (action != NagaAction.AIR_HUNT && action != NagaAction.SUBMERGED && !clips.containsKey(action))
+                if (action != NagaAction.AIR_HUNT && !action.concealed() && !clips.containsKey(action))
                     throw new IllegalStateException("Missing action source: " + action);
             return Map.copyOf(clips);
         } catch (Exception e) { throw new IllegalStateException("Cannot load full-body Najarala motions", e); }

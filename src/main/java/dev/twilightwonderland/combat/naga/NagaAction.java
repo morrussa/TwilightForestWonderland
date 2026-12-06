@@ -5,10 +5,10 @@ public enum NagaAction {
     IDLE(0, -1, -1, 0),
     BITE(88, 25, 43, 20),
     DOUBLE_BITE(106, 25, 43, 20),
-    TAIL(102, 37, 67, 7),
+    TAIL(102, 37, 67, 9),
     SCATTER(66, -1, -1, 0),
     RESONATE(92, -1, -1, 0),
-    CHARGE(146, 42, 74, 9),
+    CHARGE(146, 42, 74, 11),
     STAGGER(86, -1, -1, 0),
     ROAR(92, -1, -1, 0),
     ADVANCE(54, -1, -1, 0),
@@ -21,7 +21,8 @@ public enum NagaAction {
     EMERGE(116, -1, -1, 0),
     TURN_LEFT(144, -1, -1, 0),
     TURN_RIGHT(144, -1, -1, 0),
-    SUBMERGED(200, -1, -1, 0);
+    SUBMERGED(200, -1, -1, 0),
+    REFUGE(16, -1, -1, 0);
 
     public static final int ERUPTION_WARNING = 18;
 
@@ -35,6 +36,7 @@ public enum NagaAction {
     }
     public boolean locomotion() { return this == ADVANCE || this == RETREAT || this == STRAFE_LEFT || this == STRAFE_RIGHT; }
     public boolean turning() { return this == TURN_LEFT || this == TURN_RIGHT; }
+    public boolean concealed() { return this == SUBMERGED || this == REFUGE; }
     public int strike(int tick) {
         if (this == DOUBLE_BITE && tick >= 57 && tick < 70) return 2;
         return activeStart >= 0 && tick >= activeStart && tick < activeEnd ? 1 : 0;
@@ -49,6 +51,7 @@ public enum NagaAction {
         if (turning()) return tick<60?"turn_prepare":tick<92?"turn_step":tick<134?"turn_rise":"turn_settle";
         if (this == BURROW) return tick < 24 ? "burrow_warning" : "burrow";
         if (this == SUBMERGED) return "submerged";
+        if (this == REFUGE) return "exit_warning";
         if (this == AIR_HUNT) return tick < ERUPTION_WARNING ? "eruption_warning" : tick < 62 ? "air_capture" : tick < 74 ? "slam" : "recovery";
         if (this == EMERGE) return "emerge";
         if (locomotion()) return "reposition";

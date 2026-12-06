@@ -239,11 +239,81 @@ public final class NagaRebuildGameTests {
         h.assertTrue(caught>=0&&landing-caught>2*NagaAirAttack.HOLD_INTERVAL,"Score must favor early contact and multiple hold hits");
         float before=victim.getHealth();c.updateBody();
         h.assertTrue(!victim.isPassenger()&&victim.getHealth()==before-40,"The forty-point slam hits exactly once and releases the quarry");
+        for(int i=landing;i<NagaAction.AIR_HUNT.duration;i++)c.updateBody();
+        var firstExit=c.air().exitTell();
+        h.assertTrue(c.action()==NagaAction.REFUGE&&c.hidden()&&firstExit!=null,"A clean grab must choose another concealed exit");
+        h.assertTrue(firstExit.subtract(path.end()).horizontalDistance()>=7,"The exit must not be on the slam footprint");
         awaitPressureExit(h,n);
-        h.assertTrue(victim.getHealth()==before-40,"Emergency exits cannot generate a duplicate attack");
+        h.assertTrue(victim.getHealth()==before-40,"Refuge exits cannot generate a duplicate attack");
         System.out.println("NAGA_AMBUSH wait="+waited+" capture="+caught+" landing="+landing+" damage="+(500-victim.getHealth()));
         victim.discard();n.discard();h.succeed();
     }
+    @GameTest(template="empty",timeoutTicks=160)
+    public static void blockedRefugeReroutesWithoutAnotherSlam(GameTestHelper h){
+        Naga n=spawn(h);Cow victim=target(h,n,14);var c=combat(n);
+        pressureDive(h,n,victim);awaitAmbush(n);
+        for(int i=0;i<NagaAction.AIR_HUNT.duration&&c.action()==NagaAction.AIR_HUNT;i++)c.updateBody();
+        Vec3 warned=c.air().exitTell();
+        h.assertTrue(c.action()==NagaAction.REFUGE&&warned!=null,"A completed grab must advertise a refuge");
+        float health=victim.getHealth();
+        BlockPos center=BlockPos.containing(warned);
+        for(var p:BlockPos.betweenClosed(center.offset(-2,0,-2),center.offset(2,5,2)))
+            h.getLevel().setBlock(p,Blocks.STONE.defaultBlockState(),2);
+        for(int i=0;i<NagaAction.REFUGE.duration+3&&c.action()==NagaAction.REFUGE
+                &&warned.equals(c.air().exitTell());i++)c.updateBody();
+        Vec3 alternate=c.air().exitTell();
+        h.assertTrue(alternate!=null&&alternate.subtract(warned).horizontalDistance()>3,"The sealed warning must not become a visible exit");
+        awaitPressureExit(h,n);
+        h.assertTrue(victim.getHealth()==health&&h.getLevel().getBlockState(center).is(Blocks.STONE),"No replayed impact or block removal");
+        victim.discard();n.discard();h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=180)
+    public static void aerialInterceptGrabsLowUsualAndHighQuarries(GameTestHelper h){
+        Naga n=spawn(h);var c=combat(n);Vec3 home=n.position();
+        for(int elevation:new int[]{34,5,10,29}){
+            Cow victim=target(h,n,16);victim.setNoGravity(true);victim.setPos(home.add(0,elevation,16));
+            if(elevation>30){
+                h.assertTrue(!c.start(NagaAction.BURROW),"An unreachable quarry must not waste a committed dive");
+                victim.discard();continue;
+            }
+            h.assertTrue(c.start(NagaAction.BURROW),"Reachable quarry at "+elevation+": "+c.air().planStatus());
+            for(int i=0;i<NagaAction.BURROW.duration;i++)c.updateBody();
+            var path=c.air().path();
+            h.assertTrue(path!=null&&c.action()==NagaAction.AIR_HUNT&&Math.abs(path.rise()-elevation)<3,
+                    "The route must scale to the target at "+elevation+": "+c.air().planStatus());
+            boolean caught=false;
+            for(int i=0;i<path.impactAge();i++){
+                c.updateBody();caught|=c.air().isCaptured(victim);
+            }
+            h.assertTrue(caught&&!victim.isPassenger()&&victim.getHealth()<=440&&victim.getY()<home.y+1,
+                    "The awake world target at "+elevation+" must be caught, slammed and put back on the floor");
+            awaitPressureExit(h,n);
+            victim.discard();n.moveTo(home.x,home.y,home.z,0,0);c.updateBody();
+        }
+        n.discard();h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=160)
+    public static void pressureSlamCanReachAHeavyBodyWithoutCarryingIt(GameTestHelper h){
+        Naga n=spawn(h);var c=combat(n);
+        var heavy=EntityType.SLIME.create(h.getLevel());
+        heavy.setNoAi(true);heavy.setSize(7,true);
+        heavy.getAttribute(Attributes.MAX_HEALTH).setBaseValue(500);heavy.setHealth(500);
+        heavy.setPos(n.position().add(0,0,14));h.getLevel().addFreshEntity(heavy);
+        pressureDive(h,n,heavy);awaitAmbush(n);
+        h.assertTrue(c.action()==NagaAction.AIR_HUNT,"A flat, close heavy target admits a short slam");
+        int impact=c.air().path().impactAge();
+        for(int i=1;i<=impact;i++){
+            c.updateBody();h.assertTrue(!heavy.isPassenger(),"The heavy target must never be carried");
+            heavy.invulnerableTime=Math.max(0,heavy.invulnerableTime-1);
+        }
+        h.assertTrue(heavy.getHealth()==440&&c.air().contactResult().equals("direct")&&c.air().slamResult().equals("hit"),
+                "The heavy target must take both independent impacts: "+heavy.getHealth());
+        awaitPressureExit(h,n);
+        heavy.discard();n.discard();h.succeed();
+    }
+
     @GameTest(template="empty",timeoutTicks=160)
     public static void pressureWaitTimesOutWithoutInvisibleHitboxesOrWallDamage(GameTestHelper h){
         Naga n=spawn(h);Cow victim=target(h,n,23);var c=combat(n);
@@ -342,7 +412,7 @@ public final class NagaRebuildGameTests {
         cow.setPos(contact.x, n.getY(), contact.z);
         h.assertTrue(c.start(NagaAction.TAIL), "Native whole-body tail strike must start");
         for (int i = 0; i < NagaAction.TAIL.duration; i++) c.updateBody();
-        h.assertTrue(cow.getHealth() >= 493 && cow.getHealth() < 500, "The source tail path must actually hit once");
+        h.assertTrue(cow.getHealth() >= 500 - NagaAction.TAIL.damage && cow.getHealth() < 500, "The source tail path must actually hit once");
         cow.discard(); n.discard(); h.succeed();
     }
     @GameTest(template = "empty", timeoutTicks = 180)

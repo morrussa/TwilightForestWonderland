@@ -33,8 +33,9 @@ public final class NagaTerrainVisualFixture {
     private static final String RUN=Long.toString(System.currentTimeMillis());
     private static final String ONLY=System.getProperty("wonderland.terrainScenario","");
     private static final int AMBUSH_TAKE=720;
-    private static final int END=ONLY.isEmpty()?5000:ONLY.equals("ambush")?2*AMBUSH_TAKE:1800;
-    private static final String OUTPUT=ONLY.equals("ambush")?"naga-ambush":"naga-terrain";
+    private static final boolean AIR_REFUGE=ONLY.equals("air-refuge"), AMBUSH=ONLY.equals("ambush")||AIR_REFUGE;
+    private static final int END=ONLY.isEmpty()?5000:AMBUSH?2*AMBUSH_TAKE:1800;
+    private static final String OUTPUT=AIR_REFUGE?"naga-air-refuge":AMBUSH?"naga-ambush":"naga-terrain";
     private static Naga naga;private static Cow target;private static ServerPlayer observer;
     private static Vec3 targetOrigin;
     private static int pressureAt;
@@ -77,7 +78,7 @@ public final class NagaTerrainVisualFixture {
         target=new Target(naga);target.setNoAi(true);target.setNoGravity(true);target.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);target.setHealth(1000);
         targetOrigin=naga.position();
         target.setPos(naga.getX(),scenario.equals("up")?73:floor,naga.getZ()+(scenario.equals("courtyard")?24:42));
-        if(scenario.equals("ambush")){
+        if(AMBUSH){
             CompoundTag opened=new CompoundTag();
             c().saveTail(opened);opened.putBoolean("WonderlandNagaOpened",true);
             c().loadTail(opened);c().updateBody();
@@ -101,13 +102,14 @@ public final class NagaTerrainVisualFixture {
     private static void frameCamera(){
         if(!c().hasPose())return;
         AABB box=new AABB(target.position(),target.position());
-        for(var p:c().poses())if(!stage.equals("ambush")||p.center().y>=65)
+        for(var p:c().poses())if(!AMBUSH||p.center().y>=65)
             box=box.minmax(new AABB(p.center(),p.center()));
         Vec3 center=box.getCenter();double radius=Math.max(20,Math.max(box.getXsize(),box.getZsize())*.5+6);
         Vec3 eye=center.add(radius*1.5,radius+8,radius*1.7);
-        if(stage.equals("ambush")){
-            center=new Vec3(center.x,66.5,center.z);
-            eye=view.equals("side")?center.add(radius*1.62,7,radius*.48):center.add(0,radius*1.93,-7);
+        if(AMBUSH){
+            double lift=AIR_REFUGE?view.equals("side")?29:10:0;
+            center=new Vec3(center.x,66.5+lift*.43,center.z);
+            eye=view.equals("side")?center.add(radius*1.62+lift*.75,7,radius*.48):center.add(0,radius*1.93+lift,-7);
         }
         Vec3 d=center.subtract(eye);
         observer.teleportTo(observer.serverLevel(),eye.x,eye.y-observer.getEyeHeight(),eye.z,
@@ -123,18 +125,20 @@ public final class NagaTerrainVisualFixture {
             target.setPos(targetOrigin.add(14*Math.sin(tick*.014),0,12+14*Math.cos(tick*.014)));
             target.setDeltaMovement(Vec3.ZERO);
         }
-        if(stage.equals("ambush")){
+        if(AMBUSH){
             int local=(tick-1)%AMBUSH_TAKE+1;
             if(local==1){
                 view=tick==1?"top":"side";pressureAt=0;
-                if(tick>1)create("ambush");
+                if(tick>1)create(ONLY);
                 frameCamera();
             }
             if(pressureAt==0){
                 target.setPos(targetOrigin.add(14+2*Math.sin(local*.022),0,32));
                 target.setDeltaMovement(Vec3.ZERO);
                 if(local>=235&&c().action()==NagaAction.ADVANCE||local==300){
-                    pressureAt=local;target.setPos(naga.position().add(NagaRig.forward(c().facing()).scale(14)));
+                    pressureAt=local;
+                    double lift=AIR_REFUGE?view.equals("side")?29:10:0;
+                    target.setPos(naga.position().add(NagaRig.forward(c().facing()).scale(AIR_REFUGE?11:14)).add(0,lift,0));
                     for(int i=0;i<3;i++){
                         naga.invulnerableTime=0;
                         naga.hurt(naga.damageSources().mobAttack(target),9);
@@ -145,13 +149,20 @@ public final class NagaTerrainVisualFixture {
             if(local%35==0)frameCamera();
         }
         if(tick%200==0){frameCamera();System.out.println("NAGA_TERRAIN_VISUAL "+stage+" tick="+tick+" action="+c().action()+" hp="+target.getHealth());}
-        if(tick%4==0||stage.equals("ambush")){
+        if(tick%4==0||AMBUSH){
             var data=new LinkedHashMap<String,Object>();data.put("run",RUN);data.put("tick",tick);data.put("stage",stage);data.put("action",c().action().name());
             data.put("root",new double[]{naga.getX(),naga.getY(),naga.getZ()});data.put("hp",target.getHealth());
             data.put("age",c().age());data.put("sequence",c().sequence());data.put("view",view);
             data.put("hidden",c().hidden());data.put("captured",c().air().capturedCount());data.put("floor",65);
             data.put("headYaw",c().poses().get(0).yaw());data.put("headPitch",c().poses().get(0).pitch());
             data.put("countered",c().air().countered());
+            var path=c().air().path();
+            if(path!=null&&c().action()==NagaAction.AIR_HUNT){
+                data.put("impactAge",path.impactAge());
+                data.put("landing",new double[]{path.end().x,path.end().y,path.end().z});
+            }
+            Vec3 exit=c().action()==NagaAction.REFUGE?c().air().exitTell():null;
+            if(exit!=null)data.put("exit",new double[]{exit.x,exit.y,exit.z});
             data.put("parts",c().poses().stream().map(p->new double[]{p.center().x,p.center().y,p.center().z}).toList());
             data.put("supported",c().subterranean()||NagaTerrain.clear(naga,c().poses(),true));data.put("replans",c().routeReplans());
             data.put("rejections",c().rejectedMoves());frames.add(data);
@@ -165,7 +176,7 @@ public final class NagaTerrainVisualFixture {
             var mc=Minecraft.getInstance();if(event.phase!=TickEvent.Phase.END||mc.player==null||mc.level==null||mc.screen!=null||saved||naga==null)return;
             ready=true;mc.options.hideGui=true;mc.options.pauseOnLostFocus=false;mc.options.fov().set(50);mc.options.framerateLimit().set(60);
             mc.options.tutorialStep=TutorialSteps.NONE;mc.getTutorial().stop();
-            int now=tick,spacing=ONLY.equals("ambush")?4:8;
+            int now=tick,spacing=AMBUSH?4:8;
             if(now>=24&&now<END-4&&now%spacing==0&&now!=last){
                 last=now;String file=OUTPUT+"-"+RUN+"-%04d.png".formatted(now);
                 var observed=mc.level.getEntity(naga.getId());

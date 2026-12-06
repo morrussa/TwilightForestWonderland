@@ -60,6 +60,20 @@ public final class NagaTactics {
         cooldowns.put(action, action.duration + rest);
     }
 
+    static boolean safeToRoar(double range, double projectedRange, double width, boolean phaseChange, boolean threatening) {
+        double danger = (threatening ? 18 : phaseChange ? 8 : 6.5) + width * .65;
+        return Math.min(range, projectedRange) > danger;
+    }
+
+    void hurry(NagaAction action) { cooldowns.computeIfPresent(action, (key, ticks) -> Math.max(0, ticks - 1)); }
+
+    static boolean canHurry(NagaAction action, int age, boolean pressured) {
+        if (!pressured) return false;
+        if (action == NagaAction.ROAR) return age > action.eventTick() + NagaRoar.WAVE_TICKS + 4;
+        return (action == NagaAction.BITE || action == NagaAction.DOUBLE_BITE || action == NagaAction.CHARGE)
+                && age > action.lastActiveTick() + 12;
+    }
+
     /** The authored recovery is the opening. Only an actual counter adds a brief stop. */
     public int recovery(NagaAction action, boolean interrupted) {
         return interrupted || action == NagaAction.STAGGER ? 6 : 0;
