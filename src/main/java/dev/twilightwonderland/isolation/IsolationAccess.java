@@ -24,7 +24,7 @@ public final class IsolationAccess {
     }
     public interface Level {
         PersistentEntitySectionManager<Entity> isolation$entities();
-        void isolation$clearStructureCache();
+        void isolation$clearStructureCache(IsolationArea area);
     }
     public interface Poi {
         CompletableFuture<Void> isolation$clearColumn(ChunkPos pos);
@@ -33,6 +33,6 @@ public final class IsolationAccess {
     }
     public interface Storage { IOWorker isolation$worker(); }
     public interface PoiCache { void isolation$forget(ChunkPos pos); }
-    public interface StructureCache { void isolation$clear(); }
+    public interface StructureCache { void isolation$clear(IsolationArea area); }
     private IsolationAccess() {}
 }

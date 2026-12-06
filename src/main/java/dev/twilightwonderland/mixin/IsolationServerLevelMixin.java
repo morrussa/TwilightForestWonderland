@@ -18,7 +18,7 @@ public abstract class IsolationServerLevelMixin implements IsolationAccess.Level
     @Shadow @Final private PersistentEntitySectionManager<Entity> entityManager;
     @Shadow @Final private StructureCheck structureCheck;
     @Override public PersistentEntitySectionManager<Entity> isolation$entities() { return entityManager; }
-    @Override public void isolation$clearStructureCache() { ((IsolationAccess.StructureCache) structureCheck).isolation$clear(); }
+    @Override public void isolation$clearStructureCache(IsolationArea area) { ((IsolationAccess.StructureCache) structureCheck).isolation$clear(area); }
 
     @Redirect(method = {
             "playSeededSound(Lnet/minecraft/world/entity/player/Player;DDDLnet/minecraft/core/Holder;Lnet/minecraft/sounds/SoundSource;FFJ)V",

@@ -29,6 +29,27 @@ import java.util.*;
 @GameTestHolder(TwilightWonderland.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class IsolationGameTests {
+    @GameTest(template = "empty", timeoutTicks = 100)
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    public static void structureCacheEvictionPreservesNeighborQueries(GameTestHelper helper) throws Exception {
+        var root = IsolationService.get(helper.getLevel().getServer()).root;
+        var field = ServerLevel.class.getDeclaredField("structureCheck");
+        field.setAccessible(true);
+        var cache = field.get(root);
+        var loadedField = cache.getClass().getDeclaredField("loadedChunks");
+        loadedField.setAccessible(true);
+        var loaded = (it.unimi.dsi.fastutil.longs.Long2ObjectMap) loadedField.get(cache);
+        IsolationArea area = new IsolationArea(700, 700);
+        long inside = net.minecraft.world.level.ChunkPos.asLong(area.minX(), area.minZ());
+        long outside = net.minecraft.world.level.ChunkPos.asLong(area.maxX() + 1, area.minZ());
+        Object value = new it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap<>();
+        loaded.put(inside, value); loaded.put(outside, value);
+        ((IsolationAccess.Level) root).isolation$clearStructureCache(area);
+        helper.assertTrue(!loaded.containsKey(inside) && loaded.get(outside) == value,
+                "Local reset must evict only the affected structure-query cache");
+        loaded.remove(outside);
+        helper.succeed();
+    }
     @GameTest(template = "empty", timeoutTicks = 1200)
     public static void realForksKeepCoordinatesButSeparateTerrainEntitiesAndContainers(GameTestHelper helper) throws Exception {
         IsolationService service = IsolationService.get(helper.getLevel().getServer());

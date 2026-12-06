@@ -451,7 +451,7 @@ public final class IsolationService {
             }
             region.resetting = true;
             persist(); // A crash after this point replays the entire verified region on next load.
-            ((IsolationAccess.Level) root).isolation$clearStructureCache();
+            ((IsolationAccess.Level) root).isolation$clearStructureCache(area);
             List<CompletableFuture<Optional<CompoundTag>>> entityReads = positions.stream().map(entityStore::loadAsync).toList();
             CompletableFuture.allOf(entityReads.toArray(CompletableFuture[]::new)).join();
             Set<UUID> encounters = new HashSet<>(region.retiredEncounters);
