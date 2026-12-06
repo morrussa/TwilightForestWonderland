@@ -29,6 +29,7 @@ public final class IsolationAccess {
     public interface Poi {
         CompletableFuture<Void> isolation$clearColumn(ChunkPos pos);
         CompletableFuture<Void> isolation$flush();
+        int isolation$cachedSections(IsolationArea area);
     }
     public interface Storage { IOWorker isolation$worker(); }
     public interface PoiCache { void isolation$forget(ChunkPos pos); }

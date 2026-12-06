@@ -1,6 +1,7 @@
 package dev.twilightwonderland.mixin;
 
 import dev.twilightwonderland.isolation.IsolationAccess;
+import dev.twilightwonderland.isolation.IsolationArea;
 import it.unimi.dsi.fastutil.longs.*;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.ChunkPos;
@@ -21,12 +22,18 @@ public abstract class IsolationSectionStorageMixin implements IsolationAccess.Po
         if ((Object) this instanceof IsolationAccess.PoiCache cache) cache.isolation$forget(pos);
         for (int y = levelHeightAccessor.getMinSection(); y < levelHeightAccessor.getMaxSection(); y++) {
             long section = SectionPos.asLong(pos.x, y, pos.z);
-            storage.put(section, Optional.empty());
+            Optional<Object> previous = storage.remove(section);
             dirty.remove(section);
-            onSectionLoad(section);
+            if (previous != null) onSectionLoad(section);
         }
         return worker.store(pos, null);
     }
     @Override public CompletableFuture<Void> isolation$flush() { return worker.synchronize(true); }
+    @Override public int isolation$cachedSections(IsolationArea area) {
+        int count = 0;
+        for (long section : storage.keySet())
+            if (area.contains(SectionPos.x(section), SectionPos.z(section))) count++;
+        return count;
+    }
     @Override public IOWorker isolation$worker() { return worker; }
 }

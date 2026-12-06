@@ -200,6 +200,8 @@ public final class IsolationGameTests {
         helper.assertTrue(region.epoch == epoch + 1 && !region.resetPending, "Reset must advance history only after storage is cleared");
         helper.assertTrue(terrain.loadAsync(pos).join().isEmpty() && entities.loadAsync(pos).join().isEmpty()
                 && poi.loadAsync(pos).join().isEmpty(), "Old terrain, entities and POI must all be absent");
+        helper.assertTrue(((IsolationAccess.Poi) service.root.getPoiManager()).isolation$cachedSections(area) == 0,
+                "Clearing an unused region must not allocate thousands of empty POI cache entries");
         helper.assertTrue(terrain.loadAsync(neighbor).join().orElseThrow().getString("Marker").equals("old-history"), "Outside chunk must survive cleanup");
         terrain.store(neighbor, null).join();
         var fresh = service.root.getChunk(pos.x, pos.z);
