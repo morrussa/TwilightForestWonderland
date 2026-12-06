@@ -8,6 +8,11 @@ import net.minecraft.world.entity.Entity;
 import java.util.concurrent.CompletableFuture;
 
 public final class IsolationAccess {
+    public interface Preparation {
+        CompletableFuture<com.mojang.datafixers.util.Either<net.minecraft.world.level.chunk.ChunkAccess,
+                net.minecraft.server.level.ChunkHolder.ChunkLoadingFailure>> isolation$request(
+                int x, int z, net.minecraft.world.level.chunk.ChunkStatus status, boolean create);
+    }
     public interface Chunks {
         ServerLevel isolation$level();
         boolean isolation$hasChunks(IsolationArea area, int margin);

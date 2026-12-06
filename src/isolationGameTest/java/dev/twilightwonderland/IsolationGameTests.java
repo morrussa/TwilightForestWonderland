@@ -144,9 +144,15 @@ public final class IsolationGameTests {
         helper.assertTrue(player.gameMode.destroyBlock(stone), "Fixture must actually mine the block");
         helper.assertTrue(region.retainedBroken && !region.resetPending, "Successful direct mining must be recorded by the actual Mixin");
         helper.assertTrue(service.enter(player, true), "A real fork must prepare asynchronously");
+        helper.assertTrue(IsolationService.levels(service.server).stream()
+                        .filter(f -> f.area.equals(IsolationArea.at(base)))
+                        .allMatch(f -> f.getChunkSource().getChunkNow(base.getX() >> 4, base.getZ() >> 4) == null),
+                "Admission must return before cold chunks are materialized");
+        ForkLevel[] transferred = new ForkLevel[1];
         helper.startSequence().thenWaitUntil(() -> helper.assertTrue(player.serverLevel() instanceof ForkLevel, "Waiting for actual player transfer"))
                 .thenExecute(() -> {
                     ForkLevel fork = (ForkLevel) player.serverLevel();
+                    transferred[0] = fork;
                     helper.assertTrue(player.level().dimension() == service.root.dimension(), "Transfer must keep the public dimension");
                     helper.assertTrue(player.packets.stream().anyMatch(p -> p instanceof ClientboundCustomPayloadPacket)
                             && player.packets.stream().anyMatch(p -> p instanceof ClientboundRespawnPacket), "Transfer must send reset and vanilla respawn packets");
@@ -157,9 +163,11 @@ public final class IsolationGameTests {
                     fork.setBlock(p, Blocks.STONE.defaultBlockState(), 3);
                     player.gameMode.destroyBlock(p);
                     helper.assertTrue(region.resetPending, "Mining in the second history must mark delayed reset");
-                    helper.assertTrue(service.leave(player) && player.serverLevel() == service.root, "Return must restore the retained scene");
+                    helper.assertTrue(service.leave(player), "Return must be accepted");
+                }).thenWaitUntil(() -> helper.assertTrue(player.serverLevel() == service.root, "Waiting for prepared return"))
+                .thenExecute(() -> {
                     service.root.removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
-                    try { service.closeFork(fork); } catch (Exception e) { throw new RuntimeException(e); }
+                    try { service.closeFork(transferred[0]); } catch (Exception e) { throw new RuntimeException(e); }
                     region.resetPending = false; region.retainedBroken = false; region.branches.clear();
                     service.root.removeBlock(base.below(), false);
                 }).thenSucceed();
@@ -220,15 +228,19 @@ public final class IsolationGameTests {
         visitor.moveTo(marker.getX() + 1.5, marker.getY(), marker.getZ() + .5, 0, 0);
         service.root.addNewPlayer(visitor);
         helper.assertTrue(service.enter(visitor, false), "Later visitor must enter the settled scene");
+        ForkLevel[] retained = new ForkLevel[1];
         helper.startSequence().thenWaitUntil(() -> helper.assertTrue(visitor.serverLevel() instanceof ForkLevel, "Waiting for retained history"))
                 .thenExecute(() -> {
                     ForkLevel reopened = (ForkLevel) visitor.serverLevel();
+                    retained[0] = reopened;
                     helper.assertTrue(reopened.branch.equals(id) && reopened.getBlockState(marker).is(Blocks.DIAMOND_BLOCK),
                             "Later visitor must see the original saved trace, not a newly regenerated copy");
                     helper.assertTrue(region.branches.isEmpty() && !region.resetPending, "Sequential visit must not create another fork or reset");
-                    service.leave(visitor);
+                    helper.assertTrue(service.leave(visitor), "Return must be accepted");
+                }).thenWaitUntil(() -> helper.assertTrue(visitor.serverLevel() == service.root, "Waiting for prepared return"))
+                .thenExecute(() -> {
                     service.root.removePlayerImmediately(visitor, Entity.RemovalReason.DISCARDED);
-                    try { service.closeFork(reopened); } catch (Exception e) { throw new RuntimeException(e); }
+                    try { service.closeFork(retained[0]); } catch (Exception e) { throw new RuntimeException(e); }
                 }).thenSucceed();
     }
 

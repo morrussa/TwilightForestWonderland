@@ -72,6 +72,7 @@ public final class IsolationRecoveryGameTests {
         helper.assertTrue(HISTORY.equals(saved.retainedBranch) && saved.retainedBroken,
                 "Restart must preserve the sole edited history");
         ForkLevel reopened = service.open(SAVED_AREA, HISTORY, saved.epoch);
+        ReturningPlayer[] returning = new ReturningPlayer[1];
         helper.startSequence().thenWaitUntil(() -> {
             helper.assertTrue(reopened.getChunkSource().getChunkNow(VANILLA_FORCED.x, VANILLA_FORCED.z) != null,
                     "Saved vanilla forced chunk must load without a player or a new chunk request");
@@ -84,6 +85,7 @@ public final class IsolationRecoveryGameTests {
                     "The reopened branch must retain its actual saved blocks");
 
             ReturningPlayer player = new ReturningPlayer(service.root);
+            returning[0] = player;
             player.moveTo(TRACE.getX() + 1.5, TRACE.getY(), TRACE.getZ() + .5, 0, 0);
             CompoundTag data = new CompoundTag();
             data.putUUID("isolationBranch", HISTORY);
@@ -91,9 +93,13 @@ public final class IsolationRecoveryGameTests {
             service.root.addNewPlayer(player);
             // Packet-capture fixture has no Netty handshake; exercise our registered handler directly.
             IsolationService.login(new PlayerEvent.PlayerLoggedInEvent(player));
-            helper.assertTrue(player.serverLevel() == reopened,
-                    "The login handler must restore the saved branch instead of a new pristine scene");
-            helper.assertTrue(service.leave(player), "Fixture must be able to leave its restored scene");
+            helper.assertTrue(service.isPreparing(player.getUUID()), "Login must queue preparation");
+        }).thenWaitUntil(() -> helper.assertTrue(returning[0].serverLevel() == reopened,
+                "The login handler must restore the saved history asynchronously"))
+          .thenExecute(() -> helper.assertTrue(service.leave(returning[0]), "Return preparation must be accepted"))
+          .thenWaitUntil(() -> helper.assertTrue(returning[0].serverLevel() == service.root, "Waiting for prepared return"))
+          .thenExecute(() -> {
+            ReturningPlayer player = returning[0];
             service.root.removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
             reopened.setChunkForced(VANILLA_FORCED.x, VANILLA_FORCED.z, false);
             ForgeChunkManager.forceChunk(reopened, TwilightWonderland.MOD_ID, TRACE,

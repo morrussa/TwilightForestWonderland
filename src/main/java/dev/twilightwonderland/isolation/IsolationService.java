@@ -53,8 +53,22 @@ public final class IsolationService {
     private static final TicketType<UUID> PREPARATION = TicketType.create("wonderland_fork", UUID::compareTo, 200);
     private static final String BRANCH = "isolationBranch";
     private record Session(ServerPlayer player, IsolationArea area, UUID branch, long graceUntil) {}
-    private record Preparing(ServerPlayer player, ForkLevel level, ChunkPos center,
-                             CompletableFuture<?> ready, long started, ServerLevel source, Vec3 sourcePosition) {}
+    private static final class Preparing {
+        final ServerPlayer player;
+        final ServerLevel level, source;
+        final ChunkPos center;
+        final long started;
+        final long startedNanos = System.nanoTime();
+        final Vec3 sourcePosition;
+        final UUID ticket = UUID.randomUUID();
+        final List<CompletableFuture<com.mojang.datafixers.util.Either<net.minecraft.world.level.chunk.ChunkAccess,
+                ChunkHolder.ChunkLoadingFailure>>> ready = new ArrayList<>();
+        Preparing(ServerPlayer player, ServerLevel level, long started) {
+            this.player = player; this.level = level; this.source = player.serverLevel();
+            this.center = player.chunkPosition(); this.started = started; this.sourcePosition = player.position();
+        }
+        IsolationArea area() { return IsolationArea.atChunk(center.x, center.z); }
+    }
     public final MinecraftServer server;
     public final ServerLevel root;
     public final IsolationDirectory directory;
@@ -110,6 +124,7 @@ public final class IsolationService {
         IsolationArea area = IsolationArea.at(player.blockPosition());
         IsolationDirectory.Region region = directory.region(area);
         if (region.resetting || resetBarriers.containsKey(area.key()) || preparing.containsKey(player.getUUID())) return false;
+        if (preparing.size() >= 2) return false;
         if (player.serverLevel() instanceof ForkLevel fork && !forceFork) {
             sessions.put(player.getUUID(), new Session(player, fork.area, fork.branch, now() + 100));
             return true;
@@ -142,15 +157,12 @@ public final class IsolationService {
             return false;
         }
     }
-    private boolean prepare(ServerPlayer player, ForkLevel fork) {
-        ChunkPos center = player.chunkPosition();
-        fork.getChunkSource().addRegionTicket(PREPARATION, center, 2, fork.branch);
-        List<CompletableFuture<?>> futures = new ArrayList<>();
-        for (int x = center.x - 1; x <= center.x + 1; x++)
-            for (int z = center.z - 1; z <= center.z + 1; z++)
-                futures.add(fork.getChunkSource().getChunkFuture(x, z, ChunkStatus.FULL, true));
-        preparing.put(player.getUUID(), new Preparing(player, fork, center,
-                CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)), now(), player.serverLevel(), player.position()));
+    private boolean prepare(ServerPlayer player, ServerLevel destination) {
+        if (preparing.size() >= 2 || preparing.containsKey(player.getUUID())) return false;
+        Preparing pending = new Preparing(player, destination, now());
+        preparing.put(player.getUUID(), pending);
+        destination.getChunkSource().addRegionTicket(PREPARATION, pending.center, 2, pending.ticket);
+        metrics.count("preparations", 1);
         return true;
     }
 
@@ -180,11 +192,11 @@ public final class IsolationService {
 
     /** Explicitly returns to the original world; natural admission can subsequently select retained history. */
     public boolean leave(ServerPlayer player) {
-        Preparing pending = preparing.remove(player.getUUID());
-        if (pending != null) pending.level.getChunkSource().removeRegionTicket(PREPARATION, pending.center, 2, pending.level.branch);
+        Preparing pending = preparing.get(player.getUUID());
+        if (pending != null) cancelPreparation(pending);
         if (player.serverLevel() instanceof ForkLevel) {
             Vec3 safe = safePosition(root, player.position(), player);
-            if (safe == null) return false;
+            if (safe == null) return prepare(player, root);
             transfer(player, root, safe);
             if (player.serverLevel() != root) return false;
         }
@@ -216,7 +228,10 @@ public final class IsolationService {
 
     @Nullable private static Vec3 safePosition(ServerLevel level, Vec3 wanted, ServerPlayer player) {
         BlockPos base = BlockPos.containing(wanted);
-        level.getChunk(base);
+        // Check the entire collision/search neighborhood before using APIs that can load chunks.
+        for (int x = (base.getX() - 4) >> 4; x <= (base.getX() + 4) >> 4; x++)
+            for (int z = (base.getZ() - 4) >> 4; z <= (base.getZ() + 4) >> 4; z++)
+                if (level.getChunkSource().getChunkNow(x, z) == null) return null;
         for (int radius = 0; radius <= 3; radius++) {
             for (int x = -radius; x <= radius; x++) for (int z = -radius; z <= radius; z++) {
                 if (Math.max(Math.abs(x), Math.abs(z)) != radius) continue;
@@ -248,17 +263,28 @@ public final class IsolationService {
             metrics.record("scene_tick", System.nanoTime() - sceneStarted);
         }
         metrics.record("all_scenes", System.nanoTime() - started);
+        int requests = 2;
         for (Preparing pending : List.copyOf(preparing.values())) {
             ServerPlayer player = pending.player;
             if (!player.isAlive() || player.hasDisconnected() || player.serverLevel() != pending.source
-                    || now() - pending.started > 200 || player.position().distanceToSqr(pending.sourcePosition) > 12 * 12) {
+                    || now() - pending.started > 200 || player.position().distanceToSqr(pending.sourcePosition) > 8 * 8) {
+                metrics.count("preparation_cancelled", 1);
                 cancelPreparation(pending); continue;
             }
-            if (!pending.ready.isDone()) continue;
+            while (requests > 0 && pending.ready.size() < 9 && haveTime.getAsBoolean()) {
+                int index = pending.ready.size();
+                pending.ready.add(((IsolationAccess.Preparation) pending.level.getChunkSource()).isolation$request(
+                        pending.center.x + index / 3 - 1, pending.center.z + index % 3 - 1, ChunkStatus.FULL, true));
+                requests--;
+            }
+            if (pending.ready.size() < 9 || pending.ready.stream().anyMatch(f -> !f.isDone())) continue;
             try {
-                pending.ready.join();
+                if (pending.ready.stream().anyMatch(f -> f.join().right().isPresent())) {
+                    cancelPreparation(pending); continue;
+                }
                 Vec3 pos = safePosition(pending.level, player.position(), player);
                 if (pos != null) transfer(player, pending.level, pos);
+                metrics.record("prepare_latency", System.nanoTime() - pending.startedNanos);
             } catch (RuntimeException e) { LOGGER.warn("Fork preparation failed", e); }
             cancelPreparation(pending);
         }
@@ -267,7 +293,7 @@ public final class IsolationService {
         if (now() % 40 == 0) {
             for (IsolationDirectory.Region region : List.copyOf(directory.regions())) {
                 boolean occupied = sessions.values().stream().anyMatch(s -> s.area.equals(region.area))
-                        || preparing.values().stream().anyMatch(p -> p.level.area.equals(region.area));
+                        || preparing.values().stream().anyMatch(p -> p.area().equals(region.area));
                 boolean open = levels.values().stream().anyMatch(l -> l.area.equals(region.area));
                 if (!occupied && !open && region.resetPending && !resetBarriers.containsKey(region.area.key())) {
                     if (tryReset(region)) break; // At most one bounded region cleanup per scheduling slice.
@@ -283,7 +309,7 @@ public final class IsolationService {
     }
     private void cancelPreparation(Preparing pending) {
         preparing.remove(pending.player.getUUID());
-        pending.level.getChunkSource().removeRegionTicket(PREPARATION, pending.center, 2, pending.level.branch);
+        pending.level.getChunkSource().removeRegionTicket(PREPARATION, pending.center, 2, pending.ticket);
     }
     private void routePlayers() {
         sessions.entrySet().removeIf(entry -> !entry.getValue().player.isAlive() || entry.getValue().player.hasDisconnected()
@@ -566,8 +592,7 @@ public final class IsolationService {
         if (region.isEmpty() || region.get().resetting) { clearBranch(player); return; }
         try {
             ForkLevel level = service.open(region.get().area, id, region.get().epoch);
-            Vec3 safe = safePosition(level, player.position(), player);
-            if (safe != null) service.transfer(player, level, safe);
+            service.prepare(player, level);
         } catch (IOException e) { LOGGER.error("Cannot restore player's fork {}", id, e); }
     }
     @SubscribeEvent public static void stopping(ServerStoppingEvent event) {
