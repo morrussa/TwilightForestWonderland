@@ -16,6 +16,10 @@ public final class WonderlandConfig {
     public static final ForgeConfigSpec.IntValue ISOLATION_MAX_FORKS;
     public static final ForgeConfigSpec.IntValue ISOLATION_VIEW_DISTANCE;
     public static final ForgeConfigSpec.IntValue ISOLATION_SIMULATION_DISTANCE;
+    public static final ForgeConfigSpec.IntValue ISOLATION_MAX_CHUNKS;
+    public static final ForgeConfigSpec.IntValue ISOLATION_MAX_ENTITIES;
+    public static final ForgeConfigSpec.IntValue ISOLATION_MAX_BLOCK_ENTITIES;
+    public static final ForgeConfigSpec.DoubleValue ISOLATION_ADMISSION_MS;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -59,6 +63,14 @@ public final class WonderlandConfig {
                 .defineInRange("forkViewDistance", 6, 2, 16);
         ISOLATION_SIMULATION_DISTANCE = builder.comment("额外分支的模拟半径上限，不大于服务器原设置。")
                 .defineInRange("forkSimulationDistance", 4, 2, 12);
+        ISOLATION_MAX_CHUNKS = builder.comment("额外场景区块 holder 总数达到此值时延迟新分离；包括正在生成和卸载的区块。")
+                .defineInRange("maxForkChunkHolders", 4096, 256, 65536);
+        ISOLATION_MAX_ENTITIES = builder.comment("额外场景已加载实体总数的准入预算，不删除或冻结现有实体。")
+                .defineInRange("maxForkEntities", 2048, 64, 65536);
+        ISOLATION_MAX_BLOCK_ENTITIES = builder.comment("额外场景完整区块中方块实体的准入预算。")
+                .defineInRange("maxForkBlockEntities", 1024, 64, 65536);
+        ISOLATION_ADMISSION_MS = builder.comment("完整服务器 tick 的 P95 达到此毫秒值时延迟新分离；至少采集40帧。")
+                .defineInRange("maxAdmissionTickMs", 45d, 5d, 1000d);
         builder.pop();
         SPEC = builder.build();
     }

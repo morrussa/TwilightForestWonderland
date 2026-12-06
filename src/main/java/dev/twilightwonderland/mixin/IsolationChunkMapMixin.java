@@ -43,4 +43,12 @@ public abstract class IsolationChunkMapMixin implements IsolationAccess.Chunks {
         mainThreadExecutor.managedBlock(completion::isDone);
         completion.join();
     }
+    @Override public int[] isolation$loadCounts() {
+        int blockEntities = 0;
+        for (ChunkHolder holder : visibleChunkMap.values()) {
+            var chunk = holder.getFullChunk();
+            if (chunk != null) blockEntities += chunk.getBlockEntities().size();
+        }
+        return new int[]{updatingChunkMap.size() + pendingUnloads.size(), blockEntities};
+    }
 }

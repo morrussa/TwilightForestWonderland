@@ -27,3 +27,8 @@ maxActiveForks = 4
 # 上限不会超过原服务器设置。
 forkViewDistance = 6
 forkSimulationDistance = 4
+# 新分离的负载准入预算；现有场景继续正常模拟。
+maxForkChunkHolders = 4096
+maxForkEntities = 2048
+maxForkBlockEntities = 1024
+maxAdmissionTickMs = 45.0

@@ -88,6 +88,7 @@ public final class IsolationService {
     private final ResetRetryPolicy resetRetries = new ResetRetryPolicy();
     private long lastResetCandidate = Long.MIN_VALUE;
     private boolean stopped;
+    private IsolationLoadBudget.Load load = new IsolationLoadBudget.Load(0, 0, 0, 0, 0, 0);
 
     private IsolationService(MinecraftServer server) throws IOException {
         this(server, Objects.requireNonNull(server.getLevel(TFGenerationSettings.DIMENSION_KEY)));
@@ -156,7 +157,8 @@ public final class IsolationService {
             player.sendSystemMessage(Component.translatable("message.twilight_wonderland.isolation_warning"));
             return true;
         }
-        if (levels.size() >= WonderlandConfig.ISOLATION_MAX_FORKS.get()) {
+        if (levels.size() >= WonderlandConfig.ISOLATION_MAX_FORKS.get() || !canAdmit()) {
+            metrics.count("admission_deferred", 1);
             player.displayClientMessage(Component.translatable("message.twilight_wonderland.isolation_capacity"), true);
             return false;
         }
@@ -280,6 +282,7 @@ public final class IsolationService {
             metrics.record("scene_tick", System.nanoTime() - sceneStarted);
         }
         metrics.record("all_scenes", System.nanoTime() - started);
+        if (now() % 20 == 0) sampleLoad();
         // A recovering server can report no spare time for many ticks. Provide bounded progress
         // without waiting for completion; ticket cleanup is owned by cancel/transfer/logout.
         if (!preparing.isEmpty() && now() % 10 == 0) {
@@ -599,7 +602,25 @@ public final class IsolationService {
         var region = directory.region(area);
         return "region=" + area.x() + "," + area.z() + " epoch=" + region.epoch + " forks=" + region.branches.size()
                 + " retained=" + (region.retainedBranch == null ? "original" : region.retainedBranch)
-                + " pending=" + region.resetPending + " state=" + resetStatus.getOrDefault(area.key(), "active");
+                + " pending=" + region.resetPending + " state=" + resetStatus.getOrDefault(area.key(), "active")
+                + " load=" + load + " can_admit=" + canAdmit();
+    }
+    private void sampleLoad() {
+        int chunks = 0, entities = 0, blockEntities = 0;
+        for (ForkLevel level : levelsSnapshot) {
+            int[] counts = ((IsolationAccess.Chunks) level.getChunkSource().chunkMap).isolation$loadCounts();
+            chunks += counts[0]; blockEntities += counts[1];
+            for (var ignored : level.getAllEntities()) entities++;
+        }
+        var ticks = metrics.summary("full_tick");
+        load = new IsolationLoadBudget.Load(chunks, entities, blockEntities, preparing.size(), ticks.samples(), ticks.p95Ms());
+    }
+    private boolean canAdmit() {
+        var current = new IsolationLoadBudget.Load(load.chunkHolders(), load.entities(), load.blockEntities(),
+                preparing.size(), load.tickSamples(), load.p95Ms());
+        return IsolationLoadBudget.allows(current, new IsolationLoadBudget.Limits(
+                WonderlandConfig.ISOLATION_MAX_CHUNKS.get(), WonderlandConfig.ISOLATION_MAX_ENTITIES.get(),
+                WonderlandConfig.ISOLATION_MAX_BLOCK_ENTITIES.get(), 2, WonderlandConfig.ISOLATION_ADMISSION_MS.get()));
     }
     public void retryReset(IsolationArea area) {
         resetRetries.invalidate(area.key());

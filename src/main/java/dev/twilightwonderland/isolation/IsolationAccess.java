@@ -20,6 +20,7 @@ public final class IsolationAccess {
         void isolation$forget(IsolationArea area);
         java.util.concurrent.Executor isolation$executor();
         void isolation$await(CompletableFuture<?> completion);
+        int[] isolation$loadCounts();
     }
     public interface Entities {
         boolean isolation$busy(IsolationArea area);
