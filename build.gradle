@@ -237,10 +237,17 @@ if (providers.gradleProperty('enableGameTests').isPresent()) {
     sourceSets.main.java.srcDir(providers.gradleProperty('nagaDuelTests').isPresent() ? 'src/nagaDuelGameTest/java'
             : providers.gradleProperty('nagaPressureTests').isPresent() ? 'src/nagaPressureGameTest/java'
             : providers.gradleProperty('nagaTerrainTests').isPresent() ? 'src/nagaTerrainGameTest/java'
+            : providers.gradleProperty('isolationRecoveryTests').isPresent() ? 'src/isolationRecoveryGameTest/java'
+            : providers.gradleProperty('isolationGameTests').isPresent() ? 'src/isolationGameTest/java'
             : providers.gradleProperty('senGameTests').isPresent() ? 'src/senGameTest/java'
             : providers.gradleProperty('nagaGameTests').isPresent() ? 'src/nagaRebuildGameTest/java' : 'src/gameTest/java')
     minecraft.runs.named('gameTestServer') {
         workingDir = layout.projectDirectory.dir(gameTestDirectory)
+        if (providers.gradleProperty('isolationRecoveryTests').isPresent()) {
+            def phase = providers.gradleProperty('isolationRecoveryPhase').getOrElse('verify')
+            if (!(phase in ['prepare', 'verify'])) throw new GradleException('Isolation recovery phase must be prepare or verify')
+            systemProperty 'wonderland.isolationRecoveryPhase', phase
+        }
         if (providers.gradleProperty('nagaDuelTests').isPresent()) {
             def reportName = providers.gradleProperty('nagaDuelReportName').getOrElse('gametest')
             if (!(reportName ==~ /[A-Za-z0-9_-]+/)) throw new GradleException('Invalid Naga duel report name')

@@ -11,5 +11,9 @@
   "tooltip.twilight_wonderland.eat_me": "A little sweetness, a little clarity.",
   "message.twilight_wonderland.sen_changed": "SEN: %s (%s)",
   "death.attack.naga_eruption": "%1$s was struck by a Naga eruption",
-  "death.attack.naga_eruption.player": "%1$s was struck by %2$s's eruption"
+  "death.attack.naga_eruption.player": "%1$s was struck by %2$s's eruption",
+  "message.twilight_wonderland.isolation_warning": "The forest is separating your paths. If different branches both break terrain, trees or buildings, this area will regenerate after everyone leaves. Buildings and stored items will be lost. Grass, looting and hunting do not trigger forgetting.",
+  "message.twilight_wonderland.isolation_marked": "Two scars never met. This forest has been marked for forgetting; it will begin again after you leave.",
+  "message.twilight_wonderland.isolation_capacity": "The mist has not parted yet.",
+  "message.twilight_wonderland.isolation_unavailable": "Cannot separate here: use the Twilight Forest, dismount, and wait for any pending scene preparation or cleanup."
 }

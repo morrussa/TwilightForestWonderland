@@ -1,0 +1,255 @@
+package dev.twilightwonderland;
+
+import com.mojang.authlib.GameProfile;
+import dev.twilightwonderland.combat.naga.NagaAccess;
+import dev.twilightwonderland.isolation.*;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.*;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.*;
+import net.minecraft.network.protocol.game.*;
+import net.minecraft.server.level.*;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.sounds.*;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.*;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.gametest.*;
+import twilightforest.init.TFEntities;
+import twilightforest.world.registration.TFGenerationSettings;
+
+import java.util.*;
+
+@GameTestHolder(TwilightWonderland.MOD_ID)
+@PrefixGameTestTemplate(false)
+public final class IsolationGameTests {
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void realForksKeepCoordinatesButSeparateTerrainEntitiesAndContainers(GameTestHelper helper) throws Exception {
+        IsolationService service = IsolationService.get(helper.getLevel().getServer());
+        ServerLevel root = service.root;
+        IsolationArea area = new IsolationArea(0, 0);
+        UUID id = UUID.randomUUID();
+        var region = service.directory.region(area);
+        region.branches.put(id, false);
+        ForkLevel fork = service.open(area, id, region.epoch);
+        BlockPos at = new BlockPos(40, 220, 40);
+        root.setBlock(at, Blocks.CHEST.defaultBlockState(), 3);
+        ((ChestBlockEntity) root.getBlockEntity(at)).setItem(0, new ItemStack(Items.DIAMOND, 3));
+        helper.assertTrue(fork.getBlockState(at).isAir(), "New fork must start from seed, not copy the first player's chest");
+        fork.setBlock(at, Blocks.CHEST.defaultBlockState(), 3);
+        ((ChestBlockEntity) fork.getBlockEntity(at)).setItem(0, new ItemStack(Items.EMERALD, 7));
+        helper.assertTrue(((ChestBlockEntity) root.getBlockEntity(at)).getItem(0).is(Items.DIAMOND), "Container changes must stay in their real Level");
+        helper.assertTrue(root.dimension() == fork.dimension() && root.getSeed() == fork.getSeed(), "Dimension identity and seed must remain unchanged");
+        BlockPos column = new BlockPos(42, 0, 42);
+        int rootHeight = root.getChunkSource().getGenerator().getBaseHeight(column.getX(), column.getZ(),
+                net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE_WG, root, root.getChunkSource().randomState());
+        int forkHeight = fork.getChunkSource().getGenerator().getBaseHeight(column.getX(), column.getZ(),
+                net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE_WG, fork, fork.getChunkSource().randomState());
+        helper.assertTrue(rootHeight == forkHeight, "Base terrain mismatch: " + rootHeight + " / " + forkHeight);
+        helper.assertTrue(root.getBiome(column.atY(32)).unwrapKey().equals(fork.getBiome(column.atY(32)).unwrapKey()),
+                "Cloned generator must preserve biome identity");
+        ItemEntity item = new ItemEntity(fork, at.getX(), at.getY() + 1, at.getZ(), new ItemStack(Items.APPLE));
+        fork.addFreshEntity(item);
+        helper.assertTrue(!((IsolationAccess.Level) root).isolation$entities().isLoaded(item.getUUID())
+                && ((IsolationAccess.Level) (Object) fork).isolation$entities().isLoaded(item.getUUID()), "Entity indexes must be independent, including unticked sections");
+        var naga = TFEntities.NAGA.get().create(root);
+        naga.moveTo(40, 220, 45);
+        var victim = new FixturePlayer(fork);
+        victim.setPos(40, 220, 44);
+        helper.assertTrue(!((NagaAccess) naga).twilightWonderland$combat().validTarget(victim), "Real Naga hit filtering must reject another branch");
+        fork.removeBlock(at, false);
+        helper.assertTrue(root.getBlockState(at).is(Blocks.CHEST), "Breaking a fork's block must not remove the retained block");
+        fork.setBlock(at, Blocks.GOLD_BLOCK.defaultBlockState(), 3);
+        service.closeFork(fork);
+        ForkLevel reopened = service.open(area, id, region.epoch);
+        helper.assertTrue(reopened.getBlockState(at).is(Blocks.GOLD_BLOCK), "A closed branch must reopen its own saved history");
+        service.closeFork(reopened);
+        root.removeBlock(at, false);
+        region.branches.remove(id);
+        service.directory.save();
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void sameDimensionSoundAndEventsDoNotLeakBetweenScenes(GameTestHelper helper) throws Exception {
+        var service = IsolationService.get(helper.getLevel().getServer());
+        UUID id = UUID.randomUUID();
+        IsolationArea area = new IsolationArea(2, 0);
+        ForkLevel fork = service.open(area, id, 0);
+        FixturePlayer original = new FixturePlayer(service.root);
+        FixturePlayer isolated = new FixturePlayer(fork);
+        original.setPos(1024, 220, 0); isolated.setPos(1024, 220, 0);
+        service.root.addNewPlayer(original);
+        fork.addNewPlayer(isolated);
+        original.packets.clear(); isolated.packets.clear();
+        fork.playSound(null, isolated.blockPosition(), SoundEvents.BELL_BLOCK, SoundSource.BLOCKS, 1, 1);
+        fork.playSeededSound(null, isolated, net.minecraft.core.Holder.direct(SoundEvents.BELL_BLOCK),
+                SoundSource.NEUTRAL, 1, 1, 42L);
+        fork.levelEvent(null, 2001, isolated.blockPosition(), Block.getId(Blocks.STONE.defaultBlockState()));
+        helper.assertTrue(original.packets.stream().noneMatch(p -> p instanceof ClientboundSoundPacket
+                        || p instanceof ClientboundSoundEntityPacket || p instanceof ClientboundLevelEventPacket),
+                "Dimension ID equality must not leak a scene's sound or block event");
+        helper.assertTrue(isolated.packets.stream().anyMatch(p -> p instanceof ClientboundSoundPacket)
+                        && isolated.packets.stream().anyMatch(p -> p instanceof ClientboundSoundEntityPacket)
+                        && isolated.packets.stream().anyMatch(p -> p instanceof ClientboundLevelEventPacket),
+                "The recipient inside the real scene must receive its events");
+        original.packets.clear(); isolated.packets.clear();
+        service.root.playSeededSound(null, original, net.minecraft.core.Holder.direct(SoundEvents.BELL_BLOCK),
+                SoundSource.NEUTRAL, 1, 1, 43L);
+        helper.assertTrue(original.packets.stream().anyMatch(p -> p instanceof ClientboundSoundEntityPacket)
+                        && isolated.packets.stream().noneMatch(p -> p instanceof ClientboundSoundEntityPacket),
+                "Root-world entity sounds must also remain in their own scene");
+        service.root.removePlayerImmediately(original, Entity.RemovalReason.DISCARDED);
+        fork.removePlayerImmediately(isolated, Entity.RemovalReason.DISCARDED);
+        service.closeFork(fork);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void grassIsExemptAndPendingResetWaitsForLoadedChunks(GameTestHelper helper) {
+        var service = IsolationService.get(helper.getLevel().getServer());
+        helper.assertTrue(Blocks.GRASS.defaultBlockState().is(IsolationService.EXEMPT), "Grass should not qualify");
+        helper.assertTrue(!Blocks.OAK_LOG.defaultBlockState().is(IsolationService.EXEMPT), "Tree trunks should qualify");
+        IsolationArea area = new IsolationArea(0, 0);
+        service.root.getChunk(0, 0);
+        var region = service.directory.region(area);
+        region.resetPending = true;
+        helper.assertTrue(!service.tryReset(region), "A loaded retained chunk must block destructive cleanup");
+        helper.assertTrue(region.resetPending, "Deferred cleanup must not clear the pending decision");
+        region.resetPending = false;
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void aRealPlayerTransfersAndOnlySuccessfulMiningCounts(GameTestHelper helper) {
+        var service = IsolationService.get(helper.getLevel().getServer());
+        PlayerFixture player = new PlayerFixture(service.root);
+        BlockPos base = new BlockPos(-1000, 220, 0);
+        service.root.setBlock(base.below(), Blocks.STONE.defaultBlockState(), 3);
+        player.moveTo(base.getX() + .5, base.getY(), base.getZ() + .5, 0, 0);
+        service.root.addNewPlayer(player);
+        player.gameMode.changeGameModeForPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND_PICKAXE));
+        var region = service.directory.region(IsolationArea.at(base));
+        region.retainedBroken = false; region.resetPending = false; region.branches.clear();
+        helper.assertTrue(service.enter(player, false), "Retained history must be admitted without a fork");
+        BlockPos stone = base.offset(1, 0, 0);
+        service.root.setBlock(stone, Blocks.STONE.defaultBlockState(), 3);
+        helper.assertTrue(player.gameMode.destroyBlock(stone), "Fixture must actually mine the block");
+        helper.assertTrue(region.retainedBroken && !region.resetPending, "Successful direct mining must be recorded by the actual Mixin");
+        helper.assertTrue(service.enter(player, true), "A real fork must prepare asynchronously");
+        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(player.serverLevel() instanceof ForkLevel, "Waiting for actual player transfer"))
+                .thenExecute(() -> {
+                    ForkLevel fork = (ForkLevel) player.serverLevel();
+                    helper.assertTrue(player.level().dimension() == service.root.dimension(), "Transfer must keep the public dimension");
+                    helper.assertTrue(player.packets.stream().anyMatch(p -> p instanceof ClientboundCustomPayloadPacket)
+                            && player.packets.stream().anyMatch(p -> p instanceof ClientboundRespawnPacket), "Transfer must send reset and vanilla respawn packets");
+                    BlockPos p = player.blockPosition().offset(1, 0, 0);
+                    fork.setBlock(p, Blocks.GRASS.defaultBlockState(), 3);
+                    player.gameMode.destroyBlock(p);
+                    helper.assertTrue(!region.resetPending, "Grass removal must not trigger a conflict");
+                    fork.setBlock(p, Blocks.STONE.defaultBlockState(), 3);
+                    player.gameMode.destroyBlock(p);
+                    helper.assertTrue(region.resetPending, "Mining in the second history must mark delayed reset");
+                    helper.assertTrue(service.leave(player) && player.serverLevel() == service.root, "Return must restore the retained scene");
+                    service.root.removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
+                    try { service.closeFork(fork); } catch (Exception e) { throw new RuntimeException(e); }
+                    region.resetPending = false; region.retainedBroken = false; region.branches.clear();
+                    service.root.removeBlock(base.below(), false);
+                }).thenSucceed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void resetErasesAllThreeStoresAndRegeneratesWithoutTouchingNeighbors(GameTestHelper helper) throws Exception {
+        var service = IsolationService.get(helper.getLevel().getServer());
+        Set<Integer> used = new HashSet<>();
+        service.directory.regions().forEach(r -> used.add(r.area.x()));
+        int freshArea = 100;
+        while (used.contains(freshArea)) freshArea++;
+        IsolationArea area = new IsolationArea(freshArea, 10);
+        var region = service.directory.region(area);
+        var terrain = ((IsolationAccess.Storage) service.root.getChunkSource().chunkMap).isolation$worker();
+        var entityManager = ((IsolationAccess.Level) service.root).isolation$entities();
+        var entities = ((IsolationAccess.Entities) entityManager).isolation$worker();
+        var poi = ((IsolationAccess.Storage) service.root.getPoiManager()).isolation$worker();
+        var pos = new net.minecraft.world.level.ChunkPos(area.minX() + 4, area.minZ() + 4);
+        var neighbor = new net.minecraft.world.level.ChunkPos(area.maxX() + 1, area.minZ() + 4);
+        CompoundTag marker = new CompoundTag();
+        marker.putString("Marker", "old-history");
+        terrain.store(pos, marker.copy()).join();
+        terrain.store(neighbor, marker.copy()).join();
+        entities.store(pos, marker.copy()).join();
+        poi.store(pos, marker.copy()).join();
+        region.resetPending = true;
+        long epoch = region.epoch;
+        helper.assertTrue(service.tryReset(region), "Unloaded isolated region must reset");
+        helper.assertTrue(region.epoch == epoch + 1 && !region.resetPending, "Reset must advance history only after storage is cleared");
+        helper.assertTrue(terrain.loadAsync(pos).join().isEmpty() && entities.loadAsync(pos).join().isEmpty()
+                && poi.loadAsync(pos).join().isEmpty(), "Old terrain, entities and POI must all be absent");
+        helper.assertTrue(terrain.loadAsync(neighbor).join().orElseThrow().getString("Marker").equals("old-history"), "Outside chunk must survive cleanup");
+        terrain.store(neighbor, null).join();
+        var fresh = service.root.getChunk(pos.x, pos.z);
+        helper.assertTrue(fresh.getStatus() == net.minecraft.world.level.chunk.ChunkStatus.FULL, "Next demand must run real terrain generation");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void aLaterVisitorReceivesTheSoleEditedHistory(GameTestHelper helper) throws Exception {
+        var service = IsolationService.get(helper.getLevel().getServer());
+        IsolationArea area = new IsolationArea(4, -4);
+        var region = service.directory.region(area);
+        region.retainedBranch = null; region.retainedBroken = false; region.resetPending = false; region.branches.clear();
+        UUID id = UUID.randomUUID();
+        region.branches.put(id, false);
+        ForkLevel fork = service.open(area, id, region.epoch);
+        BlockPos marker = new BlockPos(2048, 220, -2048);
+        fork.setBlock(marker, Blocks.DIAMOND_BLOCK.defaultBlockState(), 3);
+        fork.setBlock(marker.below(), Blocks.STONE.defaultBlockState(), 3);
+        fork.setBlock(marker.east().below(), Blocks.STONE.defaultBlockState(), 3);
+        region.broken(id);
+        service.closeFork(fork);
+        region.settle();
+        service.directory.save();
+        PlayerFixture visitor = new PlayerFixture(service.root);
+        visitor.moveTo(marker.getX() + 1.5, marker.getY(), marker.getZ() + .5, 0, 0);
+        service.root.addNewPlayer(visitor);
+        helper.assertTrue(service.enter(visitor, false), "Later visitor must enter the settled scene");
+        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(visitor.serverLevel() instanceof ForkLevel, "Waiting for retained history"))
+                .thenExecute(() -> {
+                    ForkLevel reopened = (ForkLevel) visitor.serverLevel();
+                    helper.assertTrue(reopened.branch.equals(id) && reopened.getBlockState(marker).is(Blocks.DIAMOND_BLOCK),
+                            "Later visitor must see the original saved trace, not a newly regenerated copy");
+                    helper.assertTrue(region.branches.isEmpty() && !region.resetPending, "Sequential visit must not create another fork or reset");
+                    service.leave(visitor);
+                    service.root.removePlayerImmediately(visitor, Entity.RemovalReason.DISCARDED);
+                    try { service.closeFork(reopened); } catch (Exception e) { throw new RuntimeException(e); }
+                }).thenSucceed();
+    }
+
+    private static final class FixturePlayer extends FakePlayer {
+        final List<Packet<?>> packets = new ArrayList<>();
+        FixturePlayer(ServerLevel level) {
+            super(level, new GameProfile(UUID.randomUUID(), "ForkFixture"));
+            connection = new ServerGamePacketListenerImpl(level.getServer(), new Connection(PacketFlow.SERVERBOUND), this) {
+                @Override public void send(Packet<?> packet) { packets.add(packet); }
+            };
+        }
+    }
+    private static final class PlayerFixture extends ServerPlayer {
+        final List<Packet<?>> packets = new ArrayList<>();
+        PlayerFixture(ServerLevel level) {
+            super(level.getServer(), level, new GameProfile(UUID.randomUUID(), "RealForkFixture"));
+            connection = new ServerGamePacketListenerImpl(level.getServer(), new Connection(PacketFlow.SERVERBOUND), this) {
+                @Override public void send(Packet<?> packet) { packets.add(packet); }
+                @Override public void disconnect(net.minecraft.network.chat.Component reason) {}
+            };
+        }
+        @Override public boolean hasDisconnected() { return false; }
+    }
+}

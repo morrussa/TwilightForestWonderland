@@ -12,6 +12,10 @@ public final class WonderlandConfig {
     public static final ForgeConfigSpec.IntValue LOW_SEN_THRESHOLD;
     public static final ForgeConfigSpec.IntValue CHESHIRE_HINT_INTERVAL;
     public static final ForgeConfigSpec.IntValue CHESHIRE_SEARCH_RADIUS;
+    public static final ForgeConfigSpec.BooleanValue ISOLATION_ENABLED;
+    public static final ForgeConfigSpec.IntValue ISOLATION_MAX_FORKS;
+    public static final ForgeConfigSpec.IntValue ISOLATION_VIEW_DISTANCE;
+    public static final ForgeConfigSpec.IntValue ISOLATION_SIMULATION_DISTANCE;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -41,6 +45,20 @@ public final class WonderlandConfig {
                 .defineInRange("cheshireHintInterval", 240, 80, 2400);
         CHESHIRE_SEARCH_RADIUS = builder.comment("猫笑寻找未开启战利品容器的半径（方块）；只查已加载区块。")
                 .defineInRange("cheshireSearchRadius", 32, 8, 64);
+        builder.pop();
+        builder.push("isolation");
+        ISOLATION_ENABLED = builder.comment(
+                        "自动局部分叉。实验功能，默认关闭；管理员命令可在测试存档显式创建分支。",
+                        "同时占用同一区域并失去观察联系会分叉；多条历史的有效破坏导致无人使用后的区域重生。",
+                        "重生会移除区域建筑、容器、实体和相关进度状态；草等豁免方块不计入触发。",
+                        "使用相同暮色维度 ID 的独立 ServerLevel；第三方按维度 ID 缓存状态的模组需要专项验证。")
+                .define("enabled", false);
+        ISOLATION_MAX_FORKS = builder.comment("同时打开的额外分支场景上限；达到上限时推迟分离。")
+                .defineInRange("maxActiveForks", 4, 1, 16);
+        ISOLATION_VIEW_DISTANCE = builder.comment("额外分支的服务端区块发送半径上限，不大于服务器原设置。")
+                .defineInRange("forkViewDistance", 6, 2, 16);
+        ISOLATION_SIMULATION_DISTANCE = builder.comment("额外分支的模拟半径上限，不大于服务器原设置。")
+                .defineInRange("forkSimulationDistance", 4, 2, 12);
         builder.pop();
         SPEC = builder.build();
     }

@@ -11,5 +11,9 @@
   "tooltip.twilight_wonderland.eat_me": "一口甜蜜，找回几分清醒。",
   "message.twilight_wonderland.sen_changed": "SEN：%s（%s）",
   "death.attack.naga_eruption": "%1$s 被娜迦的突起击倒了",
-  "death.attack.naga_eruption.player": "%1$s 被 %2$s 的突起击倒了"
+  "death.attack.naga_eruption.player": "%1$s 被 %2$s 的突起击倒了",
+  "message.twilight_wonderland.isolation_warning": "森林正在分开你们的道路。若不同分支都破坏了土地、树干或建筑，这片区域将在无人使用后重生；建筑与储物也会消失。打草、取物和狩猎不会触发遗忘。",
+  "message.twilight_wonderland.isolation_marked": "两道刻痕没有相遇。这片林地已被遗忘；等你们离开，森林将重新开始。",
+  "message.twilight_wonderland.isolation_capacity": "林间的雾暂时没有散开。",
+  "message.twilight_wonderland.isolation_unavailable": "当前无法分离：需在暮色森林中，离开坐骑，且没有正在准备或清理的场景。"
 }

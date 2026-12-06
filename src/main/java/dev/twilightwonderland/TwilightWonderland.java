@@ -23,5 +23,6 @@ public final class TwilightWonderland {
         SenNetwork.register();
         NagaEntities.ENTITIES.register(context.getModEventBus());
         NagaNetwork.register();
+        dev.twilightwonderland.isolation.IsolationNetwork.register();
     }
 }

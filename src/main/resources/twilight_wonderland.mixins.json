@@ -16,8 +16,22 @@
     "NagaSegmentMixin",
     "EntityNagaImpactMixin",
     "ProjectileUtilNagaMixin",
-    "PlayerNagaReachMixin"
+    "PlayerNagaReachMixin",
+    "IsolationChunkStorageMixin",
+    "IsolationChunkMapMixin",
+    "IsolationEntityStorageMixin",
+    "IsolationEntityManagerMixin",
+    "IsolationSectionStorageMixin",
+    "IsolationStructureCheckMixin",
+    "IsolationServerLevelMixin",
+    "IsolationPlayerBreakMixin",
+    "IsolationMinecraftServerMixin",
+    "IsolationTransferMixin",
+    "IsolationCaveRandomMixin",
+    "IsolationBiomeRandomMixin",
+    "IsolationPoiCacheMixin"
   ],
+  "client": ["IsolationClientRespawnMixin"],
   "injectors": {
     "defaultRequire": 1
   }

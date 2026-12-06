@@ -17,3 +17,13 @@ lowSenThreshold = 30
 cheshireHintInterval = 240
 # 只搜索已加载区块中的未开启战利品容器。
 cheshireSearchRadius = 32
+
+[isolation]
+# 真实局部分叉已接入；自动分离默认关闭，管理员可用命令在测试世界验证。
+# 不同历史都出现有效方块破坏后，区域在完全卸载后重新生成，建筑和储物也会消失。
+enabled = false
+# 同时打开的额外服务端场景上限；不是每个玩家一张常驻森林。
+maxActiveForks = 4
+# 上限不会超过原服务器设置。
+forkViewDistance = 6
+forkSimulationDistance = 4
