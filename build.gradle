@@ -35,6 +35,10 @@ minecraft {
         configureEach {
             workingDir.convention layout.projectDirectory.dir('run')
 
+            // GeckoLib bundles example content (items, entities, blocks and its own creative tab)
+            // that it registers only in dev environments. Disable it for every run config.
+            systemProperty 'geckolib.disable_examples', 'true'
+
             //systemProperty 'forge.logging.markers', 'REGISTRIES'
 
             // Renamer's Mixin support adds the development launch argument.

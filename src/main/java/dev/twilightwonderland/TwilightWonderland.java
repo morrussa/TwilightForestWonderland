@@ -27,6 +27,7 @@ public final class TwilightWonderland {
         context.registerConfig(ModConfig.Type.CLIENT, WonderlandClientConfig.SPEC);
         WonderlandBlocks.BLOCKS.register(context.getModEventBus());
         WonderlandItems.ITEMS.register(context.getModEventBus());
+        WonderlandItems.TABS.register(context.getModEventBus());
         WonderlandParticles.PARTICLES.register(context.getModEventBus());
         SenNetwork.register();
         context.getModEventBus().addListener(WonderlandScale::setup);

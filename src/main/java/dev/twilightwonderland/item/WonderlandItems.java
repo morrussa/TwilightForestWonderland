@@ -2,19 +2,19 @@ package dev.twilightwonderland.item;
 
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.config.WonderlandConfig;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.food.FoodProperties;
-import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
-import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 
-@Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class WonderlandItems {
     public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, TwilightWonderland.MOD_ID);
+    public static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, TwilightWonderland.MOD_ID);
     public static final RegistryObject<Item> DRINK_ME = ITEMS.register("drink_me",
             () -> new SenConsumableItem(new Item.Properties().stacksTo(16), true, WonderlandConfig.DRINK_ME_SEN_CHANGE::get));
     public static final RegistryObject<Item> EAT_ME = ITEMS.register("eat_me",
@@ -25,20 +25,19 @@ public final class WonderlandItems {
     public static final RegistryObject<Item> SEDATIVE_TABLETS = ITEMS.register("sedative_tablets", () -> new SedativeItem(false));
     public static final RegistryObject<Item> MUSHROOM_CHARM = ITEMS.register("mushroom_charm", MushroomCharmItem::new);
 
-    @SubscribeEvent
-    public static void creativeTab(BuildCreativeModeTabContentsEvent event) {
-        if (event.getTabKey().equals(CreativeModeTabs.FOOD_AND_DRINKS)) {
-            event.accept(DRINK_ME);
-            event.accept(EAT_ME);
-            event.accept(SEDATIVE_SYRINGE);
-            event.accept(SEDATIVE_TABLETS);
-        }
-        if (event.getTabKey().equals(CreativeModeTabs.TOOLS_AND_UTILITIES)) {
-            event.accept(RABBIT_CHARM);
-            event.accept(MUSHROOM_CHARM);
-            event.accept(SEDATIVE_SYRINGE);
-        }
-    }
+    public static final RegistryObject<CreativeModeTab> TAB = TABS.register("items",
+            () -> CreativeModeTab.builder()
+                    .title(Component.translatable("itemGroup.twilight_wonderland"))
+                    .icon(() -> new ItemStack(RABBIT_CHARM.get()))
+                    .displayItems((parameters, output) -> {
+                        output.accept(RABBIT_CHARM.get());
+                        output.accept(DRINK_ME.get());
+                        output.accept(EAT_ME.get());
+                        output.accept(SEDATIVE_SYRINGE.get());
+                        output.accept(SEDATIVE_TABLETS.get());
+                        output.accept(MUSHROOM_CHARM.get());
+                    })
+                    .build());
 
     private WonderlandItems() {}
 }
