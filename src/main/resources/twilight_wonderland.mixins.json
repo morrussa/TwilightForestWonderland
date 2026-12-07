@@ -37,7 +37,11 @@
     "LivingEntityWatchMixin",
     "EntityWatchMixin",
     "ItemStackArmorDurabilityMixin",
-    "MobEffectInstanceAccessor"
+    "MobEffectInstanceAccessor",
+    "CuriosEntityManagerMixin",
+    "TransientCraftingContainerAccessor",
+    "CraftingMenuAccessor",
+    "InventoryMenuAccessor"
   ],
   "client": ["IsolationClientRespawnMixin"],
   "injectors": {

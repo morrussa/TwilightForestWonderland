@@ -6,7 +6,6 @@ import dev.twilightwonderland.isolation.ForkLevel;
 import dev.twilightwonderland.isolation.IsolationArea;
 import dev.twilightwonderland.isolation.IsolationDirectory;
 import dev.twilightwonderland.isolation.IsolationService;
-import dev.twilightwonderland.messenger.RabbitMessenger;
 import dev.twilightwonderland.sen.PlayerSen;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -15,21 +14,17 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.SimpleContainer;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.monster.Creeper;
-import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.phys.Vec3;
 import twilightforest.world.registration.TFGenerationSettings;
 
 import javax.annotation.Nullable;
 import java.util.*;
 
 /**
- * Registry and built-in implementations for Wonderland companion tasks.
+ * Registry and built-in implementations for Wonderland companion tasks,
+ * backed by the TouhouLittleMaid-inspired CompanionAI tactical engine.
  */
 public final class CompanionTasks {
     public static final ResourceLocation IDLE_ID = new ResourceLocation(TwilightWonderland.MOD_ID, "idle");
@@ -45,8 +40,10 @@ public final class CompanionTasks {
 
         @Override
         public void tick(WonderlandCompanion companion, ServerPlayer owner) {
-            followOwner(companion, owner, 3.4, 7.5);
-            if (companion.tickCount % 600 == 200 && companion.distanceToSqr(owner) <= 8 * 8) {
+            // Defend owner/self reactively if attacked, otherwise follow owner or anchor
+            CompanionAI.tickCombatTask(companion, owner, false, true);
+            if (companion.tickCount % 600 == 200 && companion.getTarget() == null
+                    && companion.distanceToSqr(owner) <= 8 * 8) {
                 boolean lowSen = PlayerSen.get(owner) <= WonderlandConfig.LOW_SEN_THRESHOLD.get();
                 boolean deepBond = CompanionVessel.record(owner).covenantLevel() >= 3
                         && owner.getRandom().nextBoolean();
@@ -73,26 +70,12 @@ public final class CompanionTasks {
 
         @Override
         public void tick(WonderlandCompanion companion, ServerPlayer owner) {
-            LivingEntity threat = findThreat(companion, owner);
-            if (threat == null) {
-                companion.setTarget(null);
-                followOwner(companion, owner, 3.6, 7.5);
-                return;
-            }
-            if (companion.distanceToSqr(owner) > 22 * 22) {
-                companion.setTarget(null);
-                followOwner(companion, owner, 3.6, 7.5);
-                return;
-            }
-            companion.setTarget(threat);
-            companion.getLookControl().setLookAt(threat, 30.0F, 30.0F);
-            double distSqr = companion.distanceToSqr(threat);
-            companion.setRunning(distSqr > 3.0 * 3.0);
-            if (companion.tickCount % 8 == 0) {
-                companion.getNavigation().moveTo(threat, 1.32D);
-            }
-            if (distSqr <= 2.6 * 2.6 && companion.hasLineOfSight(threat)) {
-                companion.tryStrike(threat);
+            CompanionAI.tickCombatTask(companion, owner, true, true);
+            if (companion.tickCount % 20 == 0 && companion.getTarget() == null
+                    && companion.pickupEnabled()
+                    && WonderlandConfig.COMPANION_PICKUP_ITEMS.get()
+                    && WonderlandConfig.COMPANION_BACKPACK_ENABLED.get()) {
+                sweepNearbyItems(companion, owner);
             }
         }
     });
@@ -103,8 +86,11 @@ public final class CompanionTasks {
 
         @Override
         public void tick(WonderlandCompanion companion, ServerPlayer owner) {
-            followOwner(companion, owner, 3.4, 7.5);
-            if (companion.tickCount % 10 == 0 && WonderlandConfig.COMPANION_PICKUP_ITEMS.get()) {
+            CompanionAI.tickCombatTask(companion, owner, false, true);
+            if (companion.tickCount % 10 == 0
+                    && companion.pickupEnabled()
+                    && WonderlandConfig.COMPANION_PICKUP_ITEMS.get()
+                    && WonderlandConfig.COMPANION_BACKPACK_ENABLED.get()) {
                 sweepNearbyItems(companion, owner);
             }
             if (companion.tickCount % 40 == 0 && WonderlandConfig.COMPANION_ISOLATION_WARNINGS.get()) {
@@ -122,16 +108,22 @@ public final class CompanionTasks {
         public void onActivated(WonderlandCompanion companion, @Nullable ServerPlayer owner) {
             companion.setRunning(false);
             companion.setTarget(null);
+            companion.stopBlockingOrDrawing();
             companion.getNavigation().stop();
         }
 
         @Override
         public void tick(WonderlandCompanion companion, ServerPlayer owner) {
             companion.setRunning(false);
-            companion.setTarget(null);
             companion.getNavigation().stop();
-            if (companion.distanceToSqr(owner) <= 10 * 10) {
-                companion.getLookControl().setLookAt(owner, 25.0F, 25.0F);
+            // In Ranged mode while seated, she can still provide stationary overwatch fire against nearby threats!
+            if (companion.combatStyle() == CompanionCombatStyle.RANGED) {
+                CompanionAI.tickCombatTask(companion, owner, false, false);
+            } else {
+                companion.setTarget(null);
+                if (companion.distanceToSqr(owner) <= 10 * 10) {
+                    companion.getLookControl().setLookAt(owner, 25.0F, 25.0F);
+                }
             }
         }
     });
@@ -176,8 +168,8 @@ public final class CompanionTasks {
         if (distSqr > stopDist * stopDist) {
             boolean catchUp = distSqr > runDist * runDist;
             companion.setRunning(catchUp);
-            if (companion.tickCount % 10 == 0 || companion.getNavigation().isDone()) {
-                companion.getNavigation().moveTo(owner, catchUp ? 1.32D : 0.95D);
+            if (companion.tickCount % 8 == 0 || companion.getNavigation().isDone()) {
+                companion.getNavigation().moveTo(owner, catchUp ? 1.32D : 0.98D);
             }
         } else {
             companion.setRunning(false);
@@ -186,47 +178,15 @@ public final class CompanionTasks {
         }
     }
 
-    @Nullable
-    private static LivingEntity findThreat(WonderlandCompanion companion, ServerPlayer owner) {
-        LivingEntity hurtBy = owner.getLastHurtByMob();
-        if (validThreat(companion, owner, hurtBy) && owner.tickCount - owner.getLastHurtByMobTimestamp() < 160) {
-            return hurtBy;
-        }
-        LivingEntity hurtTarget = owner.getLastHurtMob();
-        if (validThreat(companion, owner, hurtTarget) && owner.tickCount - owner.getLastHurtMobTimestamp() < 160) {
-            return hurtTarget;
-        }
-        List<Mob> candidates = companion.level().getEntitiesOfClass(
-                Mob.class,
-                owner.getBoundingBox().inflate(12.0, 5.0, 12.0),
-                mob -> validThreat(companion, owner, mob) && mob instanceof Enemy
-                        && (mob.getTarget() == owner || mob.getTarget() == companion));
-        candidates.sort(Comparator.comparingDouble(companion::distanceToSqr));
-        return candidates.isEmpty() ? null : candidates.get(0);
-    }
-
-    private static boolean validThreat(WonderlandCompanion companion, ServerPlayer owner, @Nullable LivingEntity entity) {
-        if (entity == null || !entity.isAlive() || entity.isInvulnerable() || entity.level() != companion.level()) {
-            return false;
-        }
-        if (entity == owner || entity == companion || entity instanceof Player
-                || entity instanceof Creeper || entity instanceof WonderlandCompanion
-                || entity instanceof RabbitMessenger) {
-            return false;
-        }
-        return entity.distanceToSqr(owner) <= 16 * 16;
-    }
-
     private static void sweepNearbyItems(WonderlandCompanion companion, ServerPlayer owner) {
         SimpleContainer satchel = CompanionVessel.record(owner).satchel();
         List<ItemEntity> drops = companion.level().getEntitiesOfClass(
                 ItemEntity.class,
-                companion.getBoundingBox().inflate(4.2, 2.0, 4.2),
+                companion.getBoundingBox().inflate(4.5, 2.0, 4.5),
                 item -> item.isAlive() && !item.hasPickUpDelay() && !item.getItem().isEmpty());
         if (drops.isEmpty()) return;
         boolean collectedAny = false;
         for (ItemEntity itemEntity : drops) {
-            // Polite multiplayer check: do not snatch items right at another player's feet
             Player nearestPlayer = companion.level().getNearestPlayer(itemEntity, 3.0);
             if (nearestPlayer != null && !nearestPlayer.getUUID().equals(owner.getUUID())) continue;
 
@@ -263,7 +223,6 @@ public final class CompanionTasks {
         if (record.shouldWarnIsolation(area.key(), resetPending)) {
             CompanionVessel.saveRecord(owner);
             companion.gestureTalk(60);
-            Vec3 pos = companion.position();
             owner.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, 0.65F, resetPending ? 0.75F : 1.15F);
             owner.sendSystemMessage(Component.translatable("entity.twilight_wonderland.alice_companion")
                     .withStyle(ChatFormatting.LIGHT_PURPLE)

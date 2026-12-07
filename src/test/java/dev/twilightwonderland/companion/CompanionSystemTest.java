@@ -45,6 +45,13 @@ class CompanionSystemTest {
                 "/data/twilight_wonderland/recipes/sedative_syringe.json"));
         assertNotNull(CompanionSystemTest.class.getResource(
                 "/data/twilight_wonderland/recipes/mushroom_charm.json"));
+        // White Rabbit's Pocket Watch assets & calibration-locked recipe
+        assertNotNull(CompanionSystemTest.class.getResource(
+                "/assets/twilight_wonderland/textures/item/rabbit_pocket_watch.png"));
+        assertNotNull(CompanionSystemTest.class.getResource(
+                "/assets/twilight_wonderland/models/item/rabbit_pocket_watch.json"));
+        assertNotNull(CompanionSystemTest.class.getResource(
+                "/data/twilight_wonderland/recipes/rabbit_pocket_watch.json"));
 
         try (var reader = new InputStreamReader(Objects.requireNonNull(
                 CompanionSystemTest.class.getResourceAsStream(
@@ -56,6 +63,52 @@ class CompanionSystemTest {
                 assertTrue(anims.has("animation.rabbit_messenger." + clip), "Missing clip: " + clip);
             }
         }
+    }
+
+    @Test
+    void companionStrategiesCombatStylesAndPocketWatchUnlockLogic() {
+        // Focus Small strongly prefers small mobs over bosses
+        double smallScoreInFocusSmall = CompanionAI.scoreTarget(false, 25.0, 20.0F, false, false, false, CompanionTargetStrategy.FOCUS_SMALL);
+        double bossScoreInFocusSmall = CompanionAI.scoreTarget(true, 16.0, 300.0F, true, true, false, CompanionTargetStrategy.FOCUS_SMALL);
+        assertTrue(smallScoreInFocusSmall > bossScoreInFocusSmall, "FOCUS_SMALL must prioritize small mobs over bosses");
+
+        // Focus Boss strongly prefers bosses over small mobs
+        double bossScoreInFocusBoss = CompanionAI.scoreTarget(true, 100.0, 250.0F, false, false, false, CompanionTargetStrategy.FOCUS_BOSS);
+        double smallScoreInFocusBoss = CompanionAI.scoreTarget(false, 4.0, 20.0F, true, false, false, CompanionTargetStrategy.FOCUS_BOSS);
+        assertTrue(bossScoreInFocusBoss > smallScoreInFocusBoss, "FOCUS_BOSS must prioritize bosses over small mobs");
+
+        // Balanced prioritizes immediate attacker on owner over passive distant target
+        double attackerScore = CompanionAI.scoreTarget(false, 36.0, 20.0F, true, false, false, CompanionTargetStrategy.BALANCED);
+        double bystanderScore = CompanionAI.scoreTarget(false, 36.0, 20.0F, false, false, false, CompanionTargetStrategy.BALANCED);
+        assertTrue(attackerScore > bystanderScore);
+
+        // Survival triggers retreat when hurt or facing close boss / crowd
+        assertTrue(CompanionAI.shouldRetreatForSurvival(CompanionTargetStrategy.SURVIVAL, 0.55F, 1, false, 7.0));
+        assertTrue(CompanionAI.shouldRetreatForSurvival(CompanionTargetStrategy.SURVIVAL, 1.0F, 1, true, 5.0));
+        assertFalse(CompanionAI.shouldRetreatForSurvival(CompanionTargetStrategy.SURVIVAL, 0.90F, 1, false, 9.0));
+        assertFalse(CompanionAI.shouldRetreatForSurvival(CompanionTargetStrategy.BALANCED, 0.55F, 1, false, 5.0));
+
+        // Pocket Watch unlock: locked by default, unlocked upon reaching threshold, and stays unlocked if granted even if bond changes
+        CompanionRecord rec = new CompanionRecord();
+        assertEquals(27, CompanionRecord.SATCHEL_SLOTS);
+        assertEquals(CompanionTargetStrategy.BALANCED, rec.targetStrategy());
+        assertEquals(CompanionCombatStyle.MELEE, rec.combatStyle());
+        assertFalse(rec.hasUnlockedPocketWatch(15));
+        rec.addBond(15);
+        assertTrue(rec.hasUnlockedPocketWatch(15));
+        rec.setTeleportWatchGranted(true);
+        rec.setBond(0);
+        assertTrue(rec.hasUnlockedPocketWatch(15), "Once granted, Pocket Watch crafting must remain unlocked");
+
+        // Serialization round-trip preserves strategy, combat style, pickup toggle, and watch unlock
+        rec.setTargetStrategy(CompanionTargetStrategy.FOCUS_BOSS);
+        rec.setCombatStyle(CompanionCombatStyle.RANGED);
+        rec.setPickupEnabled(false);
+        CompanionRecord restored = CompanionRecord.load(rec.save());
+        assertEquals(CompanionTargetStrategy.FOCUS_BOSS, restored.targetStrategy());
+        assertEquals(CompanionCombatStyle.RANGED, restored.combatStyle());
+        assertFalse(restored.pickupEnabled());
+        assertTrue(restored.teleportWatchGranted());
     }
 
     @Test
@@ -235,6 +288,14 @@ class CompanionSystemTest {
         }
         for (int i = 0; i < 6; i++) {
             assertTrue(zh.has("dialogue.twilight_wonderland.future_pollution." + i));
+        }
+        for (CompanionTargetStrategy s : CompanionTargetStrategy.values()) {
+            assertTrue(zh.has(s.translationKey()), "Missing strategy key: " + s.translationKey());
+            assertTrue(zh.has(s.descriptionKey()), "Missing strategy desc: " + s.descriptionKey());
+        }
+        for (CompanionCombatStyle c : CompanionCombatStyle.values()) {
+            assertTrue(zh.has(c.translationKey()), "Missing combat style key: " + c.translationKey());
+            assertTrue(zh.has(c.descriptionKey()), "Missing combat style desc: " + c.descriptionKey());
         }
     }
 

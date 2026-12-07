@@ -8,6 +8,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 
 /**
@@ -16,7 +17,16 @@ import net.minecraft.world.item.ItemStack;
  * progression reversal mask, calibration (bond 0-100), archive mask, and 9-slot satchel.
  */
 public final class CompanionRecord {
-    public static final int SATCHEL_SLOTS = 9;
+    public static final int SATCHEL_SLOTS = 27;
+    public static final int EQUIPMENT_SLOTS = 6;
+    public static final EquipmentSlot[] EQUIPMENT_ORDER = {
+            EquipmentSlot.HEAD,
+            EquipmentSlot.CHEST,
+            EquipmentSlot.LEGS,
+            EquipmentSlot.FEET,
+            EquipmentSlot.MAINHAND,
+            EquipmentSlot.OFFHAND
+    };
     public static final float MAX_HEALTH = 40.0F;
     public static final int MAX_BOND = 100;
     public static final int CALIBRATION_LV1 = 15;
@@ -26,6 +36,10 @@ public final class CompanionRecord {
             new ResourceLocation(TwilightWonderland.MOD_ID, "idle");
 
     private ResourceLocation taskId = DEFAULT_TASK;
+    private CompanionTargetStrategy targetStrategy = CompanionTargetStrategy.BALANCED;
+    private CompanionCombatStyle combatStyle = CompanionCombatStyle.MELEE;
+    private boolean pickupEnabled = true;
+    private boolean teleportWatchGranted;
     private float health = MAX_HEALTH;
     private int rewindTicks;
     private int sedationTicks;
@@ -45,6 +59,8 @@ public final class CompanionRecord {
     private long lastWarnedRegion = Long.MIN_VALUE;
     private boolean lastWarnedResetPending;
     private SimpleContainer satchel;
+    private SimpleContainer equipment;
+    private ListTag curiosInventory = new ListTag();
 
     public ResourceLocation taskId() {
         return taskId;
@@ -52,6 +68,49 @@ public final class CompanionRecord {
 
     public void setTaskId(ResourceLocation id) {
         this.taskId = id == null ? DEFAULT_TASK : id;
+    }
+
+    public CompanionTargetStrategy targetStrategy() {
+        return targetStrategy;
+    }
+
+    public void setTargetStrategy(CompanionTargetStrategy strategy) {
+        this.targetStrategy = strategy == null ? CompanionTargetStrategy.BALANCED : strategy;
+    }
+
+    public CompanionCombatStyle combatStyle() {
+        return combatStyle;
+    }
+
+    public void setCombatStyle(CompanionCombatStyle style) {
+        this.combatStyle = style == null ? CompanionCombatStyle.MELEE : style;
+    }
+
+    public boolean pickupEnabled() {
+        return pickupEnabled;
+    }
+
+    public void setPickupEnabled(boolean enabled) {
+        this.pickupEnabled = enabled;
+    }
+
+    public boolean teleportWatchGranted() {
+        return teleportWatchGranted;
+    }
+
+    public void setTeleportWatchGranted(boolean granted) {
+        this.teleportWatchGranted = granted;
+    }
+
+    public boolean hasUnlockedPocketWatch(int threshold) {
+        return teleportWatchGranted || bond >= Math.max(0, threshold);
+    }
+
+    public static int equipmentSlotIndex(EquipmentSlot slot) {
+        for (int i = 0; i < EQUIPMENT_ORDER.length; i++) {
+            if (EQUIPMENT_ORDER[i] == slot) return i;
+        }
+        return -1;
     }
 
     public float health() {
@@ -298,6 +357,19 @@ public final class CompanionRecord {
         return satchel;
     }
 
+    public SimpleContainer equipment() {
+        if (equipment == null) equipment = new SimpleContainer(EQUIPMENT_SLOTS);
+        return equipment;
+    }
+
+    public ListTag curiosInventory() {
+        return curiosInventory;
+    }
+
+    public void setCuriosInventory(ListTag list) {
+        this.curiosInventory = list == null ? new ListTag() : list.copy();
+    }
+
     public int occupiedSlots() {
         if (satchel == null) return 0;
         int used = 0;
@@ -325,6 +397,10 @@ public final class CompanionRecord {
     public CompoundTag save() {
         CompoundTag tag = new CompoundTag();
         tag.putString("Task", taskId.toString());
+        tag.putString("TargetStrategy", targetStrategy.id());
+        tag.putString("CombatStyle", combatStyle.id());
+        tag.putBoolean("PickupEnabled", pickupEnabled);
+        tag.putBoolean("TeleportWatchGranted", teleportWatchGranted);
         tag.putFloat("Health", health);
         tag.putInt("RewindTicks", rewindTicks);
         tag.putInt("SedationTicks", sedationTicks);
@@ -356,6 +432,22 @@ public final class CompanionRecord {
             }
         }
         tag.put("Satchel", items);
+        ListTag equipItems = new ListTag();
+        if (equipment != null) {
+            for (int i = 0; i < equipment.getContainerSize(); i++) {
+                ItemStack stack = equipment.getItem(i);
+                if (!stack.isEmpty()) {
+                    CompoundTag slotTag = new CompoundTag();
+                    slotTag.putByte("Slot", (byte) i);
+                    stack.save(slotTag);
+                    equipItems.add(slotTag);
+                }
+            }
+        }
+        tag.put("Equipment", equipItems);
+        if (curiosInventory != null && !curiosInventory.isEmpty()) {
+            tag.put("Curios", curiosInventory.copy());
+        }
         return tag;
     }
 
@@ -366,6 +458,16 @@ public final class CompanionRecord {
             ResourceLocation parsed = ResourceLocation.tryParse(tag.getString("Task"));
             if (parsed != null) record.taskId = parsed;
         }
+        if (tag.contains("TargetStrategy", Tag.TAG_STRING)) {
+            record.targetStrategy = CompanionTargetStrategy.byId(tag.getString("TargetStrategy"));
+        }
+        if (tag.contains("CombatStyle", Tag.TAG_STRING)) {
+            record.combatStyle = CompanionCombatStyle.byId(tag.getString("CombatStyle"));
+        }
+        if (tag.contains("PickupEnabled", Tag.TAG_BYTE)) {
+            record.pickupEnabled = tag.getBoolean("PickupEnabled");
+        }
+        record.teleportWatchGranted = tag.getBoolean("TeleportWatchGranted");
         if (tag.contains("Health", Tag.TAG_ANY_NUMERIC)) {
             record.setHealth(tag.getFloat("Health"));
         }
@@ -398,6 +500,20 @@ public final class CompanionRecord {
                     box.setItem(slot, ItemStack.of(slotTag));
                 }
             }
+        }
+        ListTag equipItems = tag.getList("Equipment", Tag.TAG_COMPOUND);
+        if (!equipItems.isEmpty()) {
+            SimpleContainer eq = record.equipment();
+            for (int i = 0; i < equipItems.size(); i++) {
+                CompoundTag slotTag = equipItems.getCompound(i);
+                int slot = slotTag.getByte("Slot") & 255;
+                if (slot < EQUIPMENT_SLOTS) {
+                    eq.setItem(slot, ItemStack.of(slotTag));
+                }
+            }
+        }
+        if (tag.contains("Curios", Tag.TAG_LIST)) {
+            record.curiosInventory = tag.getList("Curios", Tag.TAG_COMPOUND).copy();
         }
         return record;
     }

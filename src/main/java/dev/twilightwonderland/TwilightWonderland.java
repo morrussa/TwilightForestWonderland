@@ -11,7 +11,9 @@ import dev.twilightwonderland.sen.WonderlandParticles;
 import dev.twilightwonderland.combat.naga.NagaEntities;
 import dev.twilightwonderland.combat.naga.NagaNetwork;
 import dev.twilightwonderland.companion.CompanionEntities;
+import dev.twilightwonderland.companion.CompanionMenus;
 import dev.twilightwonderland.companion.CompanionNetwork;
+import dev.twilightwonderland.item.WonderlandRecipes;
 import dev.twilightwonderland.hallucination.HallucinationNetwork;
 import dev.twilightwonderland.messenger.MessengerEntities;
 import dev.twilightwonderland.narrative.WonderlandLootModifiers;
@@ -37,6 +39,8 @@ public final class TwilightWonderland {
         NagaNetwork.register();
         MessengerEntities.ENTITIES.register(context.getModEventBus());
         CompanionEntities.ENTITIES.register(context.getModEventBus());
+        CompanionMenus.MENUS.register(context.getModEventBus());
+        WonderlandRecipes.SERIALIZERS.register(context.getModEventBus());
         CompanionNetwork.register();
         HallucinationNetwork.register();
         WonderlandLootModifiers.LOOT_MODIFIERS.register(context.getModEventBus());

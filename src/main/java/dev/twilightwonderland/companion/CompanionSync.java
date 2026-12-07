@@ -148,6 +148,7 @@ public final class CompanionSync {
         if (newTier > 0) {
             announceCalibrationRankUp(player, companion, newTier);
         }
+        CompanionVessel.checkAndGrantPocketWatch(player, companion);
     }
 
     public static void presentFolio(ServerPlayer player, WonderlandCompanion companion, WonderlandArchiveBooks.Folio folio) {
@@ -180,6 +181,7 @@ public final class CompanionSync {
         if (newTier > 0) {
             announceCalibrationRankUp(player, companion, newTier);
         }
+        CompanionVessel.checkAndGrantPocketWatch(player, companion);
         tryDeliverLateCalibrationHint(player);
     }
 
@@ -398,6 +400,7 @@ public final class CompanionSync {
         if (newTier > 0) {
             announceCalibrationRankUp(player, companion, newTier);
         }
+        CompanionVessel.checkAndGrantPocketWatch(player, companion);
         tryDeliverLateCalibrationHint(player);
         return true;
     }

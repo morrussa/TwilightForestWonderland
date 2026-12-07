@@ -34,6 +34,7 @@ import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import top.theillusivec4.curios.api.CuriosApi;
+import top.theillusivec4.curios.api.event.SlotModifiersUpdatedEvent;
 import top.theillusivec4.curios.api.type.inventory.IDynamicStackHandler;
 
 import javax.annotation.Nullable;
@@ -92,11 +93,15 @@ public final class CompanionVessel {
         if (active != null && active.isAlive()) {
             rec.setHealth(active.getHealth());
             rec.setTaskId(active.currentTask().id());
+            active.saveEquipmentToRecord(rec);
+            active.saveCuriosToRecord(rec);
+            active.syncRecordFlags(rec);
         }
         CompoundTag root = player.getPersistentData().getCompound(TwilightWonderland.MOD_ID);
         root.put(VESSEL_TAG, rec.save());
         player.getPersistentData().put(TwilightWonderland.MOD_ID, root);
         syncAllCharms(player, rec);
+        CompanionNetwork.syncPocketWatchUnlock(player, hasUnlockedPocketWatch(player));
     }
 
     @Nullable
@@ -186,6 +191,8 @@ public final class CompanionVessel {
         }
         rec.setHealth(companion.getHealth());
         rec.setTaskId(companion.currentTask().id());
+        companion.saveEquipmentToRecord(rec);
+        companion.saveCuriosToRecord(rec);
         ACTIVE.remove(player.getUUID(), companion);
         if (!silent) {
             companion.smoke(18);
@@ -221,18 +228,173 @@ public final class CompanionVessel {
         return task;
     }
 
+    public static void setTargetStrategy(ServerPlayer player, CompanionTargetStrategy strategy) {
+        CompanionRecord rec = record(player);
+        rec.setTargetStrategy(strategy);
+        WonderlandCompanion companion = active(player);
+        if (companion != null) {
+            companion.setTargetStrategy(strategy);
+            companion.gestureTalk(25);
+        }
+        saveRecord(player);
+        player.playNotifySound(SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.5F, 1.15F);
+    }
+
+    public static void setCombatStyle(ServerPlayer player, CompanionCombatStyle style) {
+        CompanionRecord rec = record(player);
+        rec.setCombatStyle(style);
+        WonderlandCompanion companion = active(player);
+        if (companion != null) {
+            companion.setCombatStyle(style);
+            companion.gestureTalk(25);
+        }
+        saveRecord(player);
+        player.playNotifySound(SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.5F, 1.25F);
+    }
+
+    public static void setPickupEnabled(ServerPlayer player, boolean enabled) {
+        CompanionRecord rec = record(player);
+        rec.setPickupEnabled(enabled);
+        WonderlandCompanion companion = active(player);
+        if (companion != null) {
+            companion.setPickupEnabled(enabled);
+        }
+        saveRecord(player);
+        player.playNotifySound(SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.45F, enabled ? 1.2F : 0.85F);
+    }
+
+    public static boolean hasUnlockedPocketWatch(ServerPlayer player) {
+        return record(player).hasUnlockedPocketWatch(WonderlandConfig.COMPANION_TELEPORT_WATCH_BOND.get());
+    }
+
+    /**
+     * Checks if the player reached the calibration threshold to receive the White Rabbit's Pocket Watch.
+     * Once granted (or threshold met), crafting a replacement is permanently unlocked even if lost.
+     */
+    public static boolean checkAndGrantPocketWatch(ServerPlayer player, @Nullable WonderlandCompanion companion) {
+        CompanionRecord rec = record(player);
+        int threshold = WonderlandConfig.COMPANION_TELEPORT_WATCH_BOND.get();
+        if (rec.teleportWatchGranted() || rec.bond() < threshold) {
+            return false;
+        }
+        rec.setTeleportWatchGranted(true);
+        saveRecord(player);
+
+        ItemStack watch = new ItemStack(WonderlandItems.RABBIT_POCKET_WATCH.get());
+        if (!player.getInventory().add(watch)) {
+            player.drop(watch, false);
+        }
+        if (companion != null) {
+            companion.gestureTalk(70);
+        }
+        player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.85F, 1.35F);
+        player.sendSystemMessage(Component.translatable("message.twilight_wonderland.pocket_watch_granted")
+                .withStyle(ChatFormatting.GOLD));
+        CompanionSync.sendRabbitLine(player, Component.translatable("dialogue.twilight_wonderland.companion.pocket_watch_gift")
+                .withStyle(ChatFormatting.LIGHT_PURPLE));
+        return true;
+    }
+
+    /**
+     * Active Pocket Watch drag-teleport: teleports (or manifests) the White Rabbit to the chosen spot
+     * and anchors her tactically there for 20 seconds (or permanently in Stay mode).
+     */
+    public static boolean teleportWithWatch(ServerPlayer player, Vec3 requestedTarget) {
+        if (!player.isAlive() || player.isSpectator()) return false;
+        CompanionRecord rec = record(player);
+        if (rec.rewinding() && !player.getAbilities().instabuild) {
+            int totalSec = Math.max(1, (rec.rewindTicks() + 19) / 20);
+            String clock = "%02d:%02d".formatted(totalSec / 60, totalSec % 60);
+            player.displayClientMessage(Component.translatable(
+                    "message.twilight_wonderland.companion_rewinding", clock)
+                    .withStyle(ChatFormatting.DARK_RED), true);
+            return false;
+        }
+        if (!SevenCursesWatch.isEquipped(player) && active(player) == null && !player.getAbilities().instabuild) {
+            player.displayClientMessage(Component.translatable("message.twilight_wonderland.pocket_watch_no_bond")
+                    .withStyle(ChatFormatting.GRAY), true);
+            return false;
+        }
+        if (player.position().distanceToSqr(requestedTarget) > 38.0 * 38.0) {
+            player.displayClientMessage(Component.translatable("message.twilight_wonderland.pocket_watch_too_far")
+                    .withStyle(ChatFormatting.GRAY), true);
+            return false;
+        }
+
+        Optional<Vec3> safeSpot = findSafeSpotNearTarget(player.serverLevel(), requestedTarget);
+        if (safeSpot.isEmpty()) {
+            player.displayClientMessage(Component.translatable("message.twilight_wonderland.companion_no_space")
+                    .withStyle(ChatFormatting.GRAY), true);
+            return false;
+        }
+        Vec3 dest = safeSpot.get();
+        WonderlandCompanion companion = active(player);
+        if (companion == null) {
+            companion = manifest(player, dest);
+            if (companion == null) return false;
+        } else {
+            if (companion.level() != player.serverLevel()) {
+                handleLevelMismatch(player, rec, companion);
+                companion = active(player);
+                if (companion == null) companion = manifest(player, dest);
+                if (companion == null) return false;
+            }
+            if (companion.level() instanceof ServerLevel server) {
+                server.sendParticles(ParticleTypes.REVERSE_PORTAL,
+                        companion.getX(), companion.getY() + 0.9, companion.getZ(),
+                        16, 0.3, 0.45, 0.3, 0.04);
+            }
+            companion.getNavigation().stop();
+            companion.setRunning(false);
+            companion.moveTo(dest.x, dest.y, dest.z, player.getYRot() + 180.0F, 0.0F);
+        }
+
+        if (!companion.seated()) {
+            companion.setTacticalAnchor(dest, 400);
+        }
+        companion.gestureTalk(25);
+        ServerLevel server = player.serverLevel();
+        server.sendParticles(ParticleTypes.END_ROD, dest.x, dest.y + 0.8, dest.z, 18, 0.35, 0.5, 0.35, 0.04);
+        server.sendParticles(ParticleTypes.REVERSE_PORTAL, dest.x, dest.y + 0.6, dest.z, 14, 0.35, 0.4, 0.35, 0.05);
+        server.playSound(null, BlockPos.containing(dest), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.85F, 1.4F);
+        player.playNotifySound(SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 0.45F, 1.45F);
+        player.displayClientMessage(Component.translatable("message.twilight_wonderland.pocket_watch_teleported")
+                .withStyle(ChatFormatting.AQUA), true);
+        return true;
+    }
+
+    public static Optional<Vec3> findSafeSpotNearTarget(ServerLevel level, Vec3 target) {
+        Optional<Vec3> exact = validateSpot(level, target);
+        if (exact.isPresent()) return exact;
+        BlockPos base = BlockPos.containing(target);
+        for (int dy : new int[]{1, -1, 2, -2, 3}) {
+            Optional<Vec3> candidate = validateSpot(level, new Vec3(target.x, base.getY() + dy, target.z));
+            if (candidate.isPresent()) return candidate;
+        }
+        for (Direction dir : Direction.Plane.HORIZONTAL) {
+            BlockPos shifted = base.relative(dir);
+            for (int dy : new int[]{0, 1, -1}) {
+                Optional<Vec3> candidate = validateSpot(level, Vec3.atBottomCenterOf(shifted.offset(0, dy, 0)));
+                if (candidate.isPresent()) return candidate;
+            }
+        }
+        return Optional.empty();
+    }
+
     /**
      * Shatters the watch straight into the "Future Rabbit" mental pollution state (triggered either
      * by the manifested companion taking fatal damage or by Stage VI Revive Armor saving the owner).
      */
     public static void shatterWatchIntoFuture(ServerPlayer owner, boolean fromReviveArmor) {
         WonderlandCompanion existing = active(owner);
+        CompanionRecord rec = record(owner);
         if (existing != null) {
+            existing.saveEquipmentToRecord(rec);
+            existing.saveCuriosToRecord(rec);
             existing.smoke(28);
             ACTIVE.remove(owner.getUUID(), existing);
             existing.discard();
         }
-        CompanionRecord rec = record(owner);
         SevenCursesWatch.restoreFromOneHpMode(owner, rec, !fromReviveArmor);
         int baseCooldown = WonderlandConfig.COMPANION_REWIND_COOLDOWN.get();
         rec.triggerRewind(baseCooldown);
@@ -439,6 +601,7 @@ public final class CompanionVessel {
                 if (newTier > 0) {
                     CompanionSync.announceCalibrationRankUp(player, null, newTier);
                 }
+                checkAndGrantPocketWatch(player, null);
             } else if (player.tickCount % 20 == 0) {
                 syncAllCharms(player, rec);
                 if (SevenCursesWatch.isEquipped(player) && WonderlandConfig.FUTURE_LEAK_ENABLED.get()) {
@@ -487,6 +650,8 @@ public final class CompanionVessel {
     private static void handleLevelMismatch(ServerPlayer player, CompanionRecord rec, WonderlandCompanion oldCompanion) {
         rec.setHealth(oldCompanion.getHealth());
         rec.setTaskId(oldCompanion.currentTask().id());
+        oldCompanion.saveEquipmentToRecord(rec);
+        oldCompanion.saveCuriosToRecord(rec);
         ACTIVE.remove(player.getUUID(), oldCompanion);
         boolean wasInFork = oldCompanion.level() instanceof ForkLevel;
         oldCompanion.discard();
@@ -528,10 +693,41 @@ public final class CompanionVessel {
             CompanionRecord rec = record(player);
             rec.setHealth(companion.getHealth());
             rec.setTaskId(companion.currentTask().id());
+            companion.saveEquipmentToRecord(rec);
+            companion.saveCuriosToRecord(rec);
             saveRecord(player);
             companion.discard();
         }
         CACHE.remove(player.getUUID());
+    }
+
+    @SubscribeEvent
+    public static void login(PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            checkAndGrantPocketWatch(player, active(player));
+            CompanionNetwork.syncPocketWatchUnlock(player, hasUnlockedPocketWatch(player));
+        }
+    }
+
+    @SubscribeEvent
+    public static void respawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            CompanionNetwork.syncPocketWatchUnlock(player, hasUnlockedPocketWatch(player));
+        }
+    }
+
+    @SubscribeEvent
+    public static void onCuriosSlotModifiersUpdated(SlotModifiersUpdatedEvent event) {
+        if (event.getEntity() instanceof WonderlandCompanion companion && !companion.level().isClientSide()) {
+            ServerPlayer owner = companion.resolveOwner();
+            if (owner != null) {
+                companion.saveCuriosToRecord(record(owner));
+                saveRecord(owner);
+                if (owner.containerMenu instanceof CompanionMenu menu && menu.tab() == CompanionMenu.TAB_CURIOS) {
+                    CompanionMenus.openCompanionScreen(owner, companion, CompanionMenu.TAB_CURIOS, menu.curiosPage());
+                }
+            }
+        }
     }
 
     @SubscribeEvent

@@ -378,12 +378,12 @@ public final class CompanionGameTests {
         CompanionVessel.saveRecord(owner);
         helper.assertTrue(CompanionVessel.active(owner) == null, "Rabbit is NOT manifested");
 
-        // Trigger lethal death -> Stage VI Revive Armor must save owner & shatter watch into meltdown!
-        boolean revived = SevenCursesWatch.tryTriggerReviveArmor(owner, level.damageSources().generic());
+        // Trigger lethal death -> Stage VI Phase Revive must save owner & shatter watch into meltdown!
+        boolean revived = SevenCursesWatch.tryTriggerPhaseRevive(owner, level.damageSources().generic());
         helper.assertTrue(revived, "Stage VI reversed must cancel lethal death without rabbit out");
-        helper.assertTrue(owner.getHealth() >= 4.0F, "Revive Armor restores safe survival HP");
-        helper.assertTrue(rec.rewinding(), "Revive Armor shatters watch straight into meltdown pollution");
-        helper.assertTrue(!SevenCursesWatch.tryTriggerReviveArmor(owner, level.damageSources().generic()),
+        helper.assertTrue(owner.getHealth() >= 1.0F && rec.phaseInvulnerable(), "Phase Revive grants survival & invulnerability");
+        helper.assertTrue(rec.rewinding(), "Phase Revive shatters watch straight into meltdown pollution");
+        helper.assertTrue(!SevenCursesWatch.tryTriggerPhaseRevive(owner, level.damageSources().generic()),
                 "Shattered watch cannot revive again while in meltdown");
         rec.clearRewind();
         CompanionVessel.saveRecord(owner);
@@ -402,6 +402,90 @@ public final class CompanionGameTests {
         PlayerScaleSystem.applyScaleAndAttributes(owner, 0);
         helper.assertTrue(Math.abs(PlayerScaleState.getScale(owner) - 1.00F) < 0.01F, "Reset restores 1.00x scale");
 
+        clearPlatform(level, center);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void companionCuriosMirrorStrategiesAndPocketWatchTeleportWork(GameTestHelper helper) {
+        BlockPos center = preparePlatform(helper);
+        ServerLevel level = helper.getLevel();
+        CompanionTestPlayer owner = createPlayer(level, center);
+        owner.setGameMode(GameType.SURVIVAL);
+
+        // 1. Equip watch & manifest companion
+        ItemStack charm = new ItemStack(WonderlandItems.RABBIT_CHARM.get());
+        helper.assertTrue(SevenCursesWatch.tryForceEquip(owner, charm), "Watch equips cleanly");
+        WonderlandCompanion companion = CompanionVessel.manifest(owner, Vec3.atBottomCenterOf(center.above()));
+        helper.assertTrue(companion != null, "Companion manifests cleanly");
+
+        // 2. Verify Curios slots on White Rabbit mirror Player's Curios slots identically
+        var playerSlots = top.theillusivec4.curios.api.CuriosApi.getEntitySlots(owner);
+        var rabbitSlots = top.theillusivec4.curios.api.CuriosApi.getEntitySlots(companion);
+        helper.assertTrue(!playerSlots.isEmpty(), "Player must have registered Curios slots");
+        helper.assertTrue(playerSlots.keySet().equals(rabbitSlots.keySet()),
+                "White Rabbit Curios slots must match Player Curios slots identically");
+
+        // 3. Equip armor + Curio + strategy + combat style, recall, and verify full persistence on re-manifest
+        companion.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new ItemStack(Items.DIAMOND_HELMET));
+        companion.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
+        top.theillusivec4.curios.api.CuriosApi.getCuriosInventory(companion).ifPresent(inv ->
+                inv.getStacksHandler("necklace").ifPresent(h ->
+                        h.getStacks().setStackInSlot(0, new ItemStack(WonderlandItems.MUSHROOM_CHARM.get()))));
+        CompanionVessel.setTargetStrategy(owner, CompanionTargetStrategy.FOCUS_BOSS);
+        CompanionVessel.setCombatStyle(owner, CompanionCombatStyle.RANGED);
+        CompanionVessel.recall(owner, true);
+
+        WonderlandCompanion reloaded = CompanionVessel.manifest(owner, Vec3.atBottomCenterOf(center.above()));
+        helper.assertTrue(reloaded != null, "Companion re-manifests cleanly");
+        helper.assertTrue(reloaded.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD).is(Items.DIAMOND_HELMET),
+                "Equipped helmet persists across recall");
+        helper.assertTrue(reloaded.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND).is(Items.BOW),
+                "Equipped weapon persists across recall");
+        boolean curioPersisted = top.theillusivec4.curios.api.CuriosApi.getCuriosInventory(reloaded)
+                .map(inv -> inv.isEquipped(WonderlandItems.MUSHROOM_CHARM.get()))
+                .orElse(false);
+        helper.assertTrue(curioPersisted, "Equipped Curio persists across recall");
+        helper.assertTrue(reloaded.targetStrategy() == CompanionTargetStrategy.FOCUS_BOSS,
+                "Target strategy persists across recall");
+        helper.assertTrue(reloaded.combatStyle() == CompanionCombatStyle.RANGED,
+                "Combat style persists across recall");
+
+        // 4. Verify Pocket Watch recipe is locked by default, gifted at threshold, and craftable even after losing it
+        var recipeOpt = level.getRecipeManager().byKey(
+                new net.minecraft.resources.ResourceLocation(TwilightWonderland.MOD_ID, "rabbit_pocket_watch"));
+        helper.assertTrue(recipeOpt.isPresent(), "Pocket Watch recipe must be registered");
+        var craftingMenu = new net.minecraft.world.inventory.CraftingMenu(1, owner.getInventory());
+        var craftGrid = new net.minecraft.world.inventory.TransientCraftingContainer(craftingMenu, 3, 3);
+        craftGrid.setItem(1, new ItemStack(Items.GOLD_INGOT));
+        craftGrid.setItem(3, new ItemStack(Items.AMETHYST_SHARD));
+        craftGrid.setItem(4, new ItemStack(Items.CLOCK));
+        craftGrid.setItem(5, new ItemStack(Items.AMETHYST_SHARD));
+        craftGrid.setItem(7, new ItemStack(Items.GOLD_INGOT));
+
+        var recipe = (net.minecraft.world.item.crafting.CraftingRecipe) recipeOpt.get();
+        helper.assertTrue(!recipe.matches(craftGrid, level), "Pocket Watch must NOT be craftable before calibration");
+
+        CompanionRecord rec = CompanionVessel.record(owner);
+        rec.addBond(15);
+        helper.assertTrue(CompanionVessel.checkAndGrantPocketWatch(owner, reloaded),
+                "Reaching calibration threshold must grant the Pocket Watch");
+        boolean hasWatchInInv = owner.getInventory().contains(new ItemStack(WonderlandItems.RABBIT_POCKET_WATCH.get()));
+        helper.assertTrue(hasWatchInInv, "Gifted Pocket Watch must appear in player inventory");
+        // Even after losing the watch, crafting stays unlocked
+        owner.getInventory().clearContent();
+        helper.assertTrue(recipe.matches(craftGrid, level), "Pocket Watch must be craftable once unlocked even if lost");
+
+        // 5. Verify Pocket Watch teleport moves the White Rabbit cleanly and sets tactical anchor
+        Vec3 targetSpot = Vec3.atBottomCenterOf(center.offset(2, 1, 1));
+        helper.assertTrue(CompanionVessel.teleportWithWatch(owner, targetSpot),
+                "Pocket Watch teleport must succeed on valid ground");
+        helper.assertTrue(reloaded.position().distanceTo(targetSpot) < 0.5,
+                "White Rabbit must arrive at the dragged teleport coordinate");
+        helper.assertTrue(reloaded.activeAnchorPos() != null,
+                "Pocket Watch teleport must anchor White Rabbit tactically at destination");
+
+        CompanionVessel.recall(owner, true);
         clearPlatform(level, center);
         helper.succeed();
     }

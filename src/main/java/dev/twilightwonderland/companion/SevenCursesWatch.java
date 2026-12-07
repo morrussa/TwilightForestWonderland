@@ -1001,6 +1001,7 @@ public final class SevenCursesWatch {
         if (highestTier > 0) {
             CompanionSync.announceCalibrationRankUp(player, active, highestTier);
         }
+        CompanionVessel.checkAndGrantPocketWatch(player, active);
         CompanionSync.tryDeliverLateCalibrationHint(player);
     }
 

@@ -7,6 +7,7 @@ import dev.twilightwonderland.narrative.WonderlandArchiveBooks;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
@@ -19,26 +20,32 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
+import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
+import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
+import net.minecraft.world.entity.monster.RangedAttackMob;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.ChestMenu;
-import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ShieldItem;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.pathfinder.BlockPathTypes;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.network.NetworkHooks;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.core.animation.*;
 import software.bernie.geckolib.util.GeckoLibUtil;
+import top.theillusivec4.curios.api.CuriosApi;
 
 import javax.annotation.Nullable;
 import java.lang.ref.WeakReference;
@@ -47,14 +54,25 @@ import java.util.UUID;
 
 /**
  * Manifested Alice White-Rabbit companion bound to a player's Soul-Vessel (Rabbit Charm).
- * Transient in world chunk storage so unloaded chunks or retiring Isolation ForkLevels
- * can never strand, duplicate, or wipe the NPC or her 9-slot satchel.
+ * Supports full equipment, player-identical Curios slots, 27-slot backpack, TouhouLittleMaid-inspired
+ * tactical AI (Focus Small / Focus Boss / Balanced / Survival + Melee / Ranged), and Pocket Watch
+ * drag-teleport tactical anchoring.
  */
-public final class WonderlandCompanion extends PathfinderMob implements GeoEntity {
+public final class WonderlandCompanion extends PathfinderMob implements GeoEntity, RangedAttackMob {
     private static final EntityDataAccessor<Optional<UUID>> OWNER =
             SynchedEntityData.defineId(WonderlandCompanion.class, EntityDataSerializers.OPTIONAL_UUID);
     private static final EntityDataAccessor<String> TASK_ID =
             SynchedEntityData.defineId(WonderlandCompanion.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Byte> TARGET_STRATEGY =
+            SynchedEntityData.defineId(WonderlandCompanion.class, EntityDataSerializers.BYTE);
+    private static final EntityDataAccessor<Byte> COMBAT_STYLE =
+            SynchedEntityData.defineId(WonderlandCompanion.class, EntityDataSerializers.BYTE);
+    private static final EntityDataAccessor<Boolean> PICKUP_ENABLED =
+            SynchedEntityData.defineId(WonderlandCompanion.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Integer> BOND_SYNC =
+            SynchedEntityData.defineId(WonderlandCompanion.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> ARCHIVE_COUNT_SYNC =
+            SynchedEntityData.defineId(WonderlandCompanion.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> RUNNING =
             SynchedEntityData.defineId(WonderlandCompanion.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> TALK_TICKS =
@@ -67,27 +85,44 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
     private final AnimatableInstanceCache animationCache = GeckoLibUtil.createInstanceCache(this);
     private WeakReference<ServerPlayer> cachedOwner = new WeakReference<>(null);
     private int strikeCooldown;
+    private int rangedCooldown;
+    private int eatCooldown;
+    private int defensiveBlinkCooldown;
     private boolean rewound;
+    @Nullable
+    private Vec3 anchorPos;
+    private int anchorTicks;
 
     public WonderlandCompanion(EntityType<? extends WonderlandCompanion> type, Level level) {
         super(type, level);
         setCanPickUpLoot(false);
         setMaxUpStep(1.1F);
         xpReward = 0;
+        if (getNavigation() instanceof GroundPathNavigation nav) {
+            nav.setCanOpenDoors(true);
+            nav.setCanPassDoors(true);
+        }
+        setPathfindingMalus(BlockPathTypes.DANGER_FIRE, 16.0F);
+        setPathfindingMalus(BlockPathTypes.DAMAGE_FIRE, -1.0F);
+        setPathfindingMalus(BlockPathTypes.LAVA, -1.0F);
+        for (EquipmentSlot slot : EquipmentSlot.values()) {
+            setDropChance(slot, 0.0F);
+        }
     }
 
     public static AttributeSupplier.Builder attributes() {
         return createMobAttributes()
                 .add(Attributes.MAX_HEALTH, CompanionRecord.MAX_HEALTH)
                 .add(Attributes.ARMOR, 6.0D)
-                .add(Attributes.MOVEMENT_SPEED, 0.30D)
-                .add(Attributes.FOLLOW_RANGE, 28.0D)
+                .add(Attributes.MOVEMENT_SPEED, 0.31D)
+                .add(Attributes.FOLLOW_RANGE, 32.0D)
                 .add(Attributes.ATTACK_DAMAGE, 6.0D);
     }
 
     @Override
     protected void registerGoals() {
         goalSelector.addGoal(0, new FloatGoal(this));
+        goalSelector.addGoal(1, new OpenDoorGoal(this, true));
     }
 
     @Override
@@ -95,6 +130,11 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
         super.defineSynchedData();
         entityData.define(OWNER, Optional.empty());
         entityData.define(TASK_ID, CompanionRecord.DEFAULT_TASK.toString());
+        entityData.define(TARGET_STRATEGY, (byte) CompanionTargetStrategy.BALANCED.ordinal());
+        entityData.define(COMBAT_STYLE, (byte) CompanionCombatStyle.MELEE.ordinal());
+        entityData.define(PICKUP_ENABLED, true);
+        entityData.define(BOND_SYNC, 0);
+        entityData.define(ARCHIVE_COUNT_SYNC, 0);
         entityData.define(RUNNING, false);
         entityData.define(TALK_TICKS, 0);
         entityData.define(ATTACK_TICKS, 0);
@@ -104,8 +144,56 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
     public void bind(ServerPlayer owner, CompanionRecord record) {
         this.cachedOwner = new WeakReference<>(owner);
         entityData.set(OWNER, Optional.of(owner.getUUID()));
+        syncRecordFlags(record);
+        loadEquipmentFromRecord(record);
+        loadCuriosFromRecord(record);
         applyTask(CompanionTasks.byId(record.taskId()), owner);
-        setHealth(record.health());
+        setHealth(Math.min(record.health(), getMaxHealth()));
+    }
+
+    public void syncRecordFlags(CompanionRecord record) {
+        entityData.set(TARGET_STRATEGY, (byte) record.targetStrategy().ordinal());
+        entityData.set(COMBAT_STYLE, (byte) record.combatStyle().ordinal());
+        entityData.set(PICKUP_ENABLED, record.pickupEnabled());
+        entityData.set(BOND_SYNC, record.bond());
+        entityData.set(ARCHIVE_COUNT_SYNC, record.archiveCount());
+    }
+
+    public void loadEquipmentFromRecord(CompanionRecord record) {
+        boolean enabled = WonderlandConfig.COMPANION_EQUIPMENT_ENABLED.get();
+        SimpleContainer eq = record.equipment();
+        for (int i = 0; i < CompanionRecord.EQUIPMENT_ORDER.length; i++) {
+            EquipmentSlot slot = CompanionRecord.EQUIPMENT_ORDER[i];
+            ItemStack stack = enabled ? eq.getItem(i).copy() : ItemStack.EMPTY;
+            super.setItemSlot(slot, stack);
+        }
+    }
+
+    public void saveEquipmentToRecord(CompanionRecord record) {
+        if (!WonderlandConfig.COMPANION_EQUIPMENT_ENABLED.get()) return;
+        SimpleContainer eq = record.equipment();
+        for (int i = 0; i < CompanionRecord.EQUIPMENT_ORDER.length; i++) {
+            EquipmentSlot slot = CompanionRecord.EQUIPMENT_ORDER[i];
+            eq.setItem(i, getItemBySlot(slot).copy());
+        }
+    }
+
+    public void loadCuriosFromRecord(CompanionRecord record) {
+        CuriosApi.getCuriosInventory(this).ifPresent(handler -> {
+            handler.reset();
+            if (WonderlandConfig.COMPANION_CURIOS_ENABLED.get()) {
+                ListTag saved = record.curiosInventory();
+                if (saved != null && !saved.isEmpty()) {
+                    handler.loadInventory(saved.copy());
+                }
+            }
+        });
+    }
+
+    public void saveCuriosToRecord(CompanionRecord record) {
+        if (!WonderlandConfig.COMPANION_CURIOS_ENABLED.get()) return;
+        CuriosApi.getCuriosInventory(this).ifPresent(handler ->
+                record.setCuriosInventory(handler.saveInventory(false)));
     }
 
     public Optional<UUID> ownerId() {
@@ -133,8 +221,59 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
 
     public void applyTask(CompanionTask task, @Nullable ServerPlayer owner) {
         entityData.set(TASK_ID, task.id().toString());
+        if (task.seated()) {
+            clearTacticalAnchor();
+        }
         refreshDimensions();
         task.onActivated(this, owner);
+    }
+
+    public CompanionTargetStrategy targetStrategy() {
+        return CompanionTargetStrategy.byOrdinal(entityData.get(TARGET_STRATEGY));
+    }
+
+    public void setTargetStrategy(CompanionTargetStrategy strategy) {
+        entityData.set(TARGET_STRATEGY, (byte) strategy.ordinal());
+    }
+
+    public CompanionCombatStyle combatStyle() {
+        return CompanionCombatStyle.byOrdinal(entityData.get(COMBAT_STYLE));
+    }
+
+    public void setCombatStyle(CompanionCombatStyle style) {
+        entityData.set(COMBAT_STYLE, (byte) style.ordinal());
+        stopBlockingOrDrawing();
+    }
+
+    public boolean pickupEnabled() {
+        return entityData.get(PICKUP_ENABLED);
+    }
+
+    public void setPickupEnabled(boolean enabled) {
+        entityData.set(PICKUP_ENABLED, enabled);
+    }
+
+    public int syncedBond() {
+        return entityData.get(BOND_SYNC);
+    }
+
+    public int syncedArchiveCount() {
+        return entityData.get(ARCHIVE_COUNT_SYNC);
+    }
+
+    public void setTacticalAnchor(Vec3 pos, int durationTicks) {
+        this.anchorPos = pos;
+        this.anchorTicks = Math.max(0, durationTicks);
+    }
+
+    public void clearTacticalAnchor() {
+        this.anchorPos = null;
+        this.anchorTicks = 0;
+    }
+
+    @Nullable
+    public Vec3 activeAnchorPos() {
+        return anchorTicks > 0 ? anchorPos : null;
     }
 
     public boolean seated() {
@@ -161,8 +300,35 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
         return entityData.get(ATTACK_TICKS);
     }
 
+    public void triggerAttackAnim() {
+        entityData.set(ATTACK_TICKS, 9);
+    }
+
     public int hurtAnimTicks() {
         return entityData.get(HURT_ANIM_TICKS);
+    }
+
+    public int strikeCooldown() { return strikeCooldown; }
+    public void setStrikeCooldown(int ticks) { this.strikeCooldown = Math.max(0, ticks); }
+
+    public int rangedCooldown() { return rangedCooldown; }
+    public void setRangedCooldown(int ticks) { this.rangedCooldown = Math.max(0, ticks); }
+
+    public int eatCooldown() { return eatCooldown; }
+    public void setEatCooldown(int ticks) { this.eatCooldown = Math.max(0, ticks); }
+
+    public int defensiveBlinkCooldown() { return defensiveBlinkCooldown; }
+    public void setDefensiveBlinkCooldown(int ticks) { this.defensiveBlinkCooldown = Math.max(0, ticks); }
+
+    public void stopBlockingOrDrawing() {
+        if (isUsingItem()) {
+            stopUsingItem();
+        }
+    }
+
+    @Override
+    public void performRangedAttack(LivingEntity target, float velocity) {
+        CompanionAI.tickCombatTask(this, resolveOwner(), true, false);
     }
 
     @Override
@@ -191,49 +357,47 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
         if (attackAnimTicks() > 0) entityData.set(ATTACK_TICKS, attackAnimTicks() - 1);
         if (hurtAnimTicks() > 0) entityData.set(HURT_ANIM_TICKS, hurtAnimTicks() - 1);
         if (strikeCooldown > 0) strikeCooldown--;
+        if (rangedCooldown > 0) rangedCooldown--;
+        if (eatCooldown > 0) eatCooldown--;
+        if (defensiveBlinkCooldown > 0) defensiveBlinkCooldown--;
+        if (anchorTicks > 0) {
+            anchorTicks--;
+            if (anchorTicks == 0) anchorPos = null;
+        }
 
         ServerPlayer owner = resolveOwner();
         if (owner == null || !owner.isAlive()) {
             getNavigation().stop();
             setRunning(false);
+            stopBlockingOrDrawing();
             return;
         }
+        // Release tactical anchor if owner moves far away
+        if (anchorPos != null && owner.position().distanceToSqr(anchorPos) > 36 * 36) {
+            clearTacticalAnchor();
+        }
+
         // Passive out-of-combat regeneration (1 HP every 5 seconds)
         if (tickCount % 100 == 0 && getHealth() < getMaxHealth() && hurtTime == 0) {
             heal(1.0F);
             CompanionVessel.record(owner).setHealth(getHealth());
         }
+        // Periodically sync Curios & equipment durability back to persistent vessel record
+        if (tickCount % 100 == 40) {
+            CompanionRecord rec = CompanionVessel.record(owner);
+            saveEquipmentToRecord(rec);
+            saveCuriosToRecord(rec);
+            syncRecordFlags(rec);
+        }
+
         if (owner.level() == level() && !owner.isSpectator()) {
+            CompanionAI.tickAuxiliarySurvival(this, owner);
             currentTask().tick(this, owner);
         }
     }
 
     public boolean tryStrike(LivingEntity target) {
-        if (strikeCooldown > 0 || target == null || !target.isAlive() || target.level() != level()) {
-            return false;
-        }
-        strikeCooldown = 18;
-        entityData.set(ATTACK_TICKS, 9);
-        boolean hit = doHurtTarget(target);
-        if (hit && level() instanceof ServerLevel server) {
-            ServerPlayer owner = resolveOwner();
-            if (owner != null) {
-                float bonus = 0.0F;
-                if (SevenCursesWatch.isTargetMarkedForCompanion(owner, target)) {
-                    bonus += 3.0F;
-                }
-                if (CompanionVessel.record(owner).syncBoostTicks() > 0) {
-                    bonus += 2.0F;
-                    target.addEffect(new net.minecraft.world.effect.MobEffectInstance(
-                            net.minecraft.world.effect.MobEffects.WITHER, 60, 0));
-                }
-                if (bonus > 0.0F) {
-                    target.hurt(damageSources().mobAttack(this), bonus);
-                }
-            }
-            server.playSound(null, blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, 0.55F, 1.35F);
-        }
-        return hit;
+        return CompanionAI.performMeleeStrike(this, target);
     }
 
     @Override
@@ -274,14 +438,10 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
             return InteractionResult.CONSUME;
         }
 
-        // Default right-click: open her 9-slot Pocket-Watch Satchel
+        // Default right-click: open TouhouLittleMaid-style Companion GUI (equipment, backpack, curios, AI strategy)
         gestureTalk(30);
-        serverPlayer.openMenu(new SimpleMenuProvider(
-                (containerId, inv, p) -> new ChestMenu(
-                        MenuType.GENERIC_9x1, containerId, inv, CompanionVessel.satchel(serverPlayer), 1),
-                Component.translatable("container.twilight_wonderland.companion_satchel")));
+        CompanionMenus.openCompanionScreen(serverPlayer, this, CompanionMenu.defaultTab(), 0);
         serverPlayer.playNotifySound(SoundEvents.BOOK_PAGE_TURN, SoundSource.NEUTRAL, 0.65F, 1.2F);
-        CompanionSync.maybeSendSatchelWhisperHint(serverPlayer);
         return InteractionResult.CONSUME;
     }
 
@@ -306,18 +466,34 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
     @Override
     public boolean hurt(DamageSource source, float amount) {
         if (rewound || isInvulnerableTo(source)) return false;
+
+        // Offhand Shield blocking (TouhouLittleMaid style)
+        float effectiveAmount = amount;
+        if (!level().isClientSide
+                && !source.is(DamageTypeTags.BYPASSES_SHIELD)
+                && isUsingItem()
+                && getUsedItemHand() == InteractionHand.OFF_HAND
+                && getOffhandItem().getItem() instanceof ShieldItem) {
+            effectiveAmount *= 0.35F;
+            getOffhandItem().hurtAndBreak(Math.max(1, Mth.floor(amount / 4.0F)), this,
+                    e -> e.broadcastBreakEvent(InteractionHand.OFF_HAND));
+            level().playSound(null, blockPosition(), SoundEvents.SHIELD_BLOCK, SoundSource.NEUTRAL, 0.8F, 1.1F);
+        }
+
         if (!level().isClientSide && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
-            if (getHealth() - amount <= 0.5F) {
+            if (getHealth() - effectiveAmount <= 0.5F) {
                 triggerZeroHourRewind();
                 return false;
             }
         }
-        boolean damaged = super.hurt(source, amount);
+        boolean damaged = super.hurt(source, effectiveAmount);
         if (damaged && !level().isClientSide) {
             entityData.set(HURT_ANIM_TICKS, 9);
             ServerPlayer owner = resolveOwner();
             if (owner != null) {
-                CompanionVessel.record(owner).setHealth(Math.max(1.0F, getHealth()));
+                CompanionRecord rec = CompanionVessel.record(owner);
+                rec.setHealth(Math.max(1.0F, getHealth()));
+                saveEquipmentToRecord(rec);
             }
         }
         return damaged;

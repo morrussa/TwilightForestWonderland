@@ -41,6 +41,10 @@ __pycache__/
 # Upstream reference checkout (keeps its own Git repository)
 /reference/twilightforest/
 
-# Local research material, not part of the addon
+# Local research material & design markdown docs, not part of public release
 /_bswiki/
+/bswiki/
+/docs/*.md
+/design/**/*.md
 /design/rabbit-messenger/reference/openysm-modern/
+test.mp4

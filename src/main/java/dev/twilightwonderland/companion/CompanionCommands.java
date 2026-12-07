@@ -80,6 +80,7 @@ public final class CompanionCommands {
                                             CompanionRecord rec = CompanionVessel.record(player);
                                             rec.setBond(val);
                                             CompanionVessel.saveRecord(player);
+                                            CompanionVessel.checkAndGrantPocketWatch(player, CompanionVessel.active(player));
                                             status(player);
                                             return 1;
                                         })))

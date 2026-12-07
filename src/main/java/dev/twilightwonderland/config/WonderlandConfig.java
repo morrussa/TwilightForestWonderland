@@ -20,6 +20,10 @@ public final class WonderlandConfig {
     public static final ForgeConfigSpec.BooleanValue COMPANION_ISOLATION_WARNINGS;
     public static final ForgeConfigSpec.BooleanValue FUTURE_LEAK_ENABLED;
     public static final ForgeConfigSpec.BooleanValue COMPANION_CALIBRATION_ENABLED;
+    public static final ForgeConfigSpec.BooleanValue COMPANION_CURIOS_ENABLED;
+    public static final ForgeConfigSpec.BooleanValue COMPANION_EQUIPMENT_ENABLED;
+    public static final ForgeConfigSpec.BooleanValue COMPANION_BACKPACK_ENABLED;
+    public static final ForgeConfigSpec.IntValue COMPANION_TELEPORT_WATCH_BOND;
     public static final ForgeConfigSpec.IntValue SEDATIVE_SYRINGE_DURATION_TICKS;
     public static final ForgeConfigSpec.IntValue SEDATIVE_TABLETS_DURATION_TICKS;
     public static final ForgeConfigSpec.IntValue WATCH_PHASE_INVULNERABILITY_TICKS;
@@ -94,6 +98,18 @@ public final class WonderlandConfig {
         COMPANION_CALIBRATION_ENABLED = builder.comment(
                         "启用白兔的校准度（0–100）互动能力（拧紧发条、听表剥离、看进表盘）。")
                 .define("calibrationEnabled", true);
+        COMPANION_CURIOS_ENABLED = builder.comment(
+                        "允许白兔使用与玩家完全一致的 Curios 饰品槽与饰品效果（默认开启；设为 false 可禁用白兔饰品栏）。")
+                .define("curiosEnabled", true);
+        COMPANION_EQUIPMENT_ENABLED = builder.comment(
+                        "允许白兔在交互界面穿戴护甲与装备主副手物品（默认开启；设为 false 可禁用白兔装备栏）。")
+                .define("equipmentEnabled", true);
+        COMPANION_BACKPACK_ENABLED = builder.comment(
+                        "允许白兔在交互界面使用 27 格随身背包（默认开启；设为 false 可禁用白兔背包）。")
+                .define("backpackEnabled", true);
+        COMPANION_TELEPORT_WATCH_BOND = builder.comment(
+                        "校准度达到此值时自动赠予「白兔怀表」并永久解锁其合成配方（默认 15，对应校准度 Lv.1）。")
+                .defineInRange("teleportWatchCalibrationThreshold", 15, 0, 100);
         SEDATIVE_SYRINGE_DURATION_TICKS = builder.comment(
                         "镇静针（115号注射液）单次压制幻觉与深度污染的持续时间（tick，默认 36000 = 30 分钟）。")
                 .defineInRange("sedativeSyringeDurationTicks", 36000, 200, 144000);

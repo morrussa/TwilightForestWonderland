@@ -3,10 +3,13 @@ package dev.twilightwonderland.client.messenger;
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.client.companion.CompanionKeyHandler;
 import dev.twilightwonderland.client.companion.CompanionRenderer;
+import dev.twilightwonderland.client.companion.CompanionScreen;
 import dev.twilightwonderland.companion.CompanionEntities;
+import dev.twilightwonderland.companion.CompanionMenus;
 import dev.twilightwonderland.item.RabbitCharmItem;
 import dev.twilightwonderland.item.WonderlandItems;
 import dev.twilightwonderland.messenger.MessengerEntities;
+import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.api.distmarker.Dist;
@@ -31,10 +34,13 @@ public final class MessengerClient {
 
     @SubscribeEvent
     public static void clientSetup(FMLClientSetupEvent event) {
-        event.enqueueWork(() -> ItemProperties.register(
-                WonderlandItems.RABBIT_CHARM.get(),
-                new ResourceLocation(TwilightWonderland.MOD_ID, "future"),
-                (stack, level, entity, seed) -> RabbitCharmItem.isFutureState(stack) ? 1.0F : 0.0F));
+        event.enqueueWork(() -> {
+            ItemProperties.register(
+                    WonderlandItems.RABBIT_CHARM.get(),
+                    new ResourceLocation(TwilightWonderland.MOD_ID, "future"),
+                    (stack, level, entity, seed) -> RabbitCharmItem.isFutureState(stack) ? 1.0F : 0.0F);
+            MenuScreens.register(CompanionMenus.COMPANION_MENU.get(), CompanionScreen::new);
+        });
     }
 
     private MessengerClient() {}

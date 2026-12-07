@@ -1,0 +1,18 @@
+{
+  "type": "twilight_wonderland:calibration_shaped",
+  "category": "equipment",
+  "pattern": [
+    " G ",
+    "ACA",
+    " G "
+  ],
+  "key": {
+    "G": { "item": "minecraft:gold_ingot" },
+    "A": { "item": "minecraft:amethyst_shard" },
+    "C": { "item": "minecraft:clock" }
+  },
+  "result": {
+    "item": "twilight_wonderland:rabbit_pocket_watch",
+    "count": 1
+  }
+}
