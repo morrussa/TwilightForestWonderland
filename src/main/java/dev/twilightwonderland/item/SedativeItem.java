@@ -1,5 +1,6 @@
 package dev.twilightwonderland.item;
 
+import dev.twilightwonderland.companion.CompanionRecord;
 import dev.twilightwonderland.companion.CompanionVessel;
 import dev.twilightwonderland.sen.PlayerSen;
 import net.minecraft.ChatFormatting;
@@ -20,15 +21,23 @@ import java.util.List;
 
 /** Both treatments commit on the server only after uninterrupted use. */
 public class SedativeItem extends Item {
+    public static final int TABLET_DOSES = 5;
     private final boolean injection;
 
     public SedativeItem(boolean injection) {
-        super(new Properties().stacksTo(injection ? 8 : 16).rarity(Rarity.UNCOMMON));
+        super(injection
+                ? new Properties().stacksTo(8).rarity(Rarity.UNCOMMON)
+                : new Properties().durability(TABLET_DOSES).setNoRepair().rarity(Rarity.UNCOMMON));
         this.injection = injection;
     }
 
     public boolean isInjection() {
         return injection;
+    }
+
+    @Override
+    public boolean isEnchantable(ItemStack stack) {
+        return false;
     }
 
     @Override
@@ -54,21 +63,56 @@ public class SedativeItem extends Item {
         CompanionVessel.SedationResult result = CompanionVessel.applySedativeSuppression(player, injection);
         boolean suppressed = result != CompanionVessel.SedationResult.CALM_USE;
         PlayerSen.set(player, PlayerSen.get(player) + (injection && !suppressed ? 15 : 10));
-        if (injection && !player.isCreative() && !player.isInvulnerable() && player.getHealth() > 1.0F) {
-            player.setHealth(Math.max(1.0F, player.getHealth() - (suppressed ? 2.0F : 1.0F)));
-            player.hurtMarked = true;
+        if (injection && !player.isCreative() && !player.isInvulnerable()) {
+            applyNonLethalSting(player, suppressed ? 2.0F : 1.0F);
         }
-        if (suppressed) {
-            int seconds = (CompanionVessel.record(player).rewindTicks() + 19) / 20;
+        CompanionRecord rec = CompanionVessel.record(player);
+        if (rec.rewinding()) {
+            int seconds = (rec.rewindTicks() + 19) / 20;
             player.displayClientMessage(Component.translatable("message.twilight_wonderland.medicine_suppressed",
+                    "%02d:%02d".formatted(seconds / 60, seconds % 60)), true);
+        } else if (rec.sedated()) {
+            int seconds = (rec.sedationTicks() + 19) / 20;
+            player.displayClientMessage(Component.translatable("message.twilight_wonderland.medicine_hallucination_suppressed",
                     "%02d:%02d".formatted(seconds / 60, seconds % 60)), true);
         }
         MedicineNetwork.finished(player, suppressed, injection);
         player.getCooldowns().addCooldown(WonderlandItems.SEDATIVE_SYRINGE.get(), 60);
         player.getCooldowns().addCooldown(WonderlandItems.SEDATIVE_TABLETS.get(), 60);
         entity.gameEvent(GameEvent.DRINK);
-        if (!player.getAbilities().instabuild) stack.shrink(1);
+        if (!player.getAbilities().instabuild) {
+            if (injection) {
+                stack.shrink(1);
+            } else {
+                int nextDamage = stack.getDamageValue() + 1;
+                if (nextDamage >= stack.getMaxDamage()) {
+                    stack.shrink(1);
+                } else {
+                    stack.setDamageValue(nextDamage);
+                }
+            }
+        }
         return stack;
+    }
+
+    /** Deducts sting from temporary absorption first, then base health, never dropping base health below 1. */
+    private static void applyNonLethalSting(ServerPlayer player, float sting) {
+        if (sting <= 0.0F) return;
+        float remaining = sting;
+        float absorption = player.getAbsorptionAmount();
+        if (absorption > 0.0F) {
+            float absorbed = Math.min(absorption, remaining);
+            player.setAbsorptionAmount(absorption - absorbed);
+            remaining -= absorbed;
+            CompanionRecord rec = CompanionVessel.record(player);
+            if (rec.watchTempHpPool() > 0.0F) {
+                rec.setWatchTempHpPool(Math.max(0.0F, rec.watchTempHpPool() - absorbed));
+            }
+        }
+        if (remaining > 0.0F && player.getHealth() > 1.0F) {
+            player.setHealth(Math.max(1.0F, player.getHealth() - remaining));
+        }
+        player.hurtMarked = true;
     }
 
     @Override
@@ -76,5 +120,10 @@ public class SedativeItem extends Item {
         String key = injection ? "sedative_syringe" : "sedative_tablets";
         lines.add(Component.translatable("tooltip.twilight_wonderland." + key + ".1").withStyle(ChatFormatting.GRAY));
         lines.add(Component.translatable("tooltip.twilight_wonderland." + key + ".2").withStyle(ChatFormatting.DARK_GRAY));
+        if (!injection) {
+            int remaining = Math.max(0, stack.getMaxDamage() - stack.getDamageValue());
+            lines.add(Component.translatable("tooltip.twilight_wonderland.sedative_tablets.doses",
+                    remaining, stack.getMaxDamage()).withStyle(ChatFormatting.AQUA));
+        }
     }
 }

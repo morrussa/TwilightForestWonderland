@@ -2,6 +2,7 @@ package dev.twilightwonderland.companion;
 
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.config.WonderlandConfig;
+import dev.twilightwonderland.hallucination.HallucinationSystem;
 import dev.twilightwonderland.isolation.ForkLevel;
 import dev.twilightwonderland.item.WonderlandItems;
 import dev.twilightwonderland.messenger.MessengerResources;
@@ -49,7 +50,8 @@ import java.util.UUID;
 public final class CompanionVessel {
     public static final String VESSEL_TAG = "companionVessel";
     public static final String CHARM_MIRROR_TAG = "CompanionMirror";
-    public static final int SEDATION_DURATION_TICKS = 2400; // 2 minutes
+    public static final int SEDATION_DURATION_TICKS = 36000; // 30 minutes (default syringe)
+    public static final int TABLET_SEDATION_DURATION_TICKS = 12000; // 10 minutes (default tablets)
     private static final int POLLUTION_LINE_COUNT = 6;
 
     private static final SoundEvent[] PHANTOM_SOUNDS = {
@@ -231,6 +233,7 @@ public final class CompanionVessel {
             existing.discard();
         }
         CompanionRecord rec = record(owner);
+        SevenCursesWatch.restoreFromOneHpMode(owner, rec, !fromReviveArmor);
         int baseCooldown = WonderlandConfig.COMPANION_REWIND_COOLDOWN.get();
         rec.triggerRewind(baseCooldown);
         saveRecord(owner);
@@ -264,11 +267,17 @@ public final class CompanionVessel {
 
     public static SedationResult applySedativeSuppression(ServerPlayer player, boolean injection) {
         CompanionRecord rec = record(player);
-        if (!rec.rewinding()) {
+        int duration = injection
+                ? WonderlandConfig.SEDATIVE_SYRINGE_DURATION_TICKS.get()
+                : WonderlandConfig.SEDATIVE_TABLETS_DURATION_TICKS.get();
+        boolean hasHallucinations = SevenCursesWatch.isEquipped(player) && rec.reversedCount() > 0;
+        boolean activeIncident = rec.rewinding() || hasHallucinations;
+        boolean shortened = rec.applySedation(duration, injection);
+        saveRecord(player);
+        HallucinationSystem.sync(player, true);
+        if (!activeIncident) {
             return SedationResult.CALM_USE;
         }
-        boolean shortened = rec.applySedation(injection ? SEDATION_DURATION_TICKS : 1200, injection);
-        saveRecord(player);
         return shortened ? SedationResult.SHORTENED_AND_SEDATED : SedationResult.SEDATED_ONLY;
     }
 

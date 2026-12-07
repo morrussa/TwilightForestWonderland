@@ -3,6 +3,7 @@ package dev.twilightwonderland.companion;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.twilightwonderland.hallucination.HallucinationState;
 import dev.twilightwonderland.messenger.MessengerResources;
 import dev.twilightwonderland.narrative.WonderlandArchiveBooks;
 import dev.twilightwonderland.narrative.WonderlandBiomeWhispers;
@@ -78,19 +79,34 @@ class CompanionSystemTest {
         assertEquals(11.0F, SevenCursesWatch.applyRiftPursuit(10.0F, true, false), 1e-4F);
         assertEquals(11.2F, SevenCursesWatch.applyRiftPursuit(10.0F, true, true), 1e-4F);
 
-        // Reversed defense marks (and suspension during meltdown)
-        int glacierBit = SevenCursesWatch.Stage.GLACIER.bit();
-        int ghastBit = SevenCursesWatch.Stage.UR_GHAST.bit();
-        assertEquals(10.0F, SevenCursesWatch.adjustHealing(10.0F, 0, false), 1e-4F);
-        assertEquals(12.0F, SevenCursesWatch.adjustHealing(10.0F, glacierBit, false), 1e-4F);
-        assertEquals(10.0F, SevenCursesWatch.adjustHealing(10.0F, glacierBit, true), 1e-4F);
+        // Reversed watch marks (1-HP + SEN DR, Fall +90%, Potion x2) and meltdown suspension
+        int nagaBit = SevenCursesWatch.Stage.NAGA.bit();
+        int lichBit = SevenCursesWatch.Stage.LICH.bit();
+        assertEquals(0.90F, SevenCursesWatch.senDamageMultiplier(100), 1e-4F);
+        assertEquals(0.70F, SevenCursesWatch.senDamageMultiplier(70), 1e-4F);
+        assertEquals(0.40F, SevenCursesWatch.senDamageMultiplier(40), 1e-4F);
+        assertEquals(0.10F, SevenCursesWatch.senDamageMultiplier(15), 1e-4F);
 
-        assertEquals(7.5F, SevenCursesWatch.adjustElementalOrProjectileDamage(
-                10.0F, ghastBit, false, false, true, false), 1e-4F);
-        assertEquals(4.0F, SevenCursesWatch.adjustElementalOrProjectileDamage(
-                10.0F, ghastBit, false, true, false, true), 1e-4F);
-        assertEquals(10.0F, SevenCursesWatch.adjustElementalOrProjectileDamage(
-                10.0F, ghastBit, true, true, false, true), 1e-4F);
+        assertEquals(1.0F, SevenCursesWatch.adjustIncomingWatchDamage(10.0F, nagaBit, false, 10, false), 1e-4F);
+        assertEquals(19.0F, SevenCursesWatch.adjustIncomingWatchDamage(10.0F, lichBit, false, 10, true), 1e-4F);
+        assertEquals(1.9F, SevenCursesWatch.adjustIncomingWatchDamage(10.0F, nagaBit | lichBit, false, 10, true), 1e-4F);
+        assertEquals(10.0F, SevenCursesWatch.adjustIncomingWatchDamage(10.0F, nagaBit | lichBit, true, 10, true), 1e-4F);
+
+        assertEquals(400, SevenCursesWatch.computeDoubledEffectDuration(200, false, false, false));
+        assertEquals(-1, SevenCursesWatch.computeDoubledEffectDuration(-1, true, false, false));
+        assertEquals(1, SevenCursesWatch.computeDoubledEffectDuration(1, false, true, false));
+        assertEquals(200, SevenCursesWatch.computeDoubledEffectDuration(200, false, false, true));
+
+        // Hallucinations escalate per reversed stage, persist at SEN=100, and are suppressed only by sedation
+        assertEquals(0, HallucinationState.computeEffectiveTier(true, 0, false, false, true));
+        assertEquals(2, HallucinationState.computeEffectiveTier(true, nagaBit | lichBit, false, false, true));
+        assertEquals(6, HallucinationState.computeEffectiveTier(true, nagaBit, true, false, true));
+        assertEquals(0, HallucinationState.computeEffectiveTier(true, 0x3F, false, true, true));
+        assertTrue(HallucinationState.computeSeverity(2, 100, 1.0F) > 0.30F);
+        assertTrue(HallucinationState.computeSeverity(2, 0, 1.0F) > HallucinationState.computeSeverity(2, 100, 1.0F));
+        assertFalse(HallucinationState.shouldDesyncHostiles(4, false, 5));
+        assertTrue(HallucinationState.shouldDesyncHostiles(5, false, 5));
+        assertTrue(HallucinationState.shouldDesyncHostiles(2, true, 5));
 
         // Future Rabbit meltdown + syringe temporary sedation (shortens once by 40%, never disables pollution)
         CompanionRecord record = new CompanionRecord();
@@ -99,13 +115,23 @@ class CompanionSystemTest {
         assertTrue(record.rewindSurvivedClean());
         assertFalse(record.sedated());
 
-        assertTrue(record.applySedation(2400), "First syringe shortens meltdown by 40%");
+        assertTrue(record.applySedation(36000), "First syringe shortens meltdown by 40%");
         assertEquals(7200, record.rewindTicks());
-        assertEquals(2400, record.sedationTicks());
+        assertEquals(36000, record.sedationTicks());
         assertTrue(record.sedated());
+        assertTrue(record.strongSedation());
 
-        assertFalse(record.applySedation(2400), "Second syringe in same meltdown only refreshes sedation");
+        assertFalse(record.applySedation(36000), "Second syringe in same meltdown only refreshes sedation");
         assertEquals(7200, record.rewindTicks());
+
+        // Late-game calibration = affection one-time hint eligibility
+        CompanionRecord hintRec = new CompanionRecord();
+        hintRec.setBond(80);
+        assertFalse(CompanionSync.isEligibleForLateCalibrationHint(hintRec));
+        hintRec.setProgressMask(0b001111); // 4 stages reversed
+        assertTrue(CompanionSync.isEligibleForLateCalibrationHint(hintRec));
+        hintRec.markCalibrationHintShown();
+        assertFalse(CompanionSync.isEligibleForLateCalibrationHint(hintRec));
     }
 
     @Test

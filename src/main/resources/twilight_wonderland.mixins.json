@@ -33,7 +33,11 @@
     "IsolationTransferMixin",
     "IsolationCaveRandomMixin",
     "IsolationBiomeRandomMixin",
-    "IsolationPoiCacheMixin"
+    "IsolationPoiCacheMixin",
+    "LivingEntityWatchMixin",
+    "EntityWatchMixin",
+    "ItemStackArmorDurabilityMixin",
+    "MobEffectInstanceAccessor"
   ],
   "client": ["IsolationClientRespawnMixin"],
   "injectors": {

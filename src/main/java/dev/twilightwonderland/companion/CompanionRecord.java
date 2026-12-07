@@ -29,6 +29,8 @@ public final class CompanionRecord {
     private float health = MAX_HEALTH;
     private int rewindTicks;
     private int sedationTicks;
+    private boolean strongSedation;
+    private int phaseInvulnTicks;
     private boolean rewindSuppressedOnce;
     private boolean rewindSurvivedClean;
     private int syncBoostTicks;
@@ -37,6 +39,9 @@ public final class CompanionRecord {
     private int bond;
     private int archiveMask;
     private boolean futureIncidentSeen;
+    private boolean calibrationHintShown;
+    private boolean oneHpInitialized;
+    private float watchTempHpPool;
     private long lastWarnedRegion = Long.MIN_VALUE;
     private boolean lastWarnedResetPending;
     private SimpleContainer satchel;
@@ -73,6 +78,50 @@ public final class CompanionRecord {
         return sedationTicks > 0;
     }
 
+    public boolean strongSedation() {
+        return sedationTicks > 0 && strongSedation;
+    }
+
+    public int phaseInvulnTicks() {
+        return phaseInvulnTicks;
+    }
+
+    public boolean phaseInvulnerable() {
+        return phaseInvulnTicks > 0;
+    }
+
+    public void startPhaseInvulnerability(int ticks) {
+        this.phaseInvulnTicks = Math.max(this.phaseInvulnTicks, Math.max(0, ticks));
+    }
+
+    public boolean calibrationHintShown() {
+        return calibrationHintShown;
+    }
+
+    public void markCalibrationHintShown() {
+        this.calibrationHintShown = true;
+    }
+
+    public boolean oneHpInitialized() {
+        return oneHpInitialized;
+    }
+
+    public void setOneHpInitialized(boolean initialized) {
+        this.oneHpInitialized = initialized;
+    }
+
+    public float watchTempHpPool() {
+        return watchTempHpPool;
+    }
+
+    public void setWatchTempHpPool(float value) {
+        this.watchTempHpPool = Math.max(0.0F, value);
+    }
+
+    public int reversedCount() {
+        return Integer.bitCount(progressMask);
+    }
+
     public boolean rewindSuppressedOnce() {
         return rewindSuppressedOnce;
     }
@@ -92,6 +141,7 @@ public final class CompanionRecord {
     public void triggerRewind(int cooldownTicks) {
         this.rewindTicks = Math.max(20, cooldownTicks);
         this.sedationTicks = 0;
+        this.strongSedation = false;
         this.rewindSuppressedOnce = false;
         this.rewindSurvivedClean = true;
         this.syncBoostTicks = 0;
@@ -101,24 +151,31 @@ public final class CompanionRecord {
     }
 
     /**
-     * Applies temporary chemical suppression during meltdown: cuts remaining time by 40% once
-     * per meltdown and grants 2 minutes of deep-pollution sedation.
+     * Applies chemical sedation (always suppresses hallucinations for sedationDurationTicks; during
+     * an active meltdown, an injection also cuts remaining meltdown time by 40% once).
      *
-     * @return true if this call also shortened the remaining meltdown timer.
+     * @return true if this call shortened an active meltdown timer.
      */
     public boolean applySedation(int sedationDurationTicks) {
         return applySedation(sedationDurationTicks, true);
     }
 
-    public boolean applySedation(int sedationDurationTicks, boolean shortenIncident) {
-        if (!rewinding()) return false;
+    public boolean applySedation(int sedationDurationTicks, boolean injection) {
         boolean shortened = false;
-        if (shortenIncident && !rewindSuppressedOnce) {
+        if (rewinding() && injection && !rewindSuppressedOnce) {
             rewindTicks = Math.min(rewindTicks, Math.max(100, (int) Math.ceil(rewindTicks * 0.60)));
             rewindSuppressedOnce = true;
             shortened = true;
         }
-        sedationTicks = Math.max(sedationTicks, Math.max(0, sedationDurationTicks));
+        int clamped = Math.max(0, sedationDurationTicks);
+        if (clamped > 0) {
+            if (injection) {
+                strongSedation = true;
+            } else if (sedationTicks <= 0) {
+                strongSedation = false;
+            }
+            sedationTicks = Math.max(sedationTicks, clamped);
+        }
         return shortened;
     }
 
@@ -128,9 +185,15 @@ public final class CompanionRecord {
         }
     }
 
-    /** Ticks auxiliary timers (sedation & Lv.3 deep-sync boost). */
+    /** Ticks auxiliary timers (sedation, phase invulnerability & Lv.3 deep-sync boost). */
     public void tickAuxiliary() {
-        if (sedationTicks > 0) sedationTicks--;
+        if (sedationTicks > 0) {
+            sedationTicks--;
+            if (sedationTicks == 0) {
+                strongSedation = false;
+            }
+        }
+        if (phaseInvulnTicks > 0) phaseInvulnTicks--;
         if (syncBoostTicks > 0) syncBoostTicks--;
     }
 
@@ -140,7 +203,6 @@ public final class CompanionRecord {
         rewindTicks--;
         if (rewindTicks == 0) {
             health = MAX_HEALTH;
-            sedationTicks = 0;
             rewindSuppressedOnce = false;
             return true;
         }
@@ -149,7 +211,6 @@ public final class CompanionRecord {
 
     public void clearRewind() {
         this.rewindTicks = 0;
-        this.sedationTicks = 0;
         this.rewindSuppressedOnce = false;
         this.rewindSurvivedClean = false;
     }
@@ -267,6 +328,8 @@ public final class CompanionRecord {
         tag.putFloat("Health", health);
         tag.putInt("RewindTicks", rewindTicks);
         tag.putInt("SedationTicks", sedationTicks);
+        tag.putBoolean("StrongSedation", strongSedation);
+        tag.putInt("PhaseInvulnTicks", phaseInvulnTicks);
         tag.putBoolean("RewindSuppressed", rewindSuppressedOnce);
         tag.putBoolean("RewindClean", rewindSurvivedClean);
         tag.putInt("SyncBoostTicks", syncBoostTicks);
@@ -275,6 +338,9 @@ public final class CompanionRecord {
         tag.putInt("Bond", bond);
         tag.putInt("ArchiveMask", archiveMask);
         tag.putBoolean("FutureSeen", futureIncidentSeen);
+        tag.putBoolean("CalHintShown", calibrationHintShown);
+        tag.putBoolean("OneHpInit", oneHpInitialized);
+        tag.putFloat("WatchTempHp", watchTempHpPool);
         tag.putLong("LastWarnedRegion", lastWarnedRegion);
         tag.putBoolean("LastWarnedReset", lastWarnedResetPending);
         ListTag items = new ListTag();
@@ -305,6 +371,8 @@ public final class CompanionRecord {
         }
         record.rewindTicks = Math.max(0, tag.getInt("RewindTicks"));
         record.sedationTicks = Math.max(0, tag.getInt("SedationTicks"));
+        record.strongSedation = tag.getBoolean("StrongSedation");
+        record.phaseInvulnTicks = Math.max(0, tag.getInt("PhaseInvulnTicks"));
         record.rewindSuppressedOnce = tag.getBoolean("RewindSuppressed");
         record.rewindSurvivedClean = tag.getBoolean("RewindClean");
         record.syncBoostTicks = Math.max(0, tag.getInt("SyncBoostTicks"));
@@ -313,6 +381,9 @@ public final class CompanionRecord {
         record.setBond(tag.getInt("Bond"));
         record.archiveMask = tag.getInt("ArchiveMask") & WonderlandArchiveBooks.ALL_FOLIOS_MASK;
         record.futureIncidentSeen = tag.getBoolean("FutureSeen");
+        record.calibrationHintShown = tag.getBoolean("CalHintShown");
+        record.oneHpInitialized = tag.getBoolean("OneHpInit");
+        record.watchTempHpPool = Math.max(0.0F, tag.getFloat("WatchTempHp"));
         if (tag.contains("LastWarnedRegion", Tag.TAG_LONG)) {
             record.lastWarnedRegion = tag.getLong("LastWarnedRegion");
         }

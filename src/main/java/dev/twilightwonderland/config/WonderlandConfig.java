@@ -20,6 +20,16 @@ public final class WonderlandConfig {
     public static final ForgeConfigSpec.BooleanValue COMPANION_ISOLATION_WARNINGS;
     public static final ForgeConfigSpec.BooleanValue FUTURE_LEAK_ENABLED;
     public static final ForgeConfigSpec.BooleanValue COMPANION_CALIBRATION_ENABLED;
+    public static final ForgeConfigSpec.IntValue SEDATIVE_SYRINGE_DURATION_TICKS;
+    public static final ForgeConfigSpec.IntValue SEDATIVE_TABLETS_DURATION_TICKS;
+    public static final ForgeConfigSpec.IntValue WATCH_PHASE_INVULNERABILITY_TICKS;
+    public static final ForgeConfigSpec.BooleanValue HALLUCINATIONS_ENABLED;
+    public static final ForgeConfigSpec.BooleanValue HALLUCINATION_ENTITY_DESYNC;
+    public static final ForgeConfigSpec.BooleanValue HALLUCINATION_BLOOD_DECALS;
+    public static final ForgeConfigSpec.BooleanValue HALLUCINATION_SENSORY_DISTORTION;
+    public static final ForgeConfigSpec.BooleanValue HALLUCINATION_FOOD_AVERSION;
+    public static final ForgeConfigSpec.IntValue HALLUCINATION_HOSTILE_DESYNC_MIN_STAGE;
+    public static final ForgeConfigSpec.DoubleValue HALLUCINATION_INTENSITY;
     public static final ForgeConfigSpec.IntValue MUSHROOM_SCALE_DURATION;
     public static final ForgeConfigSpec.IntValue MUSHROOM_SCALE_COOLDOWN;
     public static final ForgeConfigSpec.BooleanValue NARRATIVE_BIOME_WHISPERS;
@@ -84,10 +94,42 @@ public final class WonderlandConfig {
         COMPANION_CALIBRATION_ENABLED = builder.comment(
                         "启用白兔的校准度（0–100）互动能力（拧紧发条、听表剥离、看进表盘）。")
                 .define("calibrationEnabled", true);
+        SEDATIVE_SYRINGE_DURATION_TICKS = builder.comment(
+                        "镇静针（115号注射液）单次压制幻觉与深度污染的持续时间（tick，默认 36000 = 30 分钟）。")
+                .defineInRange("sedativeSyringeDurationTicks", 36000, 200, 144000);
+        SEDATIVE_TABLETS_DURATION_TICKS = builder.comment(
+                        "镇静片（115号口服片）单次服药压制幻觉与深度污染的持续时间（tick，默认 12000 = 10 分钟）。")
+                .defineInRange("sedativeTabletsDurationTicks", 12000, 200, 72000);
+        WATCH_PHASE_INVULNERABILITY_TICKS = builder.comment(
+                        "六阶反转「零点虚化」触发后的高优先级无敌虚化时长（tick，默认 200 = 10 秒）。")
+                .defineInRange("watchPhaseInvulnerabilityTicks", 200, 20, 1200);
         MUSHROOM_SCALE_DURATION = builder.comment("双色蘑菇坠单次变大/变小的持续时间（tick，默认 600 = 30 秒）。")
                 .defineInRange("mushroomScaleDurationTicks", 600, 100, 6000);
         MUSHROOM_SCALE_COOLDOWN = builder.comment("双色蘑菇坠变大/变小结束后的基础冷却时间（tick，默认 900 = 45 秒；二档延长 33%）。")
                 .defineInRange("mushroomScaleCooldownTicks", 900, 40, 12000);
+        builder.pop();
+        builder.push("hallucinations");
+        HALLUCINATIONS_ENABLED = builder.comment(
+                        "怀表反转后的「幻觉」负面总开关；每反转 1 阶逐步加重，只能通过镇静针/镇静片压制。")
+                .define("enabled", true);
+        HALLUCINATION_ENTITY_DESYNC = builder.comment(
+                        "模块 A：实体相位错位、被动动物反关节凝视与远处静立幻影（高阶会影响实战中的敌对生物）。")
+                .define("entityDesyncEnabled", true);
+        HALLUCINATION_BLOOD_DECALS = builder.comment(
+                        "模块 B：回身地面渗血与反向湿血脚印（纯客户端贴地网格，仅本人可见，兼容光影）。")
+                .define("bloodDecalsEnabled", true);
+        HALLUCINATION_SENSORY_DISTORTION = builder.comment(
+                        "模块 C：高兼容失焦闷堵感、血条/Tooltip 认知污化与贴耳延迟脚步幻听。")
+                .define("sensoryDistortionEnabled", true);
+        HALLUCINATION_FOOD_AVERSION = builder.comment(
+                        "模块 D：重度幻觉下进食普通食物时的生理排斥（反胃音效、短反胃摇晃与饱食折损）。")
+                .define("foodAversionEnabled", true);
+        HALLUCINATION_HOSTILE_DESYNC_MIN_STAGE = builder.comment(
+                        "敌对生物开始参与实战相位错位的最低反转阶数（1–6，默认 5；失控期无视此阈值直接触发）。")
+                .defineInRange("hostileDesyncMinStage", 5, 1, 6);
+        HALLUCINATION_INTENSITY = builder.comment(
+                        "幻觉整体频率与视觉强度倍率（0.0–2.0，默认 1.0）。")
+                .defineInRange("intensity", 1.0D, 0.0D, 2.0D);
         builder.pop();
         builder.push("narrative");
         NARRATIVE_BIOME_WHISPERS = builder.comment(

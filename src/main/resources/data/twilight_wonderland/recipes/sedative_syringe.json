@@ -3,14 +3,15 @@
   "category": "misc",
   "pattern": [
     "  I",
-    " A ",
-    "BS "
+    "GE ",
+    "BM "
   ],
   "key": {
     "I": { "item": "minecraft:iron_nugget" },
-    "A": { "item": "minecraft:amethyst_shard" },
-    "B": { "item": "minecraft:glass_bottle" },
-    "S": { "item": "minecraft:sugar" }
+    "G": { "item": "minecraft:glow_ink_sac" },
+    "E": { "item": "minecraft:fermented_spider_eye" },
+    "B": { "item": "twilight_wonderland:drink_me" },
+    "M": { "item": "minecraft:moss_block" }
   },
-  "result": { "item": "twilight_wonderland:sedative_syringe", "count": 2 }
+  "result": { "item": "twilight_wonderland:sedative_syringe", "count": 1 }
 }

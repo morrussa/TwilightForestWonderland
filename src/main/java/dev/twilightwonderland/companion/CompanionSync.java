@@ -180,6 +180,7 @@ public final class CompanionSync {
         if (newTier > 0) {
             announceCalibrationRankUp(player, companion, newTier);
         }
+        tryDeliverLateCalibrationHint(player);
     }
 
     public static void announceCalibrationRankUp(ServerPlayer player, @Nullable WonderlandCompanion companion, int tier) {
@@ -273,6 +274,7 @@ public final class CompanionSync {
         }
 
         player.sendSystemMessage(Component.literal("  ").append(loreBtn).append(Component.literal("    ")).append(calBtn));
+        tryDeliverLateCalibrationHint(player);
     }
 
     public static boolean askWonderlandLore(ServerPlayer player) {
@@ -396,6 +398,26 @@ public final class CompanionSync {
         if (newTier > 0) {
             announceCalibrationRankUp(player, companion, newTier);
         }
+        tryDeliverLateCalibrationHint(player);
+        return true;
+    }
+
+    /**
+     * One-time late-game offhand slip hinting that "Calibration" was originally labeled "Affection".
+     */
+    public static boolean isEligibleForLateCalibrationHint(CompanionRecord rec) {
+        if (rec == null || rec.calibrationHintShown() || rec.rewinding()) return false;
+        if (rec.covenantLevel() < 3) return false;
+        return rec.reversedCount() >= 4 || rec.archiveCount() >= 5;
+    }
+
+    public static boolean tryDeliverLateCalibrationHint(ServerPlayer player) {
+        CompanionRecord rec = CompanionVessel.record(player);
+        if (!isEligibleForLateCalibrationHint(rec)) return false;
+        rec.markCalibrationHintShown();
+        CompanionVessel.saveRecord(player);
+        sendRabbitLine(player, Component.translatable("dialogue.twilight_wonderland.companion.calibration_affection_hint")
+                .withStyle(ChatFormatting.GRAY));
         return true;
     }
 

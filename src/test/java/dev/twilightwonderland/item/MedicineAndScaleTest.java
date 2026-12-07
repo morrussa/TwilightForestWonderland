@@ -30,6 +30,11 @@ class MedicineAndScaleTest {
                 "/assets/twilight_wonderland/models/item/medicine/tablet.json",
                 "/assets/twilight_wonderland/textures/item/sedative_syringe.png",
                 "/assets/twilight_wonderland/textures/item/sedative_tablets.png",
+                "/assets/twilight_wonderland/textures/hallucination/blood_drag.png",
+                "/assets/twilight_wonderland/textures/hallucination/mirage_silhouette.png",
+                "/assets/twilight_wonderland/textures/hallucination/reverse_footprint_left.png",
+                "/assets/twilight_wonderland/textures/hallucination/reverse_footprint_right.png",
+                "/assets/twilight_wonderland/textures/hallucination/vein_vignette.png",
                 "/data/twilight_wonderland/recipes/sedative_syringe.json",
                 "/data/twilight_wonderland/recipes/sedative_tablets.json")) {
             assertNotNull(MedicineAndScaleTest.class.getResource(path), "Missing packaged medicine asset: " + path);
