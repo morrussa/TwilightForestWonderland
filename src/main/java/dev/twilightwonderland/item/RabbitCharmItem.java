@@ -1,8 +1,8 @@
 package dev.twilightwonderland.item;
 
 import com.google.common.collect.Multimap;
-import dev.twilightwonderland.companion.CompanionIntimacy;
 import dev.twilightwonderland.companion.CompanionRecord;
+import dev.twilightwonderland.companion.CompanionSync;
 import dev.twilightwonderland.companion.CompanionTasks;
 import dev.twilightwonderland.companion.CompanionVessel;
 import dev.twilightwonderland.companion.SevenCursesWatch;
@@ -166,10 +166,15 @@ public final class RabbitCharmItem extends Item implements ICurioItem {
                     .withStyle(ChatFormatting.DARK_RED));
             lines.add(Component.translatable("tooltip.twilight_wonderland.rabbit_charm.rewinding", clock)
                     .withStyle(ChatFormatting.RED));
-            if (mirror.getBoolean("FutureSealed")) {
-                lines.add(Component.translatable("tooltip.twilight_wonderland.rabbit_charm_future.sealed")
-                        .withStyle(ChatFormatting.DARK_GRAY));
+            int sedTicks = mirror.getInt("SedationTicks");
+            if (sedTicks > 0) {
+                int sedSec = Math.max(1, (sedTicks + 19) / 20);
+                lines.add(Component.translatable("tooltip.twilight_wonderland.rabbit_charm_future.sedated",
+                        "%02d:%02d".formatted(sedSec / 60, sedSec % 60))
+                        .withStyle(ChatFormatting.GRAY));
             }
+            lines.add(Component.translatable("tooltip.twilight_wonderland.watch_suspended")
+                    .withStyle(ChatFormatting.DARK_RED, ChatFormatting.ITALIC));
         } else {
             lines.add(Component.translatable("tooltip.twilight_wonderland.rabbit_charm")
                     .withStyle(ChatFormatting.GRAY));
@@ -179,28 +184,28 @@ public final class RabbitCharmItem extends Item implements ICurioItem {
                 int hp = Math.max(1, Math.round(mirror.getFloat("Health")));
                 int slots = mirror.getInt("UsedSlots");
                 int bond = mirror.getInt("Bond");
-                int covenantTier = CompanionRecord.covenantLevelForBond(bond);
+                int tier = CompanionRecord.covenantLevelForBond(bond);
                 int archives = WonderlandArchiveBooks.countCollected(mirror.getInt("ArchiveMask"));
                 lines.add(Component.translatable("tooltip.twilight_wonderland.rabbit_charm.state",
                         Component.translatable(taskKey),
                         hp, (int) CompanionRecord.MAX_HEALTH,
                         slots, CompanionRecord.SATCHEL_SLOTS).withStyle(ChatFormatting.LIGHT_PURPLE));
-                lines.add(Component.translatable("tooltip.twilight_wonderland.rabbit_charm.covenant",
-                        Component.translatable(CompanionIntimacy.covenantTitleKey(covenantTier)),
+                lines.add(Component.translatable("tooltip.twilight_wonderland.rabbit_charm.calibration",
+                        Component.translatable(CompanionSync.calibrationTitleKey(tier)),
                         bond, CompanionRecord.MAX_BOND,
                         archives, WonderlandArchiveBooks.Folio.values().length)
-                        .withStyle(covenantTier >= 3 ? ChatFormatting.RED : ChatFormatting.AQUA));
+                        .withStyle(tier >= 3 ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.GRAY));
             }
-        }
 
-        // Render the 6 Seven-Curses ⇄ Twilight Progression lines
-        int mask = SevenCursesWatch.getMaskFromStack(stack);
-        lines.add(Component.translatable("tooltip.twilight_wonderland.watch_header")
-                .withStyle(ChatFormatting.GOLD));
-        for (SevenCursesWatch.Stage stage : SevenCursesWatch.Stage.values()) {
-            boolean reversed = (mask & stage.bit()) != 0;
-            lines.add(Component.translatable(reversed ? stage.blessingTooltipKey() : stage.curseTooltipKey())
-                    .withStyle(reversed ? ChatFormatting.AQUA : ChatFormatting.RED));
+            // Render the 6 Offense -> Defense marks
+            int mask = SevenCursesWatch.getMaskFromStack(stack);
+            lines.add(Component.translatable("tooltip.twilight_wonderland.watch_header")
+                    .withStyle(ChatFormatting.GOLD));
+            for (SevenCursesWatch.Stage stage : SevenCursesWatch.Stage.values()) {
+                boolean reversed = (mask & stage.bit()) != 0;
+                lines.add(Component.translatable(reversed ? stage.defenseTooltipKey() : stage.offenseTooltipKey())
+                        .withStyle(reversed ? ChatFormatting.AQUA : ChatFormatting.GOLD));
+            }
         }
 
         lines.add(Component.translatable("tooltip.twilight_wonderland.watch_bound")

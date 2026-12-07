@@ -8,6 +8,8 @@ import dev.twilightwonderland.isolation.IsolationService;
 import dev.twilightwonderland.item.RabbitCharmItem;
 import dev.twilightwonderland.item.WonderlandItems;
 import dev.twilightwonderland.narrative.WonderlandArchiveBooks;
+import dev.twilightwonderland.scale.PlayerScaleState;
+import dev.twilightwonderland.scale.PlayerScaleSystem;
 import dev.twilightwonderland.sen.PlayerSen;
 import net.minecraft.advancements.Advancement;
 import net.minecraft.core.BlockPos;
@@ -253,28 +255,27 @@ public final class CompanionGameTests {
         helper.assertTrue(item.canUnequip(survivalCtx, equipped), "Creative mode allows unequipping");
         owner.setGameMode(GameType.SURVIVAL);
 
-        // 2. Verify initial Lich MaxHP curse (-20%) reverses to blessing (+25%) when Twilight Forest advancement is earned
-        var cursedMods = item.getAttributeModifiers(survivalCtx, UUID.randomUUID(), equipped);
-        double initialHealthMod = cursedMods.get(Attributes.MAX_HEALTH).iterator().next().getAmount();
-        helper.assertTrue(initialHealthMod < 0, "Unbeaten Lich stage must impose negative MaxHP curse");
+        // 2. Verify Stage VI reversed grants permanent toughness/KB resistance, and suspends during meltdown
+        var initialMods = item.getAttributeModifiers(survivalCtx, UUID.randomUUID(), equipped);
+        helper.assertTrue(initialMods.isEmpty(), "Unreversed watch imposes zero stat debuffs");
 
-        Advancement lichAdv = level.getServer().getAdvancements()
-                .getAdvancement(new ResourceLocation("twilightforest", "progress_lich"));
-        helper.assertTrue(lichAdv != null, "Twilight Forest progress_lich advancement must exist");
-        var lichProgress = owner.getAdvancements().getOrStartProgress(lichAdv);
-        for (String criterion : lichAdv.getCriteria().keySet()) {
-            lichProgress.grantProgress(criterion);
+        Advancement highlandsAdv = level.getServer().getAdvancements()
+                .getAdvancement(new ResourceLocation("twilightforest", "progress_troll"));
+        helper.assertTrue(highlandsAdv != null, "Twilight Forest progress_troll advancement must exist");
+        var trollProgress = owner.getAdvancements().getOrStartProgress(highlandsAdv);
+        for (String criterion : highlandsAdv.getCriteria().keySet()) {
+            trollProgress.grantProgress(criterion);
         }
         int unlocked = SevenCursesWatch.refreshProgressMask(owner);
-        helper.assertTrue((unlocked & SevenCursesWatch.Stage.LICH.bit()) != 0,
-                "Earning progress_lich must unlock Stage II reversal bit");
+        helper.assertTrue((unlocked & SevenCursesWatch.Stage.HIGHLANDS.bit()) != 0,
+                "Earning progress_troll must unlock Stage VI defense reversal bit");
 
         ItemStack syncedEquipped = SevenCursesWatch.findEquipped(owner).orElseThrow().stack();
-        var blessedMods = item.getAttributeModifiers(survivalCtx, UUID.randomUUID(), syncedEquipped);
-        double reversedHealthMod = blessedMods.get(Attributes.MAX_HEALTH).iterator().next().getAmount();
-        helper.assertTrue(reversedHealthMod > 0, "Defeating Lich must invert MaxHP curse into positive blessing");
+        var reversedMods = item.getAttributeModifiers(survivalCtx, UUID.randomUUID(), syncedEquipped);
+        double toughness = reversedMods.get(Attributes.ARMOR_TOUGHNESS).iterator().next().getAmount();
+        helper.assertTrue(toughness > 0, "Reversed Stage VI watch grants positive armor toughness");
 
-        // 3. Companion fatal damage mutates watch into 10-minute '去往未来的白兔' & triggers Future Leak until sealed
+        // 3. Companion fatal damage mutates watch into 10-minute meltdown & suspends all watch attributes
         WonderlandCompanion companion = CompanionVessel.manifest(owner, null);
         helper.assertTrue(companion != null, "Companion manifests before fatal hit");
         Zombie killer = EntityType.ZOMBIE.create(level);
@@ -285,89 +286,122 @@ public final class CompanionGameTests {
         ItemStack mutatedWatch = SevenCursesWatch.findEquipped(owner).orElseThrow().stack();
         helper.assertTrue(RabbitCharmItem.isFutureState(mutatedWatch),
                 "Equipped watch must mutate into Eldritch Future Rabbit state");
+        helper.assertTrue(item.getAttributeModifiers(survivalCtx, UUID.randomUUID(), mutatedWatch).isEmpty(),
+                "Shattered watch must suspend its attribute bonuses during meltdown");
         helper.assertTrue(CompanionVessel.record(owner).rewindTicks() == 12000,
                 "Default Future Rabbit mutation lasts 10 minutes (12000 ticks)");
 
         int senBefore = PlayerSen.get(owner);
-        helper.assertTrue(CompanionVessel.tryApplyFutureLeakPulse(owner), "Unsealed Future Leak should pulse");
+        helper.assertTrue(CompanionVessel.tryApplyFutureLeakPulse(owner), "Future Leak must pulse during meltdown");
         helper.assertTrue(PlayerSen.get(owner) == senBefore - 3 && owner.hasEffect(MobEffects.DARKNESS),
                 "Future Leak pulse drains SEN and applies brief Darkness");
 
-        // 4. After 10 minutes elapse, reunion triggers dialogue & sealing permanently disables Future Leak
+        // 4. Sedative syringe cuts remaining meltdown by 40% once & grants temporary sedation without permanently sealing
+        CompanionVessel.SedationResult sedResult = CompanionVessel.applySedativeSuppression(owner);
         CompanionRecord rec = CompanionVessel.record(owner);
+        helper.assertTrue(sedResult == CompanionVessel.SedationResult.SHORTENED_AND_SEDATED,
+                "First syringe injection shortens meltdown and applies sedation");
+        helper.assertTrue(rec.rewindTicks() == 7200 && rec.sedated(),
+                "Remaining meltdown drops to 60% (7200 ticks) and sedation timer activates");
+        helper.assertTrue(CompanionVessel.tryApplyFutureLeakPulse(owner),
+                "Sedation slows and softens pollution but never permanently disables Future Leak");
+
         rec.clearRewind();
         CompanionVessel.saveRecord(owner);
         helper.assertTrue(!RabbitCharmItem.isFutureState(SevenCursesWatch.findEquipped(owner).orElseThrow().stack()),
                 "Watch reverts to normal '停在零时的白兔' after timer completes");
 
-        owner.messages.clear();
-        WonderlandCompanion reunited = CompanionVessel.manifest(owner, null);
-        helper.assertTrue(reunited != null && !owner.messages.isEmpty(),
-                "Next encounter with White Rabbit must offer Future Leak seal dialogue");
-        helper.assertTrue(CompanionVessel.setFutureLeakSealed(owner, true),
-                "Player can seal the Future Leak after witnessing the incident");
-
-        // Subsequent mutation still shows Eldritch icon, but Future Leak pulses are suppressed
-        Zombie secondKiller = EntityType.ZOMBIE.create(level);
-        secondKiller.setPos(reunited.position());
-        reunited.hurt(level.damageSources().mobAttack(secondKiller), 500.0F);
-        secondKiller.discard();
-        helper.assertTrue(RabbitCharmItem.isFutureState(SevenCursesWatch.findEquipped(owner).orElseThrow().stack()),
-                "Eldritch icon mutation still triggers on death");
-        helper.assertTrue(!CompanionVessel.tryApplyFutureLeakPulse(owner),
-                "Sealed watch must never trigger Future Leak side-effects again");
-
-        rec.clearRewind();
         CompanionVessel.recall(owner, true);
         clearPlatform(level, center);
         helper.succeed();
     }
 
     @GameTest(template = "empty", timeoutTicks = 100)
-    public static void archiveFoliosTeaFeedingAndZeroHourIntimacyDeepenCovenant(GameTestHelper helper) {
+    public static void archiveFoliosTeaFeedingAndCalibrationDeepenWatchSync(GameTestHelper helper) {
         BlockPos center = preparePlatform(helper);
         ServerLevel level = helper.getLevel();
         CompanionTestPlayer owner = createPlayer(level, center);
         PlayerSen.set(owner, 12);
 
         WonderlandCompanion companion = CompanionVessel.manifest(owner, null);
-        helper.assertTrue(companion != null, "Companion manifests for Covenant test");
+        helper.assertTrue(companion != null, "Companion manifests for Calibration test");
         CompanionRecord rec = CompanionVessel.record(owner);
-        helper.assertTrue(rec.covenantLevel() == 0, "Initial Covenant level starts at 0");
+        helper.assertTrue(rec.covenantLevel() == 0, "Initial calibration level starts at 0");
 
-        // 1. Present a Fairytale Folio: archives without consuming the book and raises bond
+        // 1. Present a Fairytale Folio: archives without consuming the book and raises calibration
         ItemStack folioStack = WonderlandArchiveBooks.create(WonderlandArchiveBooks.Folio.LOOKING_GLASS);
         owner.setItemInHand(InteractionHand.MAIN_HAND, folioStack);
         companion.interact(owner, InteractionHand.MAIN_HAND);
         helper.assertTrue(rec.hasFolio(WonderlandArchiveBooks.Folio.LOOKING_GLASS),
                 "Showing Looking-Glass folio records it in archive");
         helper.assertTrue(folioStack.getCount() == 1, "Presenting a folio must not consume the player's book");
-        helper.assertTrue(rec.bond() == 12, "New folio grants +12 bond");
+        helper.assertTrue(rec.bond() == 10, "New folio grants +10 calibration");
 
-        // 2. Full-HP tea feeding grants bond once and prevents accidental spam-consumption
+        // 2. Full-HP tea feeding grants calibration once and prevents accidental spam-consumption
         ItemStack sweets = new ItemStack(WonderlandItems.EAT_ME.get(), 3);
         owner.setItemInHand(InteractionHand.MAIN_HAND, sweets);
         companion.interact(owner, InteractionHand.MAIN_HAND);
         helper.assertTrue(sweets.getCount() == 2 && rec.covenantLevel() >= 1,
-                "Feeding Eat Me at full HP consumes 1 item and crosses Covenant Lv.1");
+                "Feeding Eat Me at full HP consumes 1 item and crosses Calibration Lv.1");
         companion.interact(owner, InteractionHand.MAIN_HAND);
         helper.assertTrue(sweets.getCount() == 2,
                 "Immediate second click during savoring cooldown must not waste player's food");
 
-        // 3. Advance to Covenant Lv.3 and trigger Zero-Hour Embrace at low SEN
-        rec.setBond(CompanionRecord.COVENANT_LV3_BOND);
+        // 3. Advance to Calibration Lv.3 and trigger low-SEN dial stare (does not force SEN up, activates boost)
+        rec.setBond(CompanionRecord.CALIBRATION_LV3);
         CompanionVessel.saveRecord(owner);
         owner.messages.clear();
-        helper.assertTrue(CompanionIntimacy.performIntimacy(owner),
-                "Covenant Lv.3 intimacy scene must execute");
-        helper.assertTrue(PlayerSen.get(owner) == 37,
-                "Lv.3 intimacy restores +25 SEN (12 -> 37)");
-        helper.assertTrue(owner.hasEffect(MobEffects.REGENERATION) && owner.hasEffect(MobEffects.ABSORPTION),
-                "Lv.3 intimacy grants lingering warmth Regeneration and Absorption");
-        helper.assertTrue(owner.messages.size() >= 3,
-                "Lv.3 intimacy emits multi-line narrative vignette");
+        helper.assertTrue(CompanionSync.performCalibration(owner),
+                "Calibration Lv.3 action must execute");
+        helper.assertTrue(PlayerSen.get(owner) == 12 && rec.syncBoostTicks() > 0,
+                "Lv.3 low-SEN stare respects low SEN and grants outer-god combat surge");
+        helper.assertTrue(!owner.messages.isEmpty(),
+                "Lv.3 action emits uncanny dialogue");
 
         CompanionVessel.recall(owner, true);
+        clearPlatform(level, center);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void stageSixReviveArmorAndMushroomScaleCouplingWorkCleanly(GameTestHelper helper) {
+        BlockPos center = preparePlatform(helper);
+        ServerLevel level = helper.getLevel();
+        CompanionTestPlayer owner = createPlayer(level, center);
+        owner.setGameMode(GameType.SURVIVAL);
+
+        // 1. Equip watch with Stage VI reversed, WITHOUT manifesting the rabbit companion
+        ItemStack watch = new ItemStack(WonderlandItems.RABBIT_CHARM.get());
+        helper.assertTrue(SevenCursesWatch.tryForceEquip(owner, watch), "Watch equips cleanly");
+        CompanionRecord rec = CompanionVessel.record(owner);
+        rec.setProgressMask(SevenCursesWatch.Stage.HIGHLANDS.bit());
+        CompanionVessel.saveRecord(owner);
+        helper.assertTrue(CompanionVessel.active(owner) == null, "Rabbit is NOT manifested");
+
+        // Trigger lethal death -> Stage VI Revive Armor must save owner & shatter watch into meltdown!
+        boolean revived = SevenCursesWatch.tryTriggerReviveArmor(owner, level.damageSources().generic());
+        helper.assertTrue(revived, "Stage VI reversed must cancel lethal death without rabbit out");
+        helper.assertTrue(owner.getHealth() >= 4.0F, "Revive Armor restores safe survival HP");
+        helper.assertTrue(rec.rewinding(), "Revive Armor shatters watch straight into meltdown pollution");
+        helper.assertTrue(!SevenCursesWatch.tryTriggerReviveArmor(owner, level.damageSources().generic()),
+                "Shattered watch cannot revive again while in meltdown");
+        rec.clearRewind();
+        CompanionVessel.saveRecord(owner);
+
+        // 2. Twin Mushroom Pendant: grow (+1 -> 1.5x scale, +50% max HP) and shrink (-1 -> 0.55x scale, -45% max HP)
+        float baseMax = owner.getMaxHealth();
+        PlayerScaleSystem.applyScaleAndAttributes(owner, 1);
+        helper.assertTrue(Math.abs(PlayerScaleState.getScale(owner) - 1.50F) < 0.01F, "Tier +1 sets scale 1.50x");
+        helper.assertTrue(owner.getMaxHealth() > baseMax * 1.45F, "Tier +1 raises max health by +50%");
+
+        PlayerScaleSystem.applyScaleAndAttributes(owner, -1);
+        helper.assertTrue(Math.abs(PlayerScaleState.getScale(owner) - 0.55F) < 0.01F, "Tier -1 sets scale 0.55x");
+        helper.assertTrue(owner.getMaxHealth() < baseMax * 0.60F, "Tier -1 reduces max health by -45%");
+        helper.assertTrue(owner.getHealth() <= owner.getMaxHealth() + 0.01F, "Shrinking clamps current HP to new max");
+
+        PlayerScaleSystem.applyScaleAndAttributes(owner, 0);
+        helper.assertTrue(Math.abs(PlayerScaleState.getScale(owner) - 1.00F) < 0.01F, "Reset restores 1.00x scale");
+
         clearPlatform(level, center);
         helper.succeed();
     }

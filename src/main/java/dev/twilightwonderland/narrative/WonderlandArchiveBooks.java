@@ -17,30 +17,31 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Seven scattered Wonderland dark-fairytale folios ("仙境童话残卷") found across Twilight Forest
- * structure chests and the Final Castle gazebo. Reading them pieces together the fate of "Alice"
- * and the previous watch-bearers; showing them to the Zero-Hour White Rabbit records them in her
- * archive, deepens your Covenant bond, and draws out unsettling mastermind commentary.
+ * Seven scattered Wonderland archive folios found across Twilight Forest structure chests and the
+ * Final Castle gazebo. Each records an incomplete, in-world observation of the forest stopped at
+ * 00:00, its overwritten scars, and the wardens pinning its chapters in place.
  */
 public final class WonderlandArchiveBooks {
     public static final String FOLIO_TAG = TwilightWonderland.MOD_ID + ":archive_folio";
     public static final int ALL_FOLIOS_MASK = 0x7F;
 
     public enum Folio {
-        RABBIT_HOLE("rabbit_hole", 3),
-        TEA_PARTY("tea_party", 3),
-        DUCHESS_SOUP("duchess_soup", 3),
-        SPIRE_PORTRAIT("spire_portrait", 3),
-        RED_TRIAL("red_trial", 3),
-        LOOKING_GLASS("looking_glass", 3),
-        GOING_TO_ALICE("going_to_alice", 4);
+        RABBIT_HOLE("rabbit_hole", 3, "— / 00:00"),
+        TEA_PARTY("tea_party", 3, "05:59"),
+        DUCHESS_SOUP("duchess_soup", 3, "No. 14"),
+        SPIRE_PORTRAIT("spire_portrait", 3, "Unsigned"),
+        RED_TRIAL("red_trial", 3, "115"),
+        LOOKING_GLASS("looking_glass", 3, "00:00"),
+        GOING_TO_ALICE("going_to_alice", 4, "A. / 00:00");
 
         private final String id;
         private final int pageCount;
+        private final String archiveAuthor;
 
-        Folio(String id, int pageCount) {
+        Folio(String id, int pageCount, String archiveAuthor) {
             this.id = id;
             this.pageCount = pageCount;
+            this.archiveAuthor = archiveAuthor;
         }
 
         public String id() {
@@ -53,6 +54,10 @@ public final class WonderlandArchiveBooks {
 
         public int pageCount() {
             return pageCount;
+        }
+
+        public String archiveAuthor() {
+            return archiveAuthor;
         }
 
         public String titleKey() {
@@ -135,9 +140,9 @@ public final class WonderlandArchiveBooks {
         ItemStack book = new ItemStack(Items.WRITTEN_BOOK);
         CompoundTag tag = book.getOrCreateTag();
         tag.putString(FOLIO_TAG, folio.id());
-        tag.putString("title", "Alice #" + (folio.ordinal() + 1));
-        tag.putString("author", "L. C. / 00:00");
-        // Generation 2 ("Tattered") fits torn black-fairytale archive manuscripts
+        tag.putString("title", "00:00 · " + (folio.ordinal() + 1));
+        tag.putString("author", folio.archiveAuthor());
+        // Generation 2 ("Tattered") fits waterlogged / singed archive fragments
         tag.putInt("generation", 2);
         tag.putBoolean("resolved", true);
 
@@ -147,7 +152,8 @@ public final class WonderlandArchiveBooks {
                     Component.translatable(folio.pageKey(page)))));
         }
         tag.put("pages", pages);
-        book.setHoverName(Component.translatable(folio.titleKey()).withStyle(ChatFormatting.LIGHT_PURPLE));
+        book.setHoverName(Component.translatable(folio.titleKey())
+                .withStyle(style -> style.withItalic(false).withColor(ChatFormatting.GRAY)));
         return book;
     }
 

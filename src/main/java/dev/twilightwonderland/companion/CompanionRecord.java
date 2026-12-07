@@ -11,30 +11,32 @@ import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Serializable Soul-Vessel state for a player's Cursed Watch & Alice companion:
- * task, health, 10-minute "Future Rabbit" mutation timer, progression curse-reversal mask,
- * future-leak dialogue sealing state, and 9-slot pocket-watch satchel.
+ * Serializable Soul-Vessel state for a player's Zero-Hour Watch & White Rabbit companion:
+ * task, health, 10-minute "Future Rabbit" meltdown timer, temporary syringe sedation state,
+ * progression reversal mask, calibration (bond 0-100), archive mask, and 9-slot satchel.
  */
 public final class CompanionRecord {
     public static final int SATCHEL_SLOTS = 9;
     public static final float MAX_HEALTH = 40.0F;
     public static final int MAX_BOND = 100;
-    public static final int COVENANT_LV1_BOND = 15;
-    public static final int COVENANT_LV2_BOND = 40;
-    public static final int COVENANT_LV3_BOND = 75;
+    public static final int CALIBRATION_LV1 = 15;
+    public static final int CALIBRATION_LV2 = 40;
+    public static final int CALIBRATION_LV3 = 75;
     public static final ResourceLocation DEFAULT_TASK =
             new ResourceLocation(TwilightWonderland.MOD_ID, "idle");
 
     private ResourceLocation taskId = DEFAULT_TASK;
     private float health = MAX_HEALTH;
     private int rewindTicks;
+    private int sedationTicks;
+    private boolean rewindSuppressedOnce;
+    private boolean rewindSurvivedClean;
+    private int syncBoostTicks;
     private boolean manifested;
     private int progressMask;
     private int bond;
     private int archiveMask;
     private boolean futureIncidentSeen;
-    private boolean futureLeakSealed;
-    private boolean futureDialoguePrompted;
     private long lastWarnedRegion = Long.MIN_VALUE;
     private boolean lastWarnedResetPending;
     private SimpleContainer satchel;
@@ -63,11 +65,68 @@ public final class CompanionRecord {
         return rewindTicks > 0;
     }
 
+    public int sedationTicks() {
+        return sedationTicks;
+    }
+
+    public boolean sedated() {
+        return sedationTicks > 0;
+    }
+
+    public boolean rewindSuppressedOnce() {
+        return rewindSuppressedOnce;
+    }
+
+    public boolean rewindSurvivedClean() {
+        return rewindSurvivedClean;
+    }
+
+    public int syncBoostTicks() {
+        return syncBoostTicks;
+    }
+
+    public void setSyncBoostTicks(int ticks) {
+        this.syncBoostTicks = Math.max(0, ticks);
+    }
+
     public void triggerRewind(int cooldownTicks) {
         this.rewindTicks = Math.max(20, cooldownTicks);
+        this.sedationTicks = 0;
+        this.rewindSuppressedOnce = false;
+        this.rewindSurvivedClean = true;
+        this.syncBoostTicks = 0;
         this.health = MAX_HEALTH * 0.6F;
         this.manifested = false;
         this.futureIncidentSeen = true;
+    }
+
+    /**
+     * Applies temporary chemical suppression during meltdown: cuts remaining time by 40% once
+     * per meltdown and grants 2 minutes of deep-pollution sedation.
+     *
+     * @return true if this call also shortened the remaining meltdown timer.
+     */
+    public boolean applySedation(int sedationDurationTicks) {
+        boolean shortened = false;
+        if (rewindTicks > 0 && !rewindSuppressedOnce) {
+            rewindTicks = Math.max(100, (int) Math.ceil(rewindTicks * 0.60));
+            rewindSuppressedOnce = true;
+            shortened = true;
+        }
+        sedationTicks = Math.max(sedationTicks, Math.max(0, sedationDurationTicks));
+        return shortened;
+    }
+
+    public void markRewindDeath() {
+        if (rewinding()) {
+            this.rewindSurvivedClean = false;
+        }
+    }
+
+    /** Ticks auxiliary timers (sedation & Lv.3 deep-sync boost). */
+    public void tickAuxiliary() {
+        if (sedationTicks > 0) sedationTicks--;
+        if (syncBoostTicks > 0) syncBoostTicks--;
     }
 
     /** Returns true on the tick the 10-minute Future Rabbit mutation ends and reverts to normal. */
@@ -76,6 +135,8 @@ public final class CompanionRecord {
         rewindTicks--;
         if (rewindTicks == 0) {
             health = MAX_HEALTH;
+            sedationTicks = 0;
+            rewindSuppressedOnce = false;
             return true;
         }
         return false;
@@ -83,6 +144,9 @@ public final class CompanionRecord {
 
     public void clearRewind() {
         this.rewindTicks = 0;
+        this.sedationTicks = 0;
+        this.rewindSuppressedOnce = false;
+        this.rewindSurvivedClean = false;
     }
 
     public boolean manifested() {
@@ -116,7 +180,7 @@ public final class CompanionRecord {
         this.bond = Mth.clamp(value, 0, MAX_BOND);
     }
 
-    /** Adds bond points and returns the newly reached Covenant level if it increased, or -1 otherwise. */
+    /** Adds calibration points and returns the newly reached tier if it increased, or -1 otherwise. */
     public int addBond(int delta) {
         int prevTier = covenantLevel();
         setBond(this.bond + delta);
@@ -129,9 +193,9 @@ public final class CompanionRecord {
     }
 
     public static int covenantLevelForBond(int bondValue) {
-        if (bondValue >= COVENANT_LV3_BOND) return 3;
-        if (bondValue >= COVENANT_LV2_BOND) return 2;
-        if (bondValue >= COVENANT_LV1_BOND) return 1;
+        if (bondValue >= CALIBRATION_LV3) return 3;
+        if (bondValue >= CALIBRATION_LV2) return 2;
+        if (bondValue >= CALIBRATION_LV1) return 1;
         return 0;
     }
 
@@ -161,27 +225,6 @@ public final class CompanionRecord {
 
     public void setFutureIncidentSeen(boolean seen) {
         this.futureIncidentSeen = seen;
-    }
-
-    public boolean futureLeakSealed() {
-        return futureLeakSealed;
-    }
-
-    public void setFutureLeakSealed(boolean sealed) {
-        this.futureLeakSealed = sealed;
-        this.futureDialoguePrompted = true;
-    }
-
-    public boolean futureDialoguePrompted() {
-        return futureDialoguePrompted;
-    }
-
-    public void setFutureDialoguePrompted(boolean prompted) {
-        this.futureDialoguePrompted = prompted;
-    }
-
-    public boolean shouldOfferFutureDialogue() {
-        return futureIncidentSeen && !futureDialoguePrompted && !futureLeakSealed;
     }
 
     public SimpleContainer satchel() {
@@ -218,13 +261,15 @@ public final class CompanionRecord {
         tag.putString("Task", taskId.toString());
         tag.putFloat("Health", health);
         tag.putInt("RewindTicks", rewindTicks);
+        tag.putInt("SedationTicks", sedationTicks);
+        tag.putBoolean("RewindSuppressed", rewindSuppressedOnce);
+        tag.putBoolean("RewindClean", rewindSurvivedClean);
+        tag.putInt("SyncBoostTicks", syncBoostTicks);
         tag.putBoolean("Manifested", manifested);
         tag.putInt("ProgressMask", progressMask);
         tag.putInt("Bond", bond);
         tag.putInt("ArchiveMask", archiveMask);
         tag.putBoolean("FutureSeen", futureIncidentSeen);
-        tag.putBoolean("FutureSealed", futureLeakSealed);
-        tag.putBoolean("FuturePrompted", futureDialoguePrompted);
         tag.putLong("LastWarnedRegion", lastWarnedRegion);
         tag.putBoolean("LastWarnedReset", lastWarnedResetPending);
         ListTag items = new ListTag();
@@ -254,13 +299,15 @@ public final class CompanionRecord {
             record.setHealth(tag.getFloat("Health"));
         }
         record.rewindTicks = Math.max(0, tag.getInt("RewindTicks"));
+        record.sedationTicks = Math.max(0, tag.getInt("SedationTicks"));
+        record.rewindSuppressedOnce = tag.getBoolean("RewindSuppressed");
+        record.rewindSurvivedClean = tag.getBoolean("RewindClean");
+        record.syncBoostTicks = Math.max(0, tag.getInt("SyncBoostTicks"));
         record.manifested = tag.getBoolean("Manifested");
         record.progressMask = tag.getInt("ProgressMask") & 0x3F;
         record.setBond(tag.getInt("Bond"));
         record.archiveMask = tag.getInt("ArchiveMask") & WonderlandArchiveBooks.ALL_FOLIOS_MASK;
         record.futureIncidentSeen = tag.getBoolean("FutureSeen");
-        record.futureLeakSealed = tag.getBoolean("FutureSealed");
-        record.futureDialoguePrompted = tag.getBoolean("FuturePrompted");
         if (tag.contains("LastWarnedRegion", Tag.TAG_LONG)) {
             record.lastWarnedRegion = tag.getLong("LastWarnedRegion");
         }

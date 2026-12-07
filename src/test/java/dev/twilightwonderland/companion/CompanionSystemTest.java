@@ -7,6 +7,7 @@ import dev.twilightwonderland.messenger.MessengerResources;
 import dev.twilightwonderland.narrative.WonderlandArchiveBooks;
 import dev.twilightwonderland.narrative.WonderlandBiomeWhispers;
 import dev.twilightwonderland.narrative.WonderlandItemLore;
+import dev.twilightwonderland.scale.PlayerScaleState;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 
@@ -20,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class CompanionSystemTest {
     @Test
-    void packagedModelsAnimationsAndFutureRabbitAssetsAreComplete() throws Exception {
+    void packagedModelsAnimationsAndNewItemAssetsAreComplete() throws Exception {
         assertTrue(MessengerResources.packaged(), "Both maiden and beast geo/png/animation resources must be packaged");
         assertNotNull(CompanionSystemTest.class.getResource(
                 "/assets/twilight_wonderland/textures/item/rabbit_charm_future.png"));
@@ -28,6 +29,21 @@ class CompanionSystemTest {
                 "/assets/twilight_wonderland/textures/item/rabbit_charm_future.png.mcmeta"));
         assertNotNull(CompanionSystemTest.class.getResource(
                 "/assets/twilight_wonderland/models/item/rabbit_charm_future.json"));
+        // New 3D Blockbench Sedative Syringe & Twin Mushroom Charm assets
+        assertNotNull(CompanionSystemTest.class.getResource(
+                "/assets/twilight_wonderland/models/item/sedative_syringe.json"));
+        assertNotNull(CompanionSystemTest.class.getResource(
+                "/assets/twilight_wonderland/textures/item/sedative_syringe.png"));
+        assertNotNull(CompanionSystemTest.class.getResource(
+                "/assets/twilight_wonderland/models/item/mushroom_charm.json"));
+        assertNotNull(CompanionSystemTest.class.getResource(
+                "/assets/twilight_wonderland/textures/item/mushroom_charm.png"));
+        assertNotNull(CompanionSystemTest.class.getResource(
+                "/data/curios/tags/items/necklace.json"));
+        assertNotNull(CompanionSystemTest.class.getResource(
+                "/data/twilight_wonderland/recipes/sedative_syringe.json"));
+        assertNotNull(CompanionSystemTest.class.getResource(
+                "/data/twilight_wonderland/recipes/mushroom_charm.json"));
 
         try (var reader = new InputStreamReader(Objects.requireNonNull(
                 CompanionSystemTest.class.getResourceAsStream(
@@ -52,34 +68,65 @@ class CompanionSystemTest {
     }
 
     @Test
-    void sevenCursesDamageAndHealReversalMathAndFutureSealStateMachine() {
-        // Unreversed curses: +25% incoming damage, -35% healing
-        assertEquals(12.5F, SevenCursesWatch.adjustIncomingDamage(10.0F, 0), 1e-4F);
-        assertEquals(6.5F, SevenCursesWatch.adjustHealing(10.0F, 0), 1e-4F);
+    void offenseToDefenseWatchMathAndNonDismissibleSedationStateMachine() {
+        // Offense marks: opening strike >80%, execute <35%, combo bonus cap, rift pursuit
+        assertEquals(11.5F, SevenCursesWatch.applyOpeningStrike(10.0F, 90.0F, 100.0F), 1e-4F);
+        assertEquals(10.0F, SevenCursesWatch.applyOpeningStrike(10.0F, 70.0F, 100.0F), 1e-4F);
+        assertEquals(11.2F, SevenCursesWatch.applyExecuteBonus(10.0F, 30.0F, 100.0F), 1e-4F);
+        assertEquals(1.0F, SevenCursesWatch.computeComboBonus(10.0F), 1e-4F);
+        assertEquals(3.5F, SevenCursesWatch.computeComboBonus(100.0F), 1e-4F);
+        assertEquals(11.0F, SevenCursesWatch.applyRiftPursuit(10.0F, true, false), 1e-4F);
+        assertEquals(11.2F, SevenCursesWatch.applyRiftPursuit(10.0F, true, true), 1e-4F);
 
-        // Reversed blessings (Ur-Ghast & Glacier bits unlocked): -20% incoming damage, +50% healing
-        int reversedMask = SevenCursesWatch.Stage.UR_GHAST.bit() | SevenCursesWatch.Stage.GLACIER.bit();
-        assertEquals(8.0F, SevenCursesWatch.adjustIncomingDamage(10.0F, reversedMask), 1e-4F);
-        assertEquals(15.0F, SevenCursesWatch.adjustHealing(10.0F, reversedMask), 1e-4F);
+        // Reversed defense marks (and suspension during meltdown)
+        int glacierBit = SevenCursesWatch.Stage.GLACIER.bit();
+        int ghastBit = SevenCursesWatch.Stage.UR_GHAST.bit();
+        assertEquals(10.0F, SevenCursesWatch.adjustHealing(10.0F, 0, false), 1e-4F);
+        assertEquals(12.0F, SevenCursesWatch.adjustHealing(10.0F, glacierBit, false), 1e-4F);
+        assertEquals(10.0F, SevenCursesWatch.adjustHealing(10.0F, glacierBit, true), 1e-4F);
 
-        // Future Rabbit 10-minute mutation & post-recovery seal dialogue state machine
+        assertEquals(7.5F, SevenCursesWatch.adjustElementalOrProjectileDamage(
+                10.0F, ghastBit, false, false, true, false), 1e-4F);
+        assertEquals(4.0F, SevenCursesWatch.adjustElementalOrProjectileDamage(
+                10.0F, ghastBit, false, true, false, true), 1e-4F);
+        assertEquals(10.0F, SevenCursesWatch.adjustElementalOrProjectileDamage(
+                10.0F, ghastBit, true, true, false, true), 1e-4F);
+
+        // Future Rabbit meltdown + syringe temporary sedation (shortens once by 40%, never disables pollution)
         CompanionRecord record = new CompanionRecord();
-        assertFalse(record.futureIncidentSeen());
-        assertFalse(record.shouldOfferFutureDialogue());
-
         record.triggerRewind(12000);
         assertTrue(record.rewinding());
-        assertEquals(12000, record.rewindTicks());
-        assertTrue(record.futureIncidentSeen());
-        assertTrue(record.shouldOfferFutureDialogue());
+        assertTrue(record.rewindSurvivedClean());
+        assertFalse(record.sedated());
 
-        record.setFutureLeakSealed(true);
-        assertTrue(record.futureLeakSealed());
-        assertFalse(record.shouldOfferFutureDialogue());
+        assertTrue(record.applySedation(2400), "First syringe shortens meltdown by 40%");
+        assertEquals(7200, record.rewindTicks());
+        assertEquals(2400, record.sedationTicks());
+        assertTrue(record.sedated());
+
+        assertFalse(record.applySedation(2400), "Second syringe in same meltdown only refreshes sedation");
+        assertEquals(7200, record.rewindTicks());
     }
 
     @Test
-    void covenantBondTiersAndArchiveFolioMaskProgressCleanly() {
+    void mushroomScaleTiersCoupleHealthAndCooldownsCleanly() {
+        assertEquals(1.00F, PlayerScaleState.scaleForTier(0), 1e-4F);
+        assertEquals(1.50F, PlayerScaleState.scaleForTier(1), 1e-4F);
+        assertEquals(1.80F, PlayerScaleState.scaleForTier(2), 1e-4F);
+        assertEquals(0.55F, PlayerScaleState.scaleForTier(-1), 1e-4F);
+        assertEquals(0.40F, PlayerScaleState.scaleForTier(-2), 1e-4F);
+
+        assertEquals(0.50D, PlayerScaleState.healthMultiplierForTier(1), 1e-4D);
+        assertEquals(0.80D, PlayerScaleState.healthMultiplierForTier(2), 1e-4D);
+        assertEquals(-0.45D, PlayerScaleState.healthMultiplierForTier(-1), 1e-4D);
+        assertEquals(-0.60D, PlayerScaleState.healthMultiplierForTier(-2), 1e-4D);
+
+        assertEquals(900, PlayerScaleState.cooldownForMaxTier(900, 1));
+        assertEquals(1200, PlayerScaleState.cooldownForMaxTier(900, 2));
+    }
+
+    @Test
+    void calibrationTiersAndArchiveFolioMaskProgressCleanly() {
         CompanionRecord record = new CompanionRecord();
         assertEquals(0, record.covenantLevel());
         assertEquals(0, record.archiveCount());
@@ -93,7 +140,6 @@ class CompanionSystemTest {
         assertEquals(3, record.covenantLevel());
         assertEquals(CompanionRecord.MAX_BOND, record.addBond(999) == -1 ? record.bond() : -1);
 
-        // Idempotent folio recording across all 7 chapters
         assertTrue(record.recordFolio(WonderlandArchiveBooks.Folio.RABBIT_HOLE));
         assertFalse(record.recordFolio(WonderlandArchiveBooks.Folio.RABBIT_HOLE));
         assertEquals(1, record.archiveCount());
@@ -106,7 +152,6 @@ class CompanionSystemTest {
 
     @Test
     void lootAndLoreMappingsAndAllLocalizationsAreSymmetricAndNonEmpty() throws Exception {
-        // Verify Twilight Forest chest loot mappings & item lore lookups
         assertEquals(WonderlandArchiveBooks.Folio.SPIRE_PORTRAIT,
                 WonderlandArchiveBooks.lootMapping(new ResourceLocation("twilightforest", "chests/tower_library"))
                         .orElseThrow().folio());
@@ -131,7 +176,6 @@ class CompanionSystemTest {
         assertNonBlankValues(tfZh, "twilightforest zh_cn.json");
         assertNonBlankValues(tfEn, "twilightforest en_us.json");
 
-        // Verify every Folio, Biome Chapter, Item Lore Group, Stage Reversal, and Covenant Tier key exists
         for (WonderlandArchiveBooks.Folio folio : WonderlandArchiveBooks.Folio.values()) {
             assertTrue(zh.has(folio.titleKey()), "Missing title: " + folio.titleKey());
             assertTrue(zh.has(folio.subtitleKey()), "Missing subtitle: " + folio.subtitleKey());
@@ -153,13 +197,18 @@ class CompanionSystemTest {
             assertTrue(zh.has("tooltip.twilight_wonderland.tf_lore." + group + ".low"), "Missing low lore: " + group);
         }
         for (SevenCursesWatch.Stage stage : SevenCursesWatch.Stage.values()) {
+            assertTrue(zh.has(stage.offenseTooltipKey()), "Missing offense key: " + stage.offenseTooltipKey());
+            assertTrue(zh.has(stage.defenseTooltipKey()), "Missing defense key: " + stage.defenseTooltipKey());
             assertTrue(zh.has("dialogue.twilight_wonderland.companion.reversal." + stage.key()));
         }
         for (int tier = 0; tier <= 3; tier++) {
-            assertTrue(zh.has(CompanionIntimacy.covenantTitleKey(tier)));
+            assertTrue(zh.has(CompanionSync.calibrationTitleKey(tier)));
             assertTrue(zh.has("dialogue.twilight_wonderland.companion.greet_high.lv" + tier));
             assertTrue(zh.has("dialogue.twilight_wonderland.companion.greet_low.lv" + tier));
             assertTrue(zh.has("dialogue.twilight_wonderland.companion.feed.lv" + tier));
+        }
+        for (int i = 0; i < 6; i++) {
+            assertTrue(zh.has("dialogue.twilight_wonderland.future_pollution." + i));
         }
     }
 

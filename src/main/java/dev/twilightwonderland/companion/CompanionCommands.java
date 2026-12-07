@@ -23,32 +23,23 @@ public final class CompanionCommands {
     @SubscribeEvent
     public static void register(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("wonderland")
-                // Permission-0 player commands gated to wearing the cursed watch (and chat dialogue click choices)
+                // Permission-0 player commands gated to wearing the watch
                 .then(Commands.literal("watch")
-                        .then(Commands.literal("seal").executes(ctx ->
-                                CompanionVessel.setFutureLeakSealed(ctx.getSource().getPlayerOrException(), true) ? 1 : 0))
-                        .then(Commands.literal("keep").executes(ctx ->
-                                CompanionVessel.setFutureLeakSealed(ctx.getSource().getPlayerOrException(), false) ? 1 : 0))
-                        .then(Commands.literal("future_menu").executes(ctx -> {
-                            ServerPlayer player = ctx.getSource().getPlayerOrException();
-                            CompanionVessel.offerFutureLeakDialogue(player, CompanionVessel.active(player));
-                            return 1;
-                        }))
                         .then(Commands.literal("talk").executes(ctx -> {
                             ServerPlayer player = ctx.getSource().getPlayerOrException();
                             if (!SevenCursesWatch.isEquipped(player) && CompanionVessel.active(player) == null) return 0;
-                            CompanionIntimacy.openDialogueMenu(player, CompanionVessel.active(player));
+                            CompanionSync.openDialogueMenu(player, CompanionVessel.active(player));
                             return 1;
                         }))
                         .then(Commands.literal("lore").executes(ctx -> {
                             ServerPlayer player = ctx.getSource().getPlayerOrException();
                             if (!SevenCursesWatch.isEquipped(player) && CompanionVessel.active(player) == null) return 0;
-                            return CompanionIntimacy.askWonderlandLore(player) ? 1 : 0;
+                            return CompanionSync.askWonderlandLore(player) ? 1 : 0;
                         }))
-                        .then(Commands.literal("intimacy").executes(ctx -> {
+                        .then(Commands.literal("calibrate").executes(ctx -> {
                             ServerPlayer player = ctx.getSource().getPlayerOrException();
                             if (!SevenCursesWatch.isEquipped(player) && CompanionVessel.active(player) == null) return 0;
-                            return CompanionIntimacy.performIntimacy(player) ? 1 : 0;
+                            return CompanionSync.performCalibration(player) ? 1 : 0;
                         }))
                         .then(Commands.literal("summon").executes(ctx -> {
                             ServerPlayer player = ctx.getSource().getPlayerOrException();
@@ -76,6 +67,10 @@ public final class CompanionCommands {
                         }))
                         .then(Commands.literal("recall").executes(ctx ->
                                 CompanionVessel.recall(ctx.getSource().getPlayerOrException(), false) ? 1 : 0))
+                        .then(Commands.literal("shatter").executes(ctx -> {
+                            CompanionVessel.shatterWatchIntoFuture(ctx.getSource().getPlayerOrException(), false);
+                            return 1;
+                        }))
                         .then(Commands.literal("status").executes(ctx -> status(ctx.getSource().getPlayerOrException())))
                         .then(Commands.literal("bond")
                                 .then(Commands.argument("value", IntegerArgumentType.integer(0, CompanionRecord.MAX_BOND))
@@ -155,8 +150,8 @@ public final class CompanionCommands {
                 presence)
                 .withStyle(ChatFormatting.LIGHT_PURPLE));
         player.sendSystemMessage(Component.translatable(
-                "tooltip.twilight_wonderland.rabbit_charm.covenant",
-                Component.translatable(CompanionIntimacy.covenantTitleKey(rec.covenantLevel())),
+                "tooltip.twilight_wonderland.rabbit_charm.calibration",
+                Component.translatable(CompanionSync.calibrationTitleKey(rec.covenantLevel())),
                 rec.bond(),
                 CompanionRecord.MAX_BOND,
                 rec.archiveCount(),

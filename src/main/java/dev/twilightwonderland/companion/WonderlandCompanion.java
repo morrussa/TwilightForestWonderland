@@ -217,8 +217,19 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
         boolean hit = doHurtTarget(target);
         if (hit && level() instanceof ServerLevel server) {
             ServerPlayer owner = resolveOwner();
-            if (owner != null && CompanionVessel.record(owner).hasStage(SevenCursesWatch.Stage.HIGHLANDS.ordinal())) {
-                target.hurt(damageSources().mobAttack(this), 3.0F);
+            if (owner != null) {
+                float bonus = 0.0F;
+                if (SevenCursesWatch.isTargetMarkedForCompanion(owner, target)) {
+                    bonus += 3.0F;
+                }
+                if (CompanionVessel.record(owner).syncBoostTicks() > 0) {
+                    bonus += 2.0F;
+                    target.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+                            net.minecraft.world.effect.MobEffects.WITHER, 60, 0));
+                }
+                if (bonus > 0.0F) {
+                    target.hurt(damageSources().mobAttack(this), bonus);
+                }
             }
             server.playSound(null, blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, 0.55F, 1.35F);
         }
@@ -247,24 +258,19 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
             CompanionVessel.cycleTask(serverPlayer, held);
             return InteractionResult.CONSUME;
         }
-        CompanionRecord rec = CompanionVessel.record(serverPlayer);
         Optional<WonderlandArchiveBooks.Folio> folio = WonderlandArchiveBooks.identify(held);
         if (folio.isPresent()) {
-            CompanionIntimacy.presentFolio(serverPlayer, this, folio.get());
+            CompanionSync.presentFolio(serverPlayer, this, folio.get());
             return InteractionResult.CONSUME;
         }
         boolean holdingMemoryItem = held.is(Items.CLOCK)
                 || (held.is(Items.WRITTEN_BOOK) && held.hasTag() && held.getTag().getBoolean(MessengerBook.MARKER));
-        if (WonderlandConfig.FUTURE_LEAK_ENABLED.get() && rec.shouldOfferFutureDialogue()) {
-            CompanionVessel.offerFutureLeakDialogue(serverPlayer, this);
-            return InteractionResult.CONSUME;
-        }
         if (holdingMemoryItem) {
-            CompanionIntimacy.openDialogueMenu(serverPlayer, this);
+            CompanionSync.openDialogueMenu(serverPlayer, this);
             return InteractionResult.CONSUME;
         }
-        if (CompanionIntimacy.isCareItem(held)) {
-            CompanionIntimacy.feedCareItem(serverPlayer, this, held);
+        if (CompanionSync.isCareItem(held)) {
+            CompanionSync.feedCareItem(serverPlayer, this, held);
             return InteractionResult.CONSUME;
         }
 
@@ -275,7 +281,7 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
                         MenuType.GENERIC_9x1, containerId, inv, CompanionVessel.satchel(serverPlayer), 1),
                 Component.translatable("container.twilight_wonderland.companion_satchel")));
         serverPlayer.playNotifySound(SoundEvents.BOOK_PAGE_TURN, SoundSource.NEUTRAL, 0.65F, 1.2F);
-        CompanionIntimacy.maybeSendSatchelWhisperHint(serverPlayer);
+        CompanionSync.maybeSendSatchelWhisperHint(serverPlayer);
         return InteractionResult.CONSUME;
     }
 

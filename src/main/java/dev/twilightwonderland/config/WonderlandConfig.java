@@ -19,7 +19,9 @@ public final class WonderlandConfig {
     public static final ForgeConfigSpec.BooleanValue COMPANION_PICKUP_ITEMS;
     public static final ForgeConfigSpec.BooleanValue COMPANION_ISOLATION_WARNINGS;
     public static final ForgeConfigSpec.BooleanValue FUTURE_LEAK_ENABLED;
-    public static final ForgeConfigSpec.BooleanValue COMPANION_INTIMACY_ENABLED;
+    public static final ForgeConfigSpec.BooleanValue COMPANION_CALIBRATION_ENABLED;
+    public static final ForgeConfigSpec.IntValue MUSHROOM_SCALE_DURATION;
+    public static final ForgeConfigSpec.IntValue MUSHROOM_SCALE_COOLDOWN;
     public static final ForgeConfigSpec.BooleanValue NARRATIVE_BIOME_WHISPERS;
     public static final ForgeConfigSpec.BooleanValue NARRATIVE_ARCHIVE_LOOT;
     public static final ForgeConfigSpec.BooleanValue ISOLATION_ENABLED;
@@ -77,12 +79,15 @@ public final class WonderlandConfig {
         COMPANION_ISOLATION_WARNINGS = builder.comment("白兔同伴在「孤立巡礼」职责下检测分叉与区域遗忘（区块覆盖）并提醒主人。")
                 .define("isolationWarnings", true);
         FUTURE_LEAK_ENABLED = builder.comment(
-                        "「去往未来的白兔」10 分钟失控期内的未来外泄负面副作用总开关（缓慢扣减 SEN 与短暂失明/虚弱脉动）。",
-                        "玩家在经历首次失控并在恢复后与白兔交谈，也可在游戏内单独永久关闭自身的未来外泄。")
+                        "「去往未来的白兔」失控期内的双层精神污染总开关（SEN 渗漏、吃我减半、低 SEN 幻听与错拍干扰；游戏内不可永久关闭，仅可服主配置）。")
                 .define("futureLeakEnabled", true);
-        COMPANION_INTIMACY_ENABLED = builder.comment(
-                        "启用与零时白兔的「零时誓约」关系递进与私密互动演出（EULA 合规削弱版哥特式耳语、抚慰与共眠）。")
-                .define("intimacyEnabled", true);
+        COMPANION_CALIBRATION_ENABLED = builder.comment(
+                        "启用白兔的校准度（0–100）互动能力（拧紧发条、听表剥离、看进表盘）。")
+                .define("calibrationEnabled", true);
+        MUSHROOM_SCALE_DURATION = builder.comment("双色蘑菇坠单次变大/变小的持续时间（tick，默认 600 = 30 秒）。")
+                .defineInRange("mushroomScaleDurationTicks", 600, 100, 6000);
+        MUSHROOM_SCALE_COOLDOWN = builder.comment("双色蘑菇坠变大/变小结束后的基础冷却时间（tick，默认 900 = 45 秒；二档延长 33%）。")
+                .defineInRange("mushroomScaleCooldownTicks", 900, 40, 12000);
         builder.pop();
         builder.push("narrative");
         NARRATIVE_BIOME_WHISPERS = builder.comment(

@@ -38,7 +38,7 @@ import java.util.WeakHashMap;
 public final class WonderlandBiomeWhispers {
     private static final String HIGH_MASK_TAG = "whisperHighMask";
     private static final String LOW_MASK_TAG = "whisperLowMask";
-    private static final int MIN_GAP_TICKS = 300;
+    private static final int MIN_GAP_TICKS = 600;
     private static final Map<ServerPlayer, Long> NEXT_ALLOWED_TICK = new WeakHashMap<>();
 
     public enum Chapter {

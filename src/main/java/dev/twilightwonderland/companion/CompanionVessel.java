@@ -9,13 +9,12 @@ import dev.twilightwonderland.sen.PlayerSen;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.HoverEvent;
-import net.minecraft.network.chat.Style;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.SimpleContainer;
@@ -27,8 +26,10 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import top.theillusivec4.curios.api.CuriosApi;
@@ -41,15 +42,33 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Server-authoritative Soul-Vessel manager for the Zero-Hour / Future Rabbit watch & companion.
+ * Server-authoritative Soul-Vessel manager for the Zero-Hour / Future Rabbit watch & companion,
+ * including the non-dismissible two-tier mental pollution state and temporary chemical sedation.
  */
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID)
 public final class CompanionVessel {
     public static final String VESSEL_TAG = "companionVessel";
     public static final String CHARM_MIRROR_TAG = "CompanionMirror";
+    public static final int SEDATION_DURATION_TICKS = 2400; // 2 minutes
+    private static final int POLLUTION_LINE_COUNT = 6;
+
+    private static final SoundEvent[] PHANTOM_SOUNDS = {
+            SoundEvents.WOODEN_DOOR_OPEN,
+            SoundEvents.AMETHYST_BLOCK_CHIME,
+            SoundEvents.AMBIENT_CAVE.get(),
+            SoundEvents.ENDERMAN_STARE,
+            SoundEvents.GRAVEL_STEP,
+            SoundEvents.WARDEN_HEARTBEAT
+    };
 
     private static final Map<UUID, WonderlandCompanion> ACTIVE = new HashMap<>();
     private static final Map<UUID, CompanionRecord> CACHE = new HashMap<>();
+
+    public enum SedationResult {
+        SHORTENED_AND_SEDATED,
+        SEDATED_ONLY,
+        CALM_USE
+    }
 
     public static CompanionRecord record(ServerPlayer player) {
         return CACHE.computeIfAbsent(player.getUUID(), id -> {
@@ -141,73 +160,7 @@ public final class CompanionVessel {
                 "message.twilight_wonderland.companion_manifested",
                 Component.translatable(companion.currentTask().translationKey()))
                 .withStyle(ChatFormatting.LIGHT_PURPLE), true);
-
-        // If she previously mutated into "去往未来的白兔", bring it up on reunion so the player can seal the leak!
-        if (WonderlandConfig.FUTURE_LEAK_ENABLED.get() && rec.shouldOfferFutureDialogue()) {
-            offerFutureLeakDialogue(player, companion);
-        }
         return companion;
-    }
-
-    public static void offerFutureLeakDialogue(ServerPlayer player, @Nullable WonderlandCompanion companion) {
-        CompanionRecord rec = record(player);
-        if (!rec.futureIncidentSeen()) {
-            player.displayClientMessage(Component.translatable("message.twilight_wonderland.future_leak_not_seen")
-                    .withStyle(ChatFormatting.GRAY), true);
-            return;
-        }
-        rec.setFutureDialoguePrompted(true);
-        saveRecord(player);
-        if (companion != null) companion.gestureTalk(80);
-        player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, 0.7F, 0.85F);
-
-        player.sendSystemMessage(Component.translatable("entity.twilight_wonderland.alice_companion")
-                .withStyle(ChatFormatting.LIGHT_PURPLE)
-                .append(Component.literal("：").withStyle(ChatFormatting.GRAY))
-                .append(Component.translatable("dialogue.twilight_wonderland.companion.future_apology")
-                        .withStyle(ChatFormatting.WHITE)));
-
-        Component sealChoice = Component.translatable("dialogue.twilight_wonderland.companion.choice_seal")
-                .withStyle(Style.EMPTY
-                        .withColor(ChatFormatting.AQUA)
-                        .withUnderlined(true)
-                        .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/wonderland watch seal"))
-                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
-                                Component.translatable("dialogue.twilight_wonderland.companion.choice_seal_hover"))));
-
-        Component keepChoice = Component.translatable("dialogue.twilight_wonderland.companion.choice_keep")
-                .withStyle(Style.EMPTY
-                        .withColor(ChatFormatting.GRAY)
-                        .withUnderlined(true)
-                        .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/wonderland watch keep"))
-                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
-                                Component.translatable("dialogue.twilight_wonderland.companion.choice_keep_hover"))));
-
-        player.sendSystemMessage(Component.literal("  ").append(sealChoice).append(Component.literal("    ")).append(keepChoice));
-    }
-
-    public static boolean setFutureLeakSealed(ServerPlayer player, boolean sealed) {
-        CompanionRecord rec = record(player);
-        if (!rec.futureIncidentSeen() && !player.hasPermissions(2)) {
-            player.sendSystemMessage(Component.translatable("message.twilight_wonderland.future_leak_not_seen")
-                    .withStyle(ChatFormatting.GRAY));
-            return false;
-        }
-        boolean firstChoice = !rec.futureLeakSealed() && sealed;
-        rec.setFutureLeakSealed(sealed);
-        int newTier = firstChoice ? rec.addBond(8) : -1;
-        saveRecord(player);
-        WonderlandCompanion companion = active(player);
-        if (companion != null) companion.gestureTalk(45);
-        player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.65F, sealed ? 1.4F : 0.8F);
-        player.sendSystemMessage(Component.translatable(sealed
-                ? "message.twilight_wonderland.future_leak_sealed"
-                : "message.twilight_wonderland.future_leak_kept")
-                .withStyle(sealed ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.DARK_RED));
-        if (newTier > 0) {
-            CompanionIntimacy.announceCovenantRankUp(player, companion, newTier);
-        }
-        return true;
     }
 
     @Nullable
@@ -266,24 +219,53 @@ public final class CompanionVessel {
         return task;
     }
 
+    /**
+     * Shatters the watch straight into the "Future Rabbit" mental pollution state (triggered either
+     * by the manifested companion taking fatal damage or by Stage VI Revive Armor saving the owner).
+     */
+    public static void shatterWatchIntoFuture(ServerPlayer owner, boolean fromReviveArmor) {
+        WonderlandCompanion existing = active(owner);
+        if (existing != null) {
+            existing.smoke(28);
+            ACTIVE.remove(owner.getUUID(), existing);
+            existing.discard();
+        }
+        CompanionRecord rec = record(owner);
+        int baseCooldown = WonderlandConfig.COMPANION_REWIND_COOLDOWN.get();
+        rec.triggerRewind(baseCooldown);
+        saveRecord(owner);
+
+        owner.playNotifySound(SoundEvents.ELDER_GUARDIAN_CURSE, SoundSource.HOSTILE, 0.45F, 0.65F);
+        owner.playNotifySound(SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.8F, 0.55F);
+        int mins = Math.max(1, (baseCooldown + 1199) / 1200);
+        String msgKey = fromReviveArmor
+                ? "message.twilight_wonderland.watch_revive_shattered"
+                : "message.twilight_wonderland.companion_rewound";
+        owner.sendSystemMessage(Component.translatable(msgKey, mins)
+                .withStyle(ChatFormatting.DARK_RED));
+    }
+
     public static void rewindFromLethalDamage(WonderlandCompanion companion) {
         ServerPlayer owner = companion.resolveOwner();
         companion.smoke(28);
         companion.ownerId().ifPresent(id -> ACTIVE.remove(id, companion));
-        if (owner != null) {
-            CompanionRecord rec = record(owner);
-            int baseCooldown = WonderlandConfig.COMPANION_REWIND_COOLDOWN.get();
-            // Stage VI blessing shortens non-first recovery slightly, or keeps full configured 10-minute mutation
-            rec.triggerRewind(baseCooldown);
-            saveRecord(owner);
-            owner.playNotifySound(SoundEvents.ELDER_GUARDIAN_CURSE, SoundSource.HOSTILE, 0.45F, 0.65F);
-            owner.playNotifySound(SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.8F, 0.55F);
-            int mins = Math.max(1, (baseCooldown + 1199) / 1200);
-            owner.sendSystemMessage(Component.translatable(
-                    "message.twilight_wonderland.companion_rewound", mins)
-                    .withStyle(ChatFormatting.DARK_RED));
-        }
         companion.discard();
+        if (owner != null) {
+            shatterWatchIntoFuture(owner, false);
+        }
+    }
+
+    /**
+     * Applies temporary syringe suppression. Never permanently disables future pollution.
+     */
+    public static SedationResult applySedativeSuppression(ServerPlayer player) {
+        CompanionRecord rec = record(player);
+        if (!rec.rewinding()) {
+            return SedationResult.CALM_USE;
+        }
+        boolean shortened = rec.applySedation(SEDATION_DURATION_TICKS);
+        saveRecord(player);
+        return shortened ? SedationResult.SHORTENED_AND_SEDATED : SedationResult.SEDATED_ONLY;
     }
 
     public static boolean syncCharmStack(ItemStack stack, CompanionRecord rec) {
@@ -293,21 +275,21 @@ public final class CompanionVessel {
                 || Math.abs(mirror.getFloat("Health") - rec.health()) > 0.01F
                 || mirror.getInt("UsedSlots") != rec.occupiedSlots()
                 || mirror.getInt("RewindTicks") != rec.rewindTicks()
+                || mirror.getInt("SedationTicks") != rec.sedationTicks()
                 || mirror.getBoolean("Manifested") != rec.manifested()
                 || mirror.getInt("ProgMask") != rec.progressMask()
                 || mirror.getInt("Bond") != rec.bond()
-                || mirror.getInt("ArchiveMask") != rec.archiveMask()
-                || mirror.getBoolean("FutureSealed") != rec.futureLeakSealed();
+                || mirror.getInt("ArchiveMask") != rec.archiveMask();
         if (!changed) return false;
         mirror.putString("Task", rec.taskId().toString());
         mirror.putFloat("Health", rec.health());
         mirror.putInt("UsedSlots", rec.occupiedSlots());
         mirror.putInt("RewindTicks", rec.rewindTicks());
+        mirror.putInt("SedationTicks", rec.sedationTicks());
         mirror.putBoolean("Manifested", rec.manifested());
         mirror.putInt("ProgMask", rec.progressMask());
         mirror.putInt("Bond", rec.bond());
         mirror.putInt("ArchiveMask", rec.archiveMask());
-        mirror.putBoolean("FutureSealed", rec.futureLeakSealed());
         return true;
     }
 
@@ -370,20 +352,53 @@ public final class CompanionVessel {
         return validateSpot(level, Vec3.atBottomCenterOf(player.blockPosition()));
     }
 
-    /** Applies one eldritch "Future Leak" pulse if enabled in config and not sealed by the player. */
+    /** Applies one eldritch "Future Leak" pulse during meltdown. */
     public static boolean tryApplyFutureLeakPulse(ServerPlayer player) {
         CompanionRecord rec = record(player);
-        if (!rec.rewinding() || rec.futureLeakSealed() || !WonderlandConfig.FUTURE_LEAK_ENABLED.get()) {
+        if (!rec.rewinding() || !WonderlandConfig.FUTURE_LEAK_ENABLED.get()) {
             return false;
         }
         if (player.isCreative() || player.isSpectator() || !player.isAlive()) return false;
-        PlayerSen.set(player, PlayerSen.get(player) - 3);
-        player.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 65, 0, true, false, true));
-        player.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 80, 0, true, false, true));
-        player.playNotifySound(SoundEvents.WARDEN_HEARTBEAT, SoundSource.HOSTILE, 0.55F, 0.75F);
-        player.displayClientMessage(Component.translatable("message.twilight_wonderland.future_leak_pulse")
-                .withStyle(ChatFormatting.DARK_RED), true);
+
+        boolean sedated = rec.sedated();
+        int nextSen = PlayerSen.get(player) - 3;
+        PlayerSen.set(player, nextSen);
+        player.addEffect(new MobEffectInstance(MobEffects.DARKNESS, sedated ? 35 : 55, 0, true, false, true));
+        player.playNotifySound(SoundEvents.WARDEN_HEARTBEAT, SoundSource.HOSTILE, sedated ? 0.35F : 0.55F, 0.72F);
+
+        boolean deepPollution = !sedated && PlayerSen.get(player) <= WonderlandConfig.LOW_SEN_THRESHOLD.get();
+        if (deepPollution) {
+            if (player.getRandom().nextBoolean()) {
+                player.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 55, 0, true, false, true));
+            } else {
+                player.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN, 55, 0, true, false, true));
+            }
+            if (player.level() instanceof ServerLevel server) {
+                server.sendParticles(player, ParticleTypes.REVERSE_PORTAL, false,
+                        player.getX(), player.getY() + 1.0, player.getZ(),
+                        10, 0.45, 0.55, 0.45, 0.04);
+                server.sendParticles(player, ParticleTypes.ASH, false,
+                        player.getX(), player.getY() + 1.1, player.getZ(),
+                        8, 0.5, 0.5, 0.5, 0.02);
+            }
+        }
+
+        if (player.getRandom().nextFloat() < (deepPollution ? 0.65F : 0.45F)) {
+            int idx = player.getRandom().nextInt(POLLUTION_LINE_COUNT);
+            player.displayClientMessage(Component.translatable("dialogue.twilight_wonderland.future_pollution." + idx)
+                    .withStyle(ChatFormatting.DARK_RED), true);
+        } else {
+            player.displayClientMessage(Component.translatable("message.twilight_wonderland.future_leak_pulse")
+                    .withStyle(ChatFormatting.DARK_RED), true);
+        }
         return true;
+    }
+
+    private static void triggerPhantomSound(ServerPlayer player) {
+        if (player.isCreative() || player.isSpectator() || !player.isAlive()) return;
+        SoundEvent sound = PHANTOM_SOUNDS[player.getRandom().nextInt(PHANTOM_SOUNDS.length)];
+        float pitch = 0.65F + player.getRandom().nextFloat() * 0.45F;
+        player.playNotifySound(sound, SoundSource.AMBIENT, 0.38F, pitch);
     }
 
     @SubscribeEvent
@@ -393,17 +408,36 @@ public final class CompanionVessel {
             return;
         }
         CompanionRecord rec = record(player);
+        rec.tickAuxiliary();
+
         if (rec.rewinding()) {
+            boolean cleanBeforeFinish = rec.rewindSurvivedClean();
             if (rec.tickRewind()) {
+                int newTier = cleanBeforeFinish ? rec.addBond(8) : -1;
                 saveRecord(player);
                 player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.75F, 1.45F);
                 player.sendSystemMessage(Component.translatable("message.twilight_wonderland.companion_rewind_ready")
                         .withStyle(ChatFormatting.LIGHT_PURPLE));
+                if (cleanBeforeFinish) {
+                    CompanionSync.sendRabbitLine(player, Component.translatable(
+                            "dialogue.twilight_wonderland.companion.survived_future")
+                            .withStyle(ChatFormatting.WHITE));
+                }
+                if (newTier > 0) {
+                    CompanionSync.announceCalibrationRankUp(player, null, newTier);
+                }
             } else if (player.tickCount % 20 == 0) {
-                // Keep tooltip countdown & Curio visual state synced once per second
                 syncAllCharms(player, rec);
-                if (player.tickCount % 200 == 0 && SevenCursesWatch.isEquipped(player)) {
-                    tryApplyFutureLeakPulse(player);
+                if (SevenCursesWatch.isEquipped(player) && WonderlandConfig.FUTURE_LEAK_ENABLED.get()) {
+                    int pulseInterval = rec.sedated() ? 480 : 240;
+                    if (player.tickCount % pulseInterval == 0) {
+                        tryApplyFutureLeakPulse(player);
+                    }
+                    if (!rec.sedated()
+                            && PlayerSen.get(player) <= WonderlandConfig.LOW_SEN_THRESHOLD.get()
+                            && player.tickCount % 420 == 120) {
+                        triggerPhantomSound(player);
+                    }
                 }
             }
         }
@@ -414,6 +448,18 @@ public final class CompanionVessel {
             handleLevelMismatch(player, rec, companion);
         } else if (companion == null && rec.manifested() && !rec.rewinding() && player.isAlive() && !player.isSpectator()) {
             findSafeSpotNear(player).ifPresent(spot -> spawnAt(player, rec, spot));
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onPlayerDied(LivingDeathEvent event) {
+        if (event.isCanceled()) return;
+        if (event.getEntity() instanceof ServerPlayer player && !(player instanceof FakePlayer)) {
+            CompanionRecord rec = record(player);
+            if (rec.rewinding()) {
+                rec.markRewindDeath();
+                saveRecord(player);
+            }
         }
     }
 

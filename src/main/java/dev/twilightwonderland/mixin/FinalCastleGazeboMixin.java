@@ -52,7 +52,7 @@ public abstract class FinalCastleGazeboMixin extends StructurePiece {
         switch (rawText) {
             case "Final Castle WIP." -> {
                 line = Component.translatable("gazebo.twilight_wonderland.line1")
-                        .withStyle(ChatFormatting.LIGHT_PURPLE);
+                        .withStyle(ChatFormatting.WHITE);
                 yOffset = 2.65F;
             }
             case "Join our Discord server to" -> {
@@ -62,12 +62,12 @@ public abstract class FinalCastleGazeboMixin extends StructurePiece {
             }
             case "follow development of the mod:" -> {
                 line = Component.translatable("gazebo.twilight_wonderland.line3")
-                        .withStyle(ChatFormatting.DARK_PURPLE);
+                        .withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC);
                 yOffset = 1.90F;
             }
             case "discord.experiment115.com" -> {
                 line = Component.translatable("gazebo.twilight_wonderland.line4")
-                        .withStyle(ChatFormatting.DARK_RED);
+                        .withStyle(ChatFormatting.DARK_GRAY);
                 yOffset = 1.55F;
                 placeLectern = true;
             }

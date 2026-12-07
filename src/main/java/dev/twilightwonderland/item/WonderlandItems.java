@@ -21,14 +21,21 @@ public final class WonderlandItems {
             () -> new SenConsumableItem(new Item.Properties().food(new FoodProperties.Builder()
                     .nutrition(4).saturationMod(0.3F).alwaysEat().build()), false, WonderlandConfig.EAT_ME_SEN_CHANGE::get));
     public static final RegistryObject<Item> RABBIT_CHARM = ITEMS.register("rabbit_charm", RabbitCharmItem::new);
+    public static final RegistryObject<Item> SEDATIVE_SYRINGE = ITEMS.register("sedative_syringe", SedativeSyringeItem::new);
+    public static final RegistryObject<Item> MUSHROOM_CHARM = ITEMS.register("mushroom_charm", MushroomCharmItem::new);
 
     @SubscribeEvent
     public static void creativeTab(BuildCreativeModeTabContentsEvent event) {
         if (event.getTabKey().equals(CreativeModeTabs.FOOD_AND_DRINKS)) {
             event.accept(DRINK_ME);
             event.accept(EAT_ME);
+            event.accept(SEDATIVE_SYRINGE);
         }
-        if (event.getTabKey().equals(CreativeModeTabs.TOOLS_AND_UTILITIES)) event.accept(RABBIT_CHARM);
+        if (event.getTabKey().equals(CreativeModeTabs.TOOLS_AND_UTILITIES)) {
+            event.accept(RABBIT_CHARM);
+            event.accept(MUSHROOM_CHARM);
+            event.accept(SEDATIVE_SYRINGE);
+        }
     }
 
     private WonderlandItems() {}

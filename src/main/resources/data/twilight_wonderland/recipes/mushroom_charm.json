@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    " S ",
+    "S S",
+    "RGB"
+  ],
+  "key": {
+    "S": { "item": "minecraft:string" },
+    "R": { "item": "minecraft:red_mushroom" },
+    "G": { "item": "minecraft:gold_ingot" },
+    "B": { "item": "minecraft:brown_mushroom" }
+  },
+  "result": { "item": "twilight_wonderland:mushroom_charm", "count": 1 }
+}

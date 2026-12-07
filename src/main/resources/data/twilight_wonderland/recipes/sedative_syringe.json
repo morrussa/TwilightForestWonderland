@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "  I",
+    " A ",
+    "BS "
+  ],
+  "key": {
+    "I": { "item": "minecraft:iron_nugget" },
+    "A": { "item": "minecraft:amethyst_shard" },
+    "B": { "item": "minecraft:glass_bottle" },
+    "S": { "item": "minecraft:sugar" }
+  },
+  "result": { "item": "twilight_wonderland:sedative_syringe", "count": 2 }
+}

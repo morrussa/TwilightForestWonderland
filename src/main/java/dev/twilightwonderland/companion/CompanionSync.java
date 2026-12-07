@@ -1,0 +1,425 @@
+package dev.twilightwonderland.companion;
+
+import dev.twilightwonderland.config.WonderlandConfig;
+import dev.twilightwonderland.item.WonderlandItems;
+import dev.twilightwonderland.narrative.WonderlandArchiveBooks;
+import dev.twilightwonderland.narrative.WonderlandBiomeWhispers;
+import dev.twilightwonderland.sen.PlayerSen;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.Holder;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectCategory;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraftforge.registries.ForgeRegistries;
+
+import javax.annotation.Nullable;
+import java.util.Map;
+import java.util.Optional;
+import java.util.WeakHashMap;
+
+/**
+ * Calibration (校准度 0-100) interaction, feeding, archive commentary, and uncanny outer-god
+ * dialogue for the Zero-Hour White Rabbit.
+ */
+public final class CompanionSync {
+    private static final ResourceLocation TF_EXPERIMENT_115 = new ResourceLocation("twilightforest", "experiment_115");
+    private static final ResourceLocation TF_MAZE_WAFER = new ResourceLocation("twilightforest", "maze_wafer");
+
+    private static final int FEED_COOLDOWN_TICKS = 100;
+    private static final int CALIBRATE_LV1_CD = 900;  // 45s
+    private static final int CALIBRATE_LV2_CD = 1200; // 60s
+    private static final int CALIBRATE_LV3_CD = 1800; // 90s
+    private static final int WHISPER_HINT_COOLDOWN_TICKS = 3600;
+
+    private static final Map<ServerPlayer, Long> NEXT_FEED_TICK = new WeakHashMap<>();
+    private static final Map<ServerPlayer, Long> NEXT_CALIBRATE_TICK = new WeakHashMap<>();
+    private static final Map<ServerPlayer, Long> NEXT_SATCHEL_HINT_TICK = new WeakHashMap<>();
+
+    public static String calibrationTitleKey(int level) {
+        return "calibration.twilight_wonderland.tier." + Math.max(0, Math.min(3, level));
+    }
+
+    public static boolean isCareItem(ItemStack stack) {
+        if (stack.isEmpty()) return false;
+        if (stack.is(WonderlandItems.EAT_ME.get())
+                || stack.is(WonderlandItems.DRINK_ME.get())
+                || stack.is(Items.SUGAR)
+                || stack.is(Items.GOLDEN_CARROT)
+                || stack.is(Items.COOKIE)
+                || stack.is(Items.PUMPKIN_PIE)
+                || stack.is(Items.HONEY_BOTTLE)
+                || stack.is(Items.SWEET_BERRIES)) {
+            return true;
+        }
+        ResourceLocation id = ForgeRegistries.ITEMS.getKey(stack.getItem());
+        return TF_EXPERIMENT_115.equals(id) || TF_MAZE_WAFER.equals(id);
+    }
+
+    private static boolean isSpecialWonderlandTreat(ItemStack stack) {
+        if (stack.is(WonderlandItems.EAT_ME.get())
+                || stack.is(WonderlandItems.DRINK_ME.get())
+                || stack.is(Items.GOLDEN_CARROT)) {
+            return true;
+        }
+        ResourceLocation id = ForgeRegistries.ITEMS.getKey(stack.getItem());
+        return TF_EXPERIMENT_115.equals(id);
+    }
+
+    private static boolean returnsGlassBottle(ItemStack stack) {
+        return stack.is(WonderlandItems.DRINK_ME.get()) || stack.is(Items.HONEY_BOTTLE);
+    }
+
+    public static void feedCareItem(ServerPlayer player, WonderlandCompanion companion, ItemStack held) {
+        CompanionRecord rec = CompanionVessel.record(player);
+        boolean needsHeal = companion.getHealth() < companion.getMaxHealth();
+        long now = player.serverLevel().getGameTime();
+
+        if (!needsHeal) {
+            long nextFeed = NEXT_FEED_TICK.getOrDefault(player, 0L);
+            if (now < nextFeed) {
+                companion.gestureTalk(30);
+                player.displayClientMessage(Component.translatable("message.twilight_wonderland.companion_savoring")
+                        .withStyle(ChatFormatting.GRAY), true);
+                return;
+            }
+        }
+
+        boolean bottleReturn = returnsGlassBottle(held);
+        boolean drinkMe = held.is(WonderlandItems.DRINK_ME.get());
+        int gain = isSpecialWonderlandTreat(held) ? 5 : 3;
+
+        if (!player.getAbilities().instabuild) {
+            held.shrink(1);
+            if (bottleReturn) {
+                ItemStack bottle = new ItemStack(Items.GLASS_BOTTLE);
+                if (!player.getInventory().add(bottle)) {
+                    player.drop(bottle, false);
+                }
+            }
+        }
+
+        if (needsHeal) {
+            companion.heal(isSpecialWonderlandTreat(held) ? 10.0F : 6.0F);
+            rec.setHealth(companion.getHealth());
+        }
+        NEXT_FEED_TICK.put(player, now + FEED_COOLDOWN_TICKS);
+
+        int newTier = rec.addBond(gain);
+        CompanionVessel.saveRecord(player);
+        companion.gestureTalk(45);
+
+        if (player.level() instanceof ServerLevel server) {
+            server.sendParticles(ParticleTypes.ASH,
+                    companion.getX(), companion.getY() + 1.35, companion.getZ(),
+                    8, 0.25, 0.25, 0.25, 0.015);
+            server.sendParticles(ParticleTypes.END_ROD,
+                    companion.getX(), companion.getY() + 1.25, companion.getZ(),
+                    3, 0.2, 0.2, 0.2, 0.01);
+        }
+        player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, 0.55F, 1.15F);
+
+        if (needsHeal) {
+            player.displayClientMessage(Component.translatable(
+                    "message.twilight_wonderland.companion_healed",
+                    (int) Math.ceil(companion.getHealth()),
+                    (int) companion.getMaxHealth()).withStyle(ChatFormatting.GRAY), true);
+        }
+
+        String lineKey = drinkMe
+                ? "dialogue.twilight_wonderland.companion.feed.drink_me"
+                : "dialogue.twilight_wonderland.companion.feed.lv" + rec.covenantLevel();
+        sendRabbitLine(player, Component.translatable(lineKey).withStyle(ChatFormatting.WHITE));
+
+        if (newTier > 0) {
+            announceCalibrationRankUp(player, companion, newTier);
+        }
+    }
+
+    public static void presentFolio(ServerPlayer player, WonderlandCompanion companion, WonderlandArchiveBooks.Folio folio) {
+        CompanionRecord rec = CompanionVessel.record(player);
+        boolean newlyRecorded = rec.recordFolio(folio);
+        int newTier = newlyRecorded ? rec.addBond(10) : -1;
+        CompanionVessel.saveRecord(player);
+
+        companion.gestureTalk(75);
+        player.playNotifySound(SoundEvents.BOOK_PAGE_TURN, SoundSource.PLAYERS, 0.85F, 0.9F);
+        player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.5F, 0.8F);
+
+        if (newlyRecorded) {
+            player.sendSystemMessage(Component.translatable(
+                    "message.twilight_wonderland.archive_recorded",
+                    Component.translatable(folio.titleKey()),
+                    rec.archiveCount(),
+                    WonderlandArchiveBooks.Folio.values().length).withStyle(ChatFormatting.GRAY));
+        }
+
+        sendRabbitLine(player, Component.translatable(folio.companionCommentKey())
+                .withStyle(ChatFormatting.WHITE));
+
+        if (newlyRecorded && rec.archiveCount() == WonderlandArchiveBooks.Folio.values().length) {
+            player.playNotifySound(SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.85F, 0.65F);
+            sendRabbitLine(player, Component.translatable("dialogue.twilight_wonderland.companion.archive_complete")
+                    .withStyle(ChatFormatting.LIGHT_PURPLE));
+        }
+
+        if (newTier > 0) {
+            announceCalibrationRankUp(player, companion, newTier);
+        }
+    }
+
+    public static void announceCalibrationRankUp(ServerPlayer player, @Nullable WonderlandCompanion companion, int tier) {
+        if (companion != null) {
+            companion.gestureTalk(70);
+            if (player.level() instanceof ServerLevel server) {
+                server.sendParticles(ParticleTypes.REVERSE_PORTAL,
+                        companion.getX(), companion.getY() + 1.25, companion.getZ(),
+                        16, 0.35, 0.4, 0.35, 0.03);
+            }
+        }
+        player.playNotifySound(SoundEvents.CHAIN_PLACE, SoundSource.PLAYERS, 0.65F, 0.9F);
+        player.playNotifySound(SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.7F, 1.15F);
+        player.sendSystemMessage(Component.translatable(
+                "message.twilight_wonderland.calibration_rank_up",
+                Component.translatable(calibrationTitleKey(tier))).withStyle(ChatFormatting.LIGHT_PURPLE));
+        sendRabbitLine(player, Component.translatable("dialogue.twilight_wonderland.companion.rank_up.lv" + tier)
+                .withStyle(ChatFormatting.WHITE));
+    }
+
+    public static void maybeSendSatchelWhisperHint(ServerPlayer player) {
+        long now = player.serverLevel().getGameTime();
+        long next = NEXT_SATCHEL_HINT_TICK.getOrDefault(player, 0L);
+        if (now < next) return;
+        NEXT_SATCHEL_HINT_TICK.put(player, now + WHISPER_HINT_COOLDOWN_TICKS);
+
+        CompanionRecord rec = CompanionVessel.record(player);
+        Component link = Component.translatable(
+                "dialogue.twilight_wonderland.companion.satchel_whisper_link",
+                Component.translatable(calibrationTitleKey(rec.covenantLevel())))
+                .withStyle(Style.EMPTY
+                        .withColor(ChatFormatting.GRAY)
+                        .withUnderlined(true)
+                        .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/wonderland watch talk"))
+                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                                Component.translatable("dialogue.twilight_wonderland.companion.satchel_whisper_hover"))));
+        player.sendSystemMessage(link);
+    }
+
+    public static void openDialogueMenu(ServerPlayer player, @Nullable WonderlandCompanion companion) {
+        CompanionRecord rec = CompanionVessel.record(player);
+        if (rec.rewinding()) {
+            int sec = Math.max(1, (rec.rewindTicks() + 19) / 20);
+            String clock = "%02d:%02d".formatted(sec / 60, sec % 60);
+            player.sendSystemMessage(Component.translatable("message.twilight_wonderland.companion_rewinding", clock)
+                    .withStyle(ChatFormatting.DARK_RED));
+            return;
+        }
+
+        int tier = rec.covenantLevel();
+        boolean lowSen = PlayerSen.get(player) <= WonderlandConfig.LOW_SEN_THRESHOLD.get();
+        if (companion != null) companion.gestureTalk(60);
+        player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.5F, lowSen ? 0.8F : 1.15F);
+
+        player.sendSystemMessage(Component.translatable(
+                "dialogue.twilight_wonderland.companion.menu_header",
+                Component.translatable(calibrationTitleKey(tier)),
+                rec.bond(), CompanionRecord.MAX_BOND,
+                rec.archiveCount(), WonderlandArchiveBooks.Folio.values().length)
+                .withStyle(ChatFormatting.DARK_GRAY));
+
+        String greetKey = (lowSen
+                ? "dialogue.twilight_wonderland.companion.greet_low.lv"
+                : "dialogue.twilight_wonderland.companion.greet_high.lv") + tier;
+        sendRabbitLine(player, Component.translatable(greetKey)
+                .withStyle(lowSen ? ChatFormatting.GRAY : ChatFormatting.WHITE));
+
+        Component loreBtn = Component.translatable("dialogue.twilight_wonderland.companion.choice_lore")
+                .withStyle(Style.EMPTY
+                        .withColor(ChatFormatting.AQUA)
+                        .withUnderlined(true)
+                        .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/wonderland watch lore"))
+                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                                Component.translatable("dialogue.twilight_wonderland.companion.choice_lore_hover"))));
+
+        Component calBtn;
+        if (tier <= 0) {
+            calBtn = Component.translatable("dialogue.twilight_wonderland.companion.choice_calibrate.lv0")
+                    .withStyle(Style.EMPTY
+                            .withColor(ChatFormatting.DARK_GRAY)
+                            .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                                    Component.translatable("dialogue.twilight_wonderland.companion.choice_calibrate.lv0_hover"))));
+        } else {
+            calBtn = Component.translatable("dialogue.twilight_wonderland.companion.choice_calibrate.lv" + tier)
+                    .withStyle(Style.EMPTY
+                            .withColor(ChatFormatting.LIGHT_PURPLE)
+                            .withUnderlined(true)
+                            .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/wonderland watch calibrate"))
+                            .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                                    Component.translatable("dialogue.twilight_wonderland.companion.choice_calibrate_hover.lv" + tier))));
+        }
+
+        player.sendSystemMessage(Component.literal("  ").append(loreBtn).append(Component.literal("    ")).append(calBtn));
+    }
+
+    public static boolean askWonderlandLore(ServerPlayer player) {
+        CompanionRecord rec = CompanionVessel.record(player);
+        if (rec.rewinding()) return false;
+        WonderlandCompanion companion = CompanionVessel.active(player);
+        if (companion != null) companion.gestureTalk(65);
+        player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.45F, 1.0F);
+
+        Holder<Biome> biomeHolder = player.serverLevel().getBiome(player.blockPosition());
+        ResourceLocation biomeId = biomeHolder.unwrapKey().map(ResourceKey::location).orElse(null);
+        Optional<WonderlandBiomeWhispers.Chapter> chapter = WonderlandBiomeWhispers.chapterForBiome(biomeId);
+
+        if (chapter.isPresent()) {
+            sendRabbitLine(player, Component.translatable(
+                    "dialogue.twilight_wonderland.companion.ask_biome." + chapter.get().id())
+                    .withStyle(ChatFormatting.WHITE));
+        } else {
+            int unlocked = Integer.bitCount(rec.progressMask());
+            String stageKey;
+            if (unlocked >= 6) {
+                stageKey = "endgame";
+            } else if (rec.covenantLevel() >= 2) {
+                stageKey = "outer_god";
+            } else if (unlocked >= 3) {
+                stageKey = "midgame";
+            } else {
+                stageKey = "early";
+            }
+            sendRabbitLine(player, Component.translatable(
+                    "dialogue.twilight_wonderland.companion.ask_progress." + stageKey)
+                    .withStyle(ChatFormatting.WHITE));
+        }
+        return true;
+    }
+
+    /**
+     * Executes the calibration-tier watch interaction (non-romantic, uncanny & mechanically useful).
+     */
+    public static boolean performCalibration(ServerPlayer player) {
+        if (!WonderlandConfig.COMPANION_CALIBRATION_ENABLED.get()) return false;
+        CompanionRecord rec = CompanionVessel.record(player);
+        if (rec.rewinding()) return false;
+
+        int tier = rec.covenantLevel();
+        if (tier <= 0) {
+            player.displayClientMessage(Component.translatable("message.twilight_wonderland.calibration_too_low")
+                    .withStyle(ChatFormatting.GRAY), true);
+            return false;
+        }
+
+        long now = player.serverLevel().getGameTime();
+        long nextAllowed = NEXT_CALIBRATE_TICK.getOrDefault(player, 0L);
+        if (now < nextAllowed) {
+            int remSec = (int) Math.max(1L, (nextAllowed - now + 19L) / 20L);
+            player.displayClientMessage(Component.translatable("message.twilight_wonderland.calibration_cooldown", remSec)
+                    .withStyle(ChatFormatting.GRAY), true);
+            return false;
+        }
+
+        int cooldown = tier >= 3 ? CALIBRATE_LV3_CD : (tier == 2 ? CALIBRATE_LV2_CD : CALIBRATE_LV1_CD);
+        NEXT_CALIBRATE_TICK.put(player, now + cooldown);
+
+        WonderlandCompanion companion = CompanionVessel.active(player);
+        if (companion != null) {
+            companion.gestureTalk(85);
+            companion.getLookControl().setLookAt(player, 35.0F, 35.0F);
+        }
+
+        int senBefore = PlayerSen.get(player);
+        boolean lowSen = senBefore <= WonderlandConfig.LOW_SEN_THRESHOLD.get();
+        ServerLevel server = player.serverLevel();
+
+        if (tier == 1) {
+            // Lv.1 拧紧发条: SEN < 50 -> +8 SEN; else 12s Night Vision
+            server.sendParticles(ParticleTypes.ASH,
+                    player.getX(), player.getY() + 1.1, player.getZ(),
+                    10, 0.3, 0.3, 0.3, 0.02);
+            player.playNotifySound(SoundEvents.CHAIN_PLACE, SoundSource.PLAYERS, 0.55F, 1.35F);
+            if (senBefore < 50) {
+                PlayerSen.set(player, senBefore + 8);
+            } else {
+                player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 240, 0, true, false, true));
+            }
+            sendRabbitLine(player, Component.translatable("dialogue.twilight_wonderland.calibrate.lv1")
+                    .withStyle(ChatFormatting.WHITE));
+        } else if (tier == 2) {
+            // Lv.2 听表剥离: cleanse 1 ordinary harmful effect (never meltdown) + slight calm
+            server.sendParticles(ParticleTypes.REVERSE_PORTAL,
+                    player.getX(), player.getY() + 1.1, player.getZ(),
+                    14, 0.35, 0.4, 0.35, 0.03);
+            player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.65F, 0.9F);
+            boolean cleansed = cleanseOneOrdinaryHarmfulEffect(player);
+            if (!cleansed && senBefore < 50) {
+                PlayerSen.set(player, senBefore + 6);
+            }
+            sendRabbitLine(player, Component.translatable(cleansed
+                    ? "dialogue.twilight_wonderland.calibrate.lv2.cleansed"
+                    : "dialogue.twilight_wonderland.calibrate.lv2.quiet")
+                    .withStyle(ChatFormatting.WHITE));
+        } else {
+            // Lv.3 看进表盘: High SEN -> calm pause (+4 HP + 15s Resistance I); Low SEN -> 20s outer-god boost
+            server.sendParticles(lowSen ? ParticleTypes.REVERSE_PORTAL : ParticleTypes.END_ROD,
+                    player.getX(), player.getY() + 1.2, player.getZ(),
+                    18, 0.4, 0.45, 0.4, 0.025);
+            player.playNotifySound(SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.75F, lowSen ? 0.6F : 1.05F);
+            if (lowSen) {
+                rec.setSyncBoostTicks(400);
+                sendRabbitLine(player, Component.translatable("dialogue.twilight_wonderland.calibrate.lv3.low")
+                        .withStyle(ChatFormatting.DARK_PURPLE));
+            } else {
+                player.heal(4.0F);
+                player.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 300, 0, true, false, true));
+                sendRabbitLine(player, Component.translatable("dialogue.twilight_wonderland.calibrate.lv3.high")
+                        .withStyle(ChatFormatting.WHITE));
+            }
+        }
+
+        int newTier = rec.addBond(2);
+        CompanionVessel.saveRecord(player);
+        if (newTier > 0) {
+            announceCalibrationRankUp(player, companion, newTier);
+        }
+        return true;
+    }
+
+    private static boolean cleanseOneOrdinaryHarmfulEffect(ServerPlayer player) {
+        MobEffect target = null;
+        for (MobEffectInstance inst : player.getActiveEffects()) {
+            if (inst.getEffect().getCategory() == MobEffectCategory.HARMFUL) {
+                target = inst.getEffect();
+                break;
+            }
+        }
+        if (target != null) {
+            player.removeEffect(target);
+            return true;
+        }
+        return false;
+    }
+
+    public static void sendRabbitLine(ServerPlayer player, Component speech) {
+        player.sendSystemMessage(Component.translatable("entity.twilight_wonderland.alice_companion")
+                .withStyle(ChatFormatting.LIGHT_PURPLE)
+                .append(Component.literal("：").withStyle(ChatFormatting.GRAY))
+                .append(speech));
+    }
+
+    private CompanionSync() {}
+}

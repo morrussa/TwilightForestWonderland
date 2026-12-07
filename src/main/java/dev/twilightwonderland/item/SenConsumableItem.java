@@ -1,5 +1,6 @@
 package dev.twilightwonderland.item;
 
+import dev.twilightwonderland.companion.CompanionVessel;
 import dev.twilightwonderland.sen.PlayerSen;
 import net.minecraft.ChatFormatting;
 import net.minecraft.advancements.CriteriaTriggers;
@@ -54,7 +55,12 @@ public final class SenConsumableItem extends Item {
     public ItemStack finishUsingItem(ItemStack stack, Level level, LivingEntity entity) {
         if (entity instanceof ServerPlayer player) {
             int before = PlayerSen.get(player);
-            PlayerSen.set(player, before + senChange.getAsInt());
+            int delta = senChange.getAsInt();
+            // During Future Rabbit meltdown, positive SEN restoration from "Eat Me" is halved.
+            if (!drink && delta > 0 && CompanionVessel.record(player).rewinding()) {
+                delta = Math.max(1, delta / 2);
+            }
+            PlayerSen.set(player, before + delta);
             if (player.connection != null) {
                 int change = PlayerSen.get(player) - before;
                 player.displayClientMessage(Component.translatable("message.twilight_wonderland.sen_changed",
