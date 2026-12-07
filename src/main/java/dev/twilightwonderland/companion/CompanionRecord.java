@@ -107,9 +107,14 @@ public final class CompanionRecord {
      * @return true if this call also shortened the remaining meltdown timer.
      */
     public boolean applySedation(int sedationDurationTicks) {
+        return applySedation(sedationDurationTicks, true);
+    }
+
+    public boolean applySedation(int sedationDurationTicks, boolean shortenIncident) {
+        if (!rewinding()) return false;
         boolean shortened = false;
-        if (rewindTicks > 0 && !rewindSuppressedOnce) {
-            rewindTicks = Math.max(100, (int) Math.ceil(rewindTicks * 0.60));
+        if (shortenIncident && !rewindSuppressedOnce) {
+            rewindTicks = Math.min(rewindTicks, Math.max(100, (int) Math.ceil(rewindTicks * 0.60)));
             rewindSuppressedOnce = true;
             shortened = true;
         }

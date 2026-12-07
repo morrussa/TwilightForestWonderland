@@ -259,11 +259,15 @@ public final class CompanionVessel {
      * Applies temporary syringe suppression. Never permanently disables future pollution.
      */
     public static SedationResult applySedativeSuppression(ServerPlayer player) {
+        return applySedativeSuppression(player, true);
+    }
+
+    public static SedationResult applySedativeSuppression(ServerPlayer player, boolean injection) {
         CompanionRecord rec = record(player);
         if (!rec.rewinding()) {
             return SedationResult.CALM_USE;
         }
-        boolean shortened = rec.applySedation(SEDATION_DURATION_TICKS);
+        boolean shortened = rec.applySedation(injection ? SEDATION_DURATION_TICKS : 1200, injection);
         saveRecord(player);
         return shortened ? SedationResult.SHORTENED_AND_SEDATED : SedationResult.SEDATED_ONLY;
     }

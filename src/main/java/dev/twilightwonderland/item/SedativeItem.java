@@ -1,0 +1,80 @@
+package dev.twilightwonderland.item;
+
+import dev.twilightwonderland.companion.CompanionVessel;
+import dev.twilightwonderland.sen.PlayerSen;
+import net.minecraft.ChatFormatting;
+import net.minecraft.advancements.CriteriaTriggers;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.stats.Stats;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.*;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.gameevent.GameEvent;
+
+import javax.annotation.Nullable;
+import java.util.List;
+
+/** Both treatments commit on the server only after uninterrupted use. */
+public class SedativeItem extends Item {
+    private final boolean injection;
+
+    public SedativeItem(boolean injection) {
+        super(new Properties().stacksTo(injection ? 8 : 16).rarity(Rarity.UNCOMMON));
+        this.injection = injection;
+    }
+
+    public boolean isInjection() {
+        return injection;
+    }
+
+    @Override
+    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+        return ItemUtils.startUsingInstantly(level, player, hand);
+    }
+
+    @Override
+    public int getUseDuration(ItemStack stack) {
+        return injection ? SedativeSyringeItem.USE_DURATION_TICKS : 40;
+    }
+
+    @Override
+    public UseAnim getUseAnimation(ItemStack stack) {
+        return injection ? UseAnim.BOW : UseAnim.DRINK;
+    }
+
+    @Override
+    public ItemStack finishUsingItem(ItemStack stack, Level level, LivingEntity entity) {
+        if (!(entity instanceof ServerPlayer player)) return stack;
+        CriteriaTriggers.CONSUME_ITEM.trigger(player, stack);
+        player.awardStat(Stats.ITEM_USED.get(this));
+        CompanionVessel.SedationResult result = CompanionVessel.applySedativeSuppression(player, injection);
+        boolean suppressed = result != CompanionVessel.SedationResult.CALM_USE;
+        PlayerSen.set(player, PlayerSen.get(player) + (injection && !suppressed ? 15 : 10));
+        if (injection && !player.isCreative() && !player.isInvulnerable() && player.getHealth() > 1.0F) {
+            player.setHealth(Math.max(1.0F, player.getHealth() - (suppressed ? 2.0F : 1.0F)));
+            player.hurtMarked = true;
+        }
+        if (suppressed) {
+            int seconds = (CompanionVessel.record(player).rewindTicks() + 19) / 20;
+            player.displayClientMessage(Component.translatable("message.twilight_wonderland.medicine_suppressed",
+                    "%02d:%02d".formatted(seconds / 60, seconds % 60)), true);
+        }
+        MedicineNetwork.finished(player, suppressed, injection);
+        player.getCooldowns().addCooldown(WonderlandItems.SEDATIVE_SYRINGE.get(), 60);
+        player.getCooldowns().addCooldown(WonderlandItems.SEDATIVE_TABLETS.get(), 60);
+        entity.gameEvent(GameEvent.DRINK);
+        if (!player.getAbilities().instabuild) stack.shrink(1);
+        return stack;
+    }
+
+    @Override
+    public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> lines, TooltipFlag flag) {
+        String key = injection ? "sedative_syringe" : "sedative_tablets";
+        lines.add(Component.translatable("tooltip.twilight_wonderland." + key + ".1").withStyle(ChatFormatting.GRAY));
+        lines.add(Component.translatable("tooltip.twilight_wonderland." + key + ".2").withStyle(ChatFormatting.DARK_GRAY));
+    }
+}

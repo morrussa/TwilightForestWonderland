@@ -203,6 +203,10 @@ public final class PlayerScaleSystem {
             nextTier = dir;
         } else if ((d.tier > 0 && dir < 0) || (d.tier < 0 && dir > 0)) {
             // Opposite mushroom neutralizes back to normal size and starts cooldown
+            if (d.tier < 0 && !hasHeadroomForScale(player, 1.0F)) {
+                player.displayClientMessage(Component.translatable("message.twilight_wonderland.mushroom_no_space"), true);
+                return true;
+            }
             consumeAction.run();
             int cd = PlayerScaleState.cooldownForMaxTier(WonderlandConfig.MUSHROOM_SCALE_COOLDOWN.get(), d.peakAbsTier);
             resetToNormal(player, d, cd, true);
@@ -256,8 +260,8 @@ public final class PlayerScaleSystem {
     }
 
     private static boolean hasHeadroomForScale(ServerPlayer player, float targetScale) {
-        EntityDimensions base = EntityDimensions.scalable(0.6F, 1.8F);
-        EntityDimensions grown = base.scale(targetScale);
+        EntityDimensions current = player.getDimensions(Pose.STANDING);
+        EntityDimensions grown = current.scale(targetScale / Math.max(0.05F, WonderlandScale.get(player)));
         double halfW = grown.width * 0.5;
         AABB box = new AABB(
                 player.getX() - halfW, player.getY() + 0.05, player.getZ() - halfW,
@@ -313,9 +317,7 @@ public final class PlayerScaleSystem {
             }
         }
 
-        PlayerScaleState.setServerScale(player.getUUID(), scale);
-        player.refreshDimensions();
-        PlayerScaleNetwork.syncToTrackingAndSelf(player, scale);
+        WonderlandScale.set(player, scale);
     }
 
     private static void setModifier(ServerPlayer player, Attribute attribute, UUID id, String name,
@@ -420,35 +422,28 @@ public final class PlayerScaleSystem {
     public static void onDimensionChange(PlayerEvent.PlayerChangedDimensionEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             ScaleData d = data(player);
-            PlayerScaleNetwork.syncToTrackingAndSelf(player, PlayerScaleState.scaleForTier(d.tier));
-        }
-    }
-
-    @SubscribeEvent
-    public static void onStartTracking(PlayerEvent.StartTracking event) {
-        if (event.getEntity() instanceof ServerPlayer viewer && event.getTarget() instanceof ServerPlayer target) {
-            float scale = PlayerScaleState.getScale(target);
-            if (Math.abs(scale - 1.0F) > 0.001F) {
-                PlayerScaleNetwork.syncToViewer(viewer, target.getUUID(), scale);
-            }
+            applyScaleAndAttributes(player, d.tier);
         }
     }
 
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) save(player);
         CACHE.remove(event.getEntity().getUUID());
-        PlayerScaleState.removeServer(event.getEntity().getUUID());
     }
 
     @SubscribeEvent
     public static void onClone(PlayerEvent.Clone event) {
+        CompoundTag oldRoot = event.getOriginal().getPersistentData().getCompound(TwilightWonderland.MOD_ID);
+        CompoundTag newRoot = event.getEntity().getPersistentData().getCompound(TwilightWonderland.MOD_ID);
+        newRoot.put(SCALE_TAG, oldRoot.getCompound(SCALE_TAG).copy());
+        event.getEntity().getPersistentData().put(TwilightWonderland.MOD_ID, newRoot);
         CACHE.remove(event.getEntity().getUUID());
     }
 
     @SubscribeEvent
     public static void onStopped(ServerStoppedEvent event) {
         CACHE.clear();
-        PlayerScaleState.clearServer();
     }
 
     private PlayerScaleSystem() {}

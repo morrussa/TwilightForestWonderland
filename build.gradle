@@ -71,6 +71,11 @@ repositories {
         }
     }
     mavenCentral()
+    maven {
+        name = 'Modrinth'
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
+    }
     minecraft.mavenizer(it)
     maven fg.forgeMaven
     maven fg.minecraftLibsMaven
@@ -99,6 +104,7 @@ dependencies {
     implementation renamer.dependency("curse.maven:the-twilight-forest-227639:$twilight_forest_file")
     implementation renamer.dependency("software.bernie.geckolib:geckolib-forge-1.20.1:$geckolib_version")
     implementation renamer.dependency("top.theillusivec4.curios:curios-forge:$curios_version") { legacyAccessTransformers.set(false) }
+    implementation renamer.dependency("maven.modrinth:pehkui:$pehkui_version")
     // A 3rd party mod, which needs to be deobfuscated from SRG names to the mappings we're using
     // implementation renamer.dependency('mezz.jei:jei-1.20.1-forge:15.20.0.129')
     annotationProcessor 'org.spongepowered:mixin:0.8.7:processor'
@@ -135,6 +141,16 @@ if (providers.gradleProperty('senVisualTest').isPresent()) {
     }
 }
 
+// Isolated, opt-in visual scene for first-person medicine injection and tablets animations.
+if (providers.gradleProperty('medicineVisualTest').isPresent()) {
+    sourceSets.main.java.srcDir('src/medicineVisualTest/java')
+    minecraft.runs.named('client') {
+        workingDir = layout.projectDirectory.dir('run-gametest/medicine-client')
+        args '--quickPlaySingleplayer', 'medicine-validation', '--width', '1280', '--height', '800'
+        systemProperty 'wonderland.medicineCaptureTag', providers.gradleProperty('medicineCaptureTag').getOrElse('baseline')
+    }
+}
+
 // A missing property will result in an error. Properties are expanded using ${} Groovy notation.
 // When "copyIdeResources" is enabled, this will also run before the game launches in IDE environments.
 // See https://docs.gradle.org/current/dsl/org.gradle.language.jvm.tasks.ProcessResources.html
@@ -148,6 +164,7 @@ tasks.named('processResources', ProcessResources) {
             twilight_forest_version: twilight_forest_version,
             geckolib_version: geckolib_version,
             curios_version: curios_version,
+            pehkui_version: pehkui_version,
     ]
     inputs.property('replaceProperties', replaceProperties)
 

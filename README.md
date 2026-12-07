@@ -105,7 +105,7 @@ allowReturnFromWonderland = false
 新世界默认值可通过 `defaultconfigs/` 预设，参见
 [配置示例](config-examples/twilight_wonderland-server.toml)。
 
-只发布附属模组自身的 JAR，玩家另外安装官方暮色森林、**GeckoLib 4.8.6** 与 **Curios 5.14.1+1.20.1（Forge / Minecraft 1.20.1）**。
+只发布附属模组自身的 JAR，玩家另外安装官方暮色森林、**GeckoLib 4.8.6**、**Curios 5.14.1+1.20.1** 与 **Pehkui 3.8.2+1.20.1-forge**（Forge / Minecraft 1.20.1）。
 当前精确依赖暮色森林 `4.3.2508`（CurseForge 文件 `5468648`），避免未验证版本的 Mixin 接口变化。
 
 ## 已下载内容
@@ -119,6 +119,7 @@ allowReturnFromWonderland = false
 | 暮色森林运行依赖 | 4.3.2508，由 Gradle 从 CurseMaven 获取 |
 | GeckoLib 运行依赖 | 4.8.6，客户端／服务端必需；Gradle 从官方 Maven 获取 |
 | Curios 运行依赖 | 5.14.1+1.20.1，客户端／服务端必需；Gradle 从官方 Maven 获取 |
+| Pehkui 运行依赖 | 3.8.2+1.20.1-forge，客户端／服务端必需；Gradle 从 Modrinth Maven 获取 |
 | 暮色森林官方源码 | `reference/twilightforest/`，官方 `1.20.1` 分支的浅克隆 |
 | 原有参考资料 | `_bswiki/` |
 

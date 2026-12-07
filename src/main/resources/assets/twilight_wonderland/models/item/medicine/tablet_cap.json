@@ -1,0 +1,78 @@
+{
+  "credit": "Twilight Wonderland - clinical medicine",
+  "textures": {
+    "0": "twilight_wonderland:item/sedative_tablets",
+    "particle": "twilight_wonderland:item/sedative_tablets"
+  },
+  "elements": [
+    {
+      "name": "screw_cap",
+      "from": [
+        6,
+        12,
+        6
+      ],
+      "to": [
+        10,
+        13.6,
+        10
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            12.0,
+            0.0,
+            16.0,
+            8.0
+          ],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [
+            12.0,
+            0.0,
+            16.0,
+            8.0
+          ],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [
+            12.0,
+            0.0,
+            16.0,
+            8.0
+          ],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [
+            12.0,
+            0.0,
+            16.0,
+            8.0
+          ],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [
+            8.0,
+            8.0,
+            12.0,
+            12.0
+          ],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [
+            8.0,
+            8.0,
+            12.0,
+            12.0
+          ],
+          "texture": "#0"
+        }
+      }
+    }
+  ]
+}

@@ -22,6 +22,7 @@ public final class WonderlandItems {
                     .nutrition(4).saturationMod(0.3F).alwaysEat().build()), false, WonderlandConfig.EAT_ME_SEN_CHANGE::get));
     public static final RegistryObject<Item> RABBIT_CHARM = ITEMS.register("rabbit_charm", RabbitCharmItem::new);
     public static final RegistryObject<Item> SEDATIVE_SYRINGE = ITEMS.register("sedative_syringe", SedativeSyringeItem::new);
+    public static final RegistryObject<Item> SEDATIVE_TABLETS = ITEMS.register("sedative_tablets", () -> new SedativeItem(false));
     public static final RegistryObject<Item> MUSHROOM_CHARM = ITEMS.register("mushroom_charm", MushroomCharmItem::new);
 
     @SubscribeEvent
@@ -30,6 +31,7 @@ public final class WonderlandItems {
             event.accept(DRINK_ME);
             event.accept(EAT_ME);
             event.accept(SEDATIVE_SYRINGE);
+            event.accept(SEDATIVE_TABLETS);
         }
         if (event.getTabKey().equals(CreativeModeTabs.TOOLS_AND_UTILITIES)) {
             event.accept(RABBIT_CHARM);

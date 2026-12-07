@@ -61,11 +61,6 @@ public final class SenConsumableItem extends Item {
                 delta = Math.max(1, delta / 2);
             }
             PlayerSen.set(player, before + delta);
-            if (player.connection != null) {
-                int change = PlayerSen.get(player) - before;
-                player.displayClientMessage(Component.translatable("message.twilight_wonderland.sen_changed",
-                        PlayerSen.get(player), signed(change)), true);
-            }
         }
         if (!drink) return super.finishUsingItem(stack, level, entity);
 

@@ -162,8 +162,9 @@ public final class RabbitCharmItem extends Item implements ICurioItem {
             int ticks = mirror.getInt("RewindTicks");
             int totalSec = Math.max(1, (ticks + 19) / 20);
             String clock = "%02d:%02d".formatted(totalSec / 60, totalSec % 60);
-            lines.add(Component.translatable("tooltip.twilight_wonderland.rabbit_charm_future.lore")
-                    .withStyle(ChatFormatting.DARK_RED));
+            for (String line : Component.translatable("tooltip.twilight_wonderland.rabbit_charm_future.lore").getString().split("\n")) {
+                lines.add(Component.literal(line).withStyle(ChatFormatting.DARK_RED));
+            }
             lines.add(Component.translatable("tooltip.twilight_wonderland.rabbit_charm.rewinding", clock)
                     .withStyle(ChatFormatting.RED));
             int sedTicks = mirror.getInt("SedationTicks");
@@ -197,20 +198,16 @@ public final class RabbitCharmItem extends Item implements ICurioItem {
                         .withStyle(tier >= 3 ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.GRAY));
             }
 
-            // Render the 6 Offense -> Defense marks
-            int mask = SevenCursesWatch.getMaskFromStack(stack);
-            lines.add(Component.translatable("tooltip.twilight_wonderland.watch_header")
-                    .withStyle(ChatFormatting.GOLD));
-            for (SevenCursesWatch.Stage stage : SevenCursesWatch.Stage.values()) {
-                boolean reversed = (mask & stage.bit()) != 0;
-                lines.add(Component.translatable(reversed ? stage.defenseTooltipKey() : stage.offenseTooltipKey())
-                        .withStyle(reversed ? ChatFormatting.AQUA : ChatFormatting.GOLD));
-            }
+            lines.add(Component.translatable("tooltip.twilight_wonderland.watch_bound")
+                    .withStyle(ChatFormatting.DARK_PURPLE));
+            lines.add(Component.translatable("tooltip.twilight_wonderland.rabbit_charm.usage")
+                    .withStyle(ChatFormatting.DARK_GRAY));
+            lines.add(Component.translatable("tooltip.twilight_wonderland.watch_shift")
+                    .withStyle(ChatFormatting.DARK_GRAY));
+            return;
         }
 
         lines.add(Component.translatable("tooltip.twilight_wonderland.watch_bound")
                 .withStyle(ChatFormatting.DARK_PURPLE));
-        lines.add(Component.translatable("tooltip.twilight_wonderland.rabbit_charm.usage")
-                .withStyle(ChatFormatting.DARK_GRAY));
     }
 }

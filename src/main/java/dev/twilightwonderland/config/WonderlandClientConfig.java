@@ -8,6 +8,8 @@ import net.minecraftforge.common.ForgeConfigSpec;
 public final class WonderlandClientConfig {
     public static final ForgeConfigSpec SPEC;
     public static final ForgeConfigSpec.BooleanValue CUSTOM_FIRST_PERSON_ITEM_ANIMATIONS;
+    public static final ForgeConfigSpec.BooleanValue MEDICINE_SCREEN_EFFECTS;
+    public static final ForgeConfigSpec.BooleanValue AMBIENT_ITEM_LORE;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -18,6 +20,14 @@ public final class WonderlandClientConfig {
                         "Enable custom first-person item use animations (e.g. Sedative Syringe self-injection).",
                         "Disable this for maximum compatibility with third-party first-person animation mods.")
                 .define("customFirstPersonItemAnimations", true);
+        MEDICINE_SCREEN_EFFECTS = builder.comment(
+                        "Short camera recoil and vignette when medicine suppresses an active incident.",
+                        "Disable independently of hand animations; also respects the vanilla screen effect intensity.")
+                .define("medicineScreenEffects", true);
+        builder.pop();
+        builder.push("text");
+        AMBIENT_ITEM_LORE = builder.comment("Show extra story text on Twilight Forest items without holding Shift.")
+                .define("alwaysShowItemLore", false);
         builder.pop();
         SPEC = builder.build();
     }
@@ -31,4 +41,12 @@ public final class WonderlandClientConfig {
     }
 
     private WonderlandClientConfig() {}
+
+    public static boolean medicineScreenEffectsEnabled() {
+        return !SPEC.isLoaded() || MEDICINE_SCREEN_EFFECTS.get();
+    }
+
+    public static boolean alwaysShowItemLore() {
+        return SPEC.isLoaded() && AMBIENT_ITEM_LORE.get();
+    }
 }

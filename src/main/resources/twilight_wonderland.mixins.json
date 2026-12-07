@@ -13,7 +13,6 @@
     "ChunkGeneratorTwilightMixin",
     "LegacyLandmarkPlacementsMixin",
     "FinalCastleGazeboMixin",
-    "PlayerScaleMixin",
     "NagaMixin",
     "NagaSegmentMixin",
     "EntityNagaImpactMixin",

@@ -1,7 +1,12 @@
 package dev.twilightwonderland.client.narrative;
 
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.companion.SevenCursesWatch;
+import dev.twilightwonderland.config.WonderlandClientConfig;
 import dev.twilightwonderland.config.WonderlandConfig;
+import dev.twilightwonderland.item.RabbitCharmItem;
+import dev.twilightwonderland.item.WonderlandItems;
+import net.minecraft.client.gui.screens.Screen;
 import dev.twilightwonderland.narrative.WonderlandArchiveBooks;
 import dev.twilightwonderland.narrative.WonderlandItemLore;
 import dev.twilightwonderland.sen.ClientSen;
@@ -28,6 +33,19 @@ public final class WonderlandItemTooltips {
         if (stack.isEmpty()) return;
         List<Component> toolTip = event.getToolTip();
 
+        if (stack.is(WonderlandItems.RABBIT_CHARM.get()) && !RabbitCharmItem.isFutureState(stack)
+                && Screen.hasShiftDown()) {
+            int mask = SevenCursesWatch.getMaskFromStack(stack);
+            toolTip.add(Component.translatable("tooltip.twilight_wonderland.watch_header")
+                    .withStyle(ChatFormatting.GOLD));
+            for (SevenCursesWatch.Stage stage : SevenCursesWatch.Stage.values()) {
+                boolean reversed = (mask & stage.bit()) != 0;
+                toolTip.add(Component.translatable(reversed ? stage.defenseTooltipKey() : stage.offenseTooltipKey())
+                        .withStyle(reversed ? ChatFormatting.AQUA : ChatFormatting.GOLD));
+            }
+            return;
+        }
+
         Optional<WonderlandArchiveBooks.Folio> folio = WonderlandArchiveBooks.identify(stack);
         if (folio.isPresent()) {
             toolTip.add(Component.translatable(folio.get().subtitleKey())
@@ -41,11 +59,13 @@ public final class WonderlandItemTooltips {
         Optional<WonderlandItemLore.LoreKeys> lore = WonderlandItemLore.lookup(id);
         if (lore.isEmpty()) return;
 
-        toolTip.add(Component.translatable(lore.get().baseKey())
-                .withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC));
+        if (Screen.hasShiftDown() || WonderlandClientConfig.alwaysShowItemLore()) {
+            toolTip.add(Component.translatable(lore.get().baseKey()).withStyle(ChatFormatting.DARK_GRAY));
+        }
         if (ClientSen.get() <= lowSenThreshold()) {
-            toolTip.add(Component.translatable(lore.get().lowSenKey())
-                    .withStyle(ChatFormatting.DARK_PURPLE));
+            for (String line : Component.translatable(lore.get().lowSenKey()).getString().split("\n")) {
+                toolTip.add(Component.literal(line).withStyle(ChatFormatting.DARK_PURPLE));
+            }
         }
     }
 
