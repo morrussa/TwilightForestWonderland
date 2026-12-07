@@ -105,8 +105,21 @@ allowReturnFromWonderland = false
 新世界默认值可通过 `defaultconfigs/` 预设，参见
 [配置示例](config-examples/twilight_wonderland-server.toml)。
 
-只发布附属模组自身的 JAR，玩家另外安装官方暮色森林、**GeckoLib 4.8.6**、**Curios 5.14.1+1.20.1** 与 **Pehkui 3.8.2+1.20.1-forge**（Forge / Minecraft 1.20.1）。
-当前精确依赖暮色森林 `4.3.2508`（CurseForge 文件 `5468648`），避免未验证版本的 Mixin 接口变化。
+## 安装前置
+
+本模组需要 **Minecraft 1.20.1** 与 **Forge 47.4.1** 及以上。
+下列前置模组必须与本模组同时安装，且**客户端与服务端都要安装**；
+发布包只包含附属模组自身的 JAR，不打包任何前置。
+
+| 前置模组 | 必需版本 | 环境 | 用途 |
+| --- | --- | --- | --- |
+| [The Twilight Forest](https://www.curseforge.com/minecraft/mc-mods/the-twilight-forest) | `4.3.2508`（CurseForge 文件 `5468648`） | 客户端 + 服务端 | 目标维度与 Boss 进度；精确锁定版本，避免未验证的 Mixin 接口变化 |
+| [GeckoLib](https://www.curseforge.com/minecraft/mc-mods/geckolib) | `4.8.6`（低于 `5`） | 客户端 + 服务端 | 实体模型与动画 |
+| [Curios API](https://www.curseforge.com/minecraft/mc-mods/curios) | `5.14.1+1.20.1` 及以上 | 客户端 + 服务端 | 怀表 `charm` 槽与 9 格怀表行囊 |
+| [Pehkui](https://www.curseforge.com/minecraft/mc-mods/pehkui) | `3.8.2+1.20.1-forge`（低于 `4`） | 客户端 + 服务端 | 实体缩放 |
+
+缺失前置或版本不符时，Forge 会在加载阶段直接报错。
+下载构建产物见 [Releases](https://github.com/morrussa/TwilightForestWonderland/releases)。
 
 ## 已下载内容
 
