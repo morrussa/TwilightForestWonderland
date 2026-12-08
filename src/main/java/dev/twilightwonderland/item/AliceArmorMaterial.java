@@ -8,17 +8,14 @@ import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ArmorMaterial;
 import net.minecraft.world.item.crafting.Ingredient;
 
-/**
- * Floor-guaranteeing vanilla-tier cloth & leather armor material for the Alice attire set.
- * Balanced around iron-to-diamond durability and absorption synergy (plus the Watch's Stage III/IV perks).
- */
+/** Light armor with iron durability. Its defensive value comes from the renewable barrier. */
 public enum AliceArmorMaterial implements ArmorMaterial {
     ALICE;
 
     private static final int[] BASE_DURABILITY = {13, 15, 16, 11};
-    private static final int DURABILITY_MULTIPLIER = 26;
+    private static final int DURABILITY_MULTIPLIER = 15;
     // Boots, Leggings, Chestplate, Helmet
-    private static final int[] PROTECTION = {2, 5, 6, 2};
+    private static final int[] PROTECTION = {1, 3, 5, 2};
 
     @Override
     public int getDurabilityForType(ArmorItem.Type type) {
@@ -32,7 +29,7 @@ public enum AliceArmorMaterial implements ArmorMaterial {
 
     @Override
     public int getEnchantmentValue() {
-        return 18;
+        return 14;
     }
 
     @Override
@@ -52,7 +49,7 @@ public enum AliceArmorMaterial implements ArmorMaterial {
 
     @Override
     public float getToughness() {
-        return 1.0F;
+        return 0.0F;
     }
 
     @Override

@@ -37,6 +37,7 @@
     "LivingEntityWatchMixin",
     "EntityWatchMixin",
     "PlayerStateMixin",
+    "PlayerAliceBarrierMixin",
     "ItemStackArmorDurabilityMixin",
     "MobEffectInstanceAccessor",
     "CuriosEntityManagerMixin",

@@ -870,7 +870,7 @@ public final class SevenCursesWatch {
                 player.setHealth(1.0F);
             }
             if (converted > 0.0F) {
-                player.setAbsorptionAmount(Math.max(currentAbsorption, converted));
+                player.setAbsorptionAmount(currentAbsorption + converted);
             }
             return;
         }

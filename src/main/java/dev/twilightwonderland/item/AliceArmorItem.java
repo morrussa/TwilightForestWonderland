@@ -72,12 +72,12 @@ public final class AliceArmorItem extends ArmorItem implements GeoItem {
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> lines, TooltipFlag flag) {
         lines.add(Component.translatable("tooltip.twilight_wonderland.alice_armor." + pieceKey + ".effect")
-                .withStyle(ChatFormatting.GOLD));
-        lines.add(Component.translatable("tooltip.twilight_wonderland.alice_armor." + pieceKey + ".trait")
                 .withStyle(ChatFormatting.AQUA));
-        lines.add(Component.translatable("tooltip.twilight_wonderland.alice_armor.set_2")
-                .withStyle(ChatFormatting.GRAY));
-        lines.add(Component.translatable("tooltip.twilight_wonderland.alice_armor.set_4")
+        if (this.getType() == Type.HELMET) {
+            lines.add(Component.translatable("tooltip.twilight_wonderland.alice_armor.ribbon.trait")
+                    .withStyle(ChatFormatting.AQUA));
+        }
+        lines.add(Component.translatable("tooltip.twilight_wonderland.alice_armor." + pieceKey + ".source")
                 .withStyle(ChatFormatting.GRAY));
     }
 }

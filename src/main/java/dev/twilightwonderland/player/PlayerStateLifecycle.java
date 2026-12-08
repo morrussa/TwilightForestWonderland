@@ -5,7 +5,9 @@ import dev.twilightwonderland.companion.CompanionVessel;
 import dev.twilightwonderland.companion.SevenCursesWatch;
 import dev.twilightwonderland.hallucination.HallucinationSystem;
 import dev.twilightwonderland.item.AliceArmorEffects;
+import dev.twilightwonderland.item.ArmorSetEffects;
 import dev.twilightwonderland.scale.PlayerScaleSystem;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.TickEvent;
@@ -26,7 +28,7 @@ public final class PlayerStateLifecycle {
         PlayerScaleSystem.tick(player);
         CompanionVessel.tick(player);
         SevenCursesWatch.tick(player);
-        AliceArmorEffects.tick(player);
+        ArmorSetEffects.tick(player);
         HallucinationSystem.tick(player);
     }
 
@@ -50,8 +52,9 @@ public final class PlayerStateLifecycle {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void clonePlayer(PlayerEvent.Clone event) {
         if (event.getOriginal() instanceof ServerPlayer original) beforeSave(original);
-        event.getEntity().getPersistentData().put(TwilightWonderland.MOD_ID,
-                event.getOriginal().getPersistentData().getCompound(TwilightWonderland.MOD_ID).copy());
+        CompoundTag data = event.getOriginal().getPersistentData().getCompound(TwilightWonderland.MOD_ID).copy();
+        if (event.isWasDeath()) data.remove(AliceArmorEffects.SHIELD_POOL_KEY);
+        event.getEntity().getPersistentData().put(TwilightWonderland.MOD_ID, data);
 
         // A respawned player has the same UUID, but owns a new record and container listeners.
         if (event.getOriginal() instanceof ServerPlayer original) {

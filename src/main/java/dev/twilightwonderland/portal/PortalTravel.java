@@ -1,6 +1,5 @@
 package dev.twilightwonderland.portal;
 
-import dev.twilightwonderland.item.AliceArmorEffects;
 import dev.twilightwonderland.sen.PlayerSen;
 import net.minecraft.advancements.Advancement;
 import net.minecraft.server.level.ServerLevel;
@@ -29,7 +28,6 @@ public final class PortalTravel {
         if (entering && entity instanceof ServerPlayer player
                 && player.level().dimension().equals(TFGenerationSettings.DIMENSION_KEY)) {
             PlayerSen.set(player, kind.entrySen());
-            AliceArmorEffects.grantOpeningRibbonIfNeeded(player);
         }
         // Non-player entities are recreated by vanilla during a dimension transfer.
         source.getServer().getAllLevels().forEach(level -> {

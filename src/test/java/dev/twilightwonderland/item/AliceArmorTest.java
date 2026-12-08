@@ -58,40 +58,13 @@ class AliceArmorTest {
     }
 
     @Test
-    void yellowHeartCapRegenAndCoexistenceMathIsDeterministic() {
-        assertEquals(0.0F, AliceArmorEffects.computeYellowHpCap(false, false, false, false), 1e-4F);
-        assertEquals(2.0F, AliceArmorEffects.computeYellowHpCap(true, false, false, false), 1e-4F);
-        assertEquals(6.0F, AliceArmorEffects.computeYellowHpCap(true, false, false, true), 1e-4F);
-        assertEquals(10.0F, AliceArmorEffects.computeYellowHpCap(true, false, true, true), 1e-4F);
-        assertEquals(20.0F, AliceArmorEffects.computeYellowHpCap(true, true, true, true), 1e-4F);
-
-        assertEquals(120, AliceArmorEffects.computeRegenDelayTicks(false));
-        assertEquals(80, AliceArmorEffects.computeRegenDelayTicks(true));
-        assertEquals(1.0F, AliceArmorEffects.computeRegenStep(1), 1e-4F);
-        assertEquals(2.0F, AliceArmorEffects.computeRegenStep(2), 1e-4F);
-        assertEquals(2.0F, AliceArmorEffects.computeRegenStep(4), 1e-4F);
-
-        // Boots reduce fall damage by 35% when shielded; 2pc reduces full-barrier opening hit by 15%
-        float fallWithBootsOnly = AliceArmorEffects.adjustIncomingHurtDamage(
-                10.0F, true, true, 1, 4.0F, 4.0F, 4.0F);
-        assertEquals(6.5F, fallWithBootsOnly, 1e-4F);
-
-        float fallWithFullTwoPiece = AliceArmorEffects.adjustIncomingHurtDamage(
-                10.0F, true, true, 2, 6.0F, 6.0F, 6.0F);
-        assertEquals(5.525F, fallWithFullTwoPiece, 1e-4F);
-
-        // Chestplate overflow damage gate clamps a lethal hit strictly to current absorption
-        assertEquals(6.0F, AliceArmorEffects.applyOverflowDamageGate(24.0F, 6.0F, true, true), 1e-4F);
-        assertEquals(24.0F, AliceArmorEffects.applyOverflowDamageGate(24.0F, 6.0F, true, false), 1e-4F);
-        assertEquals(24.0F, AliceArmorEffects.applyOverflowDamageGate(24.0F, 0.5F, true, true), 1e-4F);
-        assertEquals(4.0F, AliceArmorEffects.applyOverflowDamageGate(4.0F, 6.0F, true, true), 1e-4F);
-
-        // Outer Alice barrier coexists cleanly outside Watch's 1-HP inner temporary health pool
-        assertEquals(10.0F, AliceArmorEffects.syncOuterAlicePool(10.0F, 29.0F, 19.0F), 1e-4F);
-        assertEquals(4.0F, AliceArmorEffects.syncOuterAlicePool(10.0F, 23.0F, 19.0F), 1e-4F);
-        assertEquals(0.0F, AliceArmorEffects.syncOuterAlicePool(10.0F, 14.0F, 19.0F), 1e-4F);
-        // External Golden Apple (+4) must not be claimed as Alice pool
-        assertEquals(10.0F, AliceArmorEffects.syncOuterAlicePool(10.0F, 33.0F, 19.0F), 1e-4F);
+    void barrierCapacityGrowsAlongTheNormalRewardPath() {
+        ArmorSet alice = ArmorSet.ALICE;
+        assertEquals(0.0F, AliceArmorEffects.capacity(new ArmorSet.Worn(null, null, null, null)));
+        assertEquals(2.0F, AliceArmorEffects.capacity(new ArmorSet.Worn(alice, null, null, null)));
+        assertEquals(3.0F, AliceArmorEffects.capacity(new ArmorSet.Worn(alice, null, null, alice)));
+        assertEquals(5.0F, AliceArmorEffects.capacity(new ArmorSet.Worn(alice, null, alice, alice)));
+        assertEquals(8.0F, AliceArmorEffects.capacity(new ArmorSet.Worn(alice, alice, alice, alice)));
     }
 
     @Test
@@ -109,22 +82,20 @@ class AliceArmorTest {
                 assertTrue(en.has(key), "en_us.json missing key: " + key);
             }
         }
-        for (String key : List.of(
-                "tooltip.twilight_wonderland.alice_armor.ribbon.effect",
-                "tooltip.twilight_wonderland.alice_armor.ribbon.trait",
-                "tooltip.twilight_wonderland.alice_armor.shoes.effect",
-                "tooltip.twilight_wonderland.alice_armor.shoes.trait",
-                "tooltip.twilight_wonderland.alice_armor.skirt.effect",
-                "tooltip.twilight_wonderland.alice_armor.skirt.trait",
-                "tooltip.twilight_wonderland.alice_armor.dress.effect",
-                "tooltip.twilight_wonderland.alice_armor.dress.trait",
-                "tooltip.twilight_wonderland.alice_armor.set_2",
-                "tooltip.twilight_wonderland.alice_armor.set_4",
-                "message.twilight_wonderland.alice_ribbon_found",
-                "message.twilight_wonderland.alice_overflow_blocked")) {
-            assertTrue(zh.has(key), "zh_cn.json missing key: " + key);
-            assertTrue(en.has(key), "en_us.json missing key: " + key);
+        for (JsonObject language : List.of(zh, en)) {
+            for (String part : List.of("ribbon", "shoes", "skirt", "dress")) {
+                String key = "tooltip.twilight_wonderland.alice_armor." + part;
+                assertTrue(language.has(key + ".effect"), key);
+                assertTrue(language.has(key + ".source"), key);
+            }
+            for (ArmorSet set : ArmorSet.values()) {
+                String key = set.translationKey();
+                assertTrue(language.has(key), key);
+                assertTrue(language.has(key + ".2"), key);
+                assertEquals(set.pieces().size() == 4, language.has(key + ".4"), key);
+            }
         }
+        assertEquals("梦游仙境的少女", zh.get(ArmorSet.ALICE.translationKey()).getAsString());
     }
 
     private static JsonObject readJson(String resourcePath) throws Exception {
