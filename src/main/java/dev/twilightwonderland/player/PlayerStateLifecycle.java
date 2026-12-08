@@ -4,6 +4,7 @@ import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.companion.CompanionVessel;
 import dev.twilightwonderland.companion.SevenCursesWatch;
 import dev.twilightwonderland.hallucination.HallucinationSystem;
+import dev.twilightwonderland.item.AliceArmorEffects;
 import dev.twilightwonderland.scale.PlayerScaleSystem;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.common.util.FakePlayer;
@@ -25,6 +26,7 @@ public final class PlayerStateLifecycle {
         PlayerScaleSystem.tick(player);
         CompanionVessel.tick(player);
         SevenCursesWatch.tick(player);
+        AliceArmorEffects.tick(player);
         HallucinationSystem.tick(player);
     }
 
@@ -32,11 +34,13 @@ public final class PlayerStateLifecycle {
     public static void beforeSave(ServerPlayer player) {
         CompanionVessel.writeSnapshot(player);
         PlayerScaleSystem.writeSnapshot(player);
+        AliceArmorEffects.writeSnapshot(player);
     }
 
     public static void beforeLoad(ServerPlayer player) {
         CompanionVessel.forgetRecord(player);
         PlayerScaleSystem.forgetRecord(player);
+        AliceArmorEffects.forgetState(player);
     }
 
     public static boolean isRestoring(ServerPlayer player) {

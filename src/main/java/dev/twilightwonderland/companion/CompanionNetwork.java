@@ -21,7 +21,7 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 public final class CompanionNetwork {
-    private static final String VERSION = "2";
+    private static final String VERSION = "3";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(TwilightWonderland.MOD_ID, "companion"),
             () -> VERSION, VERSION::equals, VERSION::equals);
@@ -49,10 +49,16 @@ public final class CompanionNetwork {
                 TeleportCompanionPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
         CHANNEL.registerMessage(id++, SyncUnlockPacket.class, SyncUnlockPacket::encode, SyncUnlockPacket::decode,
                 SyncUnlockPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(id++, OrderKeyPacket.class, OrderKeyPacket::encode, OrderKeyPacket::decode,
+                OrderKeyPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
     }
 
     public static void sendWatchKey(boolean cycleTask) {
         CHANNEL.sendToServer(new WatchKeyPacket(cycleTask));
+    }
+
+    public static void sendOrderKey(boolean regroup) {
+        CHANNEL.sendToServer(new OrderKeyPacket(regroup));
     }
 
     public static void sendAction(int entityId, Action action, int value) {
@@ -97,6 +103,25 @@ public final class CompanionNetwork {
                         CompanionVessel.manifest(player, null);
                     }
                 }
+            });
+            ctx.setPacketHandled(true);
+        }
+    }
+
+    private record OrderKeyPacket(boolean regroup) {
+        static void encode(OrderKeyPacket msg, FriendlyByteBuf buf) {
+            buf.writeBoolean(msg.regroup);
+        }
+
+        static OrderKeyPacket decode(FriendlyByteBuf buf) {
+            return new OrderKeyPacket(buf.readBoolean());
+        }
+
+        static void handle(OrderKeyPacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
+            NetworkEvent.Context ctx = ctxSupplier.get();
+            ctx.enqueueWork(() -> {
+                ServerPlayer player = ctx.getSender();
+                if (player != null) CompanionOrders.issue(player, msg.regroup);
             });
             ctx.setPacketHandled(true);
         }

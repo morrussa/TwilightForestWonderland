@@ -61,6 +61,7 @@ public final class SenConsumableItem extends Item {
                 delta = Math.max(1, delta / 2);
             }
             PlayerSen.set(player, before + delta);
+            AliceArmorEffects.onWonderlandConsumableUsed(player);
         }
         if (!drink) return super.finishUsingItem(stack, level, entity);
 

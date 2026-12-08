@@ -30,6 +30,7 @@ public final class MessengerClient {
     @SubscribeEvent
     public static void keys(RegisterKeyMappingsEvent event) {
         event.register(CompanionKeyHandler.WATCH_KEY);
+        event.register(CompanionKeyHandler.ORDER_KEY);
     }
 
     @SubscribeEvent

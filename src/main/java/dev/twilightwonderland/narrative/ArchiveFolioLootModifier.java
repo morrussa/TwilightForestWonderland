@@ -41,6 +41,14 @@ public final class ArchiveFolioLootModifier extends LootModifier {
             new ResourceLocation("twilightforest", "chests/aurora_cache")
     );
 
+    private static final ResourceLocation NAGA_LOOT = new ResourceLocation("twilightforest", "entities/naga");
+    private static final ResourceLocation LICH_LOOT = new ResourceLocation("twilightforest", "entities/lich");
+    private static final Set<ResourceLocation> DRESS_BOSS_LOOTS = Set.of(
+            new ResourceLocation("twilightforest", "entities/minoshroom"),
+            new ResourceLocation("twilightforest", "chests/stronghold_boss"),
+            new ResourceLocation("twilightforest", "entities/alpha_yeti")
+    );
+
     public ArchiveFolioLootModifier(LootItemCondition[] conditions) {
         super(conditions);
     }
@@ -50,6 +58,18 @@ public final class ArchiveFolioLootModifier extends LootModifier {
     protected ObjectArrayList<ItemStack> doApply(ObjectArrayList<ItemStack> generatedLoot, LootContext context) {
         ResourceLocation tableId = context.getQueriedLootTableId();
         if (tableId != null) {
+            if (NAGA_LOOT.equals(tableId)
+                    && generatedLoot.stream().noneMatch(s -> s.is(WonderlandItems.ALICE_SHOES.get()))) {
+                generatedLoot.add(new ItemStack(WonderlandItems.ALICE_SHOES.get()));
+            }
+            if (LICH_LOOT.equals(tableId)
+                    && generatedLoot.stream().noneMatch(s -> s.is(WonderlandItems.ALICE_SKIRT.get()))) {
+                generatedLoot.add(new ItemStack(WonderlandItems.ALICE_SKIRT.get()));
+            }
+            if (DRESS_BOSS_LOOTS.contains(tableId)
+                    && generatedLoot.stream().noneMatch(s -> s.is(WonderlandItems.ALICE_DRESS.get()))) {
+                generatedLoot.add(new ItemStack(WonderlandItems.ALICE_DRESS.get()));
+            }
             if (MUSHROOM_CHARM_CHESTS.contains(tableId)
                     && generatedLoot.stream().noneMatch(s -> s.is(WonderlandItems.MUSHROOM_CHARM.get()))
                     && context.getRandom().nextFloat() < 0.16F) {

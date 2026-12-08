@@ -4,6 +4,7 @@ import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.hallucination.HallucinationSystem;
 import dev.twilightwonderland.isolation.ForkLevel;
+import dev.twilightwonderland.item.RabbitPocketWatchItem;
 import dev.twilightwonderland.item.WonderlandItems;
 import dev.twilightwonderland.messenger.MessengerResources;
 import dev.twilightwonderland.sen.PlayerSen;
@@ -18,10 +19,15 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CampfireBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.FakePlayer;
@@ -328,13 +334,13 @@ public final class CompanionVessel {
                     .withStyle(ChatFormatting.GRAY), true);
             return false;
         }
-        if (player.position().distanceToSqr(requestedTarget) > 38.0 * 38.0) {
+        if (player.getEyePosition().distanceToSqr(requestedTarget) > RabbitPocketWatchItem.MAX_RANGE * RabbitPocketWatchItem.MAX_RANGE) {
             player.displayClientMessage(Component.translatable("message.twilight_wonderland.pocket_watch_too_far")
                     .withStyle(ChatFormatting.GRAY), true);
             return false;
         }
 
-        Optional<Vec3> safeSpot = findSafeSpotNearTarget(player.serverLevel(), requestedTarget);
+        Optional<Vec3> safeSpot = validateSpot(player.serverLevel(), requestedTarget);
         if (safeSpot.isEmpty()) {
             player.displayClientMessage(Component.translatable("message.twilight_wonderland.companion_no_space")
                     .withStyle(ChatFormatting.GRAY), true);
@@ -357,11 +363,12 @@ public final class CompanionVessel {
                         companion.getX(), companion.getY() + 0.9, companion.getZ(),
                         16, 0.3, 0.45, 0.3, 0.04);
             }
-            companion.getNavigation().stop();
-            companion.setRunning(false);
-            companion.moveTo(dest.x, dest.y, dest.z, player.getYRot() + 180.0F, 0.0F);
         }
 
+        companion.tactics().clearOrders(companion, player);
+        companion.stopCombat();
+        companion.moveTo(dest.x, dest.y, dest.z, player.getYRot() + 180.0F, 0.0F);
+        companion.setDeltaMovement(Vec3.ZERO);
         if (!companion.seated()) {
             companion.setTacticalAnchor(dest, 400);
         }
@@ -371,16 +378,18 @@ public final class CompanionVessel {
         server.sendParticles(ParticleTypes.REVERSE_PORTAL, dest.x, dest.y + 0.6, dest.z, 14, 0.35, 0.4, 0.35, 0.05);
         server.playSound(null, BlockPos.containing(dest), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.85F, 1.4F);
         player.playNotifySound(SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 0.45F, 1.45F);
-        player.displayClientMessage(Component.translatable("message.twilight_wonderland.pocket_watch_teleported")
+        player.displayClientMessage(Component.translatable(companion.seated()
+                        ? "message.twilight_wonderland.pocket_watch_teleported"
+                        : "message.twilight_wonderland.pocket_watch_anchored")
                 .withStyle(ChatFormatting.AQUA), true);
         return true;
     }
 
-    public static Optional<Vec3> findSafeSpotNearTarget(ServerLevel level, Vec3 target) {
+    public static Optional<Vec3> findSafeSpotNearTarget(Level level, Vec3 target) {
         Optional<Vec3> exact = validateSpot(level, target);
         if (exact.isPresent()) return exact;
         BlockPos base = BlockPos.containing(target);
-        for (int dy : new int[]{1, -1, 2, -2, 3}) {
+        for (int dy : new int[]{-1, 1, -2, 2, -3, -4, -5, -6}) {
             Optional<Vec3> candidate = validateSpot(level, new Vec3(target.x, base.getY() + dy, target.z));
             if (candidate.isPresent()) return candidate;
         }
@@ -503,23 +512,38 @@ public final class CompanionVessel {
                 }));
     }
 
-    public static Optional<Vec3> validateSpot(ServerLevel level, Vec3 pos) {
+    public static Optional<Vec3> validateSpot(Level level, Vec3 pos) {
+        if (!Double.isFinite(pos.x) || !Double.isFinite(pos.y) || !Double.isFinite(pos.z)) {
+            return Optional.empty();
+        }
         BlockPos feet = BlockPos.containing(pos);
-        if (!level.hasChunk(feet.getX() >> 4, feet.getZ() >> 4)) return Optional.empty();
         if (!level.getWorldBorder().isWithinBounds(feet)
                 || feet.getY() <= level.getMinBuildHeight()
                 || feet.getY() + 2 >= level.getMaxBuildHeight()) {
             return Optional.empty();
         }
-        if (!level.getBlockState(feet.below()).isFaceSturdy(level, feet.below(), Direction.UP)
+        Vec3 centered = new Vec3(pos.x, feet.getY(), pos.z);
+        AABB box = new AABB(centered.x - 0.3, centered.y, centered.z - 0.3,
+                centered.x + 0.3, centered.y + 1.82, centered.z + 0.3);
+        if (!level.hasChunksAt(BlockPos.containing(box.minX, box.minY, box.minZ),
+                BlockPos.containing(box.maxX, box.maxY, box.maxZ))) {
+            return Optional.empty();
+        }
+        BlockPos support = feet.below();
+        BlockState floor = level.getBlockState(support);
+        if (!floor.isFaceSturdy(level, support, Direction.UP)
+                || hazardous(floor) || hazardous(level.getBlockState(feet)) || hazardous(level.getBlockState(feet.above()))
                 || !level.getFluidState(feet).isEmpty()
                 || !level.getFluidState(feet.above()).isEmpty()) {
             return Optional.empty();
         }
-        Vec3 centered = new Vec3(pos.x, feet.getY(), pos.z);
-        AABB box = new AABB(centered.x - 0.3, centered.y, centered.z - 0.3,
-                centered.x + 0.3, centered.y + 1.82, centered.z + 0.3);
         return level.noCollision(box) ? Optional.of(centered) : Optional.empty();
+    }
+
+    private static boolean hazardous(BlockState state) {
+        return state.is(BlockTags.FIRE) || CampfireBlock.isLitCampfire(state) || state.is(Blocks.MAGMA_BLOCK)
+                || state.is(Blocks.CACTUS) || state.is(Blocks.POWDER_SNOW) || state.is(Blocks.SWEET_BERRY_BUSH)
+                || state.is(Blocks.WITHER_ROSE) || state.is(Blocks.POINTED_DRIPSTONE);
     }
 
     public static Optional<Vec3> findSafeSpotNear(ServerPlayer player) {

@@ -17,6 +17,7 @@ import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 import twilightforest.world.registration.TFGenerationSettings;
 
 import javax.annotation.Nullable;
@@ -42,7 +43,8 @@ public final class CompanionTasks {
         public void tick(WonderlandCompanion companion, ServerPlayer owner) {
             // Defend owner/self reactively if attacked, otherwise follow owner or anchor
             CompanionAI.tickCombatTask(companion, owner, false, true);
-            if (companion.tickCount % 600 == 200 && companion.getTarget() == null
+            if (companion.tickCount % 600 == 200 && !companion.tactics().isRegrouping(companion, owner)
+                    && companion.getTarget() == null
                     && companion.distanceToSqr(owner) <= 8 * 8) {
                 boolean lowSen = PlayerSen.get(owner) <= WonderlandConfig.LOW_SEN_THRESHOLD.get();
                 boolean deepBond = CompanionVessel.record(owner).covenantLevel() >= 3
@@ -71,12 +73,7 @@ public final class CompanionTasks {
         @Override
         public void tick(WonderlandCompanion companion, ServerPlayer owner) {
             CompanionAI.tickCombatTask(companion, owner, true, true);
-            if (companion.tickCount % 20 == 0 && companion.getTarget() == null
-                    && companion.pickupEnabled()
-                    && WonderlandConfig.COMPANION_PICKUP_ITEMS.get()
-                    && WonderlandConfig.COMPANION_BACKPACK_ENABLED.get()) {
-                sweepNearbyItems(companion, owner);
-            }
+            trySweepItems(companion, owner, 20);
         }
     });
 
@@ -87,12 +84,7 @@ public final class CompanionTasks {
         @Override
         public void tick(WonderlandCompanion companion, ServerPlayer owner) {
             CompanionAI.tickCombatTask(companion, owner, false, true);
-            if (companion.tickCount % 10 == 0
-                    && companion.pickupEnabled()
-                    && WonderlandConfig.COMPANION_PICKUP_ITEMS.get()
-                    && WonderlandConfig.COMPANION_BACKPACK_ENABLED.get()) {
-                sweepNearbyItems(companion, owner);
-            }
+            trySweepItems(companion, owner, 10);
             if (companion.tickCount % 40 == 0 && WonderlandConfig.COMPANION_ISOLATION_WARNINGS.get()) {
                 checkIsolationHazard(companion, owner);
             }
@@ -105,14 +97,6 @@ public final class CompanionTasks {
         @Override public boolean seated() { return true; }
 
         @Override
-        public void onActivated(WonderlandCompanion companion, @Nullable ServerPlayer owner) {
-            companion.setRunning(false);
-            companion.setTarget(null);
-            companion.stopBlockingOrDrawing();
-            companion.getNavigation().stop();
-        }
-
-        @Override
         public void tick(WonderlandCompanion companion, ServerPlayer owner) {
             companion.setRunning(false);
             companion.getNavigation().stop();
@@ -120,7 +104,7 @@ public final class CompanionTasks {
             if (companion.combatStyle() == CompanionCombatStyle.RANGED) {
                 CompanionAI.tickCombatTask(companion, owner, false, false);
             } else {
-                companion.setTarget(null);
+                companion.engage(null);
                 if (companion.distanceToSqr(owner) <= 10 * 10) {
                     companion.getLookControl().setLookAt(owner, 25.0F, 25.0F);
                 }
@@ -156,25 +140,47 @@ public final class CompanionTasks {
 
     public static void followOwner(WonderlandCompanion companion, ServerPlayer owner, double stopDist, double runDist) {
         double distSqr = companion.distanceToSqr(owner);
-        if (distSqr > 20 * 20) {
-            CompanionVessel.findSafeSpotNear(owner).ifPresent(spot -> {
-                companion.getNavigation().stop();
-                companion.setRunning(false);
-                companion.moveTo(spot.x, spot.y, spot.z, owner.getYRot() + 180.0F, 0.0F);
-                companion.smoke(6);
-            });
-            return;
-        }
-        if (distSqr > stopDist * stopDist) {
-            boolean catchUp = distSqr > runDist * runDist;
-            companion.setRunning(catchUp);
-            if (companion.tickCount % 8 == 0 || companion.getNavigation().isDone()) {
-                companion.getNavigation().moveTo(owner, catchUp ? 1.32D : 0.98D);
-            }
-        } else {
+        CompanionTactics tactics = companion.tactics();
+        if (distSqr <= stopDist * stopDist) {
+            tactics.clearApproach();
             companion.setRunning(false);
             companion.getNavigation().stop();
             companion.getLookControl().setLookAt(owner, 28.0F, 28.0F);
+            return;
+        }
+
+        boolean catchUp = distSqr > runDist * runDist;
+        boolean stalled = catchUp && tactics.stalled(companion.tickCount, Math.sqrt(distSqr));
+        if (!catchUp) tactics.clearApproach();
+        if (!tactics.shouldRepath(companion.tickCount)) return;
+
+        if (distSqr > 20.0 * 20.0 || stalled) {
+            Vec3 behind = owner.position().subtract(Vec3.directionFromRotation(0.0F, owner.getYRot()).scale(2.5));
+            Vec3 spot = CompanionVessel.validateSpot(owner.serverLevel(), behind)
+                    .or(() -> CompanionVessel.findSafeSpotNear(owner)).orElse(null);
+            if (spot != null) {
+                companion.stopCombat();
+                companion.moveTo(spot.x, spot.y, spot.z, owner.getYRot() + 180.0F, 0.0F);
+                companion.setDeltaMovement(Vec3.ZERO);
+                companion.smoke(6);
+                return;
+            }
+        }
+
+        Vec3 offset = companion.position().subtract(owner.position());
+        Vec3 approach = new Vec3(offset.x, 0, offset.z).normalize().scale(2.3);
+        Vec3 spot = CompanionVessel.validateSpot(owner.serverLevel(), owner.position().add(approach)).orElse(null);
+        double speed = catchUp ? 1.32D : 0.98D;
+        boolean moving = spot != null && companion.getNavigation().moveTo(spot.x, spot.y, spot.z, speed);
+        if (!moving) moving = companion.getNavigation().moveTo(owner, speed);
+        companion.setRunning(moving && catchUp);
+    }
+
+    private static void trySweepItems(WonderlandCompanion companion, ServerPlayer owner, int interval) {
+        if (companion.tickCount % interval == 0 && companion.getTarget() == null
+                && !companion.tactics().isRegrouping(companion, owner) && companion.pickupEnabled()
+                && WonderlandConfig.COMPANION_PICKUP_ITEMS.get() && WonderlandConfig.COMPANION_BACKPACK_ENABLED.get()) {
+            sweepNearbyItems(companion, owner);
         }
     }
 

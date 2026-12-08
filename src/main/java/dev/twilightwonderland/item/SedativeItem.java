@@ -66,6 +66,7 @@ public class SedativeItem extends Item {
         if (injection && !player.isCreative() && !player.isInvulnerable()) {
             applyNonLethalSting(player, suppressed ? 2.0F : 1.0F);
         }
+        AliceArmorEffects.onWonderlandConsumableUsed(player);
         CompanionRecord rec = CompanionVessel.record(player);
         if (rec.rewinding()) {
             int seconds = (rec.rewindTicks() + 19) / 20;

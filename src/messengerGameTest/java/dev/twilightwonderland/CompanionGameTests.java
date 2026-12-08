@@ -28,22 +28,30 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.Cow;
+import net.minecraft.world.entity.animal.Wolf;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.ProjectileImpactEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import top.theillusivec4.curios.api.SlotContext;
 import top.theillusivec4.curios.api.type.capability.ICurio;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -106,6 +114,176 @@ public final class CompanionGameTests {
         CompanionVessel.recall(owner, true);
         clearPlatform(level, center);
         helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aimedOrdersOverrideAutomaticTargetAndRegroupClearsThePost(GameTestHelper helper) {
+        BlockPos center = preparePlatform(helper);
+        ServerLevel level = helper.getLevel();
+        CompanionTestPlayer owner = createPlayer(level, center);
+        WonderlandCompanion rabbit = CompanionVessel.manifest(owner, Vec3.atBottomCenterOf(center.offset(-3, 0, 0)));
+        helper.assertTrue(rabbit != null, "White Rabbit must manifest");
+        CompanionVessel.setTask(owner, CompanionTasks.GUARD, null);
+        Zombie attacker = EntityType.ZOMBIE.create(level);
+        attacker.moveTo(center.getX() + 2.5, center.getY(), center.getZ() + 0.5, 0, 0);
+        attacker.setTarget(owner);
+        level.addFreshEntity(attacker);
+        Zombie aimed = EntityType.ZOMBIE.create(level);
+        aimed.moveTo(center.getX() + 0.5, center.getY(), center.getZ() + 3.5, 0, 0);
+        level.addFreshEntity(aimed);
+
+        CompanionTasks.GUARD.tick(rabbit, owner);
+        helper.assertTrue(rabbit.getTarget() == attacker, "Guard must cover the immediate attacker");
+        BlockPos wall = center.offset(0, 1, 2);
+        level.setBlockAndUpdate(wall, Blocks.STONE.defaultBlockState());
+        CompanionOrders.issue(owner, false);
+        helper.assertTrue(rabbit.getTarget() == attacker, "The focus key may not select enemies through a wall");
+        level.setBlockAndUpdate(wall, Blocks.AIR.defaultBlockState());
+        CompanionOrders.issue(owner, false);
+        rabbit.tickCount += 6;
+        CompanionTasks.GUARD.tick(rabbit, owner);
+        helper.assertTrue(rabbit.getTarget() == aimed, "Focus must beat automatic threat scoring");
+
+        rabbit.setTacticalAnchor(rabbit.position(), 400);
+        CompanionOrders.issue(owner, true);
+        helper.assertTrue(rabbit.getTarget() == null && rabbit.activeAnchorPos() == null,
+                "Regroup must cancel both focus and the watch anchor");
+        rabbit.tickCount += 8;
+        CompanionTasks.GUARD.tick(rabbit, owner);
+        helper.assertTrue(rabbit.getTarget() == null && rabbit.currentTask() == CompanionTasks.GUARD,
+                "Regroup must suspend pursuit without changing Guard mode");
+        rabbit.tickCount += 60;
+        CompanionTasks.GUARD.tick(rabbit, owner);
+        helper.assertTrue(rabbit.getTarget() == attacker, "Guard may defend again once regrouping is complete");
+
+        CompanionVessel.setTask(owner, CompanionTasks.STAY, null);
+        CompanionOrders.issue(owner, true);
+        helper.assertTrue(!rabbit.seated() && CompanionVessel.record(owner).taskId().equals(CompanionTasks.IDLE_ID),
+                "Regroup must stand the rabbit up and persist the switch to Follow");
+        CompanionVessel.recall(owner, true);
+        attacker.discard();
+        aimed.discard();
+        clearPlatform(level, center);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void followHelpsWithRecentHostilesAndBreaksPursuitWhenOwnerLeaves(GameTestHelper helper) {
+        BlockPos center = preparePlatform(helper);
+        ServerLevel level = helper.getLevel();
+        CompanionTestPlayer owner = createPlayer(level, center);
+        WonderlandCompanion rabbit = CompanionVessel.manifest(owner, Vec3.atBottomCenterOf(center.offset(-3, 0, 0)));
+        helper.assertTrue(rabbit != null, "White Rabbit must manifest");
+        Cow cow = EntityType.COW.create(level);
+        cow.setPos(center.getX() + 1.5, center.getY(), center.getZ() + 0.5);
+        level.addFreshEntity(cow);
+        owner.tickCount++;
+        owner.setLastHurtMob(cow);
+        CompanionTasks.IDLE.tick(rabbit, owner);
+        helper.assertTrue(rabbit.getTarget() == null, "Follow should not join an attack on livestock");
+
+        Zombie zombie = EntityType.ZOMBIE.create(level);
+        zombie.setPos(center.getX() + 2.5, center.getY(), center.getZ() + 0.5);
+        level.addFreshEntity(zombie);
+        owner.tickCount++;
+        owner.setLastHurtMob(zombie);
+        CompanionTasks.IDLE.tick(rabbit, owner);
+        helper.assertTrue(rabbit.getTarget() == zombie, "Follow should join the owner's fresh hostile engagement");
+
+        owner.tickCount += 60;
+        CompanionTasks.IDLE.tick(rabbit, owner);
+        helper.assertTrue(rabbit.getTarget() == null, "Follow should drop a stale target");
+        owner.setLastHurtMob(zombie);
+        CompanionTasks.IDLE.tick(rabbit, owner);
+        helper.assertTrue(rabbit.getTarget() == zombie, "A new hit should immediately re-engage");
+
+        owner.moveTo(center.getX() + 12.5, center.getY(), center.getZ() + 0.5, 0, 0);
+        CompanionTasks.IDLE.tick(rabbit, owner);
+        helper.assertTrue(rabbit.getTarget() == null, "Following the owner should take priority over pursuit");
+        CompanionVessel.recall(owner, true);
+        zombie.discard();
+        cow.discard();
+        clearPlatform(level, center);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void rangedOverwatchWaitsForAlliesAndProtectsThemAfterRecall(GameTestHelper helper) {
+        BlockPos center = preparePlatform(helper);
+        ServerLevel level = helper.getLevel();
+        CompanionTestPlayer owner = createPlayer(level, center);
+        WonderlandCompanion rabbit = CompanionVessel.manifest(owner, Vec3.atBottomCenterOf(center.offset(-3, 0, 0)));
+        helper.assertTrue(rabbit != null, "White Rabbit must manifest");
+        CompanionVessel.setTask(owner, CompanionTasks.STAY, null);
+        CompanionVessel.setCombatStyle(owner, CompanionCombatStyle.RANGED);
+        Zombie zombie = EntityType.ZOMBIE.create(level);
+        zombie.setPos(center.getX() + 3.5, center.getY(), center.getZ() + 0.5);
+        zombie.setTarget(owner);
+        level.addFreshEntity(zombie);
+
+        CompanionTasks.STAY.tick(rabbit, owner);
+        helper.assertTrue(rabbit.getTarget() == zombie && rabbit.rangedCooldown() == 0,
+                "Overwatch must hold its shot when the owner crosses the lane");
+        owner.setPos(center.getX() + 0.5, center.getY(), center.getZ() + 2.5);
+        Wolf pet = EntityType.WOLF.create(level);
+        pet.setOwnerUUID(owner.getUUID());
+        pet.setTame(true);
+        pet.setPos(center.getX() - 0.5, center.getY() + 0.55, center.getZ() + 0.5);
+        level.addFreshEntity(pet);
+        CompanionTasks.STAY.tick(rabbit, owner);
+        helper.assertTrue(rabbit.rangedCooldown() == 0, "Overwatch must also hold for a pet in the lane");
+        pet.setPos(center.getX() + 0.5, center.getY(), center.getZ() - 2.5);
+        CompanionTasks.STAY.tick(rabbit, owner);
+        List<AbstractArrow> shots = level.getEntitiesOfClass(AbstractArrow.class, rabbit.getBoundingBox().inflate(4),
+                arrow -> arrow.getOwner() == rabbit);
+        helper.assertTrue(shots.size() == 1 && rabbit.rangedCooldown() > 0,
+                "Overwatch should fire when the lane clears");
+        AbstractArrow shot = shots.get(0);
+        CompanionVessel.recall(owner, true);
+        ProjectileImpactEvent friendly = new ProjectileImpactEvent(shot, new EntityHitResult(pet));
+        MinecraftForge.EVENT_BUS.post(friendly);
+        helper.assertTrue(friendly.getImpactResult() == ProjectileImpactEvent.ImpactResult.SKIP_ENTITY,
+                "In-flight projectiles should still protect pets after the rabbit is recalled");
+        ProjectileImpactEvent hostile = new ProjectileImpactEvent(shot, new EntityHitResult(zombie));
+        MinecraftForge.EVENT_BUS.post(hostile);
+        helper.assertTrue(hostile.getImpactResult() == ProjectileImpactEvent.ImpactResult.DEFAULT,
+                "In-flight projectiles should still hit hostile targets");
+        shot.discard();
+        pet.discard();
+        zombie.discard();
+        clearPlatform(level, center);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void rangedRabbitMovesOffTheOwnersLineAndHitsTheThreat(GameTestHelper helper) {
+        BlockPos center = preparePlatform(helper);
+        ServerLevel level = helper.getLevel();
+        CompanionTestPlayer owner = createPlayer(level, center);
+        Vec3 start = Vec3.atBottomCenterOf(center.offset(-3, 0, 0));
+        WonderlandCompanion rabbit = CompanionVessel.manifest(owner, start);
+        helper.assertTrue(rabbit != null, "White Rabbit must manifest");
+        CompanionVessel.setCombatStyle(owner, CompanionCombatStyle.RANGED);
+        rabbit.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
+        CompanionVessel.satchel(owner).setItem(0, new ItemStack(Items.ARROW, 8));
+        Zombie zombie = EntityType.ZOMBIE.create(level);
+        zombie.setNoAi(true);
+        zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+        zombie.setPos(center.getX() + 3.5, center.getY(), center.getZ() + 0.5);
+        zombie.setTarget(owner);
+        level.addFreshEntity(zombie);
+        float ownerHealth = owner.getHealth();
+
+        helper.succeedWhen(() -> {
+            helper.assertTrue(Math.abs(rabbit.getZ() - start.z) > 0.7, "White Rabbit should step off the blocked line");
+            helper.assertTrue(zombie.getLastHurtByMob() == rabbit
+                            && CompanionVessel.satchel(owner).countItem(Items.ARROW) < 8,
+                    "White Rabbit should hit with the bow after changing position");
+            helper.assertTrue(owner.getHealth() == ownerHealth, "The owner should be unharmed by the shot");
+            CompanionVessel.recall(owner, true);
+            zombie.discard();
+            clearPlatform(level, center);
+        });
     }
 
     @GameTest(template = "empty", timeoutTicks = 100)
@@ -225,12 +403,19 @@ public final class CompanionGameTests {
         for (BlockPos p : BlockPos.betweenClosed(forkSpot.offset(-3, -1, -3), forkSpot.offset(3, 3, 3))) {
             fork.setBlock(p, Blocks.AIR.defaultBlockState(), 3);
         }
-        service.closeFork(fork);
         for (BlockPos p : BlockPos.betweenClosed(origin.offset(-4, -1, -4), origin.offset(4, 3, 4))) {
             forest.setBlock(p, Blocks.AIR.defaultBlockState(), 3);
         }
         clearPlatform(activeLevel, center);
-        helper.succeed();
+        // Chunk preparation can queue vanilla POI updates on the server thread. Let them run before closing their IO worker.
+        helper.runAfterDelay(2, () -> {
+            try {
+                service.closeFork(fork);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            helper.succeed();
+        });
     }
 
     @GameTest(template = "empty", timeoutTicks = 100)
@@ -494,12 +679,17 @@ public final class CompanionGameTests {
         helper.assertTrue(recipe.matches(craftGrid, level), "Pocket Watch must be craftable once unlocked even if lost");
 
         // 5. Verify Pocket Watch teleport moves the White Rabbit cleanly and sets tactical anchor
-        Vec3 targetSpot = Vec3.atBottomCenterOf(center.offset(2, 1, 1));
-        helper.assertTrue(CompanionVessel.teleportWithWatch(owner, targetSpot),
+        BlockPos feet = center.offset(2, 0, 1);
+        Vec3 safeTarget = CompanionVessel.findSafeSpotNearTarget(level, Vec3.atBottomCenterOf(feet.above())).orElseThrow();
+        helper.assertTrue(safeTarget.equals(Vec3.atBottomCenterOf(feet)), "Preview must snap to the available landing");
+        level.setBlockAndUpdate(feet.below(), Blocks.MAGMA_BLOCK.defaultBlockState());
+        Vec3 oldPosition = reloaded.position();
+        helper.assertTrue(!CompanionVessel.teleportWithWatch(owner, safeTarget) && reloaded.position().equals(oldPosition),
+                "An unsafe landing must fail without moving the rabbit");
+        level.setBlockAndUpdate(feet.below(), Blocks.STONE.defaultBlockState());
+        helper.assertTrue(CompanionVessel.teleportWithWatch(owner, safeTarget),
                 "Pocket Watch teleport must succeed on valid ground");
-        Vec3 safeTarget = CompanionVessel.findSafeSpotNearTarget(level, targetSpot).orElseThrow();
-        helper.assertTrue(reloaded.position().distanceTo(safeTarget) < 0.5,
-                "White Rabbit must arrive at safe ground near the dragged teleport coordinate");
+        helper.assertTrue(reloaded.position().equals(safeTarget), "White Rabbit must land at the exact preview coordinate");
         helper.assertTrue(reloaded.activeAnchorPos() != null,
                 "Pocket Watch teleport must anchor White Rabbit tactically at destination");
 

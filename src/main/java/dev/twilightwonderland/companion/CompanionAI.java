@@ -1,7 +1,7 @@
 package dev.twilightwonderland.companion;
 
 import dev.twilightwonderland.item.WonderlandItems;
-import dev.twilightwonderland.messenger.RabbitMessenger;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.ResourceLocation;
@@ -17,14 +17,13 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.OwnableEntity;
+import net.minecraft.world.entity.NeutralMob;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.ElderGuardian;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.warden.Warden;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.entity.projectile.ThrownTrident;
@@ -32,13 +31,16 @@ import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.Tags;
-import net.minecraftforge.entity.PartEntity;
 import net.minecraftforge.registries.ForgeRegistries;
 
 import javax.annotation.Nullable;
-import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -144,8 +146,10 @@ public final class CompanionAI {
         CompanionTargetStrategy strategy = companion.targetStrategy();
         float hpRatio = companion.getHealth() / Math.max(1.0F, companion.getMaxHealth());
         if (strategy == CompanionTargetStrategy.SURVIVAL && hpRatio < 0.38F
+                && !companion.seated() && companion.activeAnchorPos() == null
+                && !companion.tactics().isRegrouping(companion, owner)
                 && companion.defensiveBlinkCooldown() <= 0
-                && (companion.hurtTime > 0 || countNearbyHostiles(companion, 5.0) > 0)) {
+                && (companion.hurtTime > 0 || countNearbyHostiles(companion, owner) > 0)) {
             tryDefensiveBlink(companion, owner);
         }
     }
@@ -157,24 +161,29 @@ public final class CompanionAI {
             boolean allowMovement) {
         CompanionTargetStrategy strategy = companion.targetStrategy();
         CompanionCombatStyle style = companion.combatStyle();
-
-        double searchRadius = style == CompanionCombatStyle.RANGED ? 22.0 : 16.0;
+        CompanionTactics tactics = companion.tactics();
         Vec3 anchor = companion.activeAnchorPos();
-        Vec3 center = anchor != null ? anchor : owner.position();
-
-        // Check leash distance from anchor or owner
-        double maxLeash = anchor != null ? 24.0 : (style == CompanionCombatStyle.RANGED ? 26.0 : 22.0);
-        if (allowMovement && companion.position().distanceToSqr(center) > maxLeash * maxLeash) {
-            companion.setTarget(null);
-            companion.stopBlockingOrDrawing();
+        LivingEntity focus = tactics.focus(companion.tickCount);
+        if (focus != null && (!validTarget(companion, owner, focus) || !withinBattleArea(companion, owner, focus, true))) {
+            tactics.clearFocus();
+            focus = null;
+        }
+        double leash = anchor != null ? (style == CompanionCombatStyle.RANGED ? 3.5 : 7.0)
+                : focus != null ? 26.0 : 11.0;
+        Vec3 home = anchor != null ? anchor : owner.position();
+        if (allowMovement && (tactics.isRegrouping(companion, owner)
+                || companion.position().distanceToSqr(home) > leash * leash)) {
+            if (companion.getTarget() != null) {
+                if (anchor == null && focus == null) tactics.regroup(companion, owner);
+                companion.engage(null);
+            }
             moveTowardRestPoint(companion, owner, anchor, 3.2, 7.0);
             return;
         }
 
-        LivingEntity threat = findBestThreat(companion, owner, center, searchRadius, proactiveHunt, strategy, style);
+        LivingEntity threat = focus != null ? focus : findBestThreat(companion, owner, proactiveHunt);
+        companion.engage(threat);
         if (threat == null) {
-            companion.setTarget(null);
-            companion.stopBlockingOrDrawing();
             if (allowMovement) {
                 moveTowardRestPoint(companion, owner, anchor, 3.4, 7.5);
             } else if (companion.distanceToSqr(owner) <= 10 * 10) {
@@ -183,105 +192,74 @@ public final class CompanionAI {
             return;
         }
 
-        companion.setTarget(threat);
         companion.getLookControl().setLookAt(threat, 35.0F, 35.0F);
-
         double dist = companion.distanceTo(threat);
         float hpRatio = companion.getHealth() / Math.max(1.0F, companion.getMaxHealth());
-        int nearbyEnemies = countNearbyHostiles(companion, 5.5);
+        int nearbyEnemies = strategy == CompanionTargetStrategy.SURVIVAL || hpRatio < 0.25F
+                ? countNearbyHostiles(companion, owner) : 0;
         boolean retreat = shouldRetreatForSurvival(strategy, hpRatio, nearbyEnemies, isBossEntity(threat), dist);
-
-        // Shield management (THM MaidUseShieldTask style)
-        updateShieldBlocking(companion, threat, dist, retreat || style == CompanionCombatStyle.MELEE);
+        updateShieldBlocking(companion, dist, retreat || style == CompanionCombatStyle.MELEE);
 
         if (retreat && allowMovement) {
-            // Kite away from threat toward owner/open space
-            Vec3 away = companion.position().subtract(threat.position());
-            Vec3 horizontal = new Vec3(away.x, 0.0, away.z);
-            Vec3 dir = horizontal.lengthSqr() > 1e-4 ? horizontal.normalize() : Vec3.directionFromRotation(0.0F, owner.getYRot());
-            Vec3 biasToOwner = owner.position().subtract(companion.position());
-            Vec3 ownerDir = new Vec3(biasToOwner.x, 0.0, biasToOwner.z);
-            if (ownerDir.lengthSqr() > 4.0) {
-                dir = dir.scale(0.65).add(ownerDir.normalize().scale(0.35)).normalize();
-            }
-            Vec3 retreatPos = companion.position().add(dir.scale(6.0));
-            companion.setRunning(true);
-            if (companion.tickCount % 6 == 0 || companion.getNavigation().isDone()) {
-                companion.getNavigation().moveTo(retreatPos.x, retreatPos.y, retreatPos.z, 1.30D);
-            }
-            // In RANGED mode, still fire harassing shots while kiting!
-            if (style == CompanionCombatStyle.RANGED && dist >= 4.0 && companion.hasLineOfSight(threat)) {
-                tickRangedAttack(companion, threat, dist, false);
+            tactics.clearApproach();
+            tryRetreat(companion, owner, threat, home, leash);
+            if (style == CompanionCombatStyle.RANGED && dist <= 24.0 && companion.hasLineOfSight(threat)
+                    && CompanionShots.clearLane(companion, owner, threat, firingOrigin(companion, companion.position()))) {
+                tickRangedAttack(companion, threat);
+            } else {
+                stopDrawing(companion);
             }
             return;
         }
 
-        if (style == CompanionCombatStyle.RANGED) {
-            tickRangedAttack(companion, threat, dist, allowMovement);
+        boolean ranged = style == CompanionCombatStyle.RANGED;
+        double reach = ranged ? (anchor == null && allowMovement ? 17.5 : 24.0)
+                : (companion.getBbWidth() + threat.getBbWidth()) * 0.65 + 2.15;
+        if (dist > reach || !companion.hasLineOfSight(threat)) {
+            stopDrawing(companion);
+            if (tactics.stalled(companion.tickCount, dist)) {
+                tactics.abandon(threat, companion.tickCount);
+                if (focus != null) {
+                    tactics.clearFocus();
+                    CompanionOrders.feedback(owner, "unreachable", ChatFormatting.GRAY, threat.getDisplayName());
+                }
+                companion.engage(null);
+                if (allowMovement) moveTowardRestPoint(companion, owner, anchor, 3.4, 7.5);
+            } else if (allowMovement && tactics.shouldRepath(companion.tickCount)) {
+                if (ranged && anchor != null) {
+                    tryFiringAngle(companion, owner, threat, home, leash);
+                } else {
+                    double speed = dist > 5.0 ? 1.3D : 1.12D;
+                    companion.setRunning(companion.getNavigation().moveTo(threat, speed) && dist > 5.0);
+                }
+            }
+            return;
+        }
+        tactics.clearApproach();
+
+        if (ranged && !CompanionShots.clearLane(companion, owner, threat, firingOrigin(companion, companion.position()))) {
+            stopDrawing(companion);
+            if (allowMovement && tactics.shouldRepath(companion.tickCount)) {
+                tryFiringAngle(companion, owner, threat, home, leash);
+            }
+            return;
+        }
+        if (ranged && allowMovement && dist < 4.5) {
+            tryRetreat(companion, owner, threat, home, leash);
         } else {
-            tickMeleeAttack(companion, threat, dist, allowMovement);
+            companion.getNavigation().stop();
+            companion.setRunning(false);
+        }
+        if (ranged) {
+            tickRangedAttack(companion, threat);
+        } else if (companion.strikeCooldown() == 0) {
+            companion.stopBlockingOrDrawing();
+            performMeleeStrike(companion, threat);
         }
     }
 
-    private static void tickMeleeAttack(
-            WonderlandCompanion companion,
-            LivingEntity target,
-            double dist,
-            boolean allowMovement) {
-        double reach = (companion.getBbWidth() + target.getBbWidth()) * 0.65 + 2.15;
-        if (allowMovement) {
-            if (dist > reach * 0.85) {
-                companion.setRunning(dist > 4.0);
-                if (companion.tickCount % 5 == 0 || companion.getNavigation().isDone()) {
-                    companion.getNavigation().moveTo(target, dist > 5.0 ? 1.32D : 1.12D);
-                }
-            } else {
-                companion.setRunning(false);
-                // Light tactical strafe around large enemies so she doesn't get cornered
-                float strafeDir = ((companion.tickCount / 30) % 2 == 0) ? 0.28F : -0.28F;
-                companion.getMoveControl().strafe(0.05F, strafeDir);
-            }
-        }
-
-        if (dist <= reach && companion.hasLineOfSight(target)) {
-            if (companion.isUsingItem() && companion.getUsedItemHand() == InteractionHand.OFF_HAND) {
-                companion.stopUsingItem();
-            }
-            performMeleeStrike(companion, target);
-        }
-    }
-
-    private static void tickRangedAttack(
-            WonderlandCompanion companion,
-            LivingEntity target,
-            double dist,
-            boolean allowMovement) {
-        boolean canSee = companion.hasLineOfSight(target);
-        if (allowMovement) {
-            if (!canSee || dist > 15.5) {
-                companion.setRunning(dist > 14.0);
-                if (companion.tickCount % 6 == 0 || companion.getNavigation().isDone()) {
-                    companion.getNavigation().moveTo(target, 1.22D);
-                }
-            } else if (dist < 5.5) {
-                // Back up while keeping eyes on target (THM strafing)
-                companion.setRunning(true);
-                companion.getNavigation().stop();
-                companion.getMoveControl().strafe(-0.65F, ((companion.tickCount / 25) % 2 == 0) ? 0.35F : -0.35F);
-            } else {
-                companion.setRunning(false);
-                companion.getNavigation().stop();
-                float strafe = ((companion.tickCount / 35) % 2 == 0) ? 0.35F : -0.35F;
-                companion.getMoveControl().strafe(0.0F, strafe);
-            }
-        }
-
-        if (!canSee || dist > 24.0) {
-            if (companion.isUsingItem() && companion.getUsedItemHand() == InteractionHand.MAIN_HAND) {
-                companion.stopUsingItem();
-            }
-            return;
-        }
+    private static void tickRangedAttack(WonderlandCompanion companion, LivingEntity target) {
+        if (companion.isUsingItem() && companion.getUsedItemHand() == InteractionHand.OFF_HAND) return;
 
         ItemStack mainHand = companion.getMainHandItem();
         if (mainHand.getItem() instanceof BowItem) {
@@ -321,7 +299,7 @@ public final class CompanionAI {
             return;
         }
 
-        // Fallback: Zero-Hour Clock-Needle spectral ranged bolt so Ranged mode always functions smoothly
+        stopDrawing(companion);
         if (companion.rangedCooldown() <= 0) {
             fireClockNeedle(companion, target);
             companion.setRangedCooldown(22);
@@ -376,15 +354,11 @@ public final class CompanionAI {
         }
         arrow.pickup = infinity ? AbstractArrow.Pickup.CREATIVE_ONLY : AbstractArrow.Pickup.ALLOWED;
 
-        double dx = target.getX() - companion.getX();
-        double dy = target.getY(0.45) - arrow.getY();
-        double dz = target.getZ() - companion.getZ();
-        double horiz = Math.sqrt(dx * dx + dz * dz);
-        arrow.shoot(dx, dy + horiz * 0.14, dz, 2.4F, 1.2F);
+        aimProjectile(arrow, target, 2.4F, 1.2F, 0.0F);
 
         companion.triggerAttackAnim();
         mainHand.hurtAndBreak(1, companion, e -> e.broadcastBreakEvent(InteractionHand.MAIN_HAND));
-        companion.level().addFreshEntity(arrow);
+        CompanionShots.launch(companion, arrow);
         companion.playSound(SoundEvents.ARROW_SHOOT, 0.9F, 1.0F / (companion.getRandom().nextFloat() * 0.4F + 0.9F));
         syncOwnerInventory(companion);
     }
@@ -406,14 +380,8 @@ public final class CompanionAI {
             if (piercing > 0) bolt.setPierceLevel((byte) piercing);
             bolt.pickup = angleDeg == 0.0F ? AbstractArrow.Pickup.ALLOWED : AbstractArrow.Pickup.CREATIVE_ONLY;
 
-            Vec3 dir = new Vec3(
-                    target.getX() - companion.getX(),
-                    target.getY(0.45) - bolt.getY(),
-                    target.getZ() - companion.getZ()
-            ).yRot(angleDeg * Mth.DEG_TO_RAD);
-            double horiz = Math.sqrt(dir.x * dir.x + dir.z * dir.z);
-            bolt.shoot(dir.x, dir.y + horiz * 0.10, dir.z, 2.8F, 0.8F);
-            companion.level().addFreshEntity(bolt);
+            aimProjectile(bolt, target, 2.8F, 0.8F, angleDeg);
+            CompanionShots.launch(companion, bolt);
         }
         companion.triggerAttackAnim();
         mainHand.hurtAndBreak(1, companion, e -> e.broadcastBreakEvent(InteractionHand.MAIN_HAND));
@@ -424,14 +392,10 @@ public final class CompanionAI {
     private static void throwTridentAt(WonderlandCompanion companion, LivingEntity target, ItemStack tridentStack) {
         ThrownTrident trident = new ThrownTrident(companion.level(), companion, tridentStack.copy());
         trident.pickup = AbstractArrow.Pickup.CREATIVE_ONLY;
-        double dx = target.getX() - companion.getX();
-        double dy = target.getY(0.45) - trident.getY();
-        double dz = target.getZ() - companion.getZ();
-        double horiz = Math.sqrt(dx * dx + dz * dz);
-        trident.shoot(dx, dy + horiz * 0.16, dz, 2.1F, 1.4F);
+        aimProjectile(trident, target, 2.1F, 1.4F, 0.0F);
         companion.triggerAttackAnim();
         tridentStack.hurtAndBreak(1, companion, e -> e.broadcastBreakEvent(InteractionHand.MAIN_HAND));
-        companion.level().addFreshEntity(trident);
+        CompanionShots.launch(companion, trident);
         companion.playSound(SoundEvents.TRIDENT_THROW, 0.9F, 1.1F);
         syncOwnerInventory(companion);
     }
@@ -451,12 +415,9 @@ public final class CompanionAI {
             }
         }
         needle.setBaseDamage(baseDmg);
-        double dx = target.getX() - companion.getX();
-        double dy = target.getY(0.5) - needle.getY();
-        double dz = target.getZ() - companion.getZ();
-        needle.shoot(dx, dy, dz, 2.5F, 0.9F);
+        aimProjectile(needle, target, 2.5F, 0.9F, 0.0F);
         companion.triggerAttackAnim();
-        companion.level().addFreshEntity(needle);
+        CompanionShots.launch(companion, needle);
         if (companion.level() instanceof ServerLevel server) {
             server.sendParticles(ParticleTypes.END_ROD,
                     companion.getX(), companion.getEyeY() - 0.1, companion.getZ(),
@@ -464,6 +425,15 @@ public final class CompanionAI {
             server.playSound(null, companion.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME,
                     SoundSource.NEUTRAL, 0.55F, 1.55F);
         }
+    }
+
+    private static void aimProjectile(AbstractArrow arrow, LivingEntity target, float speed, float spread, float yaw) {
+        Vec3 direction = target.position().add(0, target.getBbHeight() * 0.5, 0).subtract(arrow.position());
+        double flightTicks = direction.length() / speed;
+        // Arrows advance once before gravity starts lowering their trajectory.
+        double drop = arrow.isNoGravity() ? 0 : 0.025 * flightTicks * Math.max(0, flightTicks - 1);
+        Vec3 launch = direction.add(0, drop, 0).yRot(yaw * Mth.DEG_TO_RAD);
+        arrow.shoot(launch.x, launch.y, launch.z, speed, spread);
     }
 
     private static void applyCompanionBonusEffects(WonderlandCompanion companion, LivingEntity target, ServerLevel server) {
@@ -484,7 +454,6 @@ public final class CompanionAI {
 
     private static void updateShieldBlocking(
             WonderlandCompanion companion,
-            LivingEntity threat,
             double dist,
             boolean allowShield) {
         ItemStack offhand = companion.getOffhandItem();
@@ -552,9 +521,11 @@ public final class CompanionAI {
         CompanionVessel.validateSpot(owner.serverLevel(), behind)
                 .or(() -> CompanionVessel.findSafeSpotNear(owner))
                 .ifPresent(spot -> {
+                    companion.tactics().regroup(companion, owner);
+                    companion.stopCombat();
                     companion.smoke(10);
-                    companion.getNavigation().stop();
                     companion.moveTo(spot.x, spot.y, spot.z, owner.getYRot(), 0.0F);
+                    companion.setDeltaMovement(Vec3.ZERO);
                     companion.setDefensiveBlinkCooldown(160);
                     if (companion.level() instanceof ServerLevel server) {
                         server.sendParticles(ParticleTypes.REVERSE_PORTAL,
@@ -575,9 +546,9 @@ public final class CompanionAI {
             double distSqr = companion.position().distanceToSqr(anchor);
             if (distSqr > 2.2 * 2.2) {
                 boolean catchUp = distSqr > 6.0 * 6.0;
-                companion.setRunning(catchUp);
-                if (companion.tickCount % 8 == 0 || companion.getNavigation().isDone()) {
-                    companion.getNavigation().moveTo(anchor.x, anchor.y, anchor.z, catchUp ? 1.25D : 0.95D);
+                if (companion.tactics().shouldRepath(companion.tickCount)) {
+                    companion.setRunning(companion.getNavigation().moveTo(
+                            anchor.x, anchor.y, anchor.z, catchUp ? 1.25D : 0.95D) && catchUp);
                 }
             } else {
                 companion.setRunning(false);
@@ -592,106 +563,147 @@ public final class CompanionAI {
     }
 
     @Nullable
-    public static LivingEntity findBestThreat(
-            WonderlandCompanion companion,
-            ServerPlayer owner,
-            Vec3 center,
-            double radius,
-            boolean proactiveHunt,
-            CompanionTargetStrategy strategy,
-            CompanionCombatStyle style) {
-        LivingEntity hurtBy = owner.tickCount - owner.getLastHurtByMobTimestamp() < 160 ? owner.getLastHurtByMob() : null;
-        LivingEntity ownerLast = owner.tickCount - owner.getLastHurtMobTimestamp() < 160 ? owner.getLastHurtMob() : null;
-        LivingEntity compHurtBy = companion.tickCount - companion.getLastHurtByMobTimestamp() < 120 ? companion.getLastHurtByMob() : null;
-
-        List<LivingEntity> pool = companion.level().getEntitiesOfClass(
-                LivingEntity.class,
-                new net.minecraft.world.phys.AABB(center, center).inflate(radius, 8.0, radius),
-                entity -> isValidThreat(companion, owner, entity, style, proactiveHunt, hurtBy, ownerLast, compHurtBy));
-
-        if (validDirectCandidate(companion, owner, hurtBy, center, radius, style) && !pool.contains(hurtBy)) {
-            pool.add(hurtBy);
-        }
-        if (validDirectCandidate(companion, owner, ownerLast, center, radius, style) && !pool.contains(ownerLast)) {
-            pool.add(ownerLast);
-        }
-        if (validDirectCandidate(companion, owner, compHurtBy, center, radius, style) && !pool.contains(compHurtBy)) {
-            pool.add(compHurtBy);
+    private static LivingEntity findBestThreat(WonderlandCompanion companion, ServerPlayer owner, boolean proactiveHunt) {
+        CompanionTactics tactics = companion.tactics();
+        int tick = companion.tickCount;
+        LivingEntity hurtBy = tactics.recentOwnerEvent(owner, owner.getLastHurtByMobTimestamp(), 60)
+                ? owner.getLastHurtByMob() : null;
+        LivingEntity ownerLast = tactics.recentOwnerEvent(owner, owner.getLastHurtMobTimestamp(), 50)
+                ? owner.getLastHurtMob() : null;
+        LivingEntity compHurtBy = tactics.recentRabbitEvent(companion, companion.getLastHurtByMobTimestamp(), 60)
+                ? companion.getLastHurtByMob() : null;
+        LivingEntity current = companion.getTarget();
+        Set<LivingEntity> pool = new LinkedHashSet<>();
+        pool.add(current);
+        pool.add(hurtBy);
+        pool.add(ownerLast);
+        pool.add(compHurtBy);
+        Vec3 center = battleCenter(companion, owner);
+        double radius = battleRadius(companion, false);
+        if (tactics.shouldScan(tick)) {
+            pool.addAll(companion.level().getEntitiesOfClass(LivingEntity.class,
+                    new AABB(center, center).inflate(radius), e -> e instanceof Mob || isEnemy(e)));
         }
 
         LivingEntity best = null;
         double bestScore = Double.NEGATIVE_INFINITY;
         for (LivingEntity candidate : pool) {
-            boolean boss = isBossEntity(candidate);
+            if (!validTarget(companion, owner, candidate)
+                    || !withinBattleArea(companion, owner, candidate, false)
+                    || tactics.recentlyUnreachable(candidate, tick)) continue;
+
             boolean atkOwner = candidate == hurtBy || (candidate instanceof Mob m && m.getTarget() == owner);
-            boolean isOwnerTarget = candidate == ownerLast;
+            boolean isOwnerTarget = candidate == ownerLast && isEnemy(candidate);
             boolean atkComp = candidate == compHurtBy || (candidate instanceof Mob m && m.getTarget() == companion);
-            double sc = scoreTarget(boss, companion.distanceToSqr(candidate), candidate.getMaxHealth(),
-                    atkOwner, isOwnerTarget, atkComp, strategy);
-            if (sc > bestScore) {
-                bestScore = sc;
+            if (!atkOwner && !isOwnerTarget && !atkComp) {
+                if (!proactiveHunt || !isEnemy(candidate) || candidate instanceof NeutralMob) continue;
+                double patrolRadius = companion.combatStyle() == CompanionCombatStyle.RANGED ? 14.0 : 10.0;
+                if (candidate.getBoundingBox().distanceToSqr(center) > patrolRadius * patrolRadius
+                        || (candidate != current && !companion.hasLineOfSight(candidate))) continue;
+            }
+
+            boolean imminent = atkOwner && candidate.getBoundingBox().distanceToSqr(owner.position()) <= 4.5 * 4.5
+                    && companion.hasLineOfSight(candidate);
+            double score = scoreTarget(isBossEntity(candidate), companion.distanceToSqr(candidate), candidate.getMaxHealth(),
+                    atkOwner, isOwnerTarget, atkComp, companion.targetStrategy());
+            if (imminent) score += 3000.0;
+            if (candidate == current) score += 18.0;
+            if (score > bestScore) {
+                bestScore = score;
                 best = candidate;
             }
         }
         return best;
     }
 
-    private static boolean validDirectCandidate(
-            WonderlandCompanion companion,
-            ServerPlayer owner,
-            @Nullable LivingEntity entity,
-            Vec3 center,
-            double radius,
-            CompanionCombatStyle style) {
-        if (entity == null || !isBasicValidTarget(companion, owner, entity, style)) return false;
-        return entity.position().distanceToSqr(center) <= (radius + 4.0) * (radius + 4.0);
+    private static Vec3 battleCenter(WonderlandCompanion rabbit, ServerPlayer owner) {
+        Vec3 anchor = rabbit.activeAnchorPos();
+        return rabbit.seated() ? rabbit.position() : anchor != null ? anchor : owner.position();
     }
 
-    private static boolean isValidThreat(
-            WonderlandCompanion companion,
-            ServerPlayer owner,
-            LivingEntity entity,
-            CompanionCombatStyle style,
-            boolean proactiveHunt,
-            @Nullable LivingEntity hurtBy,
-            @Nullable LivingEntity ownerLast,
-            @Nullable LivingEntity compHurtBy) {
-        if (!isBasicValidTarget(companion, owner, entity, style)) return false;
-        if (entity == hurtBy || entity == ownerLast || entity == compHurtBy) return true;
-        if (entity instanceof Mob mob) {
-            if (mob.getTarget() == owner || mob.getTarget() == companion) return true;
-            if (proactiveHunt && (mob instanceof Enemy || isBossEntity(mob))) return true;
-        }
-        return false;
+    private static double battleRadius(WonderlandCompanion rabbit, boolean ordered) {
+        boolean ranged = rabbit.combatStyle() == CompanionCombatStyle.RANGED;
+        if (rabbit.seated()) return 24.0;
+        if (rabbit.activeAnchorPos() != null) return ranged ? 22.0 : 6.0;
+        if (ordered) return 25.0;
+        return ranged ? 18.0 : 13.0;
     }
 
-    private static boolean isBasicValidTarget(
-            WonderlandCompanion companion,
-            ServerPlayer owner,
-            @Nullable LivingEntity entity,
-            CompanionCombatStyle style) {
-        if (entity == null || !entity.isAlive() || entity.isInvulnerable() || entity.level() != companion.level()) {
-            return false;
-        }
-        if (entity == owner || entity == companion || entity instanceof Player
-                || entity instanceof WonderlandCompanion || entity instanceof RabbitMessenger) {
-            return false;
-        }
-        if (entity instanceof OwnableEntity ownable && owner.getUUID().equals(ownable.getOwnerUUID())) {
-            return false;
-        }
-        // In melee mode, avoid detonating Creepers right on top of the player; Ranged can safely snipe them
-        if (entity instanceof Creeper && style == CompanionCombatStyle.MELEE) {
-            return false;
-        }
-        return true;
+    static boolean withinBattleArea(WonderlandCompanion rabbit, ServerPlayer owner, LivingEntity entity, boolean ordered) {
+        double radius = battleRadius(rabbit, ordered);
+        return entity.getBoundingBox().distanceToSqr(battleCenter(rabbit, owner)) <= radius * radius;
     }
 
-    private static int countNearbyHostiles(WonderlandCompanion companion, double radius) {
-        return companion.level().getEntitiesOfClass(
-                Mob.class,
-                companion.getBoundingBox().inflate(radius, 3.0, radius),
-                m -> m.isAlive() && (m instanceof Enemy || isBossEntity(m)) && !(m instanceof Creeper)).size();
+    static boolean canFocus(WonderlandCompanion rabbit, ServerPlayer owner, @Nullable LivingEntity entity) {
+        return validTarget(rabbit, owner, entity) && (isEnemy(entity)
+                || (entity instanceof Mob mob && (mob.getTarget() == owner || mob.getTarget() == rabbit)));
+    }
+
+    private static boolean validTarget(WonderlandCompanion rabbit, ServerPlayer owner, @Nullable LivingEntity entity) {
+        return entity != null && entity.isAlive() && entity.isAttackable() && !entity.isInvulnerable()
+                && entity.level() == rabbit.level() && !CompanionShots.protectedAlly(rabbit, owner, entity)
+                && !(entity instanceof Creeper && rabbit.combatStyle() == CompanionCombatStyle.MELEE);
+    }
+
+    private static boolean isEnemy(LivingEntity entity) {
+        return entity instanceof Enemy || entity.getType().is(Tags.EntityTypes.BOSSES);
+    }
+
+    private static int countNearbyHostiles(WonderlandCompanion companion, ServerPlayer owner) {
+        return companion.level().getEntitiesOfClass(Mob.class, companion.getBoundingBox().inflate(5.5, 3.0, 5.5),
+                mob -> validTarget(companion, owner, mob)
+                        && (mob.getTarget() == owner || mob.getTarget() == companion
+                        || (isEnemy(mob) && !(mob instanceof NeutralMob) && companion.hasLineOfSight(mob)))).size();
+    }
+
+    private static void stopDrawing(WonderlandCompanion companion) {
+        if (companion.isUsingItem() && companion.getUsedItemHand() == InteractionHand.MAIN_HAND) {
+            companion.stopUsingItem();
+        }
+    }
+
+    private static Vec3 firingOrigin(WonderlandCompanion companion, Vec3 feet) {
+        return feet.add(0, companion.getEyeHeight() - 0.1, 0);
+    }
+
+    private static void tryFiringAngle(WonderlandCompanion companion, ServerPlayer owner, LivingEntity threat,
+                                       Vec3 home, double leash) {
+        Vec3 offset = threat.position().subtract(companion.position());
+        Vec3 side = new Vec3(offset.z, 0, -offset.x).normalize().scale(2.8);
+        Vec3 aim = threat.position().add(0, threat.getBbHeight() * 0.5, 0);
+        for (Vec3 candidate : new Vec3[]{companion.position().add(side), companion.position().subtract(side)}) {
+            Vec3 spot = CompanionVessel.validateSpot(owner.serverLevel(), candidate).orElse(null);
+            if (spot == null || spot.distanceToSqr(home) > leash * leash) continue;
+            Vec3 origin = firingOrigin(companion, spot);
+            if (!CompanionShots.clearLane(companion, owner, threat, origin)) continue;
+            if (companion.level().clip(new ClipContext(origin, aim,
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, companion)).getType() != HitResult.Type.MISS) continue;
+            Path path = companion.getNavigation().createPath(spot.x, spot.y, spot.z, 0);
+            if (path != null && path.canReach() && companion.getNavigation().moveTo(path, 1.1D)) {
+                companion.setRunning(false);
+                return;
+            }
+        }
+        companion.getNavigation().stop();
+        companion.setRunning(false);
+    }
+
+    private static void tryRetreat(WonderlandCompanion companion, ServerPlayer owner, LivingEntity threat,
+                                   Vec3 home, double leash) {
+        if (!companion.tactics().shouldRepath(companion.tickCount)) return;
+        Vec3 offset = companion.position().subtract(threat.position());
+        Vec3 away = new Vec3(offset.x, 0, offset.z).normalize();
+        for (float angle : new float[]{0, 0.9F, -0.9F}) {
+            Vec3 candidate = companion.position().add(away.yRot(angle).scale(3.5));
+            if (candidate.distanceToSqr(home) > leash * leash) continue;
+            Vec3 spot = CompanionVessel.validateSpot(owner.serverLevel(), candidate).orElse(null);
+            if (spot != null && companion.getNavigation().moveTo(spot.x, spot.y, spot.z, 1.25D)) {
+                companion.setRunning(true);
+                return;
+            }
+        }
+        companion.getNavigation().stop();
+        companion.setRunning(false);
     }
 
     private record AmmoRef(ItemStack stack) {}

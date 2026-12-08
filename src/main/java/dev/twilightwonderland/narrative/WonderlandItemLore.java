@@ -75,11 +75,20 @@ public final class WonderlandItemLore {
             tf("charm_of_life_2", "cycle_charm"),
             tf("charm_of_keeping_1", "cycle_charm"),
             tf("charm_of_keeping_2", "cycle_charm"),
-            tf("charm_of_keeping_3", "cycle_charm")
+            tf("charm_of_keeping_3", "cycle_charm"),
+            // Alice Attire Set — Progressive "I am Alice" Identity Fragments
+            wl("alice_ribbon", "alice_ribbon"),
+            wl("alice_shoes", "alice_shoes"),
+            wl("alice_skirt", "alice_skirt"),
+            wl("alice_dress", "alice_dress")
     );
 
     private static Map.Entry<ResourceLocation, String> tf(String itemPath, String group) {
         return Map.entry(new ResourceLocation("twilightforest", itemPath), group);
+    }
+
+    private static Map.Entry<ResourceLocation, String> wl(String itemPath, String group) {
+        return Map.entry(new ResourceLocation("twilight_wonderland", itemPath), group);
     }
 
     public static Optional<LoreKeys> lookup(@Nullable ResourceLocation itemId) {

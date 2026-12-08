@@ -1,9 +1,11 @@
 package dev.twilightwonderland.client.companion;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.companion.CompanionNetwork;
+import dev.twilightwonderland.companion.CompanionVessel;
 import dev.twilightwonderland.companion.WonderlandCompanion;
 import dev.twilightwonderland.item.RabbitPocketWatchItem;
 import dev.twilightwonderland.item.WonderlandItems;
@@ -13,7 +15,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
@@ -21,7 +22,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -33,6 +33,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
+import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
 import java.util.List;
@@ -60,8 +61,13 @@ public final class PocketWatchDragHandler {
     }
 
     public static void finishDrag(Player player) {
-        if (dragging && !cancelled && targetPos != null) {
-            CompanionNetwork.sendTeleport(targetPos);
+        if (isDragging() && targetPos != null) {
+            if (targetValid) {
+                CompanionNetwork.sendTeleport(targetPos);
+            } else {
+                player.displayClientMessage(Component.translatable("message.twilight_wonderland.companion_no_space")
+                        .withStyle(ChatFormatting.RED), true);
+            }
         }
         reset();
     }
@@ -115,20 +121,33 @@ public final class PocketWatchDragHandler {
     }
 
     @SubscribeEvent
-    public static void onInteractionKey(InputEvent.InteractionKeyMappingTriggered event) {
-        if (!isDragging()) return;
-        if (event.isAttack()) {
-            cancelled = true;
-            event.setSwingHand(false);
+    public static void onMousePress(InputEvent.MouseButton.Pre event) {
+        if (event.getAction() == GLFW.GLFW_PRESS
+                && cancelWithAttack(InputConstants.Type.MOUSE.getOrCreate(event.getButton()))) {
             event.setCanceled(true);
-            LocalPlayer player = Minecraft.getInstance().player;
-            if (player != null) {
-                player.stopUsingItem();
-                player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.5F, 0.75F);
-                player.displayClientMessage(Component.translatable("hud.twilight_wonderland.pocket_watch.cancelled")
-                        .withStyle(ChatFormatting.GRAY), true);
-            }
         }
+    }
+
+    @SubscribeEvent
+    public static void onKeyPress(InputEvent.Key event) {
+        if (event.getAction() == GLFW.GLFW_PRESS) {
+            cancelWithAttack(InputConstants.getKey(event.getKey(), event.getScanCode()));
+        }
+    }
+
+    private static boolean cancelWithAttack(InputConstants.Key key) {
+        if (!isDragging()) return false;
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer player = mc.player;
+        if (player == null || mc.screen != null || mc.getOverlay() != null
+                || !mc.options.keyAttack.isActiveAndMatches(key)) return false;
+
+        // Vanilla discards attacks during item use. Keep the use active until release so holding Use cannot restart the drag.
+        cancelled = true;
+        player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.5F, 0.75F);
+        player.displayClientMessage(Component.translatable("hud.twilight_wonderland.pocket_watch.cancelled")
+                .withStyle(ChatFormatting.GRAY), true);
+        return true;
     }
 
     private static void updateTarget(LocalPlayer player) {
@@ -138,45 +157,23 @@ public final class PocketWatchDragHandler {
         Vec3 end = eye.add(look.scale(maxProjectionRange));
 
         BlockHitResult hit = level.clip(new ClipContext(eye, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
-        Vec3 raw;
+        Vec3 raw = end;
         if (hit.getType() == HitResult.Type.BLOCK) {
             if (hit.getDirection() == Direction.UP) {
                 raw = new Vec3(hit.getLocation().x, hit.getBlockPos().getY() + 1.0, hit.getLocation().z);
             } else {
-                Vec3 offset = hit.getLocation().add(
+                raw = hit.getLocation().add(
                         hit.getDirection().getStepX() * 0.45,
                         hit.getDirection().getStepY() * 0.15,
                         hit.getDirection().getStepZ() * 0.45);
-                raw = snapDownToGround(level, offset, 4);
-            }
-        } else {
-            raw = snapDownToGround(level, end, 6);
-        }
-
-        targetPos = raw;
-        targetValid = isClientSpotValid(level, raw);
-    }
-
-    private static Vec3 snapDownToGround(Level level, Vec3 pos, int maxDrop) {
-        BlockPos start = BlockPos.containing(pos);
-        for (int dy = 1; dy >= -maxDrop; dy--) {
-            BlockPos feet = start.offset(0, dy, 0);
-            if (level.getBlockState(feet.below()).isFaceSturdy(level, feet.below(), Direction.UP)
-                    && level.getBlockState(feet).getCollisionShape(level, feet).isEmpty()
-                    && level.getBlockState(feet.above()).getCollisionShape(level, feet.above()).isEmpty()) {
-                return new Vec3(pos.x, feet.getY(), pos.z);
             }
         }
-        return pos;
-    }
 
-    private static boolean isClientSpotValid(Level level, Vec3 pos) {
-        BlockPos feet = BlockPos.containing(pos);
-        if (!level.getBlockState(feet.below()).isFaceSturdy(level, feet.below(), Direction.UP)) return false;
-        if (!level.getFluidState(feet).isEmpty() || !level.getFluidState(feet.above()).isEmpty()) return false;
-        AABB box = new AABB(pos.x - 0.3, feet.getY(), pos.z - 0.3,
-                pos.x + 0.3, feet.getY() + 1.82, pos.z + 0.3);
-        return level.noCollision(box);
+        Vec3 landing = CompanionVessel.findSafeSpotNearTarget(level, raw)
+                .filter(spot -> eye.distanceToSqr(spot) <= RabbitPocketWatchItem.MAX_RANGE * RabbitPocketWatchItem.MAX_RANGE)
+                .orElse(null);
+        targetValid = landing != null;
+        targetPos = targetValid ? landing : raw;
     }
 
     @SubscribeEvent

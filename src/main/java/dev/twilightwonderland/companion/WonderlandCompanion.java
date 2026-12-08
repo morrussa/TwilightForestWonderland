@@ -32,7 +32,6 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
-import net.minecraft.world.entity.monster.RangedAttackMob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -58,7 +57,7 @@ import java.util.UUID;
  * tactical AI (Focus Small / Focus Boss / Balanced / Survival + Melee / Ranged), and Pocket Watch
  * drag-teleport tactical anchoring.
  */
-public final class WonderlandCompanion extends PathfinderMob implements GeoEntity, RangedAttackMob {
+public final class WonderlandCompanion extends PathfinderMob implements GeoEntity {
     private static final EntityDataAccessor<Optional<UUID>> OWNER =
             SynchedEntityData.defineId(WonderlandCompanion.class, EntityDataSerializers.OPTIONAL_UUID);
     private static final EntityDataAccessor<String> TASK_ID =
@@ -83,6 +82,7 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
             SynchedEntityData.defineId(WonderlandCompanion.class, EntityDataSerializers.INT);
 
     private final AnimatableInstanceCache animationCache = GeckoLibUtil.createInstanceCache(this);
+    private final CompanionTactics tactics = new CompanionTactics();
     private WeakReference<ServerPlayer> cachedOwner = new WeakReference<>(null);
     private int strikeCooldown;
     private int rangedCooldown;
@@ -220,6 +220,8 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
     }
 
     public void applyTask(CompanionTask task, @Nullable ServerPlayer owner) {
+        stopCombat();
+        tactics.clearOrders(this, owner);
         entityData.set(TASK_ID, task.id().toString());
         if (task.seated()) {
             clearTacticalAnchor();
@@ -242,7 +244,7 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
 
     public void setCombatStyle(CompanionCombatStyle style) {
         entityData.set(COMBAT_STYLE, (byte) style.ordinal());
-        stopBlockingOrDrawing();
+        stopCombat();
     }
 
     public boolean pickupEnabled() {
@@ -326,9 +328,27 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
         }
     }
 
-    @Override
-    public void performRangedAttack(LivingEntity target, float velocity) {
-        CompanionAI.tickCombatTask(this, resolveOwner(), true, false);
+    CompanionTactics tactics() {
+        return tactics;
+    }
+
+    void engage(@Nullable LivingEntity target) {
+        if (getTarget() != target) {
+            setTarget(target);
+            stopCombatMotion();
+        }
+    }
+
+    void stopCombat() {
+        if (getTarget() != null) setTarget(null);
+        stopCombatMotion();
+    }
+
+    private void stopCombatMotion() {
+        getNavigation().stop();
+        stopBlockingOrDrawing();
+        setRunning(false);
+        tactics.resetMovement();
     }
 
     @Override
@@ -366,10 +386,9 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
         }
 
         ServerPlayer owner = resolveOwner();
-        if (owner == null || !owner.isAlive()) {
-            getNavigation().stop();
-            setRunning(false);
-            stopBlockingOrDrawing();
+        if (owner == null || !owner.isAlive() || owner.level() != level() || owner.isSpectator()) {
+            tactics.clearOrders(this, owner);
+            stopCombat();
             return;
         }
         // Release tactical anchor if owner moves far away
@@ -390,10 +409,8 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
             syncRecordFlags(rec);
         }
 
-        if (owner.level() == level() && !owner.isSpectator()) {
-            CompanionAI.tickAuxiliarySurvival(this, owner);
-            currentTask().tick(this, owner);
-        }
+        CompanionAI.tickAuxiliarySurvival(this, owner);
+        currentTask().tick(this, owner);
     }
 
     public boolean tryStrike(LivingEntity target) {

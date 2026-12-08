@@ -21,6 +21,13 @@ public final class CompanionKeyHandler {
             InputConstants.Type.KEYSYM,
             GLFW.GLFW_KEY_V,
             "key.categories.twilight_wonderland");
+    public static final KeyMapping ORDER_KEY = new KeyMapping(
+            "key.twilight_wonderland.companion_order",
+            KeyConflictContext.IN_GAME,
+            InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_B,
+            "key.categories.twilight_wonderland");
+    private static boolean orderHeld;
 
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
@@ -32,6 +39,12 @@ public final class CompanionKeyHandler {
                 CompanionNetwork.sendWatchKey(cycle);
             }
         }
+        boolean orderPressed = false;
+        while (ORDER_KEY.consumeClick()) orderPressed = true;
+        if (orderPressed && !orderHeld && mc.player != null && mc.screen == null && !PocketWatchDragHandler.isDragging()) {
+            CompanionNetwork.sendOrderKey(mc.player.isShiftKeyDown());
+        }
+        orderHeld = ORDER_KEY.isDown();
     }
 
     private CompanionKeyHandler() {}

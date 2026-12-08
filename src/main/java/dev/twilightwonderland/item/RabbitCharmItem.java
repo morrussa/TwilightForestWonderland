@@ -204,6 +204,9 @@ public final class RabbitCharmItem extends Item implements ICurioItem {
                     .withStyle(ChatFormatting.DARK_GRAY));
             lines.add(Component.translatable("tooltip.twilight_wonderland.watch_shift")
                     .withStyle(ChatFormatting.DARK_GRAY));
+            lines.add(Component.translatable("tooltip.twilight_wonderland.rabbit_charm.orders",
+                    Component.keybind("key.twilight_wonderland.companion_order"),
+                    Component.keybind("key.sneak")).withStyle(ChatFormatting.AQUA));
             return;
         }
 

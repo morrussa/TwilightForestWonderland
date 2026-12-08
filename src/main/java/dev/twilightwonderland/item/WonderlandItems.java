@@ -5,6 +5,7 @@ import dev.twilightwonderland.config.WonderlandConfig;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.food.FoodProperties;
+import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -25,6 +26,14 @@ public final class WonderlandItems {
     public static final RegistryObject<Item> SEDATIVE_SYRINGE = ITEMS.register("sedative_syringe", SedativeSyringeItem::new);
     public static final RegistryObject<Item> SEDATIVE_TABLETS = ITEMS.register("sedative_tablets", () -> new SedativeItem(false));
     public static final RegistryObject<Item> MUSHROOM_CHARM = ITEMS.register("mushroom_charm", MushroomCharmItem::new);
+    public static final RegistryObject<Item> ALICE_RIBBON = ITEMS.register("alice_ribbon",
+            () -> new AliceArmorItem(ArmorItem.Type.HELMET, "ribbon"));
+    public static final RegistryObject<Item> ALICE_DRESS = ITEMS.register("alice_dress",
+            () -> new AliceArmorItem(ArmorItem.Type.CHESTPLATE, "dress"));
+    public static final RegistryObject<Item> ALICE_SKIRT = ITEMS.register("alice_skirt",
+            () -> new AliceArmorItem(ArmorItem.Type.LEGGINGS, "skirt"));
+    public static final RegistryObject<Item> ALICE_SHOES = ITEMS.register("alice_shoes",
+            () -> new AliceArmorItem(ArmorItem.Type.BOOTS, "shoes"));
 
     public static final RegistryObject<CreativeModeTab> TAB = TABS.register("items",
             () -> CreativeModeTab.builder()
@@ -38,6 +47,10 @@ public final class WonderlandItems {
                         output.accept(SEDATIVE_SYRINGE.get());
                         output.accept(SEDATIVE_TABLETS.get());
                         output.accept(MUSHROOM_CHARM.get());
+                        output.accept(ALICE_RIBBON.get());
+                        output.accept(ALICE_DRESS.get());
+                        output.accept(ALICE_SKIRT.get());
+                        output.accept(ALICE_SHOES.get());
                     })
                     .build());
 
