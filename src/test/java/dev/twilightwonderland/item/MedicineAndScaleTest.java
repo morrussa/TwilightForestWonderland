@@ -91,6 +91,32 @@ class MedicineAndScaleTest {
 
         assertTrue(MedicinePoses.calmSting(1.0F) > 0.9F);
         assertEquals(0.0F, MedicinePoses.calmSting(MedicinePoses.CALM_STING_TICKS), 1e-4F);
+
+        // Detailed choreography sub-curves stay bounded in [0, 1] with exact boundary behavior.
+        assertEquals(0.0F, MedicinePoses.injectionAnticipation(0.0F), 1e-4F);
+        assertTrue(MedicinePoses.injectionAnticipation(0.27F) > 0.95F);
+        assertEquals(0.0F, MedicinePoses.injectionAnticipation(0.35F), 1e-4F);
+        assertEquals(0.0F, MedicinePoses.injectionPullOut(0.79F), 1e-4F);
+        assertEquals(1.0F, MedicinePoses.injectionPullOut(0.90F), 1e-4F);
+        assertEquals(0.0F, MedicinePoses.injectionReturn(0.85F), 1e-4F);
+        assertEquals(1.0F, MedicinePoses.injectionReturn(1.0F), 1e-4F);
+        assertTrue(MedicinePoses.injectionArmFlinch(0.35F) > 0.95F);
+        assertEquals(0.0F, MedicinePoses.injectionArmFlinch(0.50F), 1e-4F);
+
+        assertEquals(0.0F, MedicinePoses.tabletCapTwist(0.10F), 1e-4F);
+        assertEquals(1.0F, MedicinePoses.tabletCapTwist(0.25F), 1e-4F);
+        assertTrue(MedicinePoses.tabletPourHold(0.45F) > 0.95F);
+        assertEquals(0.0F, MedicinePoses.tabletPourHold(0.65F), 1e-4F);
+        assertTrue(MedicinePoses.tabletPourShake(0.415F) > 0.9F);
+        assertEquals(0.0F, MedicinePoses.tabletDrop(0.35F, 0), 1e-4F);
+        assertEquals(1.0F, MedicinePoses.tabletDrop(0.50F, 0), 1e-4F);
+        assertTrue(MedicinePoses.tabletDrop(0.49F, 1) > 0.4F && MedicinePoses.tabletDrop(0.49F, 1) < 0.6F);
+        assertEquals(0.0F, MedicinePoses.tabletToss(0.64F), 1e-4F);
+        assertEquals(1.0F, MedicinePoses.tabletToss(0.75F), 1e-4F);
+        assertEquals(0.0F, MedicinePoses.tabletRecap(0.74F), 1e-4F);
+        assertEquals(1.0F, MedicinePoses.tabletRecap(0.86F), 1e-4F);
+        assertTrue(MedicinePoses.tabletSwallowTilt(0.72F) > 0.95F);
+        assertEquals(0.0F, MedicinePoses.tabletSwallowTilt(0.90F), 1e-4F);
     }
 
     @Test

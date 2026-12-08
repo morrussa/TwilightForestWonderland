@@ -1,0 +1,27 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_alice_dress": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": ["twilight_wonderland:alice_dress"]
+          }
+        ]
+      }
+    },
+    "has_the_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": {
+        "recipe": "twilight_wonderland:alice_dream_charm"
+      }
+    }
+  },
+  "requirements": [
+    ["has_alice_dress", "has_the_recipe"]
+  ],
+  "rewards": {
+    "recipes": ["twilight_wonderland:alice_dream_charm"]
+  }
+}

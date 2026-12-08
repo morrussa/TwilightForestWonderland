@@ -1,0 +1,38 @@
+{
+    "targets": [
+        "swap_h",
+        "swap_v"
+    ],
+    "passes": [
+        {
+            "name": "twilight_wonderland:dream_blur",
+            "intarget": "minecraft:main",
+            "outtarget": "swap_h",
+            "uniforms": [
+                { "name": "BlurDir", "values": [ 1.0, 0.0 ] },
+                { "name": "Radius", "values": [ 6.0 ] }
+            ]
+        },
+        {
+            "name": "twilight_wonderland:dream_blur",
+            "intarget": "swap_h",
+            "outtarget": "swap_v",
+            "uniforms": [
+                { "name": "BlurDir", "values": [ 0.0, 1.0 ] },
+                { "name": "Radius", "values": [ 6.0 ] }
+            ]
+        },
+        {
+            "name": "twilight_wonderland:dream_lens",
+            "intarget": "swap_v",
+            "outtarget": "minecraft:main",
+            "uniforms": [
+                { "name": "ChromaStrength", "values": [ 0.0 ] },
+                { "name": "DoubleVision", "values": [ 0.0 ] },
+                { "name": "Desaturation", "values": [ 0.0 ] },
+                { "name": "VignetteStrength", "values": [ 0.0 ] },
+                { "name": "SceneTime", "values": [ 0.0 ] }
+            ]
+        }
+    ]
+}

@@ -1,7 +1,7 @@
 package dev.twilightwonderland.item;
 
 import dev.twilightwonderland.TwilightWonderland;
-import dev.twilightwonderland.client.item.MedicineEffects;
+import dev.twilightwonderland.client.firstperson.FirstPersonController;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -42,7 +42,7 @@ public final class MedicineNetwork {
         private void handle(Supplier<NetworkEvent.Context> supplier) {
             NetworkEvent.Context context = supplier.get();
             context.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
-                    () -> () -> MedicineEffects.finished(suppressed, injection)));
+                    () -> () -> FirstPersonController.medicineFinished(suppressed, injection)));
             context.setPacketHandled(true);
         }
     }

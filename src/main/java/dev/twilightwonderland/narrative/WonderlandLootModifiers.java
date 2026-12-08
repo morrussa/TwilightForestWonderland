@@ -13,6 +13,8 @@ public final class WonderlandLootModifiers {
 
     public static final RegistryObject<Codec<ArchiveFolioLootModifier>> ARCHIVE_FOLIOS =
             LOOT_MODIFIERS.register("archive_folios", () -> ArchiveFolioLootModifier.CODEC);
+    public static final RegistryObject<Codec<GuillotineBladeLootModifier>> GUILLOTINE_BLADE =
+            LOOT_MODIFIERS.register("guillotine_blade", () -> GuillotineBladeLootModifier.CODEC);
 
     private WonderlandLootModifiers() {}
 }

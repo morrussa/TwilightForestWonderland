@@ -1,0 +1,9 @@
+{
+  "variants": {
+    "facing=north,mounted=false": { "model": "twilight_wonderland:block/guillotine_blade" },
+    "facing=east,mounted=false": { "model": "twilight_wonderland:block/guillotine_blade", "y": 90 },
+    "facing=south,mounted=false": { "model": "twilight_wonderland:block/guillotine_blade", "y": 180 },
+    "facing=west,mounted=false": { "model": "twilight_wonderland:block/guillotine_blade", "y": 270 },
+    "mounted=true": { "model": "twilight_wonderland:block/guillotine_empty" }
+  }
+}

@@ -1,44 +1,50 @@
 package dev.twilightwonderland.client.item;
 
-import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.client.firstperson.FirstPersonChannel;
+import dev.twilightwonderland.client.firstperson.FirstPersonFrame;
+import dev.twilightwonderland.client.firstperson.FirstPersonLayer;
+import dev.twilightwonderland.client.firstperson.UseTimeline;
 import dev.twilightwonderland.config.WonderlandClientConfig;
-import dev.twilightwonderland.item.SedativeItem;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.client.event.RenderGuiEvent;
+import net.minecraftforge.client.event.RenderHandEvent;
 import net.minecraftforge.client.event.ViewportEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 
-@Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID, value = Dist.CLIENT)
-public final class MedicineEffects {
+import java.util.EnumSet;
+import java.util.Objects;
+import java.util.Set;
+
+/** Existing medicine choreography, now one layer with one session and explicit channel ownership. */
+public final class MedicineAnimation implements FirstPersonLayer {
     private static final int ECHO_VARIANTS = 4;
 
-    private static int pulseTicks;
-    private static int pulseDuration;
-    private static boolean pulseSuppressed;
-    private static int pulseVariant;
-    private static int jabFlinchTicks;
-    private static int previousUseTicks;
-    private static Object usingItem;
+    private int pulseTicks;
+    private int pulseDuration;
+    private boolean pulseSuppressed;
+    private int pulseVariant;
+    private int jabFlinchTicks;
+    private MedicineUse use;
+    private final UseTimeline<MedicineUse.Key> timeline = new UseTimeline<>();
+    private boolean pendingFinished;
+    private boolean finishedInjection;
+    private boolean finishedSuppressed;
 
-    public static void finished(boolean suppressed, boolean injection) {
+    public void finished(boolean suppressed, boolean injection) {
         var player = Minecraft.getInstance().player;
         if (player == null || !player.isAlive()) return;
-        player.playSound(injection ? SoundEvents.BREWING_STAND_BREW : SoundEvents.GENERIC_DRINK, .45F, .85F);
+        pendingFinished = true;
+        finishedInjection = injection;
+        finishedSuppressed = suppressed;
+        jabFlinchTicks = 0;
+        pulseTicks = pulseDuration = 0;
         if (suppressed) {
             pulseDuration = MedicinePoses.SUPPRESSION_TICKS;
             pulseTicks = pulseDuration;
             pulseSuppressed = true;
             pulseVariant = (pulseVariant + 1) % ECHO_VARIANTS;
-            player.playSound(SoundEvents.WARDEN_HEARTBEAT, .95F, .82F);
-            player.playSound(SoundEvents.SCULK_SHRIEKER_SHRIEK, .24F, .55F);
-            player.playSound(SoundEvents.PLAYER_BREATH, .85F, .65F);
         } else if (injection) {
             pulseDuration = MedicinePoses.CALM_STING_TICKS;
             pulseTicks = pulseDuration;
@@ -46,53 +52,103 @@ public final class MedicineEffects {
         }
     }
 
-    @SubscribeEvent
-    public static void tick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.isPaused()) return;
-        var player = mc.player;
-        if (player == null || !player.isAlive()) {
-            clear();
-            return;
+    @Override
+    public void prepare(FirstPersonFrame frame) {
+        MedicineUse next = MedicineUse.capture(frame.player());
+        if (!Objects.equals(use == null ? null : use.key(), next == null ? null : next.key())
+                || use != null && next != null && next.elapsedTicks() < use.elapsedTicks()) {
+            timeline.reset();
+            jabFlinchTicks = 0;
         }
+        use = next;
+    }
+
+    @Override
+    public Set<FirstPersonChannel> channels(FirstPersonFrame frame) {
+        var channels = EnumSet.noneOf(FirstPersonChannel.class);
+        boolean animateUse = use != null && WonderlandClientConfig.customFirstPersonAnimationsEnabled();
+        boolean pulse = pulseTicks > 0 || jabFlinchTicks > 0;
+        if (animateUse || pulse || pendingFinished) channels.add(FirstPersonChannel.AUDIO);
+        if (frame.firstPerson()) {
+            if (animateUse && MedicineHandRenderer.available(frame.player(), use)) {
+                channels.add(FirstPersonChannel.HANDS);
+            }
+            // Reserve the camera during a two-handed action, even with recoil turned off.
+            if (animateUse || pulse && WonderlandClientConfig.medicineScreenEffectsEnabled()) {
+                channels.addAll(EnumSet.of(FirstPersonChannel.CAMERA, FirstPersonChannel.FOV,
+                        FirstPersonChannel.OVERLAY));
+            }
+        }
+        return channels;
+    }
+
+    @Override
+    public boolean hands(FirstPersonFrame frame, RenderHandEvent event) {
+        return use != null && MedicineHandRenderer.render(event, frame.player(), use);
+    }
+
+    @Override
+    public void tick(FirstPersonFrame frame) {
         if (jabFlinchTicks > 0) jabFlinchTicks--;
-        if (pulseTicks > 0) {
-            pulseTicks--;
-            if (pulseSuppressed) {
-                int elapsed = pulseDuration - pulseTicks;
-                if (elapsed == 8) {
-                    player.playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, .22F, 1.65F);
-                } else if (elapsed == 16) {
-                    player.playSound(SoundEvents.WARDEN_HEARTBEAT, .70F, .76F);
-                } else if (elapsed == 28) {
-                    player.playSound(SoundEvents.TRIPWIRE_CLICK_OFF, .32F, .60F);
+        if (pulseTicks > 0) pulseTicks--;
+        timeline.advance(use == null ? null : use.key(), use == null ? 0 : use.elapsedTicks());
+        if (use != null && use.injection() && WonderlandClientConfig.customFirstPersonAnimationsEnabled()
+                && timeline.crossed(12)) jabFlinchTicks = 4;
+    }
+
+    @Override
+    public void audioTick(FirstPersonFrame frame, boolean ownsAudio) {
+        var player = frame.player();
+        if (pendingFinished) {
+            pendingFinished = false;
+            if (ownsAudio) {
+                player.playSound(finishedInjection ? SoundEvents.BREWING_STAND_BREW : SoundEvents.GENERIC_DRINK, .45F, .85F);
+                if (finishedSuppressed) {
+                    player.playSound(SoundEvents.WARDEN_HEARTBEAT, .95F, .82F);
+                    player.playSound(SoundEvents.SCULK_SHRIEKER_SHRIEK, .24F, .55F);
+                    player.playSound(SoundEvents.PLAYER_BREATH, .85F, .65F);
                 }
             }
         }
-        if (!player.isUsingItem() || !(player.getUseItem().getItem() instanceof SedativeItem medicine)
-                || !WonderlandClientConfig.customFirstPersonAnimationsEnabled()) {
-            previousUseTicks = 0;
-            usingItem = null;
-            return;
+        if (!ownsAudio) return;
+        if (pulseTicks > 0 && pulseSuppressed) {
+            int elapsed = pulseDuration - pulseTicks;
+            if (elapsed == 8) {
+                player.playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, .22F, 1.65F);
+            } else if (elapsed == 16) {
+                player.playSound(SoundEvents.WARDEN_HEARTBEAT, .70F, .76F);
+            } else if (elapsed == 28) {
+                player.playSound(SoundEvents.TRIPWIRE_CLICK_OFF, .32F, .60F);
+            }
         }
-        int elapsed = player.getUseItem().getUseDuration() - player.getUseItemRemainingTicks();
-        if (usingItem != medicine || elapsed < previousUseTicks) previousUseTicks = 0;
-        if (medicine.isInjection()) {
-            if (previousUseTicks < 12 && elapsed >= 12) {
-                player.playSound(SoundEvents.TRIPWIRE_CLICK_ON, .35F, 1.65F);
-                jabFlinchTicks = 4;
+        if (use == null || !WonderlandClientConfig.customFirstPersonAnimationsEnabled()) return;
+        if (use.injection()) {
+            if (timeline.crossed(12)) {
+                player.playSound(SoundEvents.TRIPWIRE_CLICK_ON, .36F, 1.72F);
+            }
+            if (timeline.crossed(18)) {
+                player.playSound(SoundEvents.BREWING_STAND_BREW, .18F, 1.35F);
+            }
+            if (timeline.crossed(29)) {
+                player.playSound(SoundEvents.TRIPWIRE_CLICK_OFF, .22F, 1.55F);
             }
         } else {
-            if (previousUseTicks < 10 && elapsed >= 10) {
-                player.playSound(SoundEvents.BOTTLE_EMPTY, .30F, 1.5F);
+            if (timeline.crossed(7)) {
+                player.playSound(SoundEvents.BOTTLE_EMPTY, .28F, 1.65F);
             }
-            if (previousUseTicks < 18 && elapsed >= 18) {
-                player.playSound(SoundEvents.AMETHYST_CLUSTER_STEP, .25F, 1.85F);
+            if (timeline.crossed(16)) {
+                player.playSound(SoundEvents.AMETHYST_CLUSTER_STEP, .24F, 1.90F);
+            }
+            if (timeline.crossed(19)) {
+                player.playSound(SoundEvents.AMETHYST_CLUSTER_STEP, .20F, 2.05F);
+            }
+            if (timeline.crossed(27)) {
+                player.playSound(SoundEvents.GENERIC_DRINK, .32F, 1.05F);
+            }
+            if (timeline.crossed(34)) {
+                player.playSound(SoundEvents.TRIPWIRE_CLICK_ON, .24F, 1.45F);
             }
         }
-        previousUseTicks = elapsed;
-        usingItem = medicine;
     }
 
     private static boolean effectsAllowed(Minecraft mc) {
@@ -106,22 +162,37 @@ public final class MedicineEffects {
         return mc.options.screenEffectScale().get().floatValue();
     }
 
-    private static float elapsedPulse(float partialTick) {
+    private float elapsedPulse(float partialTick) {
         return pulseDuration - pulseTicks + partialTick;
     }
 
-    @SubscribeEvent
-    public static void camera(ViewportEvent.ComputeCameraAngles event) {
+    @Override
+    public void camera(FirstPersonFrame frame, ViewportEvent.ComputeCameraAngles event) {
         Minecraft mc = Minecraft.getInstance();
         if (!effectsAllowed(mc)) return;
         float scale = effectScale(mc);
         if (scale <= 0.001F) return;
         float pt = (float) event.getPartialTick();
 
+        if (use != null && WonderlandClientConfig.customFirstPersonAnimationsEnabled()) {
+            float progress = use.progress(pt);
+            if (use.injection()) {
+                // Subtle focus downward toward the forearm while aiming and pushing.
+                float focus = MedicinePoses.injectionFocusTilt(progress) * scale;
+                event.setPitch(event.getPitch() + focus * 2.2F);
+                event.setRoll(event.getRoll() - focus * 0.65F);
+            } else {
+                // Natural head-tilt back when tossing pills into the mouth and swallowing.
+                float swallowTilt = MedicinePoses.tabletSwallowTilt(progress) * scale;
+                event.setPitch(event.getPitch() - swallowTilt * 4.2F);
+                event.setRoll(event.getRoll() - swallowTilt * 1.1F);
+            }
+        }
+
         if (jabFlinchTicks > 0) {
             float jab = Mth.clamp((jabFlinchTicks - pt) / 4.0F, 0, 1);
-            event.setPitch(event.getPitch() - jab * .85F * scale);
-            event.setRoll(event.getRoll() + jab * .95F * scale);
+            event.setPitch(event.getPitch() - jab * 1.05F * scale);
+            event.setRoll(event.getRoll() + jab * 1.15F * scale);
         }
 
         if (pulseTicks <= 0) return;
@@ -142,8 +213,8 @@ public final class MedicineEffects {
         }
     }
 
-    @SubscribeEvent
-    public static void fov(ViewportEvent.ComputeFov event) {
+    @Override
+    public void fov(FirstPersonFrame frame, ViewportEvent.ComputeFov event) {
         // Leave the hand projection unchanged, so needle and skin stay registered.
         if (!event.usedConfiguredFov() || pulseTicks <= 0) return;
         Minecraft mc = Minecraft.getInstance();
@@ -162,16 +233,15 @@ public final class MedicineEffects {
         }
     }
 
-    @SubscribeEvent
-    public static void overlay(RenderGuiEvent.Post event) {
+    @Override
+    public void overlay(FirstPersonFrame frame, GuiGraphics gui) {
         Minecraft mc = Minecraft.getInstance();
-        if (pulseTicks <= 0 || mc.options.hideGui || !effectsAllowed(mc)) return;
+        if (pulseTicks <= 0 || !effectsAllowed(mc)) return;
         float scale = effectScale(mc);
         if (scale <= 0.001F) return;
-        float elapsed = elapsedPulse(event.getPartialTick());
-        var gui = event.getGuiGraphics();
-        int width = event.getWindow().getGuiScaledWidth();
-        int height = event.getWindow().getGuiScaledHeight();
+        float elapsed = elapsedPulse(frame.partialTick());
+        int width = mc.getWindow().getGuiScaledWidth();
+        int height = mc.getWindow().getGuiScaledHeight();
 
         if (!pulseSuppressed) {
             float sting = MedicinePoses.calmSting(elapsed) * scale;
@@ -219,7 +289,7 @@ public final class MedicineEffects {
         }
 
         // Chromatic-split clinical/eldritch echo text flashing briefly after injection.
-        if (tickStep >= 3 && tickStep <= 26) {
+        if (frame.hudVisible() && tickStep >= 3 && tickStep <= 26) {
             Component line = Component.translatable("effect.twilight_wonderland.medicine_echo." + pulseVariant);
             int jitterX = ((tickStep * 13 + pulseVariant * 7) % 5) - 2;
             int jitterY = ((tickStep * 7 + pulseVariant * 11) % 3) - 1;
@@ -235,19 +305,17 @@ public final class MedicineEffects {
         }
     }
 
-    @SubscribeEvent
-    public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
-        clear();
-    }
-
-    private static void clear() {
+    @Override
+    public void reset() {
         pulseTicks = 0;
         pulseDuration = 0;
         pulseSuppressed = false;
         jabFlinchTicks = 0;
-        previousUseTicks = 0;
-        usingItem = null;
+        pulseVariant = 0;
+        use = null;
+        timeline.reset();
+        pendingFinished = false;
+        finishedInjection = false;
+        finishedSuppressed = false;
     }
-
-    private MedicineEffects() {}
 }

@@ -1,5 +1,6 @@
 package dev.twilightwonderland;
 
+import com.mojang.blaze3d.platform.NativeImage;
 import dev.twilightwonderland.item.SedativeItem;
 import dev.twilightwonderland.item.WonderlandItems;
 import net.minecraft.client.CameraType;
@@ -16,17 +17,27 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RenderGuiEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-import java.util.HashSet;
-import java.util.Set;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
-/** Explicit fixture flag only; never compiled into a normal release. */
+/**
+ * Isolated, opt-in visual recording fixture for first-person syringe injection
+ * and tablet-taking animations. Captures continuous per-tick frames at RenderTickEvent.END
+ * so both hand geometry and FirstPersonController overlays are included.
+ * Never compiled into a normal release build.
+ */
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID)
 public final class MedicineVisualFixture {
     private static final String TAG = System.getProperty("wonderland.medicineCaptureTag", "baseline");
@@ -44,11 +55,11 @@ public final class MedicineVisualFixture {
         level.setDayTime(6000L);
         level.setWeatherParameters(6000, 0, false, false);
 
-        // Clean midtone courtyard with soft natural backdrop so glass, white plastic, crimson fluid and skin all read clearly.
+        // Clean well-lit courtyard with midtone backdrop so glass, white plastic, crimson fluid and skin all read clearly.
         for (int x = -8; x <= 8; x++) {
             for (int z = -4; z <= 16; z++) {
                 level.setBlock(new BlockPos(x, 119, z), Blocks.STONE_BRICKS.defaultBlockState(), 3);
-                for (int y = 120; y <= 130; y++) {
+                for (int y = 120; y <= 145; y++) {
                     level.setBlock(new BlockPos(x, y, z), Blocks.AIR.defaultBlockState(), 3);
                 }
             }
@@ -61,12 +72,18 @@ public final class MedicineVisualFixture {
                 level.setBlock(new BlockPos(x, y, 12), block.defaultBlockState(), 3);
             }
         }
+        // Invisible level-15 light blocks for crisp, even illumination on first-person hands & glass barrel.
+        for (int x = -4; x <= 4; x += 2) {
+            for (int z = 0; z <= 10; z += 2) {
+                level.setBlock(new BlockPos(x, 122, z), Blocks.LIGHT.defaultBlockState(), 3);
+            }
+        }
 
         player.setGameMode(GameType.CREATIVE);
         player.teleportTo(level, 0.5, 120.0, 2.5, 0.0F, 6.0F);
         player.getInventory().clearContent();
         player.getInventory().setItem(0, new ItemStack(WonderlandItems.SEDATIVE_SYRINGE.get(), 8));
-        player.getInventory().setItem(1, new ItemStack(WonderlandItems.SEDATIVE_TABLETS.get(), 16));
+        player.getInventory().setItem(1, new ItemStack(WonderlandItems.SEDATIVE_TABLETS.get(), 1));
         player.getInventory().selected = 0;
         player.getCooldowns().removeCooldown(WonderlandItems.SEDATIVE_SYRINGE.get());
         player.getCooldowns().removeCooldown(WonderlandItems.SEDATIVE_TABLETS.get());
@@ -87,9 +104,6 @@ public final class MedicineVisualFixture {
 
     @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID, value = Dist.CLIENT)
     public static final class Client {
-        private static final int[] SYRINGE_TICKS = {2, 6, 10, 13, 16, 21, 26, 30, 34};
-        private static final int[] TABLET_TICKS = {3, 7, 11, 14, 17, 20, 24, 28, 33, 38};
-
         private enum Stage {
             WAIT_LOAD,
             SYRINGE_IDLE,
@@ -99,14 +113,28 @@ public final class MedicineVisualFixture {
             TABLETS_IDLE,
             TABLETS_USE,
             TABLETS_POST,
+            WAIT_SAVE,
             DONE
         }
 
+        private static final ExecutorService IO_POOL = Executors.newFixedThreadPool(4);
+        private static final List<CompletableFuture<Void>> PENDING_WRITES = new ArrayList<>();
+
         private static Stage stage = Stage.WAIT_LOAD;
         private static int stageTicks = 0;
-        private static String pendingShot = null;
-        private static final Set<Integer> capturedUseTicks = new HashSet<>();
-        private static int shutdownTicks = 0;
+        private static int syringeFrame = 0;
+        private static int tabletsFrame = 0;
+        private static Path pendingCapturePath = null;
+        private static boolean pendingCaptureArmed = false;
+
+        private static Path outputRoot(Minecraft mc) {
+            return mc.gameDirectory.toPath().resolve("screenshots").resolve("medicine_" + TAG);
+        }
+
+        private static void queueCapture(Path path) {
+            pendingCapturePath = path;
+            pendingCaptureArmed = true;
+        }
 
         @SubscribeEvent
         public static void tick(TickEvent.ClientTickEvent event) {
@@ -130,34 +158,37 @@ public final class MedicineVisualFixture {
                 case WAIT_LOAD -> {
                     player.getInventory().selected = 0;
                     if (stageTicks >= 60) {
+                        mc.gui.getChat().clearMessages(true);
                         stage = Stage.SYRINGE_IDLE;
                         stageTicks = 0;
+                        syringeFrame = 0;
                     }
                 }
                 case SYRINGE_IDLE -> {
-                    if (stageTicks == 15) {
-                        pendingShot = TAG + "-00-syringe-idle.png";
-                    } else if (stageTicks >= 22) {
-                        capturedUseTicks.clear();
+                    if (stageTicks >= 10) {
+                        syringeFrame++;
+                        queueCapture(outputRoot(mc).resolve("syringe")
+                                .resolve(String.format("frame_%04d.png", syringeFrame)));
+                    }
+                    if (stageTicks >= 22) {
                         mc.options.keyUse.setDown(true);
                         mc.gameMode.useItem(player, InteractionHand.MAIN_HAND);
                         stage = Stage.SYRINGE_USE;
                         stageTicks = 0;
-                        System.out.println("MEDICINE_VISUAL start syringe use");
+                        System.out.println("MEDICINE_VISUAL start syringe use at frame=" + syringeFrame);
                     }
                 }
                 case SYRINGE_USE -> {
                     mc.options.keyUse.setDown(true);
-                    if (player.isUsingItem() && player.getUseItem().getItem() instanceof SedativeItem) {
-                        int elapsed = player.getUseItem().getUseDuration() - player.getUseItemRemainingTicks();
-                        for (int target : SYRINGE_TICKS) {
-                            if (elapsed == target && capturedUseTicks.add(target)) {
-                                pendingShot = String.format("%s-01-syringe-t%02d.png", TAG, target);
-                                System.out.printf("MEDICINE_VISUAL queue %s (elapsed=%d/%d)%n",
-                                        pendingShot, elapsed, player.getUseItem().getUseDuration());
-                            }
-                        }
-                    } else if (stageTicks > 10) {
+                    syringeFrame++;
+                    queueCapture(outputRoot(mc).resolve("syringe")
+                            .resolve(String.format("frame_%04d.png", syringeFrame)));
+                    if (!player.isUsingItem() && stageTicks > 10) {
+                        mc.options.keyUse.setDown(false);
+                        stage = Stage.SYRINGE_POST;
+                        stageTicks = 0;
+                        System.out.println("MEDICINE_VISUAL finished syringe use at frame=" + syringeFrame);
+                    } else if (stageTicks > 80) {
                         mc.options.keyUse.setDown(false);
                         stage = Stage.SYRINGE_POST;
                         stageTicks = 0;
@@ -165,49 +196,51 @@ public final class MedicineVisualFixture {
                 }
                 case SYRINGE_POST -> {
                     mc.options.keyUse.setDown(false);
-                    if (stageTicks == 2) {
-                        pendingShot = TAG + "-02-syringe-post.png";
-                    } else if (stageTicks >= 16) {
+                    syringeFrame++;
+                    queueCapture(outputRoot(mc).resolve("syringe")
+                            .resolve(String.format("frame_%04d.png", syringeFrame)));
+                    if (stageTicks >= 22) {
                         clearCooldownRequested = true;
                         player.getCooldowns().removeCooldown(WonderlandItems.SEDATIVE_SYRINGE.get());
                         player.getCooldowns().removeCooldown(WonderlandItems.SEDATIVE_TABLETS.get());
                         player.getInventory().selected = 1;
                         stage = Stage.TABLETS_SWITCH;
                         stageTicks = 0;
+                        System.out.println("MEDICINE_VISUAL syringe sequence complete totalFrames=" + syringeFrame);
                     }
                 }
                 case TABLETS_SWITCH -> {
                     player.getInventory().selected = 1;
                     player.getCooldowns().removeCooldown(WonderlandItems.SEDATIVE_TABLETS.get());
-                    if (stageTicks >= 20) {
+                    if (stageTicks >= 22) {
                         stage = Stage.TABLETS_IDLE;
                         stageTicks = 0;
+                        tabletsFrame = 0;
                     }
                 }
                 case TABLETS_IDLE -> {
-                    if (stageTicks == 5) {
-                        pendingShot = TAG + "-10-tablets-idle.png";
-                    } else if (stageTicks >= 12) {
-                        capturedUseTicks.clear();
+                    tabletsFrame++;
+                    queueCapture(outputRoot(mc).resolve("tablets")
+                            .resolve(String.format("frame_%04d.png", tabletsFrame)));
+                    if (stageTicks >= 12) {
                         mc.options.keyUse.setDown(true);
                         mc.gameMode.useItem(player, InteractionHand.MAIN_HAND);
                         stage = Stage.TABLETS_USE;
                         stageTicks = 0;
-                        System.out.println("MEDICINE_VISUAL start tablets use");
+                        System.out.println("MEDICINE_VISUAL start tablets use at frame=" + tabletsFrame);
                     }
                 }
                 case TABLETS_USE -> {
                     mc.options.keyUse.setDown(true);
-                    if (player.isUsingItem() && player.getUseItem().getItem() instanceof SedativeItem) {
-                        int elapsed = player.getUseItem().getUseDuration() - player.getUseItemRemainingTicks();
-                        for (int target : TABLET_TICKS) {
-                            if (elapsed == target && capturedUseTicks.add(target)) {
-                                pendingShot = String.format("%s-11-tablets-t%02d.png", TAG, target);
-                                System.out.printf("MEDICINE_VISUAL queue %s (elapsed=%d/%d)%n",
-                                        pendingShot, elapsed, player.getUseItem().getUseDuration());
-                            }
-                        }
-                    } else if (stageTicks > 10) {
+                    tabletsFrame++;
+                    queueCapture(outputRoot(mc).resolve("tablets")
+                            .resolve(String.format("frame_%04d.png", tabletsFrame)));
+                    if (!player.isUsingItem() && stageTicks > 10) {
+                        mc.options.keyUse.setDown(false);
+                        stage = Stage.TABLETS_POST;
+                        stageTicks = 0;
+                        System.out.println("MEDICINE_VISUAL finished tablets use at frame=" + tabletsFrame);
+                    } else if (stageTicks > 90) {
                         mc.options.keyUse.setDown(false);
                         stage = Stage.TABLETS_POST;
                         stageTicks = 0;
@@ -215,17 +248,26 @@ public final class MedicineVisualFixture {
                 }
                 case TABLETS_POST -> {
                     mc.options.keyUse.setDown(false);
-                    if (stageTicks == 3) {
-                        pendingShot = TAG + "-12-tablets-post.png";
-                    } else if (stageTicks >= 20) {
+                    tabletsFrame++;
+                    queueCapture(outputRoot(mc).resolve("tablets")
+                            .resolve(String.format("frame_%04d.png", tabletsFrame)));
+                    if (stageTicks >= 22) {
+                        stage = Stage.WAIT_SAVE;
+                        stageTicks = 0;
+                        System.out.println("MEDICINE_VISUAL tablets sequence complete totalFrames=" + tabletsFrame);
+                    }
+                }
+                case WAIT_SAVE -> {
+                    boolean allDone = PENDING_WRITES.stream().allMatch(CompletableFuture::isDone);
+                    if (allDone || stageTicks >= 120) {
+                        IO_POOL.shutdown();
                         stage = Stage.DONE;
-                        shutdownTicks = 0;
-                        System.out.println("MEDICINE_VISUAL all frames captured, stopping client");
+                        stageTicks = 0;
+                        System.out.println("MEDICINE_VISUAL all writes flushed, stopping client");
                     }
                 }
                 case DONE -> {
-                    shutdownTicks++;
-                    if (shutdownTicks >= 15) {
+                    if (stageTicks >= 10) {
                         mc.stop();
                     }
                 }
@@ -233,13 +275,24 @@ public final class MedicineVisualFixture {
         }
 
         @SubscribeEvent(priority = EventPriority.LOWEST)
-        public static void afterGuiRender(RenderGuiEvent.Post event) {
-            if (pendingShot == null) return;
-            String filename = pendingShot;
-            pendingShot = null;
+        public static void onRenderTickEnd(TickEvent.RenderTickEvent event) {
+            if (event.phase != TickEvent.Phase.END || !pendingCaptureArmed || pendingCapturePath == null) return;
+            Path target = pendingCapturePath;
+            pendingCaptureArmed = false;
+            pendingCapturePath = null;
+
             Minecraft mc = Minecraft.getInstance();
-            Screenshot.grab(mc.gameDirectory, filename, mc.getMainRenderTarget(),
-                    msg -> System.out.println("MEDICINE_VISUAL saved " + filename));
+            NativeImage image = Screenshot.takeScreenshot(mc.getMainRenderTarget());
+            PENDING_WRITES.add(CompletableFuture.runAsync(() -> {
+                try {
+                    Files.createDirectories(target.getParent());
+                    image.writeToFile(target);
+                } catch (IOException e) {
+                    System.err.println("MEDICINE_VISUAL failed to write " + target + ": " + e);
+                } finally {
+                    image.close();
+                }
+            }, IO_POOL));
         }
     }
 }

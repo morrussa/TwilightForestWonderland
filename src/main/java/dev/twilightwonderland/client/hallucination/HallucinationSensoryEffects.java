@@ -2,6 +2,9 @@ package dev.twilightwonderland.client.hallucination;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.client.firstperson.FirstPersonChannel;
+import dev.twilightwonderland.client.firstperson.FirstPersonFrame;
+import dev.twilightwonderland.client.firstperson.FirstPersonLayer;
 import dev.twilightwonderland.config.WonderlandClientConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -14,16 +17,14 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RenderGuiEvent;
 import net.minecraftforge.client.event.ViewportEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+
+import java.util.EnumSet;
+import java.util.Set;
 
 /**
  * Module C (High-Compatibility Sensory, UI & Audio Hallucinations + Phase Invuln HUD):
- * - Zero PostChain shaders (100% compatible with Oculus/Iris & Embeddium).
+ * - Uses ordinary overlays, without installing a PostChain. Shader compatibility still needs testing.
  * - Slow feverish FOV breathing & subtle off-balance tilt (scales with screenEffectScale & motionScale).
  * - Slowly creeping capillary/mold screen-edge vignette (no jumpscare pop-ins).
  * - Subtle fake corrupted heart glitch overlaid near the health bar.
@@ -31,8 +32,7 @@ import net.minecraftforge.fml.common.Mod;
  *   plus quiet positioned off-angle sounds (chest shut, scrape, breath).
  * - Sleek cold-cyan phase invulnerability overlay & countdown during Stage VI's 10-second protection.
  */
-@Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID, value = Dist.CLIENT)
-public final class HallucinationSensoryEffects {
+public final class HallucinationSensoryEffects implements FirstPersonLayer {
     private static final ResourceLocation VEIN_VIGNETTE =
             new ResourceLocation(TwilightWonderland.MOD_ID, "textures/hallucination/vein_vignette.png");
 
@@ -44,16 +44,16 @@ public final class HallucinationSensoryEffects {
             SoundEvents.AMETHYST_BLOCK_CHIME
     };
 
-    private static boolean wasMoving;
-    private static int pendingRearStepTicks;
-    private static int rearStepCooldown;
-    private static int ambientSoundCooldown = 360;
-    private static int fakeHeartTicks;
-    private static int fakeHeartCooldown = 200;
-    private static int fakeHeartSlot;
-    private static int lastClearGen = -1;
+    private boolean wasMoving;
+    private int pendingRearStepTicks;
+    private int rearStepCooldown;
+    private int ambientSoundCooldown = 360;
+    private int fakeHeartTicks;
+    private int fakeHeartCooldown = 200;
+    private int fakeHeartSlot;
+    private int lastClearGen = -1;
 
-    private static void checkClear() {
+    private void checkClear() {
         int gen = ClientHallucinationState.clearGeneration();
         if (gen != lastClearGen) {
             lastClearGen = gen;
@@ -62,14 +62,32 @@ public final class HallucinationSensoryEffects {
         }
     }
 
-    @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
-        checkClear();
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.isPaused() || mc.level == null || mc.player == null || !mc.player.isAlive()) return;
+    @Override
+    public Set<FirstPersonChannel> channels(FirstPersonFrame frame) {
+        var channels = EnumSet.noneOf(FirstPersonChannel.class);
+        if (ClientHallucinationState.phaseInvulnTicks() > 0
+                || fakeHeartTicks > 0 && ClientHallucinationState.uiTooltipsAllowed()) {
+            channels.add(FirstPersonChannel.HUD);
+        }
+        if (ClientHallucinationState.phantomSoundsAllowed()) channels.add(FirstPersonChannel.AUDIO);
+        if (frame.firstPerson()) {
+            if (ClientHallucinationState.cameraOverlayAllowed()
+                    || ClientHallucinationState.sedationTicks() > 0 && ClientHallucinationState.sedationTicks() <= 600
+                    && ClientHallucinationState.rawTier() > 0 && WonderlandClientConfig.hallucinationCameraOverlayEnabled()) {
+                channels.add(FirstPersonChannel.OVERLAY);
+            }
+            if (ClientHallucinationState.cameraOverlayAllowed()) {
+                channels.add(FirstPersonChannel.CAMERA);
+                channels.add(FirstPersonChannel.FOV);
+            }
+        }
+        return channels;
+    }
 
-        LocalPlayer player = mc.player;
+    @Override
+    public void tick(FirstPersonFrame frame) {
+        checkClear();
+        Minecraft mc = frame.minecraft();
         float severity = ClientHallucinationState.severity();
 
         // Track fake corrupted heart glitch on HUD (tier >= 3)
@@ -85,8 +103,16 @@ public final class HallucinationSensoryEffects {
             }
         }
 
-        if (!ClientHallucinationState.phantomSoundsAllowed()) {
+    }
+
+    @Override
+    public void audioTick(FirstPersonFrame frame, boolean ownsAudio) {
+        Minecraft mc = frame.minecraft();
+        LocalPlayer player = frame.player();
+        float severity = ClientHallucinationState.severity();
+        if (!ownsAudio || !ClientHallucinationState.phantomSoundsAllowed()) {
             pendingRearStepTicks = 0;
+            wasMoving = false;
             return;
         }
 
@@ -146,8 +172,8 @@ public final class HallucinationSensoryEffects {
                 sound, SoundSource.AMBIENT, vol, pitch, mc.level.random, at.x, at.y, at.z));
     }
 
-    @SubscribeEvent
-    public static void onCameraAngles(ViewportEvent.ComputeCameraAngles event) {
+    @Override
+    public void camera(FirstPersonFrame frame, ViewportEvent.ComputeCameraAngles event) {
         if (!ClientHallucinationState.cameraOverlayAllowed()) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || !mc.player.isAlive() || mc.screen != null) return;
@@ -168,8 +194,8 @@ public final class HallucinationSensoryEffects {
         event.setPitch(event.getPitch() + pitch);
     }
 
-    @SubscribeEvent
-    public static void onComputeFov(ViewportEvent.ComputeFov event) {
+    @Override
+    public void fov(FirstPersonFrame frame, ViewportEvent.ComputeFov event) {
         if (!event.usedConfiguredFov() || !ClientHallucinationState.cameraOverlayAllowed()) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || !mc.player.isAlive() || mc.screen != null) return;
@@ -184,21 +210,14 @@ public final class HallucinationSensoryEffects {
         event.setFOV(event.getFOV() * (1.0 + breathe));
     }
 
-    @SubscribeEvent
-    public static void onRenderGuiPost(RenderGuiEvent.Post event) {
+    @Override
+    public void overlay(FirstPersonFrame frame, GuiGraphics gui) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.options.hideGui || mc.player == null || !mc.player.isAlive()) return;
-        GuiGraphics gui = event.getGuiGraphics();
-        int width = event.getWindow().getGuiScaledWidth();
-        int height = event.getWindow().getGuiScaledHeight();
-        float pt = event.getPartialTick();
+        if (!frame.firstPerson()) return;
+        int width = mc.getWindow().getGuiScaledWidth();
+        int height = mc.getWindow().getGuiScaledHeight();
+        float pt = frame.partialTick();
         float t = ClientHallucinationState.localTicks() + pt;
-
-        // 1) High-priority Phase Invulnerability (10s) cool visual frame + countdown
-        int phaseTicks = ClientHallucinationState.phaseInvulnTicks();
-        if (phaseTicks > 0) {
-            renderPhaseOverlay(gui, mc, width, height, phaseTicks, t);
-        }
 
         // 2) Sedation wearing-off subtle warning pulse (last 30 seconds)
         int sedTicks = ClientHallucinationState.sedationTicks();
@@ -217,7 +236,17 @@ public final class HallucinationSensoryEffects {
             drawVeinVignette(gui, width, height, alpha);
         }
 
-        // 4) Fake corrupted heart flicker near vanilla health bar (cosmetic UI gaslighting)
+    }
+
+    @Override
+    public void hud(FirstPersonFrame frame, GuiGraphics gui) {
+        Minecraft mc = frame.minecraft();
+        int width = mc.getWindow().getGuiScaledWidth();
+        int height = mc.getWindow().getGuiScaledHeight();
+        float t = ClientHallucinationState.localTicks() + frame.partialTick();
+        int phaseTicks = ClientHallucinationState.phaseInvulnTicks();
+        if (phaseTicks > 0) renderPhaseOverlay(gui, mc, width, height, phaseTicks, t);
+        // Gameplay indicators are a separate channel from full-screen presentation.
         if (fakeHeartTicks > 0 && ClientHallucinationState.uiTooltipsAllowed() && !mc.player.isCreative()) {
             int baseX = width / 2 - 91 + fakeHeartSlot * 8;
             int baseY = height - 39 + ((fakeHeartTicks & 2) == 0 ? -1 : 0);
@@ -254,5 +283,12 @@ public final class HallucinationSensoryEffects {
         gui.drawString(mc.font, label, x, y, 0xFFE0FAFF, true);
     }
 
-    private HallucinationSensoryEffects() {}
+    @Override
+    public void reset() {
+        wasMoving = false;
+        pendingRearStepTicks = rearStepCooldown = fakeHeartTicks = fakeHeartSlot = 0;
+        ambientSoundCooldown = 360;
+        fakeHeartCooldown = 200;
+        lastClearGen = -1;
+    }
 }

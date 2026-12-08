@@ -122,7 +122,11 @@ public final class ArmorSetEffects {
         if (worn.hasFour(ArmorSet.YETI) && (target.hasEffect(TFMobEffects.FROSTY.get())
                 || target.hasEffect(MobEffects.MOVEMENT_SLOWDOWN))) damage *= 1.18F;
         // Add to the accepted hit so armor, blocking and other damage handling still apply once.
-        if (worn.hasFour(ArmorSet.ALICE)) damage += attacker.getAbsorptionAmount();
+        if (AliceDreamCharmItem.isEquipped(attacker)) {
+            damage += AliceDreamCharmItem.bonusDamage(attacker.getAbsorptionAmount());
+        } else if (worn.hasFour(ArmorSet.ALICE)) {
+            damage += attacker.getAbsorptionAmount();
+        }
         return damage;
     }
 

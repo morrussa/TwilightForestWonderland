@@ -2,9 +2,11 @@ package dev.twilightwonderland.client.armor;
 
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.item.ArmorSet;
+import dev.twilightwonderland.item.WonderlandItems;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.Item;
@@ -41,8 +43,8 @@ public final class ArmorSetTooltips {
                 Item piece = ForgeRegistries.ITEMS.getValue(id);
                 if (!(piece instanceof ArmorItem armor)) continue;
                 boolean equipped = player != null && player.getItemBySlot(armor.getEquipmentSlot()).is(piece);
-                tooltip.add(Component.literal("  ").append(Component.translatable(piece.getDescriptionId()))
-                        .withStyle(equipped ? ChatFormatting.GREEN : ChatFormatting.DARK_GRAY));
+                MutableComponent line = Component.literal("  ").append(Component.translatable(piece.getDescriptionId()));
+                tooltip.add(line.withStyle(equipped ? ChatFormatting.GREEN : ChatFormatting.DARK_GRAY));
             }
         } else {
             tooltip.add(Component.translatable("tooltip.twilight_wonderland.armor_set.roster")

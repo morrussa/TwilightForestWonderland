@@ -2,6 +2,7 @@ package dev.twilightwonderland.item;
 
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.config.WonderlandConfig;
+import dev.twilightwonderland.guillotine.GuillotineContent;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.food.FoodProperties;
@@ -34,6 +35,8 @@ public final class WonderlandItems {
             () -> new AliceArmorItem(ArmorItem.Type.LEGGINGS, "skirt"));
     public static final RegistryObject<Item> ALICE_SHOES = ITEMS.register("alice_shoes",
             () -> new AliceArmorItem(ArmorItem.Type.BOOTS, "shoes"));
+    public static final RegistryObject<Item> ALICE_DREAM_CHARM = ITEMS.register("alice_dream_charm",
+            AliceDreamCharmItem::new);
 
     public static final RegistryObject<CreativeModeTab> TAB = TABS.register("items",
             () -> CreativeModeTab.builder()
@@ -47,10 +50,12 @@ public final class WonderlandItems {
                         output.accept(SEDATIVE_SYRINGE.get());
                         output.accept(SEDATIVE_TABLETS.get());
                         output.accept(MUSHROOM_CHARM.get());
+                        output.accept(GuillotineContent.BLADE_ITEM.get());
                         output.accept(ALICE_RIBBON.get());
                         output.accept(ALICE_DRESS.get());
                         output.accept(ALICE_SKIRT.get());
                         output.accept(ALICE_SHOES.get());
+                        output.accept(ALICE_DREAM_CHARM.get());
                     })
                     .build());
 

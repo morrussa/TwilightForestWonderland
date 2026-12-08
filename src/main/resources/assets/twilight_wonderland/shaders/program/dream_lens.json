@@ -1,0 +1,23 @@
+{
+    "blend": {
+        "func": "add",
+        "srcrgb": "one",
+        "dstrgb": "zero"
+    },
+    "vertex": "sobel",
+    "fragment": "twilight_wonderland:dream_lens",
+    "attributes": [ "Position" ],
+    "samplers": [
+        { "name": "DiffuseSampler" }
+    ],
+    "uniforms": [
+        { "name": "ProjMat",          "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "InSize",           "type": "float",     "count": 2,  "values": [ 1.0, 1.0 ] },
+        { "name": "OutSize",          "type": "float",     "count": 2,  "values": [ 1.0, 1.0 ] },
+        { "name": "ChromaStrength",   "type": "float",     "count": 1,  "values": [ 0.0 ] },
+        { "name": "DoubleVision",     "type": "float",     "count": 1,  "values": [ 0.0 ] },
+        { "name": "Desaturation",     "type": "float",     "count": 1,  "values": [ 0.0 ] },
+        { "name": "VignetteStrength", "type": "float",     "count": 1,  "values": [ 0.0 ] },
+        { "name": "SceneTime",        "type": "float",     "count": 1,  "values": [ 0.0 ] }
+    ]
+}

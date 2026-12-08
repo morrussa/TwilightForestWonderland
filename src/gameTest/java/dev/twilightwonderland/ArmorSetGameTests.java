@@ -35,6 +35,7 @@ import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import net.minecraftforge.registries.ForgeRegistries;
+import top.theillusivec4.curios.api.CuriosApi;
 import twilightforest.init.TFDamageTypes;
 import twilightforest.init.TFItems;
 import twilightforest.world.registration.TFGenerationSettings;
@@ -64,23 +65,27 @@ public final class ArmorSetGameTests {
         complete(helper, first, "progress_lich");
         helper.assertTrue(count(first, skirt) == 1 && count(first, dress) == 0, "Lich grants the skirt");
         complete(helper, first, "progress_labyrinth");
+        complete(helper, first, "progress_knights");
         complete(helper, first, "progress_yeti");
+        helper.assertTrue(count(first, dress) == 0, "Later branches do not grant the reserved dress");
         AliceArmorRewards.onLogin(new PlayerEvent.PlayerLoggedInEvent(first));
-        helper.assertTrue(count(first, ribbon) == 1 && count(first, dress) == 1, "The branches grant one shared reward");
-        helper.assertTrue(count(second, shoes) == 0 && count(second, dress) == 0, "Rewards are personal");
+        helper.assertTrue(count(first, ribbon) == 1 && count(first, shoes) == 1 && count(first, skirt) == 1
+                && count(first, dress) == 0, "Login grants no duplicate rewards or dress");
+        helper.assertTrue(count(second, shoes) == 0 && count(second, skirt) == 0, "Rewards are personal");
 
         complete(helper, second, "progress_naga");
         complete(helper, second, "progress_lich");
         complete(helper, second, "progress_knights");
         first.getInventory().clearContent();
         enterForest(first, forest);
-        helper.assertTrue(count(first, ribbon) == 0 && count(first, dress) == 0, "Claim markers survive reentry");
+        helper.assertTrue(count(first, ribbon) == 0 && count(first, shoes) == 0 && count(first, skirt) == 0
+                && count(first, dress) == 0, "Claim markers survive reentry");
         ItemStack oldShoes = new ItemStack(shoes);
         oldShoes.setDamageValue(12);
         second.setItemSlot(EquipmentSlot.FEET, oldShoes);
         enterForest(second, forest);
         helper.assertTrue(count(second, ribbon) == 1 && count(second, shoes) == 1
-                && count(second, skirt) == 1 && count(second, dress) == 1, "Catch up without copying owned gear");
+                && count(second, skirt) == 1 && count(second, dress) == 0, "Catch up only on released pieces");
         helper.succeed();
     }
 
@@ -180,6 +185,42 @@ public final class ArmorSetGameTests {
         MinecraftForge.EVENT_BUS.post(frozen);
         near(helper, frozen.getAmount(), 5.0F, "Arctic pair works against the Snow Queen's breath");
         AliceArmorEffects.forgetState(player);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aliceDreamCharmUsesExtraCharmSlotAndAddsOnePointFiveAbsorptionDamage(GameTestHelper helper) {
+        ArmorPlayer player = new ArmorPlayer(helper.getLevel());
+        var invOpt = CuriosApi.getCuriosInventory(player).resolve();
+        helper.assertTrue(invOpt.isPresent(), "Curios inventory must be present");
+        var handlerOpt = invOpt.get().getStacksHandler(SevenCursesWatch.SLOT_CHARM);
+        helper.assertTrue(handlerOpt.isPresent() && handlerOpt.get().getSlots() >= 2,
+                "Player must have at least 2 preset charm slots (White Rabbit + Alice Dream)");
+
+        var stacks = handlerOpt.get().getStacks();
+        // Verify both White Rabbit Watch and Alice Dream Charm coexist in the 2 preset charm slots.
+        stacks.setStackInSlot(0, new ItemStack(WonderlandItems.RABBIT_CHARM.get()));
+        stacks.setStackInSlot(1, new ItemStack(WonderlandItems.ALICE_DREAM_CHARM.get()));
+        helper.assertTrue(stacks.getStackInSlot(0).is(WonderlandItems.RABBIT_CHARM.get())
+                && stacks.getStackInSlot(1).is(WonderlandItems.ALICE_DREAM_CHARM.get()),
+                "Both charms must equip simultaneously");
+
+        // Test Alice Dream Charm's exact 1.5x absorption bonus cleanly without White Rabbit's +15% full-HP bonus.
+        stacks.setStackInSlot(0, ItemStack.EMPTY);
+        LivingEntity target = helper.spawn(EntityType.IRON_GOLEM, new BlockPos(2, 2, 2));
+        player.setAbsorptionAmount(10.0F);
+        // Base hit = 2.0, + 1.5 * 10.0 = 17.0
+        hit(helper, target, player.damageSources().playerAttack(player), 17.0F);
+        Arrow arrow = new Arrow(helper.getLevel(), player);
+        hit(helper, target, player.damageSources().arrow(arrow, player), 17.0F);
+
+        var recipe = helper.getLevel().getRecipeManager()
+                .byKey(new ResourceLocation(TwilightWonderland.MOD_ID, "alice_dream_charm"));
+        helper.assertTrue(recipe.isPresent()
+                        && recipe.get().getResultItem(helper.getLevel().registryAccess())
+                        .is(WonderlandItems.ALICE_DREAM_CHARM.get()),
+                "4-piece Alice armor recipe must craft Alice Dreaming of Wonderland");
+        CompanionVessel.forgetRecord(player);
         helper.succeed();
     }
 

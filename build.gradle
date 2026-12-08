@@ -155,6 +155,16 @@ if (providers.gradleProperty('medicineVisualTest').isPresent()) {
     }
 }
 
+// Isolated, opt-in visual scene for Final Castle sanctum & first-person guillotine cinematic recording.
+if (providers.gradleProperty('guillotineVisualTest').isPresent()) {
+    sourceSets.main.java.srcDir('src/guillotineVisualTest/java')
+    minecraft.runs.named('client') {
+        workingDir = layout.projectDirectory.dir('run-gametest/guillotine-client')
+        args '--quickPlaySingleplayer', 'guillotine-validation', '--width', '1280', '--height', '720'
+        systemProperty 'wonderland.guillotineCaptureTag', providers.gradleProperty('guillotineCaptureTag').getOrElse('pass1')
+    }
+}
+
 // A missing property will result in an error. Properties are expanded using ${} Groovy notation.
 // When "copyIdeResources" is enabled, this will also run before the game launches in IDE environments.
 // See https://docs.gradle.org/current/dsl/org.gradle.language.jvm.tasks.ProcessResources.html

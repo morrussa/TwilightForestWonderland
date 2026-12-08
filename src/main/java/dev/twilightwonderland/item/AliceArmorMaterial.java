@@ -8,14 +8,14 @@ import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ArmorMaterial;
 import net.minecraft.world.item.crafting.Ingredient;
 
-/** Light armor with iron durability. Its defensive value comes from the renewable barrier. */
+/** Chainmail-level protection and iron durability, backed by a renewable barrier. */
 public enum AliceArmorMaterial implements ArmorMaterial {
     ALICE;
 
     private static final int[] BASE_DURABILITY = {13, 15, 16, 11};
     private static final int DURABILITY_MULTIPLIER = 15;
     // Boots, Leggings, Chestplate, Helmet
-    private static final int[] PROTECTION = {1, 3, 5, 2};
+    private static final int[] PROTECTION = {1, 4, 5, 2};
 
     @Override
     public int getDurabilityForType(ArmorItem.Type type) {

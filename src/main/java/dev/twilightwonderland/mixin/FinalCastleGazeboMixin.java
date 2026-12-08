@@ -1,21 +1,14 @@
 package dev.twilightwonderland.mixin;
 
-import dev.twilightwonderland.narrative.WonderlandArchiveBooks;
-import net.minecraft.ChatFormatting;
+import dev.twilightwonderland.narrative.FinalCastleInterim;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.core.Direction;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.LecternBlock;
-import net.minecraft.world.level.block.entity.LecternBlockEntity;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.StructurePiece;
 import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -23,8 +16,7 @@ import twilightforest.world.components.structures.TFStructureComponent;
 import twilightforest.world.components.structures.finalcastle.FinalCastleBossGazeboComponent;
 
 /**
- * Replaces the Final Castle Boss Gazebo's immersion-breaking "Final Castle WIP / Join our Discord"
- * hologram with localized Wonderland/Alice finale inscriptions and a Lectern holding the Final Folio.
+ * Replaces the upstream Final Castle WIP hologram with the Wonderland ceremonial guillotine sanctum.
  */
 @Mixin(TFStructureComponent.class)
 public abstract class FinalCastleGazeboMixin extends StructurePiece {
@@ -40,72 +32,20 @@ public abstract class FinalCastleGazeboMixin extends StructurePiece {
             return;
         }
         ci.cancel();
-
-        BlockPos pos = new BlockPos(this.getWorldX(x, z), this.getWorldY(y), this.getWorldZ(x, z));
-        if (!sbb.isInside(pos)) {
-            return;
-        }
-
-        Component line;
-        float yOffset;
-        boolean placeLectern = false;
-        switch (rawText) {
-            case "Final Castle WIP." -> {
-                line = Component.translatable("gazebo.twilight_wonderland.line1")
-                        .withStyle(ChatFormatting.WHITE);
-                yOffset = 2.65F;
-            }
-            case "Join our Discord server to" -> {
-                line = Component.translatable("gazebo.twilight_wonderland.line2")
-                        .withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC);
-                yOffset = 2.25F;
-            }
-            case "follow development of the mod:" -> {
-                line = Component.translatable("gazebo.twilight_wonderland.line3")
-                        .withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC);
-                yOffset = 1.90F;
-            }
-            case "discord.experiment115.com" -> {
-                line = Component.translatable("gazebo.twilight_wonderland.line4")
-                        .withStyle(ChatFormatting.DARK_GRAY);
-                yOffset = 1.55F;
-                placeLectern = true;
-            }
-            default -> {
-                return;
+        if (!"Final Castle WIP.".equals(rawText)) return;
+        BlockPos core = new BlockPos(this.getWorldX(x, z), this.getWorldY(y), this.getWorldZ(x, z));
+        // Local z=0 is the entrance wall; the apparatus faces back towards that entrance.
+        Direction facing = this.getOrientation() == null ? Direction.NORTH : this.getOrientation().getOpposite();
+        // Open the entrance in the force-field wall before placing the gothic archway & soul lantern.
+        for (int doorX = 9; doorX <= 11; doorX++) {
+            for (int doorY = 0; doorY <= 4; doorY++) {
+                BlockPos door = new BlockPos(this.getWorldX(doorX, 0), this.getWorldY(doorY),
+                        this.getWorldZ(doorX, 0));
+                if (sbb.isInside(door)) world.setBlock(door, Blocks.AIR.defaultBlockState(), 2);
             }
         }
-
-        twilightWonderland$spawnLocalizedHologram(world, pos, yOffset, line);
-        if (placeLectern) {
-            twilightWonderland$placeFinalFolioLectern(world, pos);
-        }
-    }
-
-    @Unique
-    private static void twilightWonderland$spawnLocalizedHologram(
-            WorldGenLevel world, BlockPos pos, float yOffset, Component text) {
-        ArmorStand stand = new ArmorStand(EntityType.ARMOR_STAND, world.getLevel());
-        stand.setCustomName(text);
-        stand.moveTo(pos.getX() + 0.5, pos.getY() + yOffset, pos.getZ() + 0.5, 0.0F, 0.0F);
-        stand.setInvisible(true);
-        stand.setCustomNameVisible(true);
-        stand.setSilent(true);
-        stand.setNoGravity(true);
-        stand.getEntityData().set(ArmorStand.DATA_CLIENT_FLAGS,
-                (byte) (stand.getEntityData().get(ArmorStand.DATA_CLIENT_FLAGS) | 16));
-        world.addFreshEntity(stand);
-    }
-
-    @Unique
-    private static void twilightWonderland$placeFinalFolioLectern(WorldGenLevel world, BlockPos pos) {
-        if (!world.getBlockState(pos).isAir()) {
-            return;
-        }
-        BlockState lecternState = Blocks.LECTERN.defaultBlockState().setValue(LecternBlock.HAS_BOOK, true);
-        world.setBlock(pos, lecternState, 2);
-        if (world.getBlockEntity(pos) instanceof LecternBlockEntity lectern) {
-            lectern.setBook(WonderlandArchiveBooks.create(WonderlandArchiveBooks.Folio.GOING_TO_ALICE));
-        }
+        BlockPos lanternClear = new BlockPos(this.getWorldX(10, 0), this.getWorldY(5), this.getWorldZ(10, 0));
+        if (sbb.isInside(lanternClear)) world.setBlock(lanternClear, Blocks.AIR.defaultBlockState(), 2);
+        FinalCastleInterim.place(world, core, facing, sbb);
     }
 }

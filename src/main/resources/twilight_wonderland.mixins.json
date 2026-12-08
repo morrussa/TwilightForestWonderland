@@ -45,7 +45,7 @@
     "CraftingMenuAccessor",
     "InventoryMenuAccessor"
   ],
-  "client": ["IsolationClientRespawnMixin"],
+  "client": ["IsolationClientRespawnMixin", "GuillotineCameraMixin", "PostChainAccessor"],
   "injectors": {
     "defaultRequire": 1
   }

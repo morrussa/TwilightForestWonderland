@@ -9,6 +9,8 @@ public final class WonderlandClientConfig {
     public static final ForgeConfigSpec SPEC;
     public static final ForgeConfigSpec.BooleanValue CUSTOM_FIRST_PERSON_ITEM_ANIMATIONS;
     public static final ForgeConfigSpec.BooleanValue MEDICINE_SCREEN_EFFECTS;
+    public static final ForgeConfigSpec.BooleanValue CINEMATIC_POST_PROCESSING;
+    public static final ForgeConfigSpec.DoubleValue CINEMATIC_BLUR_INTENSITY;
     public static final ForgeConfigSpec.BooleanValue AMBIENT_ITEM_LORE;
     public static final ForgeConfigSpec.BooleanValue HALLUCINATION_VISUALS;
     public static final ForgeConfigSpec.BooleanValue HALLUCINATION_ENTITY_DESYNC;
@@ -32,13 +34,25 @@ public final class WonderlandClientConfig {
                         "Disable independently of hand animations; also respects the vanilla screen effect intensity.")
                 .define("medicineScreenEffects", true);
         builder.pop();
+        builder.push("cinematic");
+        CINEMATIC_POST_PROCESSING = builder.comment(
+                        "启用第一人称电影演出（如终城断头台）期间的真实 GPU 画面高斯模糊、视线重影、径向色散与光学暗角后处理。",
+                        "采用独立私有 PostChain，不覆盖原版 GameRenderer 后处理；若与光影包或第三方渲染模组存在冲突，关闭此项即可平滑回退到纯叠加层模式。",
+                        "Enable real GPU optical blur, double-vision ghosting, chromatic aberration, and lens vignette during first-person cinematics.",
+                        "Uses a private PostChain with safe error fallback; disable if incompatible with specific shaderpacks or render mods.")
+                .define("cinematicPostProcessing", true);
+        CINEMATIC_BLUR_INTENSITY = builder.comment(
+                        "电影演出 GPU 画面模糊与重影强度倍率（0.0 = 关闭模糊，1.0 = 默认电影强度，最大 1.5）。",
+                        "Intensity multiplier for cinematic GPU optical blur and double-vision (0.0 disables blur, 1.0 is default).")
+                .defineInRange("cinematicBlurIntensity", 1.0D, 0.0D, 1.5D);
+        builder.pop();
         builder.push("text");
         AMBIENT_ITEM_LORE = builder.comment("Show extra story text on Twilight Forest items without holding Shift.")
                 .define("alwaysShowItemLore", false);
         builder.pop();
         builder.push("hallucinations");
         HALLUCINATION_VISUALS = builder.comment(
-                        "本地幻觉视听总开关（高兼容纯客户端渲染，不依赖 PostChain/光影）。",
+                        "本地幻觉视听总开关（不安装 PostChain；光影兼容性需以实测为准）。",
                         "Master client toggle for personal hallucination visuals and audio.")
                 .define("enabled", true);
         HALLUCINATION_ENTITY_DESYNC = builder.comment(
@@ -48,7 +62,7 @@ public final class WonderlandClientConfig {
                         "模块 B：本地回身渗血与反向湿血脚印贴花。")
                 .define("groundDecals", true);
         HALLUCINATION_CAMERA_OVERLAY = builder.comment(
-                        "模块 C1：呼吸感失焦 FOV、微弱镜头倾角与屏幕边缘毛细血管暗角。")
+                        "模块 C1：呼吸感 FOV 波动、微弱镜头倾角与屏幕边缘毛细血管暗角（不是真正的画面模糊）。")
                 .define("cameraAndOverlay", true);
         HALLUCINATION_UI_TOOLTIPS = builder.comment(
                         "模块 C2：血条微颤坏心残影与普通物品 Tooltip 临时污化。")
@@ -76,6 +90,22 @@ public final class WonderlandClientConfig {
 
     public static boolean medicineScreenEffectsEnabled() {
         return !SPEC.isLoaded() || MEDICINE_SCREEN_EFFECTS.get();
+    }
+
+    public static boolean cinematicPostProcessingEnabled() {
+        try {
+            return !SPEC.isLoaded() || CINEMATIC_POST_PROCESSING.get();
+        } catch (RuntimeException ignored) {
+            return true;
+        }
+    }
+
+    public static float cinematicBlurIntensity() {
+        try {
+            return !SPEC.isLoaded() ? 1.0F : CINEMATIC_BLUR_INTENSITY.get().floatValue();
+        } catch (RuntimeException ignored) {
+            return 1.0F;
+        }
     }
 
     public static boolean alwaysShowItemLore() {

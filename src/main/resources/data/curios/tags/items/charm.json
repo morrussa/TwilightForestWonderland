@@ -1,4 +1,7 @@
 {
   "replace": false,
-  "values": ["twilight_wonderland:rabbit_charm"]
+  "values": [
+    "twilight_wonderland:rabbit_charm",
+    "twilight_wonderland:alice_dream_charm"
+  ]
 }

@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    { "item": "twilight_wonderland:alice_ribbon" },
+    { "item": "twilight_wonderland:alice_dress" },
+    { "item": "twilight_wonderland:alice_skirt" },
+    { "item": "twilight_wonderland:alice_shoes" }
+  ],
+  "result": {
+    "item": "twilight_wonderland:alice_dream_charm"
+  }
+}

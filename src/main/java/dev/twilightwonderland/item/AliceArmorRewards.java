@@ -21,7 +21,7 @@ import twilightforest.world.registration.TFGenerationSettings;
 
 import java.util.Set;
 
-/** Uses the player's Twilight Forest milestones, including its shared boss participation criteria. */
+/** Uses the player's Twilight Forest milestones and the Final Castle guillotine awakening. */
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID)
 public final class AliceArmorRewards {
     private static final String RIBBON_GRANTED = "aliceRibbonGranted"; // Also read saves from the prototype.
@@ -32,10 +32,24 @@ public final class AliceArmorRewards {
 
     private static final ResourceLocation NAGA = milestone("progress_naga");
     private static final ResourceLocation LICH = milestone("progress_lich");
-    private static final ResourceLocation LABYRINTH = milestone("progress_labyrinth");
-    private static final ResourceLocation KNIGHTS = milestone("progress_knights");
-    private static final ResourceLocation YETI = milestone("progress_yeti");
-    private static final Set<ResourceLocation> MILESTONES = Set.of(NAGA, LICH, LABYRINTH, KNIGHTS, YETI);
+    private static final Set<ResourceLocation> MILESTONES = Set.of(NAGA, LICH);
+
+    /** Granted once when the player awakens in the Overworld after their first guillotine sequence. */
+    public static boolean grantApron(ServerPlayer player) {
+        if (player instanceof FakePlayer || player.isSpectator() || !player.isAlive()) return false;
+        CompoundTag data = player.getPersistentData().getCompound(TwilightWonderland.MOD_ID);
+        int claimed = data.getInt(REWARD_MASK);
+        if ((claimed & DRESS) != 0) return false;
+        data.putInt(REWARD_MASK, claimed | DRESS);
+        player.getPersistentData().put(TwilightWonderland.MOD_ID, data);
+        deliver(player, new ItemStack(WonderlandItems.ALICE_DRESS.get()),
+                "message.twilight_wonderland.alice_apron_woken", false);
+        return true;
+    }
+
+    public static boolean hasClaimedApron(ServerPlayer player) {
+        return (player.getPersistentData().getCompound(TwilightWonderland.MOD_ID).getInt(REWARD_MASK) & DRESS) != 0;
+    }
 
     @SubscribeEvent
     public static void onAdvancement(AdvancementEvent.AdvancementEarnEvent event) {
@@ -62,7 +76,8 @@ public final class AliceArmorRewards {
             if (!entered) return;
             data.putBoolean(RIBBON_GRANTED, true);
             player.getPersistentData().put(TwilightWonderland.MOD_ID, data);
-            deliver(player, new ItemStack(WonderlandItems.ALICE_RIBBON.get()), true);
+            deliver(player, new ItemStack(WonderlandItems.ALICE_RIBBON.get()),
+                    "message.twilight_wonderland.alice_ribbon_found", false);
         }
 
         int claimed = data.getInt(REWARD_MASK);
@@ -71,23 +86,18 @@ public final class AliceArmorRewards {
             claim(player, data, claimed, new ItemStack(WonderlandItems.ALICE_SHOES.get()));
         }
         if ((claimed & SKIRT) == 0 && completed(player, LICH)) {
-            claimed |= SKIRT;
-            claim(player, data, claimed, new ItemStack(WonderlandItems.ALICE_SKIRT.get()));
-        }
-        if ((claimed & DRESS) == 0 && completed(player, LICH)
-                && (completed(player, LABYRINTH) || completed(player, KNIGHTS) || completed(player, YETI))) {
-            claim(player, data, claimed | DRESS, new ItemStack(WonderlandItems.ALICE_DRESS.get()));
+            claim(player, data, claimed | SKIRT, new ItemStack(WonderlandItems.ALICE_SKIRT.get()));
         }
     }
 
     private static void claim(ServerPlayer player, CompoundTag data, int mask, ItemStack reward) {
         data.putInt(REWARD_MASK, mask);
         player.getPersistentData().put(TwilightWonderland.MOD_ID, data);
-        deliver(player, reward, false);
+        deliver(player, reward, "message.twilight_wonderland.alice_armor_reward", true);
     }
 
-    private static void deliver(ServerPlayer player, ItemStack reward, boolean ribbon) {
-        // Keep pieces already held from the earlier boss-drop implementation.
+    private static void deliver(ServerPlayer player, ItemStack reward, String messageKey, boolean includeItemName) {
+        // Keep pieces already held from earlier saves.
         Inventory inventory = player.getInventory();
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
             if (inventory.getItem(slot).is(reward.getItem())) return;
@@ -101,9 +111,10 @@ public final class AliceArmorRewards {
             }
         }
         player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.55F, 1.35F);
-        player.sendSystemMessage((ribbon ? Component.translatable("message.twilight_wonderland.alice_ribbon_found")
-                : Component.translatable("message.twilight_wonderland.alice_armor_reward", itemName))
-                .withStyle(ChatFormatting.AQUA));
+        Component msg = includeItemName
+                ? Component.translatable(messageKey, itemName)
+                : Component.translatable(messageKey);
+        player.sendSystemMessage(msg.copy().withStyle(ChatFormatting.AQUA));
     }
 
     private static boolean completed(ServerPlayer player, ResourceLocation id) {
