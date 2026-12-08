@@ -29,7 +29,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraftforge.common.ForgeMod;
 import net.minecraftforge.common.util.FakePlayer;
-import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
@@ -41,7 +40,7 @@ import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.type.inventory.IDynamicStackHandler;
 
 import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -64,7 +63,7 @@ public final class PlayerScaleSystem {
     private static final UUID KB_MOD_ID = UUID.nameUUIDFromBytes("twilight_wonderland:mushroom_scale_kb".getBytes(StandardCharsets.UTF_8));
     private static final UUID STEP_MOD_ID = UUID.nameUUIDFromBytes("twilight_wonderland:mushroom_scale_step".getBytes(StandardCharsets.UTF_8));
 
-    private static final Map<UUID, ScaleData> CACHE = new HashMap<>();
+    private static final Map<ServerPlayer, ScaleData> CACHE = new IdentityHashMap<>();
 
     public static final class ScaleData {
         public int tier;
@@ -97,19 +96,28 @@ public final class PlayerScaleSystem {
     }
 
     public static ScaleData data(ServerPlayer player) {
-        return CACHE.computeIfAbsent(player.getUUID(), id -> {
+        return CACHE.computeIfAbsent(player, owner -> {
             CompoundTag root = player.getPersistentData().getCompound(TwilightWonderland.MOD_ID);
             return ScaleData.load(root.getCompound(SCALE_TAG));
         });
     }
 
     private static void save(ServerPlayer player) {
-        ScaleData d = CACHE.get(player.getUUID());
+        writeSnapshot(player);
+        ScaleData d = CACHE.get(player);
+        if (d != null) syncCharmTooltip(player, d);
+    }
+
+    public static void writeSnapshot(ServerPlayer player) {
+        ScaleData d = CACHE.get(player);
         if (d == null) return;
         CompoundTag root = player.getPersistentData().getCompound(TwilightWonderland.MOD_ID);
         root.put(SCALE_TAG, d.save());
         player.getPersistentData().put(TwilightWonderland.MOD_ID, root);
-        syncCharmTooltip(player, d);
+    }
+
+    public static void forgetRecord(ServerPlayer player) {
+        CACHE.remove(player);
     }
 
     public static boolean isCharmEquipped(LivingEntity entity) {
@@ -352,13 +360,7 @@ public final class PlayerScaleSystem {
                 }));
     }
 
-    @SubscribeEvent
-    public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END
-                || !(event.player instanceof ServerPlayer player)
-                || player instanceof FakePlayer) {
-            return;
-        }
+    public static void tick(ServerPlayer player) {
         ScaleData d = data(player);
         boolean dirty = false;
 
@@ -428,17 +430,10 @@ public final class PlayerScaleSystem {
 
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) save(player);
-        CACHE.remove(event.getEntity().getUUID());
-    }
-
-    @SubscribeEvent
-    public static void onClone(PlayerEvent.Clone event) {
-        CompoundTag oldRoot = event.getOriginal().getPersistentData().getCompound(TwilightWonderland.MOD_ID);
-        CompoundTag newRoot = event.getEntity().getPersistentData().getCompound(TwilightWonderland.MOD_ID);
-        newRoot.put(SCALE_TAG, oldRoot.getCompound(SCALE_TAG).copy());
-        event.getEntity().getPersistentData().put(TwilightWonderland.MOD_ID, newRoot);
-        CACHE.remove(event.getEntity().getUUID());
+        if (event.getEntity() instanceof ServerPlayer player) {
+            writeSnapshot(player);
+            forgetRecord(player);
+        }
     }
 
     @SubscribeEvent

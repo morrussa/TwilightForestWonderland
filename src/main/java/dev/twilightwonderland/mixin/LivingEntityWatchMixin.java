@@ -1,6 +1,7 @@
 package dev.twilightwonderland.mixin;
 
 import dev.twilightwonderland.companion.SevenCursesWatch;
+import dev.twilightwonderland.player.PlayerStateLifecycle;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
@@ -13,10 +14,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * High-priority final settlement for the reversed Zero-Hour Watch:
- * 1) Stage I (Naga) reversed final-clamps max health to 1.0F after all other modifiers.
+ * Hooks for the reversed Zero-Hour Watch:
+ * 1) Stage I (Naga) reversed clamps the returned max health to 1.0F.
  * 2) Stage VI (Highlands) reversed intercepts fatal damage BEFORE Totem of Undying and grants
- *    high-priority 10-second phase invulnerability resistant to direct hurt/die/setHealth calls.
+ *    phase protection against hurt/setHealth. ServerPlayer overrides die without calling this
+ *    superclass; direct player death is handled by SevenCursesWatch's LivingDeathEvent listener.
  */
 @Mixin(value = LivingEntity.class, priority = 2000)
 public abstract class LivingEntityWatchMixin {
@@ -49,6 +51,7 @@ public abstract class LivingEntityWatchMixin {
     @Inject(method = "setHealth", at = @At("HEAD"), cancellable = true)
     private void twilightWonderland$protectHealthDuringPhase(float targetHealth, CallbackInfo ci) {
         if ((Object) this instanceof ServerPlayer player
+                && !PlayerStateLifecycle.isRestoring(player)
                 && SevenCursesWatch.isPhaseInvulnerable(player)) {
             float current = ((LivingEntity) (Object) this).getHealth();
             if (targetHealth < current && current > 0.0F) {
@@ -57,18 +60,4 @@ public abstract class LivingEntityWatchMixin {
         }
     }
 
-    @Inject(method = "die", at = @At("HEAD"), cancellable = true)
-    private void twilightWonderland$interceptDirectDie(DamageSource source, CallbackInfo ci) {
-        if (!((Object) this instanceof ServerPlayer player)) return;
-        if (SevenCursesWatch.isPhaseInvulnerable(player) && !source.is(DamageTypes.GENERIC_KILL)) {
-            if (player.getHealth() <= 0.0F) {
-                player.setHealth(1.0F);
-            }
-            ci.cancel();
-            return;
-        }
-        if (SevenCursesWatch.tryTriggerPhaseRevive(player, source)) {
-            ci.cancel();
-        }
-    }
 }

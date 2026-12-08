@@ -92,7 +92,7 @@ public final class CompanionCurioSlot extends SlotItemHandler {
             ServerPlayer owner = companion.resolveOwner();
             if (owner != null) {
                 companion.saveCuriosToRecord(CompanionVessel.record(owner));
-                CompanionVessel.saveRecord(owner);
+                CompanionVessel.commitChanges(owner);
             }
         }
     }

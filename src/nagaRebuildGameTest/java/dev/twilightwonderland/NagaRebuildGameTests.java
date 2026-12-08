@@ -161,10 +161,13 @@ public final class NagaRebuildGameTests {
     public static void blockedActionDoesNotStartOrLiftBody(GameTestHelper h) {
         Naga n = spawn(h); Cow cow = target(h, n, 4.5); var c = combat(n);
         var before = c.poses();
+        int sequence = c.sequence();
         Vec3 strike = NagaRig.action(before, NagaAction.BITE, 43, 0, 1).get(0).center();
         for (int y = 80; y < 85; y++) h.getLevel().setBlock(BlockPos.containing(strike.x, y, strike.z), Blocks.STONE.defaultBlockState(), 2);
         h.assertTrue(!c.start(NagaAction.BITE), "A blocked bite must fail before starting");
         h.assertTrue(c.poses().equals(before), "Obstacle handling must not raise or rearrange the body");
+        h.assertTrue(c.action() == NagaAction.IDLE && c.age() == 0 && c.sequence() == sequence,
+                "A rejected action must not publish a new action clock");
         cow.discard(); n.discard(); h.succeed();
     }
     @GameTest(template = "empty", timeoutTicks = 100)
@@ -179,7 +182,43 @@ public final class NagaRebuildGameTests {
         h.assertTrue(!c.busy(), "Interrupt must return to supported idle");
         h.assertTrue(cow.getHealth() == health, "Cancelled attack cannot deal delayed damage");
         h.assertTrue(NagaTerrain.clear(n,c.poses(),true), "Native reaction must recover to a supported body");
+        h.assertTrue(c.start(NagaAction.OBSERVE), "Observation can follow a completed recoil");
+        c.cancel();
+        h.assertTrue(c.action() == NagaAction.STAGGER && c.recovering(),
+                "The previous recoil's cancellation guard must not prevent a new action from being interrupted");
         cow.discard(); n.discard(); h.succeed();
+    }
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void teleportClearsRecoilFlagsAndStartsANewClock(GameTestHelper h) {
+        Naga n = spawn(h); var c = combat(n);
+        c.stagger();
+        c.updateBody();
+        h.assertTrue(n.isDazed() && c.recovering(), "Begin with a real interrupted action");
+        int sequence = c.sequence();
+        n.setPos(n.position().add(16, 0, 0));
+        c.updateBody();
+        h.assertTrue(c.action() == NagaAction.IDLE && c.age() == 0 && !c.recovering() && !n.isDazed(),
+                "Teleport must discard both the controller's recoil and the entity's dazed flag");
+        h.assertTrue(c.sequence() > sequence, "Teleport invalidates the old action clock");
+        h.assertTrue(c.start(NagaAction.OBSERVE), "A fresh action can begin at the destination");
+        c.cancel();
+        h.assertTrue(c.action() == NagaAction.STAGGER, "Teleport cannot retain the old cancellation guard");
+        n.discard(); h.succeed();
+    }
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void loadingAnExistingEntityDiscardsRecoilBeforeTheNextTick(GameTestHelper h) {
+        Naga n = spawn(h); var c = combat(n);
+        c.stagger();
+        c.updateBody();
+        int sequence = c.sequence();
+        CompoundTag saved = n.saveWithoutId(new CompoundTag());
+        n.load(saved);
+        h.assertTrue(c.action() == NagaAction.IDLE && c.age() == 0 && !c.recovering() && !n.isDazed(),
+                "Entity.load must clear transient recoil immediately, before another AI or body update");
+        h.assertTrue(c.sequence() > sequence, "Loading into an existing entity invalidates its old action clock");
+        c.updateBody();
+        h.assertTrue(NagaTerrain.clear(n, c.poses(), true), "Reload rebuilds a supported body");
+        n.discard(); h.succeed();
     }
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void realShieldStopsBite(GameTestHelper h) {
@@ -1127,6 +1166,8 @@ public final class NagaRebuildGameTests {
         h.assertTrue(cow.isPassenger(),"Capture ready for unload cleanup");
         c.cleanUp();
         h.assertTrue(!cow.isPassenger()&&!n.isNoGravity()&&!n.noPhysics,"Unload cannot leave passengers or physics flags behind");
+        h.assertTrue(c.action() == NagaAction.IDLE && c.age() == 0 && !c.recovering() && c.air().path() == null,
+                "Cleanup cannot leave an active flight clock pointing at a released path");
         cow.discard();n.discard();h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=160)

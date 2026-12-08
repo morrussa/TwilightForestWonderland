@@ -522,7 +522,7 @@ public final class CompanionAI {
             stack.shrink(1);
             if (stack.isEmpty()) satchel.setItem(i, ItemStack.EMPTY);
             else satchel.setChanged();
-            CompanionVessel.saveRecord(owner);
+            CompanionVessel.commitChanges(owner);
             companion.setEatCooldown(60);
 
             if (companion.level() instanceof ServerLevel server) {
@@ -744,7 +744,7 @@ public final class CompanionAI {
         if (owner != null) {
             CompanionRecord rec = CompanionVessel.record(owner);
             companion.saveEquipmentToRecord(rec);
-            CompanionVessel.saveRecord(owner);
+            CompanionVessel.commitChanges(owner);
         }
     }
 

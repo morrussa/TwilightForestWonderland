@@ -40,7 +40,6 @@ import net.minecraft.world.food.FoodData;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameRules;
 import net.minecraftforge.common.util.FakePlayer;
-import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingChangeTargetEvent;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
@@ -321,7 +320,7 @@ public final class SevenCursesWatch {
         int oldMask = rec.progressMask();
         int computed = oldMask | computeAdvancementMask(player);
         if (rec.setProgressMask(computed)) {
-            CompanionVessel.saveRecord(player);
+            CompanionVessel.commitChanges(player);
             return computed & ~oldMask;
         }
         return 0;
@@ -760,7 +759,7 @@ public final class SevenCursesWatch {
 
         int phaseTicks = WonderlandConfig.WATCH_PHASE_INVULNERABILITY_TICKS.get();
         rec.startPhaseInvulnerability(phaseTicks);
-        CompanionVessel.saveRecord(player);
+        CompanionVessel.commitChanges(player);
         HallucinationSystem.sync(player, false);
 
         // Stabilize player with high-priority phase protection
@@ -812,14 +811,8 @@ public final class SevenCursesWatch {
         }
     }
 
-    @SubscribeEvent
-    public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END
-                || !(event.player instanceof ServerPlayer player)
-                || player instanceof FakePlayer
-                || !player.isAlive()) {
-            return;
-        }
+    public static void tick(ServerPlayer player) {
+        if (!player.isAlive()) return;
         CompanionRecord rec = CompanionVessel.record(player);
         CombatState st = state(player);
 
@@ -996,7 +989,7 @@ public final class SevenCursesWatch {
                         .withStyle(ChatFormatting.WHITE));
             }
         }
-        CompanionVessel.saveRecord(player);
+        CompanionVessel.commitChanges(player);
         HallucinationSystem.sync(player, false);
         if (highestTier > 0) {
             CompanionSync.announceCalibrationRankUp(player, active, highestTier);

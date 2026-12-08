@@ -200,7 +200,7 @@ public final class CompanionTasks {
             }
         }
         if (collectedAny) {
-            CompanionVessel.saveRecord(owner);
+            CompanionVessel.commitChanges(owner);
             companion.gestureTalk(20);
             owner.playNotifySound(SoundEvents.ITEM_PICKUP, SoundSource.NEUTRAL, 0.35F, 1.35F);
         }
@@ -221,7 +221,7 @@ public final class CompanionTasks {
             return;
         }
         if (record.shouldWarnIsolation(area.key(), resetPending)) {
-            CompanionVessel.saveRecord(owner);
+            CompanionVessel.commitChanges(owner);
             companion.gestureTalk(60);
             owner.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, 0.65F, resetPending ? 0.75F : 1.15F);
             owner.sendSystemMessage(Component.translatable("entity.twilight_wonderland.alice_companion")

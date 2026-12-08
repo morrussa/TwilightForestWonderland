@@ -79,7 +79,7 @@ public final class CompanionCommands {
                                             int val = IntegerArgumentType.getInteger(ctx, "value");
                                             CompanionRecord rec = CompanionVessel.record(player);
                                             rec.setBond(val);
-                                            CompanionVessel.saveRecord(player);
+                                            CompanionVessel.commitChanges(player);
                                             CompanionVessel.checkAndGrantPocketWatch(player, CompanionVessel.active(player));
                                             status(player);
                                             return 1;

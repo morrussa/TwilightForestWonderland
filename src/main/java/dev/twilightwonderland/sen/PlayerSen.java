@@ -32,12 +32,6 @@ public final class PlayerSen {
     }
 
     @SubscribeEvent
-    public static void clonePlayer(PlayerEvent.Clone event) {
-        event.getEntity().getPersistentData().put(DATA_KEY,
-                event.getOriginal().getPersistentData().getCompound(DATA_KEY).copy());
-    }
-
-    @SubscribeEvent
     public static void login(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) sync(player);
     }

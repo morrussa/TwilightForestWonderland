@@ -25,7 +25,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.FakePlayer;
-import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -39,6 +38,7 @@ import top.theillusivec4.curios.api.type.inventory.IDynamicStackHandler;
 
 import javax.annotation.Nullable;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -65,7 +65,7 @@ public final class CompanionVessel {
     };
 
     private static final Map<UUID, WonderlandCompanion> ACTIVE = new HashMap<>();
-    private static final Map<UUID, CompanionRecord> CACHE = new HashMap<>();
+    private static final Map<ServerPlayer, CompanionRecord> CACHE = new IdentityHashMap<>();
 
     public enum SedationResult {
         SHORTENED_AND_SEDATED,
@@ -74,10 +74,10 @@ public final class CompanionVessel {
     }
 
     public static CompanionRecord record(ServerPlayer player) {
-        return CACHE.computeIfAbsent(player.getUUID(), id -> {
+        return CACHE.computeIfAbsent(player, owner -> {
             CompoundTag root = player.getPersistentData().getCompound(TwilightWonderland.MOD_ID);
             CompanionRecord loaded = CompanionRecord.load(root.getCompound(VESSEL_TAG));
-            loaded.satchel().addListener(container -> saveRecord(player));
+            loaded.satchel().addListener(container -> commitChanges(player));
             return loaded;
         });
     }
@@ -86,8 +86,20 @@ public final class CompanionVessel {
         return record(player).satchel();
     }
 
-    public static void saveRecord(ServerPlayer player) {
-        CompanionRecord rec = CACHE.get(player.getUUID());
+    /** Commit a gameplay change, then publish its presentation. Saving a player uses writeSnapshot only. */
+    public static void commitChanges(ServerPlayer player) {
+        writeSnapshot(player);
+        CompanionRecord rec = CACHE.get(player);
+        if (rec == null) return;
+        WonderlandCompanion active = active(player);
+        if (active != null) active.syncRecordFlags(rec);
+        syncAllCharms(player, rec);
+        CompanionNetwork.syncPocketWatchUnlock(player, hasUnlockedPocketWatch(player));
+    }
+
+    /** Capture live companion equipment/health and persist data without publishing side effects. */
+    public static void writeSnapshot(ServerPlayer player) {
+        CompanionRecord rec = CACHE.get(player);
         if (rec == null) return;
         WonderlandCompanion active = ACTIVE.get(player.getUUID());
         if (active != null && active.isAlive()) {
@@ -95,13 +107,14 @@ public final class CompanionVessel {
             rec.setTaskId(active.currentTask().id());
             active.saveEquipmentToRecord(rec);
             active.saveCuriosToRecord(rec);
-            active.syncRecordFlags(rec);
         }
         CompoundTag root = player.getPersistentData().getCompound(TwilightWonderland.MOD_ID);
         root.put(VESSEL_TAG, rec.save());
         player.getPersistentData().put(TwilightWonderland.MOD_ID, root);
-        syncAllCharms(player, rec);
-        CompanionNetwork.syncPocketWatchUnlock(player, hasUnlockedPocketWatch(player));
+    }
+
+    public static void forgetRecord(ServerPlayer player) {
+        CACHE.remove(player);
     }
 
     @Nullable
@@ -159,7 +172,7 @@ public final class CompanionVessel {
         WonderlandCompanion companion = spawnAt(player, rec, spot.get());
         if (companion == null) return null;
         rec.setManifested(true);
-        saveRecord(player);
+        commitChanges(player);
         companion.smoke(16);
         companion.gestureTalk(35);
         player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, 0.65F, 1.25F);
@@ -186,7 +199,7 @@ public final class CompanionVessel {
         CompanionRecord rec = record(player);
         rec.setManifested(false);
         if (companion == null) {
-            saveRecord(player);
+            commitChanges(player);
             return false;
         }
         rec.setHealth(companion.getHealth());
@@ -201,7 +214,7 @@ public final class CompanionVessel {
                     .withStyle(ChatFormatting.GRAY), true);
         }
         companion.discard();
-        saveRecord(player);
+        commitChanges(player);
         return true;
     }
 
@@ -219,7 +232,7 @@ public final class CompanionVessel {
             companion.applyTask(task, player);
             companion.gestureTalk(35);
         }
-        saveRecord(player);
+        commitChanges(player);
         if (charm != null) syncCharmStack(charm, rec);
         player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, 0.55F, 1.35F);
         player.displayClientMessage(Component.translatable(
@@ -236,7 +249,7 @@ public final class CompanionVessel {
             companion.setTargetStrategy(strategy);
             companion.gestureTalk(25);
         }
-        saveRecord(player);
+        commitChanges(player);
         player.playNotifySound(SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.5F, 1.15F);
     }
 
@@ -248,7 +261,7 @@ public final class CompanionVessel {
             companion.setCombatStyle(style);
             companion.gestureTalk(25);
         }
-        saveRecord(player);
+        commitChanges(player);
         player.playNotifySound(SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.5F, 1.25F);
     }
 
@@ -259,7 +272,7 @@ public final class CompanionVessel {
         if (companion != null) {
             companion.setPickupEnabled(enabled);
         }
-        saveRecord(player);
+        commitChanges(player);
         player.playNotifySound(SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.45F, enabled ? 1.2F : 0.85F);
     }
 
@@ -278,7 +291,7 @@ public final class CompanionVessel {
             return false;
         }
         rec.setTeleportWatchGranted(true);
-        saveRecord(player);
+        commitChanges(player);
 
         ItemStack watch = new ItemStack(WonderlandItems.RABBIT_POCKET_WATCH.get());
         if (!player.getInventory().add(watch)) {
@@ -398,7 +411,7 @@ public final class CompanionVessel {
         SevenCursesWatch.restoreFromOneHpMode(owner, rec, !fromReviveArmor);
         int baseCooldown = WonderlandConfig.COMPANION_REWIND_COOLDOWN.get();
         rec.triggerRewind(baseCooldown);
-        saveRecord(owner);
+        commitChanges(owner);
 
         owner.playNotifySound(SoundEvents.ELDER_GUARDIAN_CURSE, SoundSource.HOSTILE, 0.45F, 0.65F);
         owner.playNotifySound(SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.8F, 0.55F);
@@ -435,7 +448,7 @@ public final class CompanionVessel {
         boolean hasHallucinations = SevenCursesWatch.isEquipped(player) && rec.reversedCount() > 0;
         boolean activeIncident = rec.rewinding() || hasHallucinations;
         boolean shortened = rec.applySedation(duration, injection);
-        saveRecord(player);
+        commitChanges(player);
         HallucinationSystem.sync(player, true);
         if (!activeIncident) {
             return SedationResult.CALM_USE;
@@ -576,12 +589,7 @@ public final class CompanionVessel {
         player.playNotifySound(sound, SoundSource.AMBIENT, 0.38F, pitch);
     }
 
-    @SubscribeEvent
-    public static void playerTick(TickEvent.PlayerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player)
-                || player instanceof FakePlayer) {
-            return;
-        }
+    public static void tick(ServerPlayer player) {
         CompanionRecord rec = record(player);
         rec.tickAuxiliary();
 
@@ -589,7 +597,7 @@ public final class CompanionVessel {
             boolean cleanBeforeFinish = rec.rewindSurvivedClean();
             if (rec.tickRewind()) {
                 int newTier = cleanBeforeFinish ? rec.addBond(8) : -1;
-                saveRecord(player);
+                commitChanges(player);
                 player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.75F, 1.45F);
                 player.sendSystemMessage(Component.translatable("message.twilight_wonderland.companion_rewind_ready")
                         .withStyle(ChatFormatting.LIGHT_PURPLE));
@@ -618,6 +626,7 @@ public final class CompanionVessel {
             }
         }
         if (player.tickCount % 20 != 0) return;
+        if (!rec.rewinding()) syncAllCharms(player, rec);
 
         WonderlandCompanion companion = active(player);
         if (companion != null && companion.level() != player.serverLevel()) {
@@ -634,7 +643,7 @@ public final class CompanionVessel {
             CompanionRecord rec = record(player);
             if (rec.rewinding()) {
                 rec.markRewindDeath();
-                saveRecord(player);
+                commitChanges(player);
             }
         }
     }
@@ -662,19 +671,19 @@ public final class CompanionVessel {
                 WonderlandCompanion fresh = spawnAt(player, rec, spot.get());
                 if (fresh != null) {
                     fresh.smoke(10);
-                    saveRecord(player);
+                    commitChanges(player);
                     return;
                 }
             }
-            saveRecord(player);
+            commitChanges(player);
         } else if (wasInFork) {
             rec.setManifested(false);
-            saveRecord(player);
+            commitChanges(player);
             player.displayClientMessage(Component.translatable("message.twilight_wonderland.companion_fork_recalled")
                     .withStyle(ChatFormatting.GRAY), true);
         } else {
             rec.setManifested(false);
-            saveRecord(player);
+            commitChanges(player);
         }
     }
 
@@ -688,17 +697,13 @@ public final class CompanionVessel {
     @SubscribeEvent
     public static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        // Timers keep changing even when the rabbit is absent or the watch is rewinding.
+        writeSnapshot(player);
         WonderlandCompanion companion = ACTIVE.remove(player.getUUID());
         if (companion != null && companion.isAlive()) {
-            CompanionRecord rec = record(player);
-            rec.setHealth(companion.getHealth());
-            rec.setTaskId(companion.currentTask().id());
-            companion.saveEquipmentToRecord(rec);
-            companion.saveCuriosToRecord(rec);
-            saveRecord(player);
             companion.discard();
         }
-        CACHE.remove(player.getUUID());
+        forgetRecord(player);
     }
 
     @SubscribeEvent
@@ -722,17 +727,12 @@ public final class CompanionVessel {
             ServerPlayer owner = companion.resolveOwner();
             if (owner != null) {
                 companion.saveCuriosToRecord(record(owner));
-                saveRecord(owner);
+                commitChanges(owner);
                 if (owner.containerMenu instanceof CompanionMenu menu && menu.tab() == CompanionMenu.TAB_CURIOS) {
                     CompanionMenus.openCompanionScreen(owner, companion, CompanionMenu.TAB_CURIOS, menu.curiosPage());
                 }
             }
         }
-    }
-
-    @SubscribeEvent
-    public static void clonePlayer(PlayerEvent.Clone event) {
-        CACHE.remove(event.getEntity().getUUID());
     }
 
     @SubscribeEvent

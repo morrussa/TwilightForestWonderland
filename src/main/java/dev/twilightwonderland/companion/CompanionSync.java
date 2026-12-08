@@ -101,7 +101,9 @@ public final class CompanionSync {
 
         boolean bottleReturn = returnsGlassBottle(held);
         boolean drinkMe = held.is(WonderlandItems.DRINK_ME.get());
-        int gain = isSpecialWonderlandTreat(held) ? 5 : 3;
+        boolean specialTreat = isSpecialWonderlandTreat(held);
+        int gain = specialTreat ? 5 : 3;
+        float healing = specialTreat ? 10.0F : 6.0F;
 
         if (!player.getAbilities().instabuild) {
             held.shrink(1);
@@ -114,13 +116,13 @@ public final class CompanionSync {
         }
 
         if (needsHeal) {
-            companion.heal(isSpecialWonderlandTreat(held) ? 10.0F : 6.0F);
+            companion.heal(healing);
             rec.setHealth(companion.getHealth());
         }
         NEXT_FEED_TICK.put(player, now + FEED_COOLDOWN_TICKS);
 
         int newTier = rec.addBond(gain);
-        CompanionVessel.saveRecord(player);
+        CompanionVessel.commitChanges(player);
         companion.gestureTalk(45);
 
         if (player.level() instanceof ServerLevel server) {
@@ -155,7 +157,7 @@ public final class CompanionSync {
         CompanionRecord rec = CompanionVessel.record(player);
         boolean newlyRecorded = rec.recordFolio(folio);
         int newTier = newlyRecorded ? rec.addBond(10) : -1;
-        CompanionVessel.saveRecord(player);
+        CompanionVessel.commitChanges(player);
 
         companion.gestureTalk(75);
         player.playNotifySound(SoundEvents.BOOK_PAGE_TURN, SoundSource.PLAYERS, 0.85F, 0.9F);
@@ -396,7 +398,7 @@ public final class CompanionSync {
         }
 
         int newTier = rec.addBond(2);
-        CompanionVessel.saveRecord(player);
+        CompanionVessel.commitChanges(player);
         if (newTier > 0) {
             announceCalibrationRankUp(player, companion, newTier);
         }
@@ -418,7 +420,7 @@ public final class CompanionSync {
         CompanionRecord rec = CompanionVessel.record(player);
         if (!isEligibleForLateCalibrationHint(rec)) return false;
         rec.markCalibrationHintShown();
-        CompanionVessel.saveRecord(player);
+        CompanionVessel.commitChanges(player);
         sendRabbitLine(player, Component.translatable("dialogue.twilight_wonderland.companion.calibration_affection_hint")
                 .withStyle(ChatFormatting.GRAY));
         return true;

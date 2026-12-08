@@ -36,6 +36,7 @@
     "IsolationPoiCacheMixin",
     "LivingEntityWatchMixin",
     "EntityWatchMixin",
+    "PlayerStateMixin",
     "ItemStackArmorDurabilityMixin",
     "MobEffectInstanceAccessor",
     "CuriosEntityManagerMixin",

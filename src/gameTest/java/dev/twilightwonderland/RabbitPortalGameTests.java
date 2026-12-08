@@ -98,7 +98,7 @@ public final class RabbitPortalGameTests {
         PortalTravel.transfer(blocked, PortalKind.BLOOD);
         helper.assertTrue(PlayerSen.get(blocked) == 42, "Failed entry must not overwrite SEN");
         TestPlayer clone = new TestPlayer(wonderland, true);
-        PlayerSen.clonePlayer(new PlayerEvent.Clone(clone, second, true));
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(new PlayerEvent.Clone(clone, second, true));
         helper.assertTrue(PlayerSen.get(clone) == PlayerSen.get(second), "Respawn must preserve SEN");
         PlayerSen.set(first, -20);
         PlayerSen.set(second, 200);

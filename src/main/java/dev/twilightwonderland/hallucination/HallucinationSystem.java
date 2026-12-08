@@ -18,7 +18,6 @@ import net.minecraft.world.food.FoodData;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.common.util.FakePlayer;
-import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
@@ -82,13 +81,7 @@ public final class HallucinationSystem {
                 activeTier, rawTier, rec.rewinding(), rec.sedated(), rec.phaseInvulnTicks()));
     }
 
-    @SubscribeEvent
-    public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END
-                || !(event.player instanceof ServerPlayer player)
-                || player instanceof FakePlayer) {
-            return;
-        }
+    public static void tick(ServerPlayer player) {
         CompanionRecord rec = CompanionVessel.record(player);
         boolean equipped = SevenCursesWatch.isEquipped(player);
 

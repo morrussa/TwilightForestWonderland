@@ -2,6 +2,7 @@ package dev.twilightwonderland;
 
 import com.mojang.authlib.GameProfile;
 import dev.twilightwonderland.companion.*;
+import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.isolation.ForkLevel;
 import dev.twilightwonderland.isolation.IsolationArea;
 import dev.twilightwonderland.isolation.IsolationService;
@@ -15,12 +16,14 @@ import net.minecraft.advancements.Advancement;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffects;
@@ -33,7 +36,9 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import top.theillusivec4.curios.api.SlotContext;
@@ -83,9 +88,9 @@ public final class CompanionGameTests {
         helper.assertTrue(first != null && first.isAlive(), "Active companion must be tracked");
         helper.assertTrue(CompanionVessel.manifest(owner, null) == first, "Duplicate manifest must return the single instance");
 
-        // 2. Put valuables in her 9-slot satchel and cycle tasks through STAY (seated)
+        // 2. Put valuables in her satchel and cycle tasks through STAY (seated)
         CompanionVessel.satchel(owner).setItem(2, new ItemStack(Items.DIAMOND, 5));
-        CompanionVessel.saveRecord(owner);
+        CompanionVessel.commitChanges(owner);
         CompanionVessel.setTask(owner, CompanionTasks.STAY, charm);
         helper.assertTrue(first.seated(), "STAY task must switch companion to seated posture");
 
@@ -255,7 +260,7 @@ public final class CompanionGameTests {
         helper.assertTrue(item.canUnequip(survivalCtx, equipped), "Creative mode allows unequipping");
         owner.setGameMode(GameType.SURVIVAL);
 
-        // 2. Verify Stage VI reversed grants permanent toughness/KB resistance, and suspends during meltdown
+        // 2. Unlock Stage VI's revive; Stage III supplies the current passive armor modifier.
         var initialMods = item.getAttributeModifiers(survivalCtx, UUID.randomUUID(), equipped);
         helper.assertTrue(initialMods.isEmpty(), "Unreversed watch imposes zero stat debuffs");
 
@@ -272,8 +277,14 @@ public final class CompanionGameTests {
 
         ItemStack syncedEquipped = SevenCursesWatch.findEquipped(owner).orElseThrow().stack();
         var reversedMods = item.getAttributeModifiers(survivalCtx, UUID.randomUUID(), syncedEquipped);
-        double toughness = reversedMods.get(Attributes.ARMOR_TOUGHNESS).iterator().next().getAmount();
-        helper.assertTrue(toughness > 0, "Reversed Stage VI watch grants positive armor toughness");
+        helper.assertTrue(reversedMods.isEmpty(), "Stage VI revive does not add passive armor attributes");
+        CompanionVessel.record(owner).setProgressMask(SevenCursesWatch.Stage.HIGHLANDS.bit()
+                | SevenCursesWatch.Stage.LABYRINTH.bit());
+        CompanionVessel.commitChanges(owner);
+        reversedMods = item.getAttributeModifiers(survivalCtx, UUID.randomUUID(),
+                SevenCursesWatch.findEquipped(owner).orElseThrow().stack());
+        helper.assertTrue(reversedMods.get(Attributes.ARMOR).stream().anyMatch(mod -> mod.getAmount() == 1.0),
+                "Stage III doubles armor before meltdown");
 
         // 3. Companion fatal damage mutates watch into 10-minute meltdown & suspends all watch attributes
         WonderlandCompanion companion = CompanionVessel.manifest(owner, null);
@@ -288,8 +299,9 @@ public final class CompanionGameTests {
                 "Equipped watch must mutate into Eldritch Future Rabbit state");
         helper.assertTrue(item.getAttributeModifiers(survivalCtx, UUID.randomUUID(), mutatedWatch).isEmpty(),
                 "Shattered watch must suspend its attribute bonuses during meltdown");
-        helper.assertTrue(CompanionVessel.record(owner).rewindTicks() == 12000,
-                "Default Future Rabbit mutation lasts 10 minutes (12000 ticks)");
+        int rewindTicks = WonderlandConfig.COMPANION_REWIND_COOLDOWN.get();
+        helper.assertTrue(CompanionVessel.record(owner).rewindTicks() == rewindTicks,
+                "Future Rabbit mutation uses the configured duration");
 
         int senBefore = PlayerSen.get(owner);
         helper.assertTrue(CompanionVessel.tryApplyFutureLeakPulse(owner), "Future Leak must pulse during meltdown");
@@ -301,13 +313,13 @@ public final class CompanionGameTests {
         CompanionRecord rec = CompanionVessel.record(owner);
         helper.assertTrue(sedResult == CompanionVessel.SedationResult.SHORTENED_AND_SEDATED,
                 "First syringe injection shortens meltdown and applies sedation");
-        helper.assertTrue(rec.rewindTicks() == 7200 && rec.sedated(),
-                "Remaining meltdown drops to 60% (7200 ticks) and sedation timer activates");
+        helper.assertTrue(rec.rewindTicks() == (int) Math.ceil(rewindTicks * 0.60) && rec.sedated(),
+                "Remaining meltdown drops to 60% and sedation timer activates");
         helper.assertTrue(CompanionVessel.tryApplyFutureLeakPulse(owner),
                 "Sedation slows and softens pollution but never permanently disables Future Leak");
 
         rec.clearRewind();
-        CompanionVessel.saveRecord(owner);
+        CompanionVessel.commitChanges(owner);
         helper.assertTrue(!RabbitCharmItem.isFutureState(SevenCursesWatch.findEquipped(owner).orElseThrow().stack()),
                 "Watch reverts to normal '停在零时的白兔' after timer completes");
 
@@ -349,7 +361,7 @@ public final class CompanionGameTests {
 
         // 3. Advance to Calibration Lv.3 and trigger low-SEN dial stare (does not force SEN up, activates boost)
         rec.setBond(CompanionRecord.CALIBRATION_LV3);
-        CompanionVessel.saveRecord(owner);
+        CompanionVessel.commitChanges(owner);
         owner.messages.clear();
         helper.assertTrue(CompanionSync.performCalibration(owner),
                 "Calibration Lv.3 action must execute");
@@ -375,18 +387,23 @@ public final class CompanionGameTests {
         helper.assertTrue(SevenCursesWatch.tryForceEquip(owner, watch), "Watch equips cleanly");
         CompanionRecord rec = CompanionVessel.record(owner);
         rec.setProgressMask(SevenCursesWatch.Stage.HIGHLANDS.bit());
-        CompanionVessel.saveRecord(owner);
+        CompanionVessel.commitChanges(owner);
         helper.assertTrue(CompanionVessel.active(owner) == null, "Rabbit is NOT manifested");
 
-        // Trigger lethal death -> Stage VI Phase Revive must save owner & shatter watch into meltdown!
-        boolean revived = SevenCursesWatch.tryTriggerPhaseRevive(owner, level.damageSources().generic());
-        helper.assertTrue(revived, "Stage VI reversed must cancel lethal death without rabbit out");
+        // Expire vanilla's spawn immunity, then exercise hurt -> totem check -> watch revival.
+        for (int i = 0; i < 61; i++) owner.tick();
+        owner.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+        owner.setHealth(1.0F);
+        helper.assertTrue(owner.hurt(level.damageSources().generic(), 100.0F), "Lethal hit must be accepted");
         helper.assertTrue(owner.getHealth() >= 1.0F && rec.phaseInvulnerable(), "Phase Revive grants survival & invulnerability");
+        helper.assertTrue(owner.getOffhandItem().is(Items.TOTEM_OF_UNDYING),
+                "Watch intercepts lethal damage before consuming the totem");
         helper.assertTrue(rec.rewinding(), "Phase Revive shatters watch straight into meltdown pollution");
         helper.assertTrue(!SevenCursesWatch.tryTriggerPhaseRevive(owner, level.damageSources().generic()),
                 "Shattered watch cannot revive again while in meltdown");
         rec.clearRewind();
-        CompanionVessel.saveRecord(owner);
+        for (int i = rec.phaseInvulnTicks(); i > 0; i--) rec.tickAuxiliary();
+        CompanionVessel.commitChanges(owner);
 
         // 2. Twin Mushroom Pendant: grow (+1 -> 1.5x scale, +50% max HP) and shrink (-1 -> 0.55x scale, -45% max HP)
         float baseMax = owner.getMaxHealth();
@@ -480,8 +497,9 @@ public final class CompanionGameTests {
         Vec3 targetSpot = Vec3.atBottomCenterOf(center.offset(2, 1, 1));
         helper.assertTrue(CompanionVessel.teleportWithWatch(owner, targetSpot),
                 "Pocket Watch teleport must succeed on valid ground");
-        helper.assertTrue(reloaded.position().distanceTo(targetSpot) < 0.5,
-                "White Rabbit must arrive at the dragged teleport coordinate");
+        Vec3 safeTarget = CompanionVessel.findSafeSpotNearTarget(level, targetSpot).orElseThrow();
+        helper.assertTrue(reloaded.position().distanceTo(safeTarget) < 0.5,
+                "White Rabbit must arrive at safe ground near the dragged teleport coordinate");
         helper.assertTrue(reloaded.activeAnchorPos() != null,
                 "Pocket Watch teleport must anchor White Rabbit tactically at destination");
 
@@ -490,15 +508,176 @@ public final class CompanionGameTests {
         helper.succeed();
     }
 
-    private static final class CompanionTestPlayer extends FakePlayer {
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void absentCompanionTimersSurviveSaveLogoutAndClone(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        CompanionTestPlayer owner = createPlayer(level, helper.absolutePos(new BlockPos(4, 3, 4)));
+        CompanionRecord rec = CompanionVessel.record(owner);
+        rec.triggerRewind(12000);
+        rec.applySedation(600, false);
+        rec.startPhaseInvulnerability(2);
+        rec.setSyncBoostTicks(90);
+        CompanionVessel.commitChanges(owner);
+        PlayerSen.set(owner, 37);
+        PlayerScaleSystem.data(owner).cooldownTicks = 50;
+
+        tickPlayerState(owner, 7);
+        helper.assertTrue(rec.rewindTicks() == 11993 && rec.sedationTicks() == 593 && !rec.phaseInvulnerable(),
+                "One pipeline advances each timer once per tick");
+        helper.assertTrue(!owner.isInvisible(), "Phase expiration clears invisibility in the same tick");
+        helper.assertTrue(CompanionVessel.active(owner) == null, "Timers are tested without a summoned entity");
+        int packetsBeforeSave = owner.packets.size();
+        CompoundTag saved = owner.saveWithoutId(new CompoundTag());
+        helper.assertTrue(owner.packets.size() == packetsBeforeSave, "Serializing a player must not publish packets");
+        CompoundTag savedRoot = saved.getCompound("ForgeData").getCompound(TwilightWonderland.MOD_ID);
+        CompanionRecord savedRec = CompanionRecord.load(savedRoot.getCompound(CompanionVessel.VESSEL_TAG));
+        helper.assertTrue(savedRec.rewindTicks() == 11993 && savedRec.sedationTicks() == 593
+                && savedRec.syncBoostTicks() == 83 && !savedRec.phaseInvulnerable(),
+                "Entity serialization includes the latest cache before ForgeData is copied");
+        helper.assertTrue(savedRoot.getCompound(PlayerScaleSystem.SCALE_TAG).getInt("Cooldown") == 43,
+                "Scale timers share the serialization boundary");
+
+        tickPlayerState(owner, 3);
+        MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(owner));
+        CompanionTestPlayer rejoined = new CompanionTestPlayer(level, owner.getGameProfile());
+        rejoined.load(owner.saveWithoutId(new CompoundTag()));
+        CompanionRecord resumed = CompanionVessel.record(rejoined);
+        helper.assertTrue(resumed.rewindTicks() == 11990 && resumed.sedationTicks() == 590
+                && !resumed.phaseInvulnerable(), "Logout preserves elapsed time and does not revive expired protection");
+
+        tickPlayerState(rejoined, 4);
+        CompanionTestPlayer clone = new CompanionTestPlayer(level, owner.getGameProfile());
+        // Both objects can exist during Forge cloning; they must never share a mutable cache entry.
+        helper.assertTrue(CompanionVessel.record(clone) != resumed, "Records belong to a player instance, not only its UUID");
+        MinecraftForge.EVENT_BUS.post(new PlayerEvent.Clone(clone, rejoined, true));
+        CompanionRecord cloned = CompanionVessel.record(clone);
+        helper.assertTrue(cloned != resumed && cloned.rewindTicks() == 11986 && cloned.sedationTicks() == 586,
+                "Clone flushes the old instance before copying its data");
+        helper.assertTrue(PlayerSen.get(clone) == 37 && PlayerScaleSystem.data(clone).cooldownTicks == 36,
+                "Shared state inheritance does not depend on a SEN subscriber");
+        cloned.satchel().setItem(0, new ItemStack(Items.DIAMOND, 2));
+        helper.assertTrue(CompanionRecord.load(clone.getPersistentData().getCompound(TwilightWonderland.MOD_ID)
+                        .getCompound(CompanionVessel.VESSEL_TAG)).satchel().getItem(0).getCount() == 2,
+                "Cloned container listeners persist to the new player");
+        helper.assertTrue(resumed.satchel().getItem(0).isEmpty(), "Clone containers do not alias the old player");
+        MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(clone));
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void loadingProtectedHealthDoesNotActLikeDamage(GameTestHelper helper) {
+        CompanionTestPlayer owner = createPlayer(helper.getLevel(), helper.absolutePos(new BlockPos(4, 3, 4)));
+        owner.setHealth(4.0F);
+        CompanionRecord rec = CompanionVessel.record(owner);
+        rec.startPhaseInvulnerability(80);
+        CompoundTag saved = owner.saveWithoutId(new CompoundTag());
+        CompanionTestPlayer loaded = new CompanionTestPlayer(helper.getLevel(), owner.getGameProfile());
+        loaded.load(saved);
+        helper.assertTrue(loaded.getHealth() == 4.0F && CompanionVessel.record(loaded).phaseInvulnTicks() == 80,
+                "Loading protected health replaces constructor defaults without blocking the saved value");
+        loaded.setHealth(1.0F);
+        helper.assertTrue(loaded.getHealth() == 4.0F, "Health protection resumes immediately after loading");
+        MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(owner));
+        MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(loaded));
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void saveCapturesLiveCompanionWithoutPublishing(GameTestHelper helper) {
+        BlockPos center = preparePlatform(helper);
+        ServerLevel level = helper.getLevel();
+        CompanionTestPlayer owner = createPlayer(level, center);
+        WonderlandCompanion companion = CompanionVessel.manifest(owner, null);
+        helper.assertTrue(companion != null, "Companion manifests for saving");
+        companion.setHealth(13.0F);
+        companion.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        int before = owner.packets.size();
+        CompoundTag saved = owner.saveWithoutId(new CompoundTag());
+        CompanionRecord snapshot = CompanionRecord.load(saved.getCompound("ForgeData")
+                .getCompound(TwilightWonderland.MOD_ID).getCompound(CompanionVessel.VESSEL_TAG));
+        helper.assertTrue(snapshot.health() == 13.0F, "Save captures live health without a periodic tick");
+        helper.assertTrue(snapshot.equipment().getItem(CompanionRecord.equipmentSlotIndex(
+                        net.minecraft.world.entity.EquipmentSlot.MAINHAND)).is(Items.IRON_SWORD),
+                "Save captures newly equipped items");
+        helper.assertTrue(owner.packets.size() == before, "Snapshot does not send unlock or mirror updates");
+        CompanionVessel.recall(owner, true);
+        MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(owner));
+        clearPlatform(level, center);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void lastSpecialFoodHealsAsMuchAsAFullStack(GameTestHelper helper) {
+        BlockPos center = preparePlatform(helper);
+        ServerLevel level = helper.getLevel();
+        CompanionTestPlayer owner = createPlayer(level, center);
+        owner.setGameMode(GameType.SURVIVAL);
+        WonderlandCompanion companion = CompanionVessel.manifest(owner, null);
+        helper.assertTrue(companion != null, "Companion manifests for feeding");
+        for (int count : new int[]{1, 2}) {
+            companion.setHealth(10.0F);
+            ItemStack food = new ItemStack(Items.GOLDEN_CARROT, count);
+            CompanionSync.feedCareItem(owner, companion, food);
+            helper.assertTrue(companion.getHealth() == 20.0F, "Special food heals 10 HP even when the stack becomes empty");
+            helper.assertTrue(food.getCount() == count - 1, "Feeding consumes exactly one item");
+        }
+        CompanionVessel.recall(owner, true);
+        MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(owner));
+        clearPlatform(level, center);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void directPlayerDeathUsesForgeEventAndProtectionExpires(GameTestHelper helper) {
+        CompanionTestPlayer owner = createPlayer(helper.getLevel(), helper.absolutePos(new BlockPos(4, 3, 4)));
+        owner.setGameMode(GameType.SURVIVAL);
+        helper.assertTrue(SevenCursesWatch.tryForceEquip(owner, new ItemStack(WonderlandItems.RABBIT_CHARM.get())),
+                "Watch equips for direct-death test");
+        CompanionRecord rec = CompanionVessel.record(owner);
+        rec.setProgressMask(SevenCursesWatch.Stage.HIGHLANDS.bit());
+        CompanionVessel.commitChanges(owner);
+        owner.setHealth(0.0F);
+        owner.die(owner.damageSources().generic());
+        helper.assertTrue(owner.isAlive() && rec.phaseInvulnerable() && rec.rewinding(),
+                "ServerPlayer.die is protected by its actual Forge death event");
+        float protectedHealth = owner.getHealth();
+        owner.setHealth(0.0F);
+        helper.assertTrue(owner.getHealth() == protectedHealth, "Direct health writes cannot lower health during phase");
+        owner.die(owner.damageSources().generic());
+        helper.assertTrue(owner.isAlive(), "Repeated direct death cannot consume another revival");
+        tickPlayerState(owner, rec.phaseInvulnTicks());
+        helper.assertTrue(!rec.phaseInvulnerable() && !owner.isInvisible(), "Protection and its visual end together");
+        owner.setHealth(0.0F);
+        owner.die(owner.damageSources().generic());
+        helper.assertTrue(!owner.isAlive(), "Death is allowed after phase protection ends");
+        MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(owner));
+        helper.succeed();
+    }
+
+    private static void tickPlayerState(CompanionTestPlayer player, int ticks) {
+        for (int i = 0; i < ticks; i++) {
+            player.tickCount++;
+            MinecraftForge.EVENT_BUS.post(new TickEvent.PlayerTickEvent(TickEvent.Phase.END, player));
+        }
+    }
+
+    private static final class CompanionTestPlayer extends ServerPlayer {
         final List<Component> messages = new ArrayList<>();
+        final List<Packet<?>> packets = new ArrayList<>();
 
         private CompanionTestPlayer(ServerLevel level) {
-            super(level, new GameProfile(UUID.randomUUID(), "CompanionFixture"));
+            this(level, new GameProfile(UUID.randomUUID(), "CompanionFixture"));
+        }
+
+        private CompanionTestPlayer(ServerLevel level, GameProfile profile) {
+            super(level.getServer(), level, profile);
             connection = new ServerGamePacketListenerImpl(level.getServer(), new Connection(PacketFlow.SERVERBOUND), this) {
-                @Override public void send(Packet<?> packet) {}
+                @Override public void send(Packet<?> packet) { packets.add(packet); }
+                @Override public void disconnect(Component reason) {}
             };
         }
+
+        @Override public boolean hasDisconnected() { return false; }
 
         @Override
         public void sendSystemMessage(Component component) {

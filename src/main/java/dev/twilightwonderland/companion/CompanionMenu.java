@@ -364,7 +364,7 @@ public final class CompanionMenu extends AbstractContainerMenu {
                 ServerPlayer owner = companion.resolveOwner();
                 if (owner != null) {
                     companion.saveEquipmentToRecord(CompanionVessel.record(owner));
-                    CompanionVessel.saveRecord(owner);
+                    CompanionVessel.commitChanges(owner);
                 }
             }
         }
