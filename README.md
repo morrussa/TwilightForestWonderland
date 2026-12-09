@@ -41,7 +41,7 @@ $env:JAVA_HOME = '<path to JDK 17>'
 .\build.ps1 build
 ```
 
-The release artifact is written to `build/libs/twilight_wonderland-0.1.0.jar`.
+The release artifact is written to `build/libs/twilight_wonderland-0.2.0.jar`.
 
 ## Credits
 
