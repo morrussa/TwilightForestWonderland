@@ -43,6 +43,12 @@ $env:JAVA_HOME = '<path to JDK 17>'
 
 The release artifact is written to `build/libs/twilight_wonderland-0.2.0.jar`.
 
+## License
+
+- **Code** — GNU General Public License v3.0 only (`GPL-3.0-only`). See [LICENSE](LICENSE).
+- **Resources** — All Rights Reserved. Textures, models, animations, sounds, language files, logos and other non-code assets may not be reused without permission. See [LICENSE-ASSETS](LICENSE-ASSETS).
+- Third-party content keeps its original license, including files under `src/main/resources/assets/twilightforest/`.
+
 ## Credits
 
 - The Twilight Forest — TeamTwilight

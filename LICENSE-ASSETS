@@ -1,0 +1,28 @@
+Twilight Wonderland - Resource License
+
+Copyright (c) 2026 Twilight Wonderland contributors. All Rights Reserved.
+
+This license covers the non-code resources in this repository, including but not
+limited to textures, entity and block models, animations, particle sprites,
+sounds, music, language files, logos, screenshots, promotional images and
+documentation.
+
+No part of these resources may be copied, extracted, modified, translated,
+redistributed, sublicensed, or used in another project, in whole or in part,
+without prior written permission from the copyright holder.
+
+You may download and use official release JARs to play the mod, including on a
+server. Redistribution of unmodified official release JARs, as published by the
+copyright holder, is permitted provided the JAR is not modified and this license
+is included. These permissions do not grant any right to extract or reuse the
+resources outside the unmodified mod as distributed by the copyright holder.
+
+Exceptions:
+
+- Java source code and build scripts are licensed under GPL-3.0-only. See the
+  LICENSE file.
+- Third-party content retains its original license. In particular, files under
+  src/main/resources/assets/twilightforest/ are derived from The Twilight Forest
+  and remain subject to that project's terms.
+- Minecraft, Minecraft Forge, GeckoLib, Curios, Pehkui and The Twilight Forest
+  are not covered by this license and are not bundled with the mod.
