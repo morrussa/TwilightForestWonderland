@@ -1,0 +1,6 @@
+{
+  "type": "twilight_wonderland:lake_lighthouse",
+  "biomes": ["twilight_wonderland:lake_of_tears"],
+  "step": "top_layer_modification",
+  "spawn_overrides": {}
+}

@@ -1,0 +1,52 @@
+{
+  "loader": "forge:obj",
+  "model": "twilight_wonderland:models/item/paper_boat.obj",
+  "automatic_culling": false,
+  "flip_v": true,
+  "emissive_ambient": false,
+  "shade_quads": true,
+  "render_type": "minecraft:solid",
+  "ambientocclusion": false,
+  "gui_light": "front",
+  "textures": {
+    "paper": "twilight_wonderland:item/paper_boat",
+    "particle": "#paper"
+  },
+  "display": {
+    "thirdperson_righthand": {
+      "rotation": [70, -21, 0],
+      "translation": [0, 1, 0],
+      "scale": [0.58, 0.58, 0.58]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [70, -21, 0],
+      "translation": [0, 1, 0],
+      "scale": [0.58, 0.58, 0.58]
+    },
+    "firstperson_righthand": {
+      "rotation": [44, -49, 7],
+      "translation": [1, 1.1, 0],
+      "scale": [0.71, 0.71, 0.71]
+    },
+    "firstperson_lefthand": {
+      "rotation": [44, -49, 7],
+      "translation": [1, 1.1, 0],
+      "scale": [0.71, 0.71, 0.71]
+    },
+    "ground": {
+      "rotation": [0, 0, 0],
+      "translation": [0, 2, 0],
+      "scale": [0.55, 0.55, 0.55]
+    },
+    "gui": {
+      "rotation": [23, -68, 0],
+      "translation": [0, -2.1, 0],
+      "scale": [1.01, 1.01, 1.01]
+    },
+    "fixed": {
+      "rotation": [26, -65, 0],
+      "translation": [0, -1.4, 0],
+      "scale": [0.89, 0.89, 0.89]
+    }
+  }
+}

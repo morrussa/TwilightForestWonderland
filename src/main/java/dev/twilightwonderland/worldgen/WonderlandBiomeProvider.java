@@ -3,6 +3,7 @@ package dev.twilightwonderland.worldgen;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import it.unimi.dsi.fastutil.floats.Float2ObjectAVLTreeMap;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderGetter;
 import net.minecraft.core.registries.Registries;
@@ -13,8 +14,12 @@ import net.minecraft.world.level.biome.BiomeSource;
 import twilightforest.init.TFBiomes;
 import twilightforest.init.custom.BiomeLayerStack;
 import twilightforest.world.components.biomesources.TFBiomeProvider;
+import twilightforest.world.components.chunkgenerators.warp.TerrainColumn;
 import twilightforest.world.components.layer.vanillalegacy.BiomeLayerFactory;
 import twilightforest.world.registration.biomes.BiomeMaker;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /** Keep TF's biome/depth lookups in sync by giving its provider one scoped layer stack. */
 final class WonderlandBiomeProvider extends TFBiomeProvider {
@@ -32,9 +37,22 @@ final class WonderlandBiomeProvider extends TFBiomeProvider {
     }
 
     private WonderlandBiomeProvider(HolderGetter<Biome> biomes, WonderlandBiomeLayers layers) {
-        super(BiomeMaker.makeBiomeList(biomes, biomes.getOrThrow(TFBiomes.UNDERGROUND)),
-                -1.25F, 2.5F, Holder.direct(layers));
+        super(terrainColumns(biomes), -1.25F, 2.5F, Holder.direct(layers));
         this.layers = layers;
+    }
+
+    private static List<TerrainColumn> terrainColumns(HolderGetter<Biome> biomes) {
+        Holder<Biome> underground = biomes.getOrThrow(TFBiomes.UNDERGROUND);
+        var columns = new ArrayList<>(BiomeMaker.makeBiomeList(biomes, underground));
+        // A distinct biome ID, but the same depth, scale and vertical transition as TF's natural lake.
+        TerrainColumn upstreamLake = columns.stream().filter(column -> column.is(TFBiomes.LAKE)).findFirst().orElseThrow();
+        var lake = biomes.getOrThrow(LakeOfTearsRegion.BIOME);
+        lake.bindKey(LakeOfTearsRegion.BIOME);
+        var layers = new Float2ObjectAVLTreeMap<Holder<Biome>>();
+        layers.put(Math.min(upstreamLake.depth() - 1, -1), lake);
+        layers.put(Math.min(upstreamLake.depth() - 3, -3), underground);
+        columns.add(new TerrainColumn(lake, layers, upstreamLake.depth(), upstreamLake.scale()));
+        return columns;
     }
 
     @Override
@@ -44,5 +62,9 @@ final class WonderlandBiomeProvider extends TFBiomeProvider {
 
     UniqueFinalRegion finalRegion() {
         return layers.finalRegion();
+    }
+
+    LakeOfTearsRegion lakeOfTears() {
+        return layers.lakeOfTears();
     }
 }

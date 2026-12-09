@@ -6,7 +6,7 @@ An addon mod for **Minecraft 1.20.1 / Forge**, built on top of **The Twilight Fo
 
 ## Important warnings
 
-- **New world required:** This is a breaking dimension change. Worlds created with an earlier Wonderland build are not supported and are not migrated. Start a new world and keep any old saves separately.
+- **Use a fresh world if upgrading from v0.2.0 or earlier.** Wonderland now has a separate dimension; saves from before the split are not migrated. In worlds that already use the separate dimension, generated chunks are left untouched.
 - **Content warning:** This mod contains horror elements and unsettling content. It may not be suitable for all players.
 
 ## Entering the two dimensions
@@ -15,6 +15,14 @@ An addon mod for **Minecraft 1.20.1 / Forge**, built on top of **The Twilight Fo
 - In the Overworld, a live rabbit or raw rabbit in a flower-bordered 4×4 pool opens a Wonderland portal. Both variants lead to `twilight_wonderland:wonderland`. Ordinary Wonderland portal returns are disabled by default; the Final Castle guillotine is a separate way out.
 - The Naga overhaul applies globally by default, including in the original Twilight Forest. Set `enabled=false` in `config/twilight_wonderland-naga.properties` and restart to use the upstream Naga in both dimensions. Dedicated servers and their clients must use the same setting.
 - Wonderland's bonuses for Twilight Forest armor sets apply in all dimensions by default. To keep the original armor behavior, set `twilightForestSetBonuses = false` under `[armor]` in the world's `serverconfig/twilight_wonderland-server.toml` and restart. This does not change the Alice set.
+
+## Lake of Tears
+
+Wonderland has a much larger lake with a navigable lighthouse at its center. To find it with commands, run `/locate structure twilight_wonderland:lake_lighthouse` from inside Wonderland. The lake and lighthouse only generate in new chunks; use a fresh world to see the lake as intended.
+
+Craft a **paper boat** from one sheet of paper. Regular wooden boats sink in Wonderland's water; boats in the original Twilight Forest and the Overworld are unaffected.
+
+The **revolver** uses ironwood in its recipe. Right-click to fire, or sneak and hold right-click to load up to six iron nuggets. Use **V** while holding it in your main hand to fit or remove a **scalpel**, or tie one on by crafting the revolver with a scalpel and string. Fitting uses one piece of string. The revolver keeps its loaded rounds; the scalpel is also a light melee weapon on its own.
 
 ## Requirements
 
@@ -48,7 +56,7 @@ $env:JAVA_HOME = '<path to JDK 17>'
 .\build.ps1 build
 ```
 
-The release artifact is written to `build/libs/twilight_wonderland-0.2.0.jar`.
+The release artifact is written to `build/libs/twilight_wonderland-0.3.0.jar`. The editable paper boat, revolver and scalpel models are in [`src/art/blockbench`](src/art/blockbench).
 
 ## License
 

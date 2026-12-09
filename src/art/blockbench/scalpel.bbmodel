@@ -1,0 +1,492 @@
+{
+  "meta": {"format_version": "5.0", "model_format": "java_block", "box_uv": false},
+  "name": "Scalpel",
+  "parent": "",
+  "java_block_version": "1.9.0",
+  "ambientocclusion": true,
+  "front_gui_light": false,
+  "resolution": {"width": 128, "height": 128},
+  "elements": [
+    {
+      "name": "Satin handle core",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "from": [1.26, 7.4, 7.66],
+      "to": [8.03, 8.6, 8.34],
+      "origin": [8, 8, 8],
+      "uuid": "d4897209-ea4a-557e-94df-c15ec6b5112e",
+      "faces": {
+        "north": {"uv": [70.96, 1.04, 1.04, 12.96], "texture": 0},
+        "east": {"uv": [62.04, 28.04, 64.96, 30.96], "texture": 0},
+        "south": {"uv": [1.04, 1.04, 70.96, 12.96], "texture": 0},
+        "west": {"uv": [62.04, 28.04, 64.96, 30.96], "texture": 0},
+        "up": {"uv": [50.04, 15.04, 97.96, 21.96], "texture": 0},
+        "down": {"uv": [57.04, 30.96, 59.96, 28.04], "texture": 0}
+      }
+    },
+    {
+      "name": "Smoothed heel",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "from": [0.88, 7.55, 7.705],
+      "to": [1.48, 8.45, 8.295],
+      "origin": [8, 8, 8],
+      "uuid": "9a4469e8-ce46-59e0-aa67-95d87cdc82a6",
+      "faces": {
+        "north": {"uv": [70.96, 1.04, 1.04, 12.96], "texture": 0},
+        "east": {"uv": [62.04, 28.04, 64.96, 30.96], "texture": 0},
+        "south": {"uv": [1.04, 1.04, 70.96, 12.96], "texture": 0},
+        "west": {"uv": [62.04, 28.04, 64.96, 30.96], "texture": 0},
+        "up": {"uv": [50.04, 15.04, 97.96, 21.96], "texture": 0},
+        "down": {"uv": [62.04, 30.96, 64.96, 28.04], "texture": 0}
+      }
+    },
+    {
+      "name": "Heel chamfer upper",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "from": [0.985, 8.295, 7.715],
+      "to": [1.455, 8.545, 8.285],
+      "origin": [1.22, 8.42, 8],
+      "uuid": "a5a630ad-1637-5821-b7c7-de2fb705f0d4",
+      "rotation": [0, 0, 22.5],
+      "faces": {
+        "north": {"uv": [70.96, 1.04, 1.04, 12.96], "texture": 0},
+        "east": {"uv": [62.04, 28.04, 64.96, 30.96], "texture": 0},
+        "south": {"uv": [1.04, 1.04, 70.96, 12.96], "texture": 0},
+        "west": {"uv": [62.04, 28.04, 64.96, 30.96], "texture": 0},
+        "up": {"uv": [50.04, 15.04, 97.96, 21.96], "texture": 0},
+        "down": {"uv": [62.04, 30.96, 64.96, 28.04], "texture": 0}
+      }
+    },
+    {
+      "name": "Heel chamfer lower",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "from": [0.985, 7.465, 7.715],
+      "to": [1.455, 7.695, 8.285],
+      "origin": [1.22, 7.58, 8],
+      "uuid": "517cbae9-b0c2-5f1f-a72b-e75e0dbae0a4",
+      "rotation": [0, 0, -22.5],
+      "faces": {
+        "north": {"uv": [70.96, 1.04, 1.04, 12.96], "texture": 0},
+        "east": {"uv": [57.04, 28.04, 59.96, 30.96], "texture": 0},
+        "south": {"uv": [1.04, 1.04, 70.96, 12.96], "texture": 0},
+        "west": {"uv": [57.04, 28.04, 59.96, 30.96], "texture": 0},
+        "up": {"uv": [62.04, 28.04, 64.96, 30.96], "texture": 0},
+        "down": {"uv": [57.04, 30.96, 59.96, 28.04], "texture": 0}
+      }
+    },
+    {
+      "name": "Satin thumbgrip",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "from": [6.54, 7.434, 7.628],
+      "to": [9.37, 8.568, 8.372],
+      "origin": [8, 8, 8],
+      "uuid": "2d78e22d-a4c9-5761-ac20-c985769108ad",
+      "faces": {
+        "north": {"uv": [31.96, 15.04, 1.04, 25.96], "texture": 0},
+        "east": {"uv": [62.04, 28.04, 64.96, 30.96], "texture": 0},
+        "south": {"uv": [1.04, 15.04, 31.96, 25.96], "texture": 0},
+        "west": {"uv": [62.04, 28.04, 64.96, 30.96], "texture": 0},
+        "up": {"uv": [50.04, 15.04, 97.96, 21.96], "texture": 0},
+        "down": {"uv": [57.04, 30.96, 59.96, 28.04], "texture": 0}
+      }
+    },
+    {
+      "name": "Tapered neck",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "from": [8.71, 7.58, 7.72],
+      "to": [10.22, 8.44, 8.28],
+      "origin": [8, 8, 8],
+      "uuid": "d886991d-dac5-5b70-ad55-919632588af0",
+      "faces": {
+        "north": {"uv": [70.96, 1.04, 1.04, 12.96], "texture": 0},
+        "east": {"uv": [62.04, 28.04, 64.96, 30.96], "texture": 0},
+        "south": {"uv": [1.04, 1.04, 70.96, 12.96], "texture": 0},
+        "west": {"uv": [62.04, 28.04, 64.96, 30.96], "texture": 0},
+        "up": {"uv": [50.04, 15.04, 97.96, 21.96], "texture": 0},
+        "down": {"uv": [57.04, 30.96, 59.96, 28.04], "texture": 0}
+      }
+    },
+    {
+      "name": "Upper neck transition",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "from": [9.095, 8.317, 7.715],
+      "to": [9.805, 8.471, 8.285],
+      "origin": [9.45, 8.394, 8],
+      "uuid": "75da0bd0-72de-54c3-9dc1-9bdb6f389b9e",
+      "rotation": [0, 0, -22.5],
+      "faces": {
+        "north": {"uv": [70.96, 1.04, 1.04, 12.96], "texture": 0},
+        "east": {"uv": [62.04, 28.04, 64.96, 30.96], "texture": 0},
+        "south": {"uv": [1.04, 1.04, 70.96, 12.96], "texture": 0},
+        "west": {"uv": [62.04, 28.04, 64.96, 30.96], "texture": 0},
+        "up": {"uv": [50.04, 15.04, 97.96, 21.96], "texture": 0},
+        "down": {"uv": [62.04, 30.96, 64.96, 28.04], "texture": 0}
+      }
+    },
+    {
+      "name": "Lower neck transition",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "from": [9.095, 7.529, 7.7175],
+      "to": [9.805, 7.683, 8.2825],
+      "origin": [9.45, 7.606, 8],
+      "uuid": "15df225b-1ae7-5563-b9c6-0d16b79d637a",
+      "rotation": [0, 0, 22.5],
+      "faces": {
+        "north": {"uv": [70.96, 1.04, 1.04, 12.96], "texture": 0},
+        "east": {"uv": [57.04, 28.04, 59.96, 30.96], "texture": 0},
+        "south": {"uv": [1.04, 1.04, 70.96, 12.96], "texture": 0},
+        "west": {"uv": [57.04, 28.04, 59.96, 30.96], "texture": 0},
+        "up": {"uv": [62.04, 28.04, 64.96, 30.96], "texture": 0},
+        "down": {"uv": [57.04, 30.96, 59.96, 28.04], "texture": 0}
+      }
+    },
+    {
+      "name": "Flat shoulder",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "from": [10.18, 7.76, 7.775],
+      "to": [10.69, 8.45, 8.225],
+      "origin": [8, 8, 8],
+      "uuid": "c615b2d9-9122-5e05-93a4-39594675f02d",
+      "faces": {
+        "north": {"uv": [69.96, 28.04, 67.04, 30.96], "texture": 0},
+        "east": {"uv": [62.04, 28.04, 64.96, 30.96], "texture": 0},
+        "south": {"uv": [67.04, 28.04, 69.96, 30.96], "texture": 0},
+        "west": {"uv": [62.04, 28.04, 64.96, 30.96], "texture": 0},
+        "up": {"uv": [50.04, 15.04, 97.96, 21.96], "texture": 0},
+        "down": {"uv": [57.04, 30.96, 59.96, 28.04], "texture": 0}
+      }
+    },
+    {
+      "name": "Fitted blade heel",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "from": [10.46, 7.786, 7.884],
+      "to": [11.75, 8.526, 8.116],
+      "origin": [8, 8, 8],
+      "uuid": "de3c2f29-80a3-59b9-adef-3000686aa141",
+      "faces": {
+        "north": {"uv": [47.96, 15.04, 34.04, 24.96], "texture": 0},
+        "east": {"uv": [42.04, 28.04, 44.96, 30.96], "texture": 0},
+        "south": {"uv": [34.04, 15.04, 47.96, 24.96], "texture": 0},
+        "west": {"uv": [42.04, 28.04, 44.96, 30.96], "texture": 0},
+        "up": {"uv": [47.04, 28.04, 49.96, 30.96], "texture": 0},
+        "down": {"uv": [42.04, 30.96, 44.96, 28.04], "texture": 0}
+      }
+    },
+    {
+      "name": "Thin blade field",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "from": [11.23, 7.637, 7.861],
+      "to": [13.44, 8.53, 8.139],
+      "origin": [8, 8, 8],
+      "uuid": "203114f0-3fda-5981-b20b-d613811bd9f1",
+      "faces": {
+        "north": {"uv": [109.96, 1.04, 73.04, 12.96], "texture": 0},
+        "east": {"uv": [42.04, 28.04, 44.96, 30.96], "texture": 0},
+        "south": {"uv": [73.04, 1.04, 109.96, 12.96], "texture": 0},
+        "west": {"uv": [42.04, 28.04, 44.96, 30.96], "texture": 0},
+        "up": {"uv": [47.04, 28.04, 49.96, 30.96], "texture": 0},
+        "down": {"uv": [42.04, 30.96, 44.96, 28.04], "texture": 0}
+      }
+    },
+    {
+      "name": "Lower belly support",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "from": [12.51, 7.774, 7.875],
+      "to": [13.72, 8.528, 8.125],
+      "origin": [8, 8, 8],
+      "uuid": "3c25e5bc-01b8-56dd-ad35-e095ea177c51",
+      "faces": {
+        "north": {"uv": [109.96, 1.04, 73.04, 12.96], "texture": 0},
+        "east": {"uv": [42.04, 28.04, 44.96, 30.96], "texture": 0},
+        "south": {"uv": [73.04, 1.04, 109.96, 12.96], "texture": 0},
+        "west": {"uv": [42.04, 28.04, 44.96, 30.96], "texture": 0},
+        "up": {"uv": [47.04, 28.04, 49.96, 30.96], "texture": 0},
+        "down": {"uv": [42.04, 30.96, 44.96, 28.04], "texture": 0}
+      }
+    },
+    {
+      "name": "Middle belly support",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "from": [13.47, 7.883, 7.887],
+      "to": [13.98, 8.533, 8.113],
+      "origin": [8, 8, 8],
+      "uuid": "9e56e380-3078-517e-9a30-c69d216485dc",
+      "faces": {
+        "north": {"uv": [109.96, 1.04, 73.04, 12.96], "texture": 0},
+        "east": {"uv": [42.04, 28.04, 44.96, 30.96], "texture": 0},
+        "south": {"uv": [73.04, 1.04, 109.96, 12.96], "texture": 0},
+        "west": {"uv": [42.04, 28.04, 44.96, 30.96], "texture": 0},
+        "up": {"uv": [47.04, 28.04, 49.96, 30.96], "texture": 0},
+        "down": {"uv": [42.04, 30.96, 44.96, 28.04], "texture": 0}
+      }
+    },
+    {
+      "name": "Thin toe support",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "from": [13.82, 8.114, 7.897],
+      "to": [14.245, 8.537, 8.103],
+      "origin": [8, 8, 8],
+      "uuid": "86587e5d-6a42-55f2-9cc1-3a0f7c89c5d1",
+      "faces": {
+        "north": {"uv": [109.96, 1.04, 73.04, 12.96], "texture": 0},
+        "east": {"uv": [42.04, 28.04, 44.96, 30.96], "texture": 0},
+        "south": {"uv": [73.04, 1.04, 109.96, 12.96], "texture": 0},
+        "west": {"uv": [42.04, 28.04, 44.96, 30.96], "texture": 0},
+        "up": {"uv": [47.04, 28.04, 49.96, 30.96], "texture": 0},
+        "down": {"uv": [42.04, 30.96, 44.96, 28.04], "texture": 0}
+      }
+    },
+    {
+      "name": "Spine approaching the toe",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "from": [14.15, 8.299, 7.91],
+      "to": [14.443, 8.534, 8.09],
+      "origin": [8, 8, 8],
+      "uuid": "91bee894-f8b5-5303-be3b-715e25d5bf52",
+      "faces": {
+        "north": {"uv": [109.96, 1.04, 73.04, 12.96], "texture": 0},
+        "east": {"uv": [42.04, 28.04, 44.96, 30.96], "texture": 0},
+        "south": {"uv": [73.04, 1.04, 109.96, 12.96], "texture": 0},
+        "west": {"uv": [42.04, 28.04, 44.96, 30.96], "texture": 0},
+        "up": {"uv": [47.04, 28.04, 49.96, 30.96], "texture": 0},
+        "down": {"uv": [42.04, 30.96, 44.96, 28.04], "texture": 0}
+      }
+    },
+    {
+      "name": "Spine tip heel",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "from": [14.406, 8.42, 7.921],
+      "to": [14.552, 8.532, 8.079],
+      "origin": [8, 8, 8],
+      "uuid": "1511f4e2-9e34-5f84-8df8-746b92eff6cc",
+      "faces": {
+        "north": {"uv": [109.96, 1.04, 73.04, 12.96], "texture": 0},
+        "east": {"uv": [42.04, 28.04, 44.96, 30.96], "texture": 0},
+        "south": {"uv": [73.04, 1.04, 109.96, 12.96], "texture": 0},
+        "west": {"uv": [42.04, 28.04, 44.96, 30.96], "texture": 0},
+        "up": {"uv": [47.04, 28.04, 49.96, 30.96], "texture": 0},
+        "down": {"uv": [42.04, 30.96, 44.96, 28.04], "texture": 0}
+      }
+    },
+    {
+      "name": "Continuous cutting bevel 1",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "from": [10.51, 7.786, 7.9115],
+      "to": [10.935, 7.956, 8.0885],
+      "origin": [8, 8, 8],
+      "uuid": "b1d96864-1d5b-50ab-bbdb-389932a52526",
+      "faces": {
+        "north": {"uv": [39.96, 28.04, 1.04, 34.96], "texture": 0},
+        "east": {"uv": [52.04, 28.04, 54.96, 30.96], "texture": 0},
+        "south": {"uv": [1.04, 28.04, 39.96, 34.96], "texture": 0},
+        "west": {"uv": [52.04, 28.04, 54.96, 30.96], "texture": 0},
+        "up": {"uv": [73.04, 1.04, 109.96, 12.96], "texture": 0},
+        "down": {"uv": [52.04, 30.96, 54.96, 28.04], "texture": 0}
+      }
+    },
+    {
+      "name": "Continuous cutting bevel 2",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "from": [10.9525, 7.5702, 7.913],
+      "to": [11.4559, 7.8282, 8.087],
+      "origin": [11.2042, 7.6992, 8],
+      "uuid": "fdd05f59-2312-55d3-ac60-5fc5302571f8",
+      "rotation": [0, 0, -45.0],
+      "faces": {
+        "north": {"uv": [39.96, 28.04, 1.04, 34.96], "texture": 0},
+        "east": {"uv": [52.04, 28.04, 54.96, 30.96], "texture": 0},
+        "south": {"uv": [1.04, 28.04, 39.96, 34.96], "texture": 0},
+        "west": {"uv": [52.04, 28.04, 54.96, 30.96], "texture": 0},
+        "up": {"uv": [73.04, 1.04, 109.96, 12.96], "texture": 0},
+        "down": {"uv": [52.04, 30.96, 54.96, 28.04], "texture": 0}
+      }
+    },
+    {
+      "name": "Continuous cutting bevel 3",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "from": [11.291, 7.43, 7.905],
+      "to": [12.98, 7.693, 8.095],
+      "origin": [8, 8, 8],
+      "uuid": "cfc06f58-edfe-5c0f-bf2e-7e4cbd42c16b",
+      "faces": {
+        "north": {"uv": [39.96, 28.04, 1.04, 34.96], "texture": 0},
+        "east": {"uv": [52.04, 28.04, 54.96, 30.96], "texture": 0},
+        "south": {"uv": [1.04, 28.04, 39.96, 34.96], "texture": 0},
+        "west": {"uv": [52.04, 28.04, 54.96, 30.96], "texture": 0},
+        "up": {"uv": [73.04, 1.04, 109.96, 12.96], "texture": 0},
+        "down": {"uv": [52.04, 30.96, 54.96, 28.04], "texture": 0}
+      }
+    },
+    {
+      "name": "Continuous cutting bevel 4",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "from": [12.8884, 7.6357, 7.906],
+      "to": [14.0141, 7.8907, 8.094],
+      "origin": [13.4512, 7.7632, 8],
+      "uuid": "d0f1dbf1-3b38-5861-9568-1e627f063d14",
+      "rotation": [0, 0, 22.5],
+      "faces": {
+        "north": {"uv": [39.96, 28.04, 1.04, 34.96], "texture": 0},
+        "east": {"uv": [52.04, 28.04, 54.96, 30.96], "texture": 0},
+        "south": {"uv": [1.04, 28.04, 39.96, 34.96], "texture": 0},
+        "west": {"uv": [52.04, 28.04, 54.96, 30.96], "texture": 0},
+        "up": {"uv": [73.04, 1.04, 109.96, 12.96], "texture": 0},
+        "down": {"uv": [52.04, 30.96, 54.96, 28.04], "texture": 0}
+      }
+    },
+    {
+      "name": "Continuous cutting bevel 5",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "from": [13.8549, 8.0765, 7.923],
+      "to": [14.5407, 8.2595, 8.077],
+      "origin": [14.1978, 8.168, 8],
+      "uuid": "a95215f1-e150-5116-8596-7b69089bc5e1",
+      "rotation": [0, 0, 45.0],
+      "faces": {
+        "north": {"uv": [39.96, 28.04, 1.04, 34.96], "texture": 0},
+        "east": {"uv": [52.04, 28.04, 54.96, 30.96], "texture": 0},
+        "south": {"uv": [1.04, 28.04, 39.96, 34.96], "texture": 0},
+        "west": {"uv": [52.04, 28.04, 54.96, 30.96], "texture": 0},
+        "up": {"uv": [73.04, 1.04, 109.96, 12.96], "texture": 0},
+        "down": {"uv": [52.04, 30.96, 54.96, 28.04], "texture": 0}
+      }
+    },
+    {
+      "name": "Continuous cutting bevel 6",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "from": [14.4539, 8.4213, 7.9475],
+      "to": [14.6872, 8.4693, 8.0525],
+      "origin": [14.5705, 8.4453, 8],
+      "uuid": "29f4f8c4-4b19-59e0-9e7a-8a35232db8df",
+      "rotation": [0, 0, 45.0],
+      "faces": {
+        "north": {"uv": [39.96, 28.04, 1.04, 34.96], "texture": 0},
+        "east": {"uv": [52.04, 28.04, 54.96, 30.96], "texture": 0},
+        "south": {"uv": [1.04, 28.04, 39.96, 34.96], "texture": 0},
+        "west": {"uv": [52.04, 28.04, 54.96, 30.96], "texture": 0},
+        "up": {"uv": [73.04, 1.04, 109.96, 12.96], "texture": 0},
+        "down": {"uv": [52.04, 30.96, 54.96, 28.04], "texture": 0}
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "06 | Satin handle",
+      "origin": [8, 8, 8],
+      "uuid": "a245e5cd-dc39-5e47-a24c-4a08cdf4379f",
+      "export": true
+    },
+    {
+      "name": "07 | Curved blade",
+      "origin": [8, 8, 8],
+      "uuid": "a843c2e6-1789-5f60-a79a-696d25481b6a",
+      "export": true
+    }
+  ],
+  "outliner": [
+    {
+      "uuid": "a245e5cd-dc39-5e47-a24c-4a08cdf4379f",
+      "isOpen": false,
+      "children": [
+        "d4897209-ea4a-557e-94df-c15ec6b5112e",
+        "9a4469e8-ce46-59e0-aa67-95d87cdc82a6",
+        "a5a630ad-1637-5821-b7c7-de2fb705f0d4",
+        "517cbae9-b0c2-5f1f-a72b-e75e0dbae0a4",
+        "2d78e22d-a4c9-5761-ac20-c985769108ad",
+        "d886991d-dac5-5b70-ad55-919632588af0",
+        "75da0bd0-72de-54c3-9dc1-9bdb6f389b9e",
+        "15df225b-1ae7-5563-b9c6-0d16b79d637a",
+        "c615b2d9-9122-5e05-93a4-39594675f02d"
+      ]
+    },
+    {
+      "uuid": "a843c2e6-1789-5f60-a79a-696d25481b6a",
+      "isOpen": false,
+      "children": [
+        "de3c2f29-80a3-59b9-adef-3000686aa141",
+        "203114f0-3fda-5981-b20b-d613811bd9f1",
+        "3c25e5bc-01b8-56dd-ad35-e095ea177c51",
+        "9e56e380-3078-517e-9a30-c69d216485dc",
+        "86587e5d-6a42-55f2-9cc1-3a0f7c89c5d1",
+        "91bee894-f8b5-5303-be3b-715e25d5bf52",
+        "1511f4e2-9e34-5f84-8df8-746b92eff6cc",
+        "b1d96864-1d5b-50ab-bbdb-389932a52526",
+        "fdd05f59-2312-55d3-ac60-5fc5302571f8",
+        "cfc06f58-edfe-5c0f-bf2e-7e4cbd42c16b",
+        "d0f1dbf1-3b38-5861-9568-1e627f063d14",
+        "a95215f1-e150-5116-8596-7b69089bc5e1",
+        "29f4f8c4-4b19-59e0-9e7a-8a35232db8df"
+      ]
+    }
+  ],
+  "textures": [
+    {
+      "name": "scalpel.png",
+      "folder": "item",
+      "namespace": "twilight_wonderland",
+      "id": "0",
+      "width": 128,
+      "height": 128,
+      "uv_width": 128,
+      "uv_height": 128,
+      "internal": true,
+      "saved": true,
+      "visible": true,
+      "particle": true,
+      "uuid": "247dcdcd-fde5-5f07-a677-1893b00cc862",
+      "source": "data:image/png;base64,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"
+    }
+  ],
+  "display": {
+    "thirdperson_righthand": {"rotation": [0, 108, 18], "translation": [-0.4, 0.4, -1.2], "scale": [0.78, 0.78, 0.78]},
+    "thirdperson_lefthand": {"rotation": [0, -72, -18], "translation": [-0.4, 0.4, -1.2], "scale": [0.78, 0.78, 0.78]},
+    "firstperson_righthand": {"rotation": [5, 121, 23], "translation": [-1.55, 2.03, -2.22], "scale": [0.86, 0.86, 0.86]},
+    "firstperson_lefthand": {"rotation": [5, -59, -23], "translation": [-1.55, 2.03, -2.22], "scale": [0.86, 0.86, 0.86]},
+    "ground": {"rotation": [0, 0, 0], "translation": [0, 2.35, 0], "scale": [0.59, 0.59, 0.59]},
+    "gui": {"rotation": [9, -11, 31], "translation": [0.18, 0.12, 0], "scale": [1.1, 1.1, 1.1]},
+    "fixed": {"rotation": [0, 0, 26], "translation": [0, 0, 0], "scale": [0.99, 0.99, 0.99]}
+  }
+}

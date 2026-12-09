@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_paper": { "trigger": "minecraft:inventory_changed", "conditions": { "items": [ { "items": [ "minecraft:paper" ] } ] } },
+    "has_the_recipe": { "trigger": "minecraft:recipe_unlocked", "conditions": { "recipe": "twilight_wonderland:paper_boat" } }
+  },
+  "requirements": [ [ "has_paper", "has_the_recipe" ] ],
+  "rewards": { "recipes": [ "twilight_wonderland:paper_boat" ] }
+}

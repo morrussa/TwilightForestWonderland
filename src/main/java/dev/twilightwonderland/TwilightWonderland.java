@@ -1,5 +1,8 @@
 package dev.twilightwonderland;
 
+import dev.twilightwonderland.boat.BoatEntities;
+import dev.twilightwonderland.combat.revolver.menu.GunAttachmentMenus;
+import dev.twilightwonderland.combat.revolver.menu.GunAttachmentNetwork;
 import dev.twilightwonderland.config.WonderlandClientConfig;
 import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.item.WonderlandItems;
@@ -46,7 +49,10 @@ public final class TwilightWonderland {
         NagaNetwork.register();
         MessengerEntities.ENTITIES.register(context.getModEventBus());
         CompanionEntities.ENTITIES.register(context.getModEventBus());
+        BoatEntities.ENTITIES.register(context.getModEventBus());
         CompanionMenus.MENUS.register(context.getModEventBus());
+        GunAttachmentMenus.MENUS.register(context.getModEventBus());
+        GunAttachmentNetwork.register();
         WonderlandRecipes.SERIALIZERS.register(context.getModEventBus());
         CompanionNetwork.register();
         HallucinationNetwork.register();

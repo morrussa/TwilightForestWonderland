@@ -40,9 +40,10 @@
     "CuriosEntityManagerMixin",
     "TransientCraftingContainerAccessor",
     "CraftingMenuAccessor",
-    "InventoryMenuAccessor"
+    "InventoryMenuAccessor",
+    "WonderlandBoatSinkingMixin"
   ],
-  "client": ["IsolationClientRespawnMixin", "GuillotineCameraMixin", "PostChainAccessor"],
+  "client": ["IsolationClientRespawnMixin", "GuillotineCameraMixin", "PostChainAccessor", "FirearmHandPoseMixin"],
   "injectors": {
     "defaultRequire": 1
   }

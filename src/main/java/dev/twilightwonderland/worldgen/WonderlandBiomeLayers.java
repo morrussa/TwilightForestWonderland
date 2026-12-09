@@ -40,17 +40,24 @@ public final class WonderlandBiomeLayers implements BiomeLayerFactory {
         return layout.get().finalRegion();
     }
 
+    LakeOfTearsRegion lakeOfTears() {
+        return layout.get().lakeOfTears();
+    }
+
     private Layout buildLayout() {
         // Use the seed the upstream key and zoom layers actually use, which can differ from the structure seed.
         var build = new Build(TFDimensionSettings.seed);
-        LazyArea biomes = upstream.value().build(build);
+        LazyArea natural = upstream.value().build(build);
         if (build.region == null) {
             throw new IllegalStateException("Wonderland did not find a final plateau companion layer in " + upstream);
         }
-        return new Layout(biomes, build.region);
+        var lake = LakeOfTearsRegion.select(build.seed, natural, build.region);
+        LazyArea biomes = new LazyArea(new Long2ObjectLinkedOpenHashMap<>(), 1024,
+                (x, z) -> lake.paint(x, z, natural.getBiome(x, z)));
+        return new Layout(biomes, build.region, lake);
     }
 
-    private record Layout(LazyArea biomes, UniqueFinalRegion finalRegion) {}
+    private record Layout(LazyArea biomes, UniqueFinalRegion finalRegion, LakeOfTearsRegion lakeOfTears) {}
 
     /** Distinguishes the per-pixel evaluation of a Wonderland layer from native Twilight Forest. */
     public static final class Context extends LazyAreaContext {

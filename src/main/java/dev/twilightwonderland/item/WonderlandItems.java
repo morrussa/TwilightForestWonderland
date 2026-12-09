@@ -1,6 +1,9 @@
 package dev.twilightwonderland.item;
 
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.boat.PaperBoatItem;
+import dev.twilightwonderland.combat.revolver.RevolverItem;
+import dev.twilightwonderland.combat.revolver.ScalpelItem;
 import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.guillotine.GuillotineContent;
 import net.minecraft.core.registries.Registries;
@@ -37,6 +40,9 @@ public final class WonderlandItems {
             () -> new AliceArmorItem(ArmorItem.Type.BOOTS, "shoes"));
     public static final RegistryObject<Item> ALICE_DREAM_CHARM = ITEMS.register("alice_dream_charm",
             AliceDreamCharmItem::new);
+    public static final RegistryObject<Item> REVOLVER = ITEMS.register("revolver", RevolverItem::new);
+    public static final RegistryObject<Item> SCALPEL = ITEMS.register("scalpel", ScalpelItem::new);
+    public static final RegistryObject<Item> PAPER_BOAT = ITEMS.register("paper_boat", PaperBoatItem::new);
 
     public static final RegistryObject<CreativeModeTab> TAB = TABS.register("items",
             () -> CreativeModeTab.builder()
@@ -45,6 +51,9 @@ public final class WonderlandItems {
                     .displayItems((parameters, output) -> {
                         output.accept(RABBIT_CHARM.get());
                         output.accept(RABBIT_POCKET_WATCH.get());
+                        output.accept(REVOLVER.get());
+                        output.accept(SCALPEL.get());
+                        output.accept(PAPER_BOAT.get());
                         output.accept(DRINK_ME.get());
                         output.accept(EAT_ME.get());
                         output.accept(SEDATIVE_SYRINGE.get());

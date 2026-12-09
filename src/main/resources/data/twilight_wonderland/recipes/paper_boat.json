@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    { "item": "minecraft:paper" }
+  ],
+  "result": { "item": "twilight_wonderland:paper_boat", "count": 1 }
+}

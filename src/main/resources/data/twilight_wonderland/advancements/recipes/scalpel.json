@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_iron_nugget": { "trigger": "minecraft:inventory_changed", "conditions": { "items": [ { "items": [ "minecraft:iron_nugget" ] } ] } },
+    "has_the_recipe": { "trigger": "minecraft:recipe_unlocked", "conditions": { "recipe": "twilight_wonderland:scalpel" } }
+  },
+  "requirements": [ [ "has_iron_nugget", "has_the_recipe" ] ],
+  "rewards": { "recipes": [ "twilight_wonderland:scalpel" ] }
+}

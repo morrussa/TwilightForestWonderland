@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_ironwood": { "trigger": "minecraft:inventory_changed", "conditions": { "items": [ { "items": [ "twilightforest:ironwood_ingot" ] } ] } },
+    "has_the_recipe": { "trigger": "minecraft:recipe_unlocked", "conditions": { "recipe": "twilight_wonderland:revolver" } }
+  },
+  "requirements": [ [ "has_ironwood", "has_the_recipe" ] ],
+  "rewards": { "recipes": [ "twilight_wonderland:revolver" ] }
+}
