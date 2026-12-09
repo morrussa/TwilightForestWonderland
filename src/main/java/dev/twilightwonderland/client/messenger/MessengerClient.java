@@ -1,7 +1,6 @@
 package dev.twilightwonderland.client.messenger;
 
 import dev.twilightwonderland.TwilightWonderland;
-import dev.twilightwonderland.client.companion.CompanionKeyHandler;
 import dev.twilightwonderland.client.companion.CompanionRenderer;
 import dev.twilightwonderland.client.companion.CompanionScreen;
 import dev.twilightwonderland.companion.CompanionEntities;
@@ -14,7 +13,6 @@ import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
-import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
@@ -25,12 +23,6 @@ public final class MessengerClient {
     public static void renderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(MessengerEntities.RABBIT.get(), MessengerRenderer::new);
         event.registerEntityRenderer(CompanionEntities.ALICE_COMPANION.get(), CompanionRenderer::new);
-    }
-
-    @SubscribeEvent
-    public static void keys(RegisterKeyMappingsEvent event) {
-        event.register(CompanionKeyHandler.WATCH_KEY);
-        event.register(CompanionKeyHandler.ORDER_KEY);
     }
 
     @SubscribeEvent

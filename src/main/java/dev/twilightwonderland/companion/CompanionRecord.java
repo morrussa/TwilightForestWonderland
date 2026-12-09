@@ -39,7 +39,8 @@ public final class CompanionRecord {
     private CompanionTargetStrategy targetStrategy = CompanionTargetStrategy.BALANCED;
     private CompanionCombatStyle combatStyle = CompanionCombatStyle.MELEE;
     private boolean pickupEnabled = true;
-    private boolean teleportWatchGranted;
+    private boolean teleportWatchUnlocked;
+    private boolean commandWatchGranted;
     private float health = MAX_HEALTH;
     private int rewindTicks;
     private int sedationTicks;
@@ -94,16 +95,22 @@ public final class CompanionRecord {
         this.pickupEnabled = enabled;
     }
 
-    public boolean teleportWatchGranted() {
-        return teleportWatchGranted;
+    /** Claims the starter watch once, independently of the calibration unlock. */
+    boolean claimCommandWatchGrant() {
+        if (commandWatchGranted) return false;
+        commandWatchGranted = true;
+        return true;
     }
 
-    public void setTeleportWatchGranted(boolean granted) {
-        this.teleportWatchGranted = granted;
+    /** Latches the landing unlock when calibration meets the configured threshold. */
+    boolean unlockPocketWatchLanding(int threshold) {
+        if (teleportWatchUnlocked || !hasUnlockedPocketWatch(threshold)) return false;
+        teleportWatchUnlocked = true;
+        return true;
     }
 
     public boolean hasUnlockedPocketWatch(int threshold) {
-        return teleportWatchGranted || bond >= Math.max(0, threshold);
+        return teleportWatchUnlocked || bond >= Math.max(0, threshold);
     }
 
     public static int equipmentSlotIndex(EquipmentSlot slot) {
@@ -400,7 +407,8 @@ public final class CompanionRecord {
         tag.putString("TargetStrategy", targetStrategy.id());
         tag.putString("CombatStyle", combatStyle.id());
         tag.putBoolean("PickupEnabled", pickupEnabled);
-        tag.putBoolean("TeleportWatchGranted", teleportWatchGranted);
+        tag.putBoolean("TeleportWatchUnlocked", teleportWatchUnlocked);
+        tag.putBoolean("CommandWatchGranted", commandWatchGranted);
         tag.putFloat("Health", health);
         tag.putInt("RewindTicks", rewindTicks);
         tag.putInt("SedationTicks", sedationTicks);
@@ -467,7 +475,10 @@ public final class CompanionRecord {
         if (tag.contains("PickupEnabled", Tag.TAG_BYTE)) {
             record.pickupEnabled = tag.getBoolean("PickupEnabled");
         }
-        record.teleportWatchGranted = tag.getBoolean("TeleportWatchGranted");
+        // Old calibration gifts both delivered the item and permanently unlocked landing.
+        boolean legacyGift = tag.getBoolean("TeleportWatchGranted");
+        record.teleportWatchUnlocked = legacyGift || tag.getBoolean("TeleportWatchUnlocked");
+        record.commandWatchGranted = legacyGift || tag.getBoolean("CommandWatchGranted");
         if (tag.contains("Health", Tag.TAG_ANY_NUMERIC)) {
             record.setHealth(tag.getFloat("Health"));
         }

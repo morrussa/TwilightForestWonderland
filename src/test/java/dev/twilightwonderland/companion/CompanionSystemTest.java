@@ -9,7 +9,11 @@ import dev.twilightwonderland.narrative.WonderlandArchiveBooks;
 import dev.twilightwonderland.narrative.WonderlandBiomeWhispers;
 import dev.twilightwonderland.narrative.WonderlandItemLore;
 import dev.twilightwonderland.scale.PlayerScaleState;
+import io.netty.buffer.Unpooled;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.InteractionHand;
 import org.junit.jupiter.api.Test;
 
 import java.io.InputStreamReader;
@@ -66,7 +70,7 @@ class CompanionSystemTest {
     }
 
     @Test
-    void companionStrategiesCombatStylesAndPocketWatchUnlockLogic() {
+    void companionStrategiesAndCombatStyles() {
         // Focus Small strongly prefers small mobs over bosses
         double smallScoreInFocusSmall = CompanionAI.scoreTarget(false, 25.0, 20.0F, false, false, false, CompanionTargetStrategy.FOCUS_SMALL);
         double bossScoreInFocusSmall = CompanionAI.scoreTarget(true, 16.0, 300.0F, true, true, false, CompanionTargetStrategy.FOCUS_SMALL);
@@ -88,19 +92,11 @@ class CompanionSystemTest {
         assertFalse(CompanionAI.shouldRetreatForSurvival(CompanionTargetStrategy.SURVIVAL, 0.90F, 1, false, 9.0));
         assertFalse(CompanionAI.shouldRetreatForSurvival(CompanionTargetStrategy.BALANCED, 0.55F, 1, false, 5.0));
 
-        // Pocket Watch unlock: locked by default, unlocked upon reaching threshold, and stays unlocked if granted even if bond changes
+        // Serialization round-trip preserves strategy, combat style, and pickup toggle.
         CompanionRecord rec = new CompanionRecord();
         assertEquals(27, CompanionRecord.SATCHEL_SLOTS);
         assertEquals(CompanionTargetStrategy.BALANCED, rec.targetStrategy());
         assertEquals(CompanionCombatStyle.MELEE, rec.combatStyle());
-        assertFalse(rec.hasUnlockedPocketWatch(15));
-        rec.addBond(15);
-        assertTrue(rec.hasUnlockedPocketWatch(15));
-        rec.setTeleportWatchGranted(true);
-        rec.setBond(0);
-        assertTrue(rec.hasUnlockedPocketWatch(15), "Once granted, Pocket Watch crafting must remain unlocked");
-
-        // Serialization round-trip preserves strategy, combat style, pickup toggle, and watch unlock
         rec.setTargetStrategy(CompanionTargetStrategy.FOCUS_BOSS);
         rec.setCombatStyle(CompanionCombatStyle.RANGED);
         rec.setPickupEnabled(false);
@@ -108,7 +104,66 @@ class CompanionSystemTest {
         assertEquals(CompanionTargetStrategy.FOCUS_BOSS, restored.targetStrategy());
         assertEquals(CompanionCombatStyle.RANGED, restored.combatStyle());
         assertFalse(restored.pickupEnabled());
-        assertTrue(restored.teleportWatchGranted());
+    }
+
+    @Test
+    void pocketWatchGrantAndPermanentLandingUnlockPersistIndependently() {
+        CompanionRecord rec = new CompanionRecord();
+        assertTrue(rec.claimCommandWatchGrant());
+        CompanionRecord signed = CompanionRecord.load(rec.save());
+        assertFalse(signed.claimCommandWatchGrant(), "Signing cannot grant another watch after reload");
+        assertFalse(signed.hasUnlockedPocketWatch(15), "The starter watch does not unlock precision landing");
+
+        CompanionRecord calibrated = new CompanionRecord();
+        calibrated.setBond(14);
+        assertFalse(calibrated.unlockPocketWatchLanding(15));
+        calibrated.addBond(1);
+        assertTrue(calibrated.unlockPocketWatchLanding(15));
+        assertFalse(calibrated.unlockPocketWatchLanding(15), "Landing unlock should only be announced once");
+        calibrated.setBond(0);
+        CompanionRecord restored = CompanionRecord.load(calibrated.save());
+        assertTrue(restored.hasUnlockedPocketWatch(100), "The earned unlock survives reload and a threshold change");
+        assertTrue(restored.claimCommandWatchGrant(), "Calibration alone never consumes the contract grant");
+    }
+
+    @Test
+    void legacyCalibrationGiftMigratesAsBothExistingGrantAndPermanentUnlock() {
+        CompoundTag legacy = new CompoundTag();
+        legacy.putBoolean("TeleportWatchGranted", true);
+        CompanionRecord migrated = CompanionRecord.load(legacy);
+        assertTrue(migrated.hasUnlockedPocketWatch(15));
+        assertFalse(migrated.claimCommandWatchGrant());
+        CompoundTag upgradedSave = migrated.save();
+        assertFalse(upgradedSave.contains("TeleportWatchGranted"));
+        CompanionRecord restored = CompanionRecord.load(upgradedSave);
+        assertTrue(restored.hasUnlockedPocketWatch(100));
+        assertFalse(restored.claimCommandWatchGrant(), "A previously granted but lost watch is not re-gifted");
+    }
+
+    @Test
+    void watchCommandAndStatePacketsRoundTrip() {
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            for (var command : CompanionNetwork.WatchCommand.values()) {
+                for (var hand : InteractionHand.values()) {
+                    var packet = new CompanionNetwork.WatchCommandPacket(command, hand);
+                    CompanionNetwork.WatchCommandPacket.encode(packet, buf);
+                    assertEquals(packet, CompanionNetwork.WatchCommandPacket.decode(buf));
+                    assertEquals(0, buf.readableBytes());
+                    buf.clear();
+                }
+            }
+            for (var state : List.of(
+                    new CompanionNetwork.SyncWatchStatePacket(true, false, true, false, CompanionTasks.GUARD_ID),
+                    new CompanionNetwork.SyncWatchStatePacket(false, true, false, true, CompanionTasks.STAY_ID))) {
+                CompanionNetwork.SyncWatchStatePacket.encode(state, buf);
+                assertEquals(state, CompanionNetwork.SyncWatchStatePacket.decode(buf));
+                assertEquals(0, buf.readableBytes());
+                buf.clear();
+            }
+        } finally {
+            buf.release();
+        }
     }
 
     @Test

@@ -2,11 +2,10 @@ package dev.twilightwonderland.companion;
 
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.client.companion.ClientCompanionState;
-import dev.twilightwonderland.item.RabbitPocketWatchItem;
-import dev.twilightwonderland.item.WonderlandItems;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
@@ -21,7 +20,7 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 public final class CompanionNetwork {
-    private static final String VERSION = "3";
+    private static final String VERSION = "4";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(TwilightWonderland.MOD_ID, "companion"),
             () -> VERSION, VERSION::equals, VERSION::equals);
@@ -37,28 +36,26 @@ public final class CompanionNetwork {
         CALIBRATE
     }
 
+    public enum WatchCommand {
+        TOGGLE_MANIFEST, FOLLOW, GUARD, GUIDE, STAY, FOCUS, REGROUP
+    }
+
     public static void register() {
         int id = 0;
-        CHANNEL.registerMessage(id++, WatchKeyPacket.class, WatchKeyPacket::encode, WatchKeyPacket::decode,
-                WatchKeyPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(id++, WatchCommandPacket.class, WatchCommandPacket::encode, WatchCommandPacket::decode,
+                WatchCommandPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
         CHANNEL.registerMessage(id++, CompanionActionPacket.class, CompanionActionPacket::encode, CompanionActionPacket::decode,
                 CompanionActionPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
         CHANNEL.registerMessage(id++, SwitchTabPacket.class, SwitchTabPacket::encode, SwitchTabPacket::decode,
                 SwitchTabPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
         CHANNEL.registerMessage(id++, TeleportCompanionPacket.class, TeleportCompanionPacket::encode, TeleportCompanionPacket::decode,
                 TeleportCompanionPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
-        CHANNEL.registerMessage(id++, SyncUnlockPacket.class, SyncUnlockPacket::encode, SyncUnlockPacket::decode,
-                SyncUnlockPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
-        CHANNEL.registerMessage(id++, OrderKeyPacket.class, OrderKeyPacket::encode, OrderKeyPacket::decode,
-                OrderKeyPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(id, SyncWatchStatePacket.class, SyncWatchStatePacket::encode, SyncWatchStatePacket::decode,
+                SyncWatchStatePacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 
-    public static void sendWatchKey(boolean cycleTask) {
-        CHANNEL.sendToServer(new WatchKeyPacket(cycleTask));
-    }
-
-    public static void sendOrderKey(boolean regroup) {
-        CHANNEL.sendToServer(new OrderKeyPacket(regroup));
+    public static void sendWatchCommand(WatchCommand command, InteractionHand hand) {
+        CHANNEL.sendToServer(new WatchCommandPacket(command, hand));
     }
 
     public static void sendAction(int entityId, Action action, int value) {
@@ -73,55 +70,25 @@ public final class CompanionNetwork {
         CHANNEL.sendToServer(new TeleportCompanionPacket(target.x, target.y, target.z));
     }
 
-    public static void syncPocketWatchUnlock(ServerPlayer player, boolean unlocked) {
-        if (player != null && player.connection != null) {
-            CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new SyncUnlockPacket(unlocked));
-        }
+    static void syncWatchState(ServerPlayer player, SyncWatchStatePacket state) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), state);
     }
 
-    public record WatchKeyPacket(boolean cycleTask) {
-        static void encode(WatchKeyPacket msg, FriendlyByteBuf buf) {
-            buf.writeBoolean(msg.cycleTask);
+    record WatchCommandPacket(WatchCommand command, InteractionHand hand) {
+        static void encode(WatchCommandPacket msg, FriendlyByteBuf buf) {
+            buf.writeEnum(msg.command);
+            buf.writeEnum(msg.hand);
         }
 
-        static WatchKeyPacket decode(FriendlyByteBuf buf) {
-            return new WatchKeyPacket(buf.readBoolean());
+        static WatchCommandPacket decode(FriendlyByteBuf buf) {
+            return new WatchCommandPacket(buf.readEnum(WatchCommand.class), buf.readEnum(InteractionHand.class));
         }
 
-        static void handle(WatchKeyPacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
+        static void handle(WatchCommandPacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
             NetworkEvent.Context ctx = ctxSupplier.get();
             ctx.enqueueWork(() -> {
                 ServerPlayer player = ctx.getSender();
-                if (player == null) return;
-                if (!SevenCursesWatch.isEquipped(player)) return;
-                if (msg.cycleTask) {
-                    CompanionVessel.cycleTask(player, null);
-                } else {
-                    if (CompanionVessel.active(player) != null) {
-                        CompanionVessel.recall(player, false);
-                    } else {
-                        CompanionVessel.manifest(player, null);
-                    }
-                }
-            });
-            ctx.setPacketHandled(true);
-        }
-    }
-
-    private record OrderKeyPacket(boolean regroup) {
-        static void encode(OrderKeyPacket msg, FriendlyByteBuf buf) {
-            buf.writeBoolean(msg.regroup);
-        }
-
-        static OrderKeyPacket decode(FriendlyByteBuf buf) {
-            return new OrderKeyPacket(buf.readBoolean());
-        }
-
-        static void handle(OrderKeyPacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
-            NetworkEvent.Context ctx = ctxSupplier.get();
-            ctx.enqueueWork(() -> {
-                ServerPlayer player = ctx.getSender();
-                if (player != null) CompanionOrders.issue(player, msg.regroup);
+                if (player != null) CompanionVessel.handleWatchCommand(player, msg.command, msg.hand);
             });
             ctx.setPacketHandled(true);
         }
@@ -208,34 +175,36 @@ public final class CompanionNetwork {
             NetworkEvent.Context ctx = ctxSupplier.get();
             ctx.enqueueWork(() -> {
                 ServerPlayer player = ctx.getSender();
-                if (player == null) return;
-                boolean holdingWatch = player.getMainHandItem().is(WonderlandItems.RABBIT_POCKET_WATCH.get())
-                        || player.getOffhandItem().is(WonderlandItems.RABBIT_POCKET_WATCH.get());
-                if (!holdingWatch) return;
-                if (player.getCooldowns().isOnCooldown(WonderlandItems.RABBIT_POCKET_WATCH.get())) return;
-                if (CompanionVessel.teleportWithWatch(player, new Vec3(msg.x, msg.y, msg.z))) {
-                    player.getCooldowns().addCooldown(
-                            WonderlandItems.RABBIT_POCKET_WATCH.get(),
-                            RabbitPocketWatchItem.COOLDOWN_TICKS);
-                }
+                if (player != null) CompanionVessel.teleportWithWatch(player, new Vec3(msg.x, msg.y, msg.z));
             });
             ctx.setPacketHandled(true);
         }
     }
 
-    public record SyncUnlockPacket(boolean unlocked) {
-        static void encode(SyncUnlockPacket msg, FriendlyByteBuf buf) {
+    record SyncWatchStatePacket(boolean equipped, boolean unlocked, boolean manifested, boolean rewinding,
+                                ResourceLocation taskId) {
+        boolean canCraft() {
+            return equipped || unlocked;
+        }
+
+        static void encode(SyncWatchStatePacket msg, FriendlyByteBuf buf) {
+            buf.writeBoolean(msg.equipped);
             buf.writeBoolean(msg.unlocked);
+            buf.writeBoolean(msg.manifested);
+            buf.writeBoolean(msg.rewinding);
+            buf.writeResourceLocation(msg.taskId);
         }
 
-        static SyncUnlockPacket decode(FriendlyByteBuf buf) {
-            return new SyncUnlockPacket(buf.readBoolean());
+        static SyncWatchStatePacket decode(FriendlyByteBuf buf) {
+            return new SyncWatchStatePacket(buf.readBoolean(), buf.readBoolean(), buf.readBoolean(),
+                    buf.readBoolean(), buf.readResourceLocation());
         }
 
-        static void handle(SyncUnlockPacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
+        static void handle(SyncWatchStatePacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
             NetworkEvent.Context ctx = ctxSupplier.get();
             ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
-                    () -> () -> ClientCompanionState.setPocketWatchUnlocked(msg.unlocked)));
+                    () -> () -> ClientCompanionState.setWatchState(msg.equipped, msg.unlocked, msg.manifested,
+                            msg.rewinding, msg.taskId)));
             ctx.setPacketHandled(true);
         }
     }

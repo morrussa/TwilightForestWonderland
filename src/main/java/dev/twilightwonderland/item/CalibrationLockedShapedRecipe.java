@@ -27,11 +27,7 @@ import net.minecraftforge.fml.DistExecutor;
 
 import javax.annotation.Nullable;
 
-/**
- * Shaped recipe locked behind White Rabbit Calibration unlock:
- * uncraftable by default; once the player meets the calibration requirement (and receives the gift),
- * this recipe permanently unlocks for them even if they lose the Pocket Watch.
- */
+/** The command watch can be replaced with materials while the contract is equipped or after landing unlock. */
 public final class CalibrationLockedShapedRecipe extends ShapedRecipe {
     public CalibrationLockedShapedRecipe(
             ResourceLocation id,
@@ -54,15 +50,22 @@ public final class CalibrationLockedShapedRecipe extends ShapedRecipe {
     }
 
     public static boolean canCraftForContainer(CraftingContainer container, Level level) {
-        Player player = resolvePlayer(container);
         if (level.isClientSide) {
-            Boolean unlocked = DistExecutor.unsafeCallWhenOn(Dist.CLIENT, () -> ClientCompanionState::isPocketWatchUnlocked);
-            return Boolean.TRUE.equals(unlocked);
+            Boolean canCraft = DistExecutor.unsafeCallWhenOn(Dist.CLIENT, () -> ClientCompanionState::canCraftPocketWatch);
+            return Boolean.TRUE.equals(canCraft);
         }
-        if (player instanceof ServerPlayer serverPlayer) {
-            return CompanionVessel.hasUnlockedPocketWatch(serverPlayer);
+        return resolvePlayer(container) instanceof ServerPlayer serverPlayer && CompanionVessel.canCraftPocketWatch(serverPlayer);
+    }
+
+    /** The cached output must also follow eligibility changes when a crafting grid is already open. */
+    public static void refreshCraftingResult(ServerPlayer player) {
+        if (player.connection == null) return;
+        AbstractContainerMenu menu = player.containerMenu;
+        if (menu instanceof CraftingMenu craftingMenu) {
+            craftingMenu.slotsChanged(craftingMenu.getSlot(1).container); // First input slot, after the result.
+        } else if (menu instanceof InventoryMenu inventoryMenu) {
+            inventoryMenu.slotsChanged(inventoryMenu.getCraftSlots());
         }
-        return false;
     }
 
     @Nullable

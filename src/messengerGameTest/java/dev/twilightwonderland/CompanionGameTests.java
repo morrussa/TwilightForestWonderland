@@ -2,11 +2,13 @@ package dev.twilightwonderland;
 
 import com.mojang.authlib.GameProfile;
 import dev.twilightwonderland.companion.*;
+import dev.twilightwonderland.companion.CompanionNetwork.WatchCommand;
 import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.isolation.ForkLevel;
 import dev.twilightwonderland.isolation.IsolationArea;
 import dev.twilightwonderland.isolation.IsolationService;
 import dev.twilightwonderland.item.RabbitCharmItem;
+import dev.twilightwonderland.item.RabbitPocketWatchItem;
 import dev.twilightwonderland.item.WonderlandItems;
 import dev.twilightwonderland.narrative.WonderlandArchiveBooks;
 import dev.twilightwonderland.scale.PlayerScaleState;
@@ -35,8 +37,12 @@ import net.minecraft.world.entity.animal.Wolf;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.inventory.ContainerLevelAccess;
+import net.minecraft.world.inventory.CraftingContainer;
+import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.EntityHitResult;
@@ -117,10 +123,71 @@ public final class CompanionGameTests {
     }
 
     @GameTest(template = "empty", timeoutTicks = 100)
+    public static void watchWheelChecksHandAndContractAndRecallsPendingManifest(GameTestHelper helper) {
+        BlockPos center = preparePlatform(helper);
+        ServerLevel level = helper.getLevel();
+        CompanionTestPlayer owner = createPlayer(level, center);
+        owner.setGameMode(GameType.SURVIVAL);
+        owner.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(WonderlandItems.RABBIT_POCKET_WATCH.get()));
+        ItemStack charm = new ItemStack(WonderlandItems.RABBIT_CHARM.get());
+        owner.setItemInHand(InteractionHand.MAIN_HAND, charm);
+        CompanionRecord rec = CompanionVessel.record(owner);
+
+        CompanionVessel.handleWatchCommand(owner, WatchCommand.GUARD, InteractionHand.OFF_HAND);
+        CompanionVessel.handleWatchCommand(owner, WatchCommand.TOGGLE_MANIFEST, InteractionHand.OFF_HAND);
+        helper.assertTrue(!rec.manifested() && rec.taskId().equals(CompanionTasks.IDLE_ID),
+                "Holding the watch and an unequipped charm is not enough to issue commands");
+        helper.assertTrue(SevenCursesWatch.tryForceEquip(owner, charm), "The command wheel requires an equipped contract");
+        helper.assertTrue(owner.getInventory().countItem(WonderlandItems.RABBIT_POCKET_WATCH.get()) == 1,
+                "Binding with an existing watch does not duplicate it");
+        CompanionVessel.handleWatchCommand(owner, WatchCommand.STAY, InteractionHand.MAIN_HAND);
+        helper.assertTrue(rec.taskId().equals(CompanionTasks.IDLE_ID), "The packet's named hand must actually hold the watch");
+
+        owner.setGameMode(GameType.SPECTATOR);
+        CompanionVessel.handleWatchCommand(owner, WatchCommand.GUARD, InteractionHand.OFF_HAND);
+        helper.assertTrue(rec.taskId().equals(CompanionTasks.IDLE_ID), "Spectators cannot issue orders");
+        owner.setGameMode(GameType.SURVIVAL);
+        owner.setHealth(0.0F);
+        CompanionVessel.handleWatchCommand(owner, WatchCommand.GUARD, InteractionHand.OFF_HAND);
+        helper.assertTrue(rec.taskId().equals(CompanionTasks.IDLE_ID), "Dead players cannot issue orders");
+        owner.setHealth(owner.getMaxHealth());
+
+        CompanionVessel.handleWatchCommand(owner, WatchCommand.GUARD, InteractionHand.OFF_HAND);
+        helper.assertTrue(rec.taskId().equals(CompanionTasks.GUARD_ID), "Guard can be selected below the landing threshold");
+        CompanionVessel.handleWatchCommand(owner, WatchCommand.GUIDE, InteractionHand.OFF_HAND);
+        helper.assertTrue(rec.taskId().equals(CompanionTasks.GUIDE_ID), "Guide is selected directly even when recalled");
+        rec.setManifested(true);
+        CompanionVessel.commitChanges(owner);
+        CompanionVessel.handleWatchCommand(owner, WatchCommand.TOGGLE_MANIFEST, InteractionHand.OFF_HAND);
+        helper.assertTrue(!rec.manifested() && CompanionVessel.active(owner) == null,
+                "Toggle clears a pending persisted manifestation instead of spawning the rabbit");
+
+        CompanionVessel.handleWatchCommand(owner, WatchCommand.TOGGLE_MANIFEST, InteractionHand.OFF_HAND);
+        WonderlandCompanion rabbit = CompanionVessel.active(owner);
+        helper.assertTrue(rec.manifested() && rabbit != null && rabbit.currentTask() == CompanionTasks.GUIDE,
+                "Toggle manifests with the stored task without requiring landing unlock");
+        CompanionVessel.handleWatchCommand(owner, WatchCommand.STAY, InteractionHand.OFF_HAND);
+        helper.assertTrue(rabbit.seated(), "Stay seats a manifested rabbit");
+        CompanionVessel.handleWatchCommand(owner, WatchCommand.FOLLOW, InteractionHand.OFF_HAND);
+        helper.assertTrue(!rabbit.seated() && rabbit.currentTask() == CompanionTasks.IDLE, "Follow selects the existing idle task");
+        rec.setManifested(false);
+        CompanionVessel.handleWatchCommand(owner, WatchCommand.TOGGLE_MANIFEST, InteractionHand.OFF_HAND);
+        helper.assertTrue(!rec.manifested() && CompanionVessel.active(owner) == null && rabbit.isRemoved(),
+                "Toggle still recalls an existing rabbit if the persisted intent is out of step");
+
+        MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(owner));
+        clearPlatform(level, center);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
     public static void aimedOrdersOverrideAutomaticTargetAndRegroupClearsThePost(GameTestHelper helper) {
         BlockPos center = preparePlatform(helper);
         ServerLevel level = helper.getLevel();
         CompanionTestPlayer owner = createPlayer(level, center);
+        helper.assertTrue(SevenCursesWatch.tryForceEquip(owner, new ItemStack(WonderlandItems.RABBIT_CHARM.get())),
+                "The watch order requires an equipped contract");
+        owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(WonderlandItems.RABBIT_POCKET_WATCH.get()));
         WonderlandCompanion rabbit = CompanionVessel.manifest(owner, Vec3.atBottomCenterOf(center.offset(-3, 0, 0)));
         helper.assertTrue(rabbit != null, "White Rabbit must manifest");
         CompanionVessel.setTask(owner, CompanionTasks.GUARD, null);
@@ -136,16 +203,16 @@ public final class CompanionGameTests {
         helper.assertTrue(rabbit.getTarget() == attacker, "Guard must cover the immediate attacker");
         BlockPos wall = center.offset(0, 1, 2);
         level.setBlockAndUpdate(wall, Blocks.STONE.defaultBlockState());
-        CompanionOrders.issue(owner, false);
-        helper.assertTrue(rabbit.getTarget() == attacker, "The focus key may not select enemies through a wall");
+        CompanionVessel.handleWatchCommand(owner, WatchCommand.FOCUS, InteractionHand.MAIN_HAND);
+        helper.assertTrue(rabbit.getTarget() == attacker, "Focus may not select enemies through a wall");
         level.setBlockAndUpdate(wall, Blocks.AIR.defaultBlockState());
-        CompanionOrders.issue(owner, false);
+        CompanionVessel.handleWatchCommand(owner, WatchCommand.FOCUS, InteractionHand.MAIN_HAND);
         rabbit.tickCount += 6;
         CompanionTasks.GUARD.tick(rabbit, owner);
         helper.assertTrue(rabbit.getTarget() == aimed, "Focus must beat automatic threat scoring");
 
         rabbit.setTacticalAnchor(rabbit.position(), 400);
-        CompanionOrders.issue(owner, true);
+        CompanionVessel.handleWatchCommand(owner, WatchCommand.REGROUP, InteractionHand.MAIN_HAND);
         helper.assertTrue(rabbit.getTarget() == null && rabbit.activeAnchorPos() == null,
                 "Regroup must cancel both focus and the watch anchor");
         rabbit.tickCount += 8;
@@ -615,9 +682,27 @@ public final class CompanionGameTests {
         CompanionTestPlayer owner = createPlayer(level, center);
         owner.setGameMode(GameType.SURVIVAL);
 
-        // 1. Equip watch & manifest companion
+        var watch = WonderlandItems.RABBIT_POCKET_WATCH.get();
+        var recipe = (CraftingRecipe) level.getRecipeManager().byKey(
+                new ResourceLocation(TwilightWonderland.MOD_ID, "rabbit_pocket_watch")).orElseThrow();
+        var craftingMenu = new CraftingMenu(1, owner.getInventory(), ContainerLevelAccess.create(level, center));
+        owner.containerMenu = craftingMenu;
+        var craftGrid = (CraftingContainer) craftingMenu.getSlot(1).container;
+        craftGrid.setItem(1, new ItemStack(Items.GOLD_INGOT));
+        craftGrid.setItem(3, new ItemStack(Items.AMETHYST_SHARD));
+        craftGrid.setItem(4, new ItemStack(Items.CLOCK));
+        craftGrid.setItem(5, new ItemStack(Items.AMETHYST_SHARD));
+        craftGrid.setItem(7, new ItemStack(Items.GOLD_INGOT));
+
         ItemStack charm = new ItemStack(WonderlandItems.RABBIT_CHARM.get());
+        owner.setItemInHand(InteractionHand.MAIN_HAND, charm);
+        helper.assertTrue(!recipe.matches(craftGrid, level) && craftingMenu.getSlot(0).getItem().isEmpty(),
+                "Holding an unequipped contract must not unlock crafting");
         helper.assertTrue(SevenCursesWatch.tryForceEquip(owner, charm), "Watch equips cleanly");
+        helper.assertTrue(owner.getInventory().countItem(watch) == 1, "Signing grants exactly one command watch");
+        helper.assertTrue(!CompanionVessel.hasUnlockedPocketWatch(owner), "Signing does not unlock precision landing");
+        helper.assertTrue(recipe.matches(craftGrid, level) && craftingMenu.getSlot(0).getItem().is(watch),
+                "An equipped contract unlocks replacement crafting and refreshes an already open grid");
         WonderlandCompanion companion = CompanionVessel.manifest(owner, Vec3.atBottomCenterOf(center.above()));
         helper.assertTrue(companion != null, "Companion manifests cleanly");
 
@@ -653,48 +738,102 @@ public final class CompanionGameTests {
         helper.assertTrue(reloaded.combatStyle() == CompanionCombatStyle.RANGED,
                 "Combat style persists across recall");
 
-        // 4. Verify Pocket Watch recipe is locked by default, gifted at threshold, and craftable even after losing it
-        var recipeOpt = level.getRecipeManager().byKey(
-                new net.minecraft.resources.ResourceLocation(TwilightWonderland.MOD_ID, "rabbit_pocket_watch"));
-        helper.assertTrue(recipeOpt.isPresent(), "Pocket Watch recipe must be registered");
-        var craftingMenu = new net.minecraft.world.inventory.CraftingMenu(1, owner.getInventory());
-        var craftGrid = new net.minecraft.world.inventory.TransientCraftingContainer(craftingMenu, 3, 3);
-        craftGrid.setItem(1, new ItemStack(Items.GOLD_INGOT));
-        craftGrid.setItem(3, new ItemStack(Items.AMETHYST_SHARD));
-        craftGrid.setItem(4, new ItemStack(Items.CLOCK));
-        craftGrid.setItem(5, new ItemStack(Items.AMETHYST_SHARD));
-        craftGrid.setItem(7, new ItemStack(Items.GOLD_INGOT));
-
-        var recipe = (net.minecraft.world.item.crafting.CraftingRecipe) recipeOpt.get();
-        helper.assertTrue(!recipe.matches(craftGrid, level), "Pocket Watch must NOT be craftable before calibration");
-
-        CompanionRecord rec = CompanionVessel.record(owner);
-        rec.addBond(15);
-        helper.assertTrue(CompanionVessel.checkAndGrantPocketWatch(owner, reloaded),
-                "Reaching calibration threshold must grant the Pocket Watch");
-        boolean hasWatchInInv = owner.getInventory().contains(new ItemStack(WonderlandItems.RABBIT_POCKET_WATCH.get()));
-        helper.assertTrue(hasWatchInInv, "Gifted Pocket Watch must appear in player inventory");
-        // Even after losing the watch, crafting stays unlocked
-        owner.getInventory().clearContent();
-        helper.assertTrue(recipe.matches(craftGrid, level), "Pocket Watch must be craftable once unlocked even if lost");
-
-        // 5. Verify Pocket Watch teleport moves the White Rabbit cleanly and sets tactical anchor
+        // Verify calibration opens landing, but crossing it through mark reversal never grants a second watch.
         BlockPos feet = center.offset(2, 0, 1);
         Vec3 safeTarget = CompanionVessel.findSafeSpotNearTarget(level, Vec3.atBottomCenterOf(feet.above())).orElseThrow();
         helper.assertTrue(safeTarget.equals(Vec3.atBottomCenterOf(feet)), "Preview must snap to the available landing");
-        level.setBlockAndUpdate(feet.below(), Blocks.MAGMA_BLOCK.defaultBlockState());
+        owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(watch));
         Vec3 oldPosition = reloaded.position();
+        helper.assertTrue(!CompanionVessel.teleportWithWatch(owner, safeTarget), "The starter watch cannot teleport before calibration");
+        owner.setGameMode(GameType.CREATIVE);
+        helper.assertTrue(!CompanionVessel.teleportWithWatch(owner, safeTarget) && reloaded.position().equals(oldPosition),
+                "Creative and an already manifested rabbit do not bypass calibration");
+        owner.setGameMode(GameType.SURVIVAL);
+        owner.getInventory().clearContent();
+        helper.assertTrue(recipe.matches(craftGrid, level), "An equipped contract allows replacing a lost command watch");
+
+        CompanionRecord rec = CompanionVessel.record(owner);
+        rec.setBond(WonderlandConfig.COMPANION_TELEPORT_WATCH_BOND.get() - 6);
+        SevenCursesWatch.announceReversals(owner, SevenCursesWatch.Stage.LICH.bit());
+        helper.assertTrue(CompanionVessel.hasUnlockedPocketWatch(owner), "The calibration threshold unlocks landing");
+        helper.assertTrue(owner.getInventory().countItem(watch) == 0, "A mark reversal must not grant a watch");
+        rec.setBond(0);
+        CompanionVessel.commitChanges(owner);
+        helper.assertTrue(CompanionVessel.hasUnlockedPocketWatch(owner), "The landing unlock survives a calibration decrease");
+        helper.assertTrue(!CompanionVessel.teleportWithWatch(owner, safeTarget), "Teleport still requires a held watch");
+        owner.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(watch));
+
+        helper.assertTrue(!CompanionVessel.teleportWithWatch(owner, new Vec3(Double.NaN, safeTarget.y, safeTarget.z))
+                        && !CompanionVessel.teleportWithWatch(owner, new Vec3(safeTarget.x, Double.POSITIVE_INFINITY, safeTarget.z)),
+                "Non-finite destinations are rejected");
+        helper.assertTrue(!CompanionVessel.teleportWithWatch(owner, safeTarget.add(40, 0, 0)), "An out-of-range landing fails");
+        level.setBlockAndUpdate(feet.below(), Blocks.MAGMA_BLOCK.defaultBlockState());
         helper.assertTrue(!CompanionVessel.teleportWithWatch(owner, safeTarget) && reloaded.position().equals(oldPosition),
                 "An unsafe landing must fail without moving the rabbit");
         level.setBlockAndUpdate(feet.below(), Blocks.STONE.defaultBlockState());
+        helper.assertTrue(!owner.getCooldowns().isOnCooldown(watch), "Failed requests must not start the cooldown");
         helper.assertTrue(CompanionVessel.teleportWithWatch(owner, safeTarget),
-                "Pocket Watch teleport must succeed on valid ground");
+                "Pocket Watch teleport must succeed on valid ground with an offhand watch");
         helper.assertTrue(reloaded.position().equals(safeTarget), "White Rabbit must land at the exact preview coordinate");
         helper.assertTrue(reloaded.activeAnchorPos() != null,
                 "Pocket Watch teleport must anchor White Rabbit tactically at destination");
+        Vec3 secondTarget = Vec3.atBottomCenterOf(center.offset(2, 0, -1));
+        helper.assertTrue(!CompanionVessel.teleportWithWatch(owner, secondTarget) && reloaded.position().equals(safeTarget),
+                "A second landing must wait for the cooldown");
+        for (int i = 0; i < RabbitPocketWatchItem.COOLDOWN_TICKS; i++) owner.getCooldowns().tick();
+        helper.assertTrue(CompanionVessel.teleportWithWatch(owner, secondTarget), "A valid landing works again after cooldown");
 
+        owner.containerMenu = owner.inventoryMenu;
         CompanionVessel.recall(owner, true);
+        MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(owner));
         clearPlatform(level, center);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void oldContractReceivesOneWatchOnLoginAndGrantSurvivesReload(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        CompanionTestPlayer oldOwner = createPlayer(level, helper.absolutePos(new BlockPos(4, 3, 4)));
+        var curios = top.theillusivec4.curios.api.CuriosApi.getCuriosInventory(oldOwner).resolve().orElseThrow();
+        if (curios.getCurios().isEmpty()) curios.reset();
+        curios.getStacksHandler(SevenCursesWatch.SLOT_CHARM).orElseThrow().getStacks()
+                .setStackInSlot(0, new ItemStack(WonderlandItems.RABBIT_CHARM.get()));
+        var watch = WonderlandItems.RABBIT_POCKET_WATCH.get();
+        helper.assertTrue(SevenCursesWatch.isEquipped(oldOwner) && oldOwner.getInventory().countItem(watch) == 0,
+                "The old save starts with an actual contract and no watch");
+        CompanionVessel.record(oldOwner);
+        CompoundTag oldSave = oldOwner.saveWithoutId(new CompoundTag());
+        CompoundTag oldRecord = oldSave.getCompound("ForgeData").getCompound(TwilightWonderland.MOD_ID)
+                .getCompound(CompanionVessel.VESSEL_TAG);
+        oldRecord.remove("CommandWatchGranted");
+        oldRecord.remove("TeleportWatchUnlocked");
+        oldRecord.putBoolean("TeleportWatchGranted", false);
+        CompanionVessel.logout(new PlayerEvent.PlayerLoggedOutEvent(oldOwner));
+
+        CompanionTestPlayer migrated = new CompanionTestPlayer(level, oldOwner.getGameProfile());
+        migrated.load(oldSave);
+        CompanionVessel.login(new PlayerEvent.PlayerLoggedInEvent(migrated));
+        helper.assertTrue(migrated.getInventory().countItem(watch) == 1
+                        && !CompanionVessel.hasUnlockedPocketWatch(migrated),
+                "Login migrates an old contract once without unlocking landing");
+        CompanionRecord rec = CompanionVessel.record(migrated);
+        rec.setBond(WonderlandConfig.COMPANION_TELEPORT_WATCH_BOND.get());
+        CompanionVessel.commitChanges(migrated);
+        rec.setBond(0);
+        migrated.getInventory().clearContent();
+        CompanionVessel.logout(new PlayerEvent.PlayerLoggedOutEvent(migrated));
+
+        CompanionTestPlayer rejoined = new CompanionTestPlayer(level, oldOwner.getGameProfile());
+        rejoined.load(migrated.saveWithoutId(new CompoundTag()));
+        CompanionVessel.login(new PlayerEvent.PlayerLoggedInEvent(rejoined));
+        helper.assertTrue(SevenCursesWatch.isEquipped(rejoined) && rejoined.getInventory().countItem(watch) == 0,
+                "Repeated login after losing the watch cannot issue another gift");
+        helper.assertTrue(CompanionVessel.hasUnlockedPocketWatch(rejoined), "The durable landing unlock survived reload");
+        top.theillusivec4.curios.api.CuriosApi.getCuriosInventory(rejoined).resolve().orElseThrow()
+                .getStacksHandler(SevenCursesWatch.SLOT_CHARM).orElseThrow().getStacks().setStackInSlot(0, ItemStack.EMPTY);
+        helper.assertTrue(!SevenCursesWatch.isEquipped(rejoined) && CompanionVessel.canCraftPocketWatch(rejoined),
+                "The earned landing unlock independently preserves replacement crafting");
+        CompanionVessel.logout(new PlayerEvent.PlayerLoggedOutEvent(rejoined));
         helper.succeed();
     }
 

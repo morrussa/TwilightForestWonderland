@@ -291,6 +291,7 @@ public final class SevenCursesWatch {
             }
 
             sourceStack.shrink(1);
+            CompanionVessel.onContractEquipmentChanged(player);
             player.playNotifySound(SoundEvents.CHAIN_PLACE, SoundSource.PLAYERS, 0.85F, 0.75F);
             player.playNotifySound(SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.7F, 0.65F);
             player.sendSystemMessage(Component.translatable("message.twilight_wonderland.watch_bound_forever")
@@ -994,7 +995,6 @@ public final class SevenCursesWatch {
         if (highestTier > 0) {
             CompanionSync.announceCalibrationRankUp(player, active, highestTier);
         }
-        CompanionVessel.checkAndGrantPocketWatch(player, active);
         CompanionSync.tryDeliverLateCalibrationHint(player);
     }
 

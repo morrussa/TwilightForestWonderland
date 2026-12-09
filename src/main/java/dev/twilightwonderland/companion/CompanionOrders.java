@@ -23,7 +23,7 @@ public final class CompanionOrders {
         WonderlandCompanion rabbit = CompanionVessel.active(player);
         if (rabbit == null || rabbit.level() != player.level()) {
             if (SevenCursesWatch.isEquipped(player)) {
-                feedback(player, "absent", ChatFormatting.GRAY, Component.keybind("key.twilight_wonderland.watch_action"));
+                feedback(player, "absent", ChatFormatting.GRAY, Component.keybind("key.use"));
             }
             return;
         }

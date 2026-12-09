@@ -1,6 +1,5 @@
 package dev.twilightwonderland.client.companion;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.twilightwonderland.TwilightWonderland;
@@ -8,7 +7,6 @@ import dev.twilightwonderland.companion.CompanionNetwork;
 import dev.twilightwonderland.companion.CompanionVessel;
 import dev.twilightwonderland.companion.WonderlandCompanion;
 import dev.twilightwonderland.item.RabbitPocketWatchItem;
-import dev.twilightwonderland.item.WonderlandItems;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -19,83 +17,75 @@ import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
-import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
 import java.util.List;
 
-/**
- * Client-side hold-and-drag tactical teleport controller & 3D world-space clockwork reticle
- * for White Rabbit's Pocket Watch. Pure RenderType.lines() for 100% Iris/Oculus/Embeddium compatibility.
- */
+/** Holds the tactical landing preview selected from the command wheel. */
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID, value = Dist.CLIENT)
 public final class PocketWatchDragHandler {
     private static boolean dragging;
-    private static boolean cancelled;
     private static double maxProjectionRange = 26.0;
     @Nullable
     private static Vec3 targetPos;
     private static boolean targetValid;
 
-    public static void beginDrag(Player player) {
+    static void beginDrag(LocalPlayer player) {
         dragging = true;
-        cancelled = false;
         maxProjectionRange = 26.0;
-        if (player instanceof LocalPlayer local) {
-            updateTarget(local);
-        }
+        updateTarget(player);
     }
 
-    public static void finishDrag(Player player) {
-        if (isDragging() && targetPos != null) {
-            if (targetValid) {
-                CompanionNetwork.sendTeleport(targetPos);
-            } else {
-                player.displayClientMessage(Component.translatable("message.twilight_wonderland.companion_no_space")
-                        .withStyle(ChatFormatting.RED), true);
-            }
+    static void finishDrag(LocalPlayer player) {
+        if (!dragging) return;
+        updateTarget(player);
+        if (targetValid && targetPos != null) {
+            CompanionNetwork.sendTeleport(targetPos);
+        } else {
+            player.displayClientMessage(Component.translatable("message.twilight_wonderland.companion_no_space")
+                    .withStyle(ChatFormatting.RED), true);
         }
         reset();
     }
 
-    public static void reset() {
+    static void reset() {
         dragging = false;
-        cancelled = false;
         targetPos = null;
         targetValid = false;
     }
 
-    public static boolean isDragging() {
-        return dragging && !cancelled;
+    static boolean isDragging() {
+        return dragging;
+    }
+
+    static void changeRange(double scroll) {
+        maxProjectionRange = Mth.clamp(maxProjectionRange + Math.signum(scroll) * 2.5, 4.0, RabbitPocketWatchItem.MAX_RANGE);
+    }
+
+    static void cancel(LocalPlayer player) {
+        reset();
+        player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.5F, 0.75F);
+        player.displayClientMessage(Component.translatable("hud.twilight_wonderland.pocket_watch.cancelled")
+                .withStyle(ChatFormatting.GRAY), true);
     }
 
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
-        if (!dragging) return;
-
-        Minecraft mc = Minecraft.getInstance();
-        LocalPlayer player = mc.player;
-        if (player == null || mc.level == null || !player.isUsingItem()
-                || !player.getUseItem().is(WonderlandItems.RABBIT_POCKET_WATCH.get())) {
-            reset();
-            return;
-        }
-        if (cancelled) return;
+        if (event.phase != TickEvent.Phase.END || !dragging) return;
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player == null) return;
 
         updateTarget(player);
         if (targetPos != null) {
@@ -104,50 +94,11 @@ public final class PocketWatchDragHandler {
                     ? "hud.twilight_wonderland.pocket_watch.aim_valid"
                     : "hud.twilight_wonderland.pocket_watch.aim_invalid";
             player.displayClientMessage(
-                    Component.translatable(key, String.format("%.1f", dist))
+                    Component.translatable(key, String.format(java.util.Locale.ROOT, "%.1f", dist),
+                                    Component.keybind("key.use"), Component.keybind("key.attack"))
                             .withStyle(targetValid ? ChatFormatting.AQUA : ChatFormatting.RED),
                     true);
         }
-    }
-
-    @SubscribeEvent
-    public static void onMouseScroll(InputEvent.MouseScrollingEvent event) {
-        if (!isDragging()) return;
-        double delta = event.getScrollDelta();
-        if (Math.abs(delta) > 0.01) {
-            maxProjectionRange = Mth.clamp(maxProjectionRange + Math.signum(delta) * 2.5, 4.0, RabbitPocketWatchItem.MAX_RANGE);
-            event.setCanceled(true);
-        }
-    }
-
-    @SubscribeEvent
-    public static void onMousePress(InputEvent.MouseButton.Pre event) {
-        if (event.getAction() == GLFW.GLFW_PRESS
-                && cancelWithAttack(InputConstants.Type.MOUSE.getOrCreate(event.getButton()))) {
-            event.setCanceled(true);
-        }
-    }
-
-    @SubscribeEvent
-    public static void onKeyPress(InputEvent.Key event) {
-        if (event.getAction() == GLFW.GLFW_PRESS) {
-            cancelWithAttack(InputConstants.getKey(event.getKey(), event.getScanCode()));
-        }
-    }
-
-    private static boolean cancelWithAttack(InputConstants.Key key) {
-        if (!isDragging()) return false;
-        Minecraft mc = Minecraft.getInstance();
-        LocalPlayer player = mc.player;
-        if (player == null || mc.screen != null || mc.getOverlay() != null
-                || !mc.options.keyAttack.isActiveAndMatches(key)) return false;
-
-        // Vanilla discards attacks during item use. Keep the use active until release so holding Use cannot restart the drag.
-        cancelled = true;
-        player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.5F, 0.75F);
-        player.displayClientMessage(Component.translatable("hud.twilight_wonderland.pocket_watch.cancelled")
-                .withStyle(ChatFormatting.GRAY), true);
-        return true;
     }
 
     private static void updateTarget(LocalPlayer player) {
