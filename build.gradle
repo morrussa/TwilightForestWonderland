@@ -1,11 +1,7 @@
-// Don't see a feature you're wanting to use?
-// See our MDKExamples repository for minimal examples for features like JarInJar
-// https://github.com/MinecraftForge/MDKExamples
 plugins {
     id 'eclipse'
     id 'idea'
     id 'java'
-    id 'maven-publish'
     id 'net.minecraftforge.gradle' version '7.0.41'
     id 'net.minecraftforge.renamer' version '1.1.8' // Required on all versions which use SRG maps at runtime.
 }
@@ -14,7 +10,6 @@ version = mod_version
 group = mod_group_id
 base.archivesName = mod_id
 
-// Mojang ships Java 17 to end users in 1.18+, so your mod should target Java 17.
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
 println "Java: ${providers.systemProperty('java.version').get()}, " +
@@ -25,12 +20,6 @@ minecraft {
     // Declare which mappings to use
     mappings channel: mapping_channel, version: minecraft_version
 
-    // Access Transformer files may now be automatically detected, or explicitly declared.
-    // Setting the below flag will cause ForgeGradle to look for META-INF/accesstransformer.cfg
-    // Alternatively, provide it a file(<path>) or files(<paths>) for explicitly declared files. If you use any
-    // explicitly declared access transformers, all transformers must be also declared in the mods.toml
-    // accessTransformer = true
-
     runs {
         configureEach {
             workingDir.convention layout.projectDirectory.dir('run')
@@ -38,10 +27,6 @@ minecraft {
             // GeckoLib bundles example content (items, entities, blocks and its own creative tab)
             // that it registers only in dev environments. Disable it for every run config.
             systemProperty 'geckolib.disable_examples', 'true'
-
-            //systemProperty 'forge.logging.markers', 'REGISTRIES'
-
-            // Renamer's Mixin support adds the development launch argument.
         }
 
         register('client') {
@@ -98,8 +83,6 @@ repositories {
         url = 'https://maven.theillusivec4.top/'
         content { includeGroup 'top.theillusivec4.curios' }
     }
-    // Needed for JEI
-    // maven { url = 'https://maven.blamejared.com/' }
 }
 
 dependencies {
@@ -109,8 +92,6 @@ dependencies {
     implementation renamer.dependency("software.bernie.geckolib:geckolib-forge-1.20.1:$geckolib_version")
     implementation renamer.dependency("top.theillusivec4.curios:curios-forge:$curios_version") { legacyAccessTransformers.set(false) }
     implementation renamer.dependency("maven.modrinth:pehkui:$pehkui_version")
-    // A 3rd party mod, which needs to be deobfuscated from SRG names to the mappings we're using
-    // implementation renamer.dependency('mezz.jei:jei-1.20.1-forge:15.20.0.129')
     annotationProcessor 'org.spongepowered:mixin:0.8.7:processor'
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.2'
@@ -135,7 +116,6 @@ if (providers.gradleProperty('nagaVisualTest').isPresent() || providers.gradlePr
     }
 }
 
-// This block of code expands all declared replace properties in the specified resource targets.
 // Isolated, opt-in visual scene for SEN items and personal Cheshire particles.
 if (providers.gradleProperty('senVisualTest').isPresent()) {
     sourceSets.main.java.srcDir('src/senVisualTest/java')
@@ -187,7 +167,6 @@ tasks.named('processResources', ProcessResources) {
     }
 }
 
-// Example for how to get properties into the manifest for reading at runtime.
 tasks.named('jar', Jar) {
     manifest {
         attributes([
@@ -200,10 +179,7 @@ tasks.named('jar', Jar) {
         ])
         attributes['MixinConfigs'] = "${mod_id}.mixins.json"
     }
-    // This artifact will not be renamed. While this will not launch in production
-    // the artifact may be helpful for other developers if your mod is used as a library.
-    // By assigning this archive classifier, jar file name will end in '-unobfuscated'
-    // e.g. 'examplemod-1.0-unobfuscated.jar'
+    // Keeps an unobfuscated artifact alongside the renamed release JAR.
     archiveClassifier = 'unobfuscated'
 }
 
@@ -223,7 +199,6 @@ renamer.enableMixinRefmaps {
 renamer.classes(tasks.named('jar', Jar)) {
     // This artifact will be remapped according to the provided mappings file
     // Setting the classifier to '' will attach no extra details to the file name.
-    // e.g. 'examplemod-1.0.jar'
     archiveClassifier = ''
     // Unless set globally like above, You need to point to the mappings you wish to apply, typically this is
     // the Mapped names to SRG for older versions.
@@ -233,22 +208,8 @@ renamer.classes(tasks.named('jar', Jar)) {
 
     // The mixin AP does not include all annotated entries, instead containing some in the augmented mappings.
     // So, if you are using mixins or have dependencies which use them, uncomment the below line to tell renamer
-    // that the generated mappings are available. See the MDKExample for more details.
+    // that the generated mappings are available.
     mappings renamer.mixin.generatedMappings
-}
-
-// Example configuration to allow publishing using the maven-publish plugin
-// We recommend publishing all of your artifacts to publicly accessible maven so that others can easily consume them as dependencies
-publishing {
-    repositories {
-        // Publishing to a local folder makes it easy to see exactly what you would publish to a real server
-        maven { url = layout.projectDirectory.dir('repo').asFile.toURI() }
-    }
-
-    publications.register('mavenJava', MavenPublication) {
-        from components.java // Publish the normal jar
-        artifact renameJar // Publish the renamed jar in addition
-    }
 }
 
 tasks.withType(JavaCompile).configureEach {

@@ -29,22 +29,19 @@ run
 /run-naga-rebuild-test/
 /run-data/
 /logs/
-
-# Files from Forge MDK
-forge*changelog.txt
-forge*installer.jar.log
+/.screenshots/
 
 # Local IDE / tool caches
 .zcode/
 __pycache__/
+*.jar.log
 
-# Upstream reference checkout (keeps its own Git repository)
-/reference/twilightforest/
-
-# Local research material & design markdown docs, not part of public release
+# Local design, asset-authoring and research material, not part of the public release
+/design/
+/tools/
+/models/
+/reference/
 /_bswiki/
 /bswiki/
-/docs/*.md
-/design/**/*.md
-/design/rabbit-messenger/reference/openysm-modern/
+/docs/**/*.md
 test.mp4
