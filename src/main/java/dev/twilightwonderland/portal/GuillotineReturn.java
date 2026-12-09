@@ -1,6 +1,7 @@
 package dev.twilightwonderland.portal;
 
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.WonderlandLevels;
 import dev.twilightwonderland.companion.CompanionVessel;
 import dev.twilightwonderland.guillotine.GuillotineBlockEntity;
 import dev.twilightwonderland.guillotine.GuillotineNetwork;
@@ -32,7 +33,6 @@ import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.server.ServerLifecycleHooks;
-import twilightforest.world.registration.TFGenerationSettings;
 
 import java.lang.ref.WeakReference;
 import java.util.HashMap;
@@ -90,7 +90,7 @@ public final class GuillotineReturn {
 
     public static boolean activate(ServerPlayer player, GuillotineBlockEntity frame) {
         if (isInSequence(player)) return false;
-        if (!player.level().dimension().equals(TFGenerationSettings.DIMENSION_KEY)
+        if (!WonderlandLevels.isWonderland(player.level())
                 || frame.getLevel() != player.level() || player.isPassenger() || player.isVehicle()
                 || frame.isBusy()
                 || !GuillotineStructure.canUse(player.serverLevel(), frame.getBlockPos(), player)

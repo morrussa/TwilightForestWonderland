@@ -2,6 +2,7 @@ package dev.twilightwonderland.combat.naga;
 
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.combat.collision.OrientedBox;
+import dev.twilightwonderland.config.NagaStartupConfig;
 import net.minecraftforge.event.entity.EntityEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -25,7 +26,7 @@ public final class NagaDimensions {
         return new OrientedBox(center, half, rotation);
     }
     @SubscribeEvent public static void resize(EntityEvent.Size event) {
-        if (event.getEntity() instanceof Naga) {
+        if (NagaStartupConfig.enabled() && event.getEntity() instanceof Naga) {
             event.setNewSize(net.minecraft.world.entity.EntityDimensions.scalable(3, 2.4F));
             event.setNewEyeHeight(1.8F);
         }

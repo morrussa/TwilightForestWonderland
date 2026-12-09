@@ -1,5 +1,6 @@
 package dev.twilightwonderland.mixin;
 
+import dev.twilightwonderland.WonderlandLevels;
 import dev.twilightwonderland.client.isolation.IsolationClient;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.protocol.game.ClientboundRespawnPacket;
@@ -14,8 +15,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class IsolationClientRespawnMixin {
     @Redirect(method = "handleRespawn", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/level/Level;dimension()Lnet/minecraft/resources/ResourceKey;"))
-    private ResourceKey<Level> isolation$replaceWorld(Level old) {
-        return IsolationClient.resetPending() ? (old.dimension() == Level.OVERWORLD ? Level.NETHER : Level.OVERWORLD) : old.dimension();
+    private ResourceKey<Level> isolation$replaceWorld(Level old, ClientboundRespawnPacket packet) {
+        return IsolationClient.resetPending() && WonderlandLevels.isWonderland(old)
+                && WonderlandLevels.KEY.equals(packet.getDimension()) ? Level.OVERWORLD : old.dimension();
     }
     @Inject(method = "handleRespawn", at = @At("TAIL"))
     private void isolation$resetFinished(ClientboundRespawnPacket packet, CallbackInfo ci) { IsolationClient.completed(); }

@@ -13,14 +13,15 @@ import net.minecraft.server.level.*;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.sounds.*;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.*;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.gametest.*;
+import twilightforest.events.ProgressionEvents;
 import twilightforest.init.TFEntities;
 import twilightforest.world.registration.TFGenerationSettings;
 
@@ -44,6 +45,10 @@ public final class IsolationGameTests {
         PlayerFixture player = new PlayerFixture(source);
         player.moveTo(at.getX() + .5, at.getY(), at.getZ() + .5, 0, 0);
         source.addNewPlayer(player);
+        PlayerFixture resident = new PlayerFixture(target);
+        resident.moveTo(at.getX() + 2.5, at.getY(), at.getZ() + .5, 0, 0);
+        target.addNewPlayer(resident);
+        helper.assertTrue(service.enter(resident, false), "A resident of the retained scene should be admitted there");
         boolean enabled = dev.twilightwonderland.config.WonderlandConfig.ISOLATION_ENABLED.get();
         dev.twilightwonderland.config.WonderlandConfig.ISOLATION_ENABLED.set(true);
         helper.startSequence().thenWaitUntil(() -> helper.assertTrue(player.serverLevel() == target, "Waiting for direct boundary transfer"))
@@ -52,7 +57,9 @@ public final class IsolationGameTests {
                     helper.assertTrue(player.packets.stream().filter(p -> p instanceof ClientboundRespawnPacket).count() == 1,
                             "Boundary routing must not produce an intermediate root-world respawn");
                     IsolationService.logout(new net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent(player));
+                    IsolationService.logout(new net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent(resident));
                     target.removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
+                    target.removePlayerImmediately(resident, Entity.RemovalReason.DISCARDED);
                     try { service.closeFork(source); service.closeFork(target); }
                     catch (Exception e) { throw new RuntimeException(e); }
                 }).thenSucceed();
@@ -87,6 +94,15 @@ public final class IsolationGameTests {
         var region = service.directory.region(area);
         region.branches.put(id, false);
         ForkLevel fork = service.open(area, id, region.epoch);
+        ServerLevel stock = service.server.getLevel(TFGenerationSettings.DIMENSION_KEY);
+        helper.assertTrue(root == service.server.getLevel(WonderlandLevels.KEY) && stock != null && stock != root,
+                "The registered Wonderland root must be separate from native Twilight Forest");
+        helper.assertTrue(IsolationService.managedDimension(root) && IsolationService.managedDimension(fork)
+                        && !IsolationService.managedDimension(stock),
+                "Only real Wonderland scenes may switch to instance-local broadcasts");
+        PlayerFixture stockPlayer = new PlayerFixture(stock);
+        helper.assertTrue(!service.enter(stockPlayer, true) && !service.leave(stockPlayer),
+                "Native Twilight Forest players cannot join or leave Wonderland branches");
         BlockPos at = new BlockPos(40, 220, 40);
         root.setBlock(at, Blocks.CHEST.defaultBlockState(), 3);
         ((ChestBlockEntity) root.getBlockEntity(at)).setItem(0, new ItemStack(Items.DIAMOND, 3));
@@ -141,19 +157,27 @@ public final class IsolationGameTests {
         fork.playSeededSound(null, isolated, net.minecraft.core.Holder.direct(SoundEvents.BELL_BLOCK),
                 SoundSource.NEUTRAL, 1, 1, 42L);
         fork.levelEvent(null, 2001, isolated.blockPosition(), Block.getId(Blocks.STONE.defaultBlockState()));
+        var protection = ProgressionEvents.class.getDeclaredMethod("sendAreaProtectionPacket", Level.class, BlockPos.class, List.class);
+        protection.setAccessible(true);
+        protection.invoke(null, fork, isolated.blockPosition(), List.of());
         helper.assertTrue(original.packets.stream().noneMatch(p -> p instanceof ClientboundSoundPacket
-                        || p instanceof ClientboundSoundEntityPacket || p instanceof ClientboundLevelEventPacket),
-                "Dimension ID equality must not leak a scene's sound or block event");
+                        || p instanceof ClientboundSoundEntityPacket || p instanceof ClientboundLevelEventPacket
+                        || p instanceof ClientboundCustomPayloadPacket),
+                "Dimension ID equality must not leak sound, block events, or TF area protection");
         helper.assertTrue(isolated.packets.stream().anyMatch(p -> p instanceof ClientboundSoundPacket)
                         && isolated.packets.stream().anyMatch(p -> p instanceof ClientboundSoundEntityPacket)
-                        && isolated.packets.stream().anyMatch(p -> p instanceof ClientboundLevelEventPacket),
-                "The recipient inside the real scene must receive its events");
+                        && isolated.packets.stream().anyMatch(p -> p instanceof ClientboundLevelEventPacket)
+                        && isolated.packets.stream().anyMatch(p -> p instanceof ClientboundCustomPayloadPacket),
+                "The recipient inside the real scene must receive its events and TF area protection");
         original.packets.clear(); isolated.packets.clear();
         service.root.playSeededSound(null, original, net.minecraft.core.Holder.direct(SoundEvents.BELL_BLOCK),
                 SoundSource.NEUTRAL, 1, 1, 43L);
+        protection.invoke(null, service.root, original.blockPosition(), List.of());
         helper.assertTrue(original.packets.stream().anyMatch(p -> p instanceof ClientboundSoundEntityPacket)
-                        && isolated.packets.stream().noneMatch(p -> p instanceof ClientboundSoundEntityPacket),
-                "Root-world entity sounds must also remain in their own scene");
+                        && original.packets.stream().anyMatch(p -> p instanceof ClientboundCustomPayloadPacket)
+                        && isolated.packets.stream().noneMatch(p -> p instanceof ClientboundSoundEntityPacket
+                        || p instanceof ClientboundCustomPayloadPacket),
+                "The root's entity sounds and TF area protection must also remain in its own scene");
         service.root.removePlayerImmediately(original, Entity.RemovalReason.DISCARDED);
         fork.removePlayerImmediately(isolated, Entity.RemovalReason.DISCARDED);
         service.closeFork(fork);

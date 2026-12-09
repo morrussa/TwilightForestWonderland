@@ -18,6 +18,12 @@ public abstract class IsolationMinecraftServerMixin {
     @Unique private java.util.List<ServerLevel> isolation$allLevels;
     @Inject(method = "markWorldsDirty", remap = false, at = @At("HEAD"))
     private void isolation$invalidateLevels(CallbackInfo ci) { isolation$allLevels = null; }
+    @Inject(method = "prepareLevels", at = @At("HEAD"))
+    private void isolation$recover(CallbackInfo ci) {
+        // Forge 47.4.29 can post a null LevelEvent.Load for a custom dimension. At this point
+        // registered levels are available, but vanilla has not restored their forced chunks yet.
+        IsolationService.recoverExisting((MinecraftServer) (Object) this);
+    }
     @Inject(method = "tickServer", at = @At("HEAD"))
     private void isolation$startTick(BooleanSupplier haveTime, CallbackInfo ci) {
         IsolationService.tickStarted((MinecraftServer) (Object) this);

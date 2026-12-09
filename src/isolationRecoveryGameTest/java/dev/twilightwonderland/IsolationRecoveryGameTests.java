@@ -17,8 +17,10 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.storage.IOWorker;
+import net.minecraft.world.level.storage.LevelResource;
 import net.minecraftforge.common.world.ForgeChunkManager;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -26,6 +28,7 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
+import java.nio.file.Files;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
@@ -46,18 +49,28 @@ public final class IsolationRecoveryGameTests {
     private static final UUID SURVIVING = UUID.fromString("f7617b02-2026-4000-8000-000000000003");
     private static final UUID PART = UUID.fromString("f7617b02-2026-4000-8000-000000000004");
     private static IsolationService staged;
+    private static boolean recoveredBeforeStarting;
+
+    @SubscribeEvent public static void checkStartupRecovery(ServerStartingEvent event) {
+        if ("prepare".equals(System.getProperty("wonderland.isolationRecoveryPhase"))) return;
+        IsolationService service = IsolationService.get(event.getServer());
+        var region = service.directory.region(RESET_AREA);
+        recoveredBeforeStarting = region.epoch == 1 && !region.resetPending && !region.resetting;
+    }
 
     @GameTest(template = "empty", timeoutTicks = 1200)
     public static void interruptedResetAndSavedBranchSurviveAProcessRestart(GameTestHelper helper) throws Exception {
         IsolationService service = IsolationService.get(helper.getLevel().getServer());
+        helper.assertTrue(service.root == service.server.getLevel(WonderlandLevels.KEY),
+                "Recovery must operate on the registered Wonderland root");
         if ("prepare".equals(System.getProperty("wonderland.isolationRecoveryPhase"))) {
             prepare(helper, service);
             helper.succeed();
             return;
         }
         var region = service.directory.region(RESET_AREA);
-        helper.assertTrue(region.epoch == 1 && !region.resetPending && !region.resetting,
-                "Normal LevelEvent.Load must finish the interrupted reset before GameTests start");
+        helper.assertTrue(recoveredBeforeStarting && region.epoch == 1 && !region.resetPending && !region.resetting,
+                "Startup must finish the interrupted reset before ServerStartingEvent and GameTests");
         helper.assertTrue(terrain(service).loadAsync(RESET_CHUNK).join().isEmpty()
                         && entities(service).loadAsync(RESET_CHUNK).join().isEmpty()
                         && poi(service).loadAsync(RESET_CHUNK).join().isEmpty(),
@@ -88,7 +101,7 @@ public final class IsolationRecoveryGameTests {
             returning[0] = player;
             player.moveTo(TRACE.getX() + 1.5, TRACE.getY(), TRACE.getZ() + .5, 0, 0);
             CompoundTag data = new CompoundTag();
-            data.putUUID("isolationBranch", HISTORY);
+            data.putUUID("wonderlandIsolationBranch", HISTORY);
             player.getPersistentData().put(TwilightWonderland.MOD_ID, data);
             service.root.addNewPlayer(player);
             // Packet-capture fixture has no Netty handshake; exercise our registered handler directly.
@@ -128,6 +141,10 @@ public final class IsolationRecoveryGameTests {
         ForgeChunkManager.forceChunk(fork, TwilightWonderland.MOD_ID, TRACE,
                 FORGE_FORCED.x, FORGE_FORCED.z, true, true);
         service.directory.save();
+        var storage = service.server.getWorldPath(LevelResource.ROOT).resolve("dimensions/twilight_wonderland/wonderland/isolation");
+        helper.assertTrue(Files.isRegularFile(storage.resolve("index.dat"))
+                        && Files.isDirectory(storage.resolve("branches").resolve(HISTORY.toString())),
+                "Snapshot and branch storage must both be under the new Wonderland dimension");
         staged = service;
     }
 

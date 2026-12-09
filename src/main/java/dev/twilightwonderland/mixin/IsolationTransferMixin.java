@@ -1,5 +1,6 @@
 package dev.twilightwonderland.mixin;
 
+import dev.twilightwonderland.WonderlandLevels;
 import dev.twilightwonderland.isolation.*;
 import net.minecraft.server.level.*;
 import org.spongepowered.asm.mixin.Mixin;
@@ -13,8 +14,9 @@ public abstract class IsolationTransferMixin {
     private void isolation$beforeRespawn(ServerLevel destination, double x, double y, double z,
                                          float yaw, float pitch, CallbackInfo ci) {
         ServerPlayer player = (ServerPlayer) (Object) this;
-        if (player.level().dimension() == destination.dimension()
-                && (player.level() instanceof ForkLevel || destination instanceof ForkLevel))
+        ServerLevel source = player.serverLevel();
+        if (source != destination && WonderlandLevels.isWonderland(source) && WonderlandLevels.isWonderland(destination)
+                && (source instanceof ForkLevel || destination instanceof ForkLevel))
             IsolationNetwork.beforeTransfer(player);
     }
     @Inject(method = "teleportTo(Lnet/minecraft/server/level/ServerLevel;DDDFF)V", at = @At("TAIL"))

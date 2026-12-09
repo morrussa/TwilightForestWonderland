@@ -1,6 +1,7 @@
 package dev.twilightwonderland.item;
 
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.config.WonderlandConfig;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.DamageTypeTags;
@@ -68,6 +69,7 @@ public final class ArmorSetEffects {
 
     @SubscribeEvent
     public static void onItemAttributes(ItemAttributeModifierEvent event) {
+        if (!WonderlandConfig.twilightForestArmorBonuses()) return;
         ArmorSet set = ArmorSet.inSlot(event.getItemStack(), event.getSlotType());
         if (set == null) return;
         PieceBuff buff = PIECE_BUFFS.get(set);
@@ -77,11 +79,12 @@ public final class ArmorSetEffects {
     public static void tick(ServerPlayer player) {
         ArmorSet.Worn worn = ArmorSet.inspect(player);
         AliceArmorEffects.tick(player, worn);
+        boolean extra = WonderlandConfig.twilightForestArmorBonuses();
         AttributeInstance knockback = player.getAttribute(Attributes.KNOCKBACK_RESISTANCE);
-        sync(knockback, IRONWOOD_BRACE, worn.hasPair(ArmorSet.IRONWOOD));
-        sync(knockback, YETI_BRACE, worn.hasPair(ArmorSet.YETI));
+        sync(knockback, IRONWOOD_BRACE, extra && worn.hasPair(ArmorSet.IRONWOOD));
+        sync(knockback, YETI_BRACE, extra && worn.hasPair(ArmorSet.YETI));
         sync(player.getAttribute(Attributes.MOVEMENT_SPEED), ARCTIC_STRIDE,
-                worn.hasFour(ArmorSet.ARCTIC) && onSnowOrIce(player));
+                extra && worn.hasFour(ArmorSet.ARCTIC) && onSnowOrIce(player));
     }
 
     @SubscribeEvent(priority = EventPriority.LOW)
@@ -91,36 +94,41 @@ public final class ArmorSetEffects {
         float damage = event.getAmount();
         if (target.level().isClientSide || damage <= 0.0F || source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return;
 
+        boolean extra = WonderlandConfig.twilightForestArmorBonuses();
         boolean melee = isMelee(source);
         boolean projectile = source.is(DamageTypeTags.IS_PROJECTILE);
         if ((melee || projectile && source.getDirectEntity() instanceof Projectile)
                 && source.getEntity() instanceof ServerPlayer attacker
                 && !(attacker instanceof FakePlayer) && attacker != target) {
-            damage = outgoing(damage, melee, attacker, target);
+            damage = outgoing(damage, melee, attacker, target, extra);
         }
 
         if (target instanceof ServerPlayer player && !(player instanceof FakePlayer)) {
             ArmorSet.Worn worn = ArmorSet.inspect(player);
-            if (projectile && worn.hasPair(ArmorSet.NAGA)) damage *= 0.80F;
-            if (melee && worn.hasFour(ArmorSet.IRONWOOD)) damage *= 0.90F;
-            if (melee && worn.hasPair(ArmorSet.KNIGHTMETAL)) damage *= 0.88F;
-            if (worn.hasPair(ArmorSet.FIERY) && (source.is(DamageTypeTags.IS_FIRE)
-                    || source.type().effects() == DamageEffects.BURNING)) damage *= 0.60F;
-            if (worn.hasPair(ArmorSet.ARCTIC) && (source.is(DamageTypeTags.IS_FREEZING)
-                    || source.type().effects() == DamageEffects.FREEZING)) damage *= 0.50F;
-            if (worn.hasPair(ArmorSet.PHANTOM) && player.getHealth() <= player.getMaxHealth() * 0.40F) damage *= 0.82F;
+            if (extra) {
+                if (projectile && worn.hasPair(ArmorSet.NAGA)) damage *= 0.80F;
+                if (melee && worn.hasFour(ArmorSet.IRONWOOD)) damage *= 0.90F;
+                if (melee && worn.hasPair(ArmorSet.KNIGHTMETAL)) damage *= 0.88F;
+                if (worn.hasPair(ArmorSet.FIERY) && (source.is(DamageTypeTags.IS_FIRE)
+                        || source.type().effects() == DamageEffects.BURNING)) damage *= 0.60F;
+                if (worn.hasPair(ArmorSet.ARCTIC) && (source.is(DamageTypeTags.IS_FREEZING)
+                        || source.type().effects() == DamageEffects.FREEZING)) damage *= 0.50F;
+                if (worn.hasPair(ArmorSet.PHANTOM) && player.getHealth() <= player.getMaxHealth() * 0.40F) damage *= 0.82F;
+            }
             damage = AliceArmorEffects.onHurt(player, worn, source, damage);
         }
         event.setAmount(damage);
     }
 
-    private static float outgoing(float damage, boolean melee, ServerPlayer attacker, LivingEntity target) {
+    private static float outgoing(float damage, boolean melee, ServerPlayer attacker, LivingEntity target, boolean extra) {
         ArmorSet.Worn worn = ArmorSet.inspect(attacker);
-        if (melee && worn.hasPair(ArmorSet.STEELEAF)) damage *= 1.08F;
-        if (melee && worn.hasFour(ArmorSet.KNIGHTMETAL) && target.getArmorValue() > 0) damage *= 1.15F;
-        if (worn.hasFour(ArmorSet.FIERY) && target.isOnFire()) damage *= 1.15F;
-        if (worn.hasFour(ArmorSet.YETI) && (target.hasEffect(TFMobEffects.FROSTY.get())
-                || target.hasEffect(MobEffects.MOVEMENT_SLOWDOWN))) damage *= 1.18F;
+        if (extra) {
+            if (melee && worn.hasPair(ArmorSet.STEELEAF)) damage *= 1.08F;
+            if (melee && worn.hasFour(ArmorSet.KNIGHTMETAL) && target.getArmorValue() > 0) damage *= 1.15F;
+            if (worn.hasFour(ArmorSet.FIERY) && target.isOnFire()) damage *= 1.15F;
+            if (worn.hasFour(ArmorSet.YETI) && (target.hasEffect(TFMobEffects.FROSTY.get())
+                    || target.hasEffect(MobEffects.MOVEMENT_SLOWDOWN))) damage *= 1.18F;
+        }
         // Add to the accepted hit so armor, blocking and other damage handling still apply once.
         if (AliceDreamCharmItem.isEquipped(attacker)) {
             damage += AliceDreamCharmItem.bonusDamage(attacker.getAbsorptionAmount());
@@ -132,6 +140,7 @@ public final class ArmorSetEffects {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onKill(LivingDeathEvent event) {
+        if (!WonderlandConfig.twilightForestArmorBonuses()) return;
         if (event.getEntity() instanceof Enemy && event.getSource().getEntity() instanceof ServerPlayer player
                 && !(player instanceof FakePlayer) && ArmorSet.inspect(player).hasFour(ArmorSet.STEELEAF)) {
             for (EquipmentSlot slot : ARMOR_SLOTS) {

@@ -591,8 +591,8 @@ public final class CompanionGameTests {
         helper.assertTrue(initialMods.isEmpty(), "Unreversed watch imposes zero stat debuffs");
 
         Advancement highlandsAdv = level.getServer().getAdvancements()
-                .getAdvancement(new ResourceLocation("twilightforest", "progress_troll"));
-        helper.assertTrue(highlandsAdv != null, "Twilight Forest progress_troll advancement must exist");
+                .getAdvancement(new ResourceLocation(TwilightWonderland.MOD_ID, "progress_troll"));
+        helper.assertTrue(highlandsAdv != null, "Wonderland progress_troll advancement must exist");
         var trollProgress = owner.getAdvancements().getOrStartProgress(highlandsAdv);
         for (String criterion : highlandsAdv.getCriteria().keySet()) {
             trollProgress.grantProgress(criterion);

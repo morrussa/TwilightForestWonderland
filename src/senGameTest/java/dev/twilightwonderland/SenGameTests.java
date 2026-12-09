@@ -31,7 +31,6 @@ import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
-import twilightforest.world.registration.TFGenerationSettings;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -135,7 +134,7 @@ public final class SenGameTests {
 
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void lowSenDimensionDirectionAndWalls(GameTestHelper helper) {
-        ServerLevel level = helper.getLevel().getServer().getLevel(TFGenerationSettings.DIMENSION_KEY);
+        ServerLevel level = helper.getLevel().getServer().getLevel(WonderlandLevels.KEY);
         BlockPos base = new BlockPos(8, 200, 8);
         clearCorridor(level, base);
         BlockPos target = base.offset(9, 1, 5);
@@ -163,7 +162,7 @@ public final class SenGameTests {
 
     @GameTest(template = "empty", timeoutTicks = 400)
     public static void guidancePacketsArePrivateAndRateLimited(GameTestHelper helper) {
-        ServerLevel level = helper.getLevel().getServer().getLevel(TFGenerationSettings.DIMENSION_KEY);
+        ServerLevel level = helper.getLevel().getServer().getLevel(WonderlandLevels.KEY);
         BlockPos base = new BlockPos(40, 200, 8);
         level.setChunkForced(2, 0, true);
         level.setChunkForced(3, 0, true);

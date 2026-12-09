@@ -3,6 +3,7 @@ package dev.twilightwonderland;
 import com.mojang.authlib.GameProfile;
 import dev.twilightwonderland.companion.CompanionVessel;
 import dev.twilightwonderland.companion.SevenCursesWatch;
+import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.item.AliceArmorEffects;
 import dev.twilightwonderland.item.AliceArmorRewards;
 import dev.twilightwonderland.item.ArmorSet;
@@ -48,7 +49,7 @@ public final class ArmorSetGameTests {
     @GameTest(template = "empty")
     public static void aliceRewardsUseIndividualProgressAndCanCatchUp(GameTestHelper helper) {
         ServerLevel overworld = helper.getLevel();
-        ServerLevel forest = overworld.getServer().getLevel(TFGenerationSettings.DIMENSION_KEY);
+        ServerLevel forest = overworld.getServer().getLevel(WonderlandLevels.KEY);
         ArmorPlayer first = new ArmorPlayer(overworld);
         ArmorPlayer second = new ArmorPlayer(overworld);
         Item ribbon = WonderlandItems.ALICE_RIBBON.get();
@@ -58,8 +59,11 @@ public final class ArmorSetGameTests {
 
         AliceArmorRewards.onLogin(new PlayerEvent.PlayerLoggedInEvent(first));
         helper.assertTrue(count(first, ribbon) == 0, "An Overworld login must not grant the starter reward");
+        enterForest(first, overworld.getServer().getLevel(TFGenerationSettings.DIMENSION_KEY));
+        complete(helper, first, "twilightforest", "progress_naga");
+        helper.assertTrue(count(first, ribbon) == 0 && count(first, shoes) == 0, "Stock Twilight Forest does not grant Wonderland rewards");
         enterForest(first, forest);
-        helper.assertTrue(count(first, ribbon) == 1 && count(first, shoes) == 0, "Entry grants just the ribbon");
+        helper.assertTrue(count(first, ribbon) == 1 && count(first, shoes) == 0, "Entry grants just the ribbon even after a stock Naga clear");
         complete(helper, first, "progress_naga");
         helper.assertTrue(count(first, shoes) == 1 && count(first, skirt) == 0, "Naga grants shoes for the 2-piece set");
         complete(helper, first, "progress_lich");
@@ -156,8 +160,9 @@ public final class ArmorSetGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void twilightArmorRegistersItsPiecesAndAllowsMixedPairs(GameTestHelper helper) {
-        ArmorPlayer player = new ArmorPlayer(helper.getLevel());
+    public static void twilightArmorBonusesAreGlobalAndConfigurable(GameTestHelper helper) {
+        ServerLevel overworld = helper.getLevel();
+        ArmorPlayer player = new ArmorPlayer(overworld);
         for (ArmorSet set : ArmorSet.values()) {
             equip(player, set);
             helper.assertTrue(ArmorSet.inspect(player).count(set) == set.pieces().size(), set + " registered roster");
@@ -166,25 +171,45 @@ public final class ArmorSetGameTests {
         player.setItemSlot(EquipmentSlot.HEAD, helmet);
         player.setItemSlot(EquipmentSlot.FEET, new ItemStack(TFItems.IRONWOOD_BOOTS.get()));
         equip(player, ArmorSet.NAGA);
-        ArmorSetEffects.tick(player);
-        near(helper, (float) player.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE), 0.20F, "Ironwood pair is active");
-        var modifiers = helmet.getAttributeModifiers(EquipmentSlot.HEAD);
-        helper.assertTrue(modifiers.containsKey(Attributes.ARMOR)
-                && modifiers.get(Attributes.ARMOR_TOUGHNESS).stream().anyMatch(mod -> mod.getAmount() == 0.5),
-                "The per-piece buff augments native attributes");
-        Arrow arrow = new Arrow(helper.getLevel(), player);
-        LivingHurtEvent event = new LivingHurtEvent(player, player.damageSources().arrow(arrow, null), 10.0F);
-        MinecraftForge.EVENT_BUS.post(event);
-        near(helper, event.getAmount(), 8.0F, "Naga pair is active with the Ironwood pair");
-        player.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
-        ArmorSetEffects.tick(player);
-        near(helper, (float) player.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE), 0.0F, "Removing a piece clears the pair");
-        equip(player, ArmorSet.ARCTIC);
-        DamageSource ice = TFDamageTypes.getDamageSource(player.level(), TFDamageTypes.CHILLING_BREATH);
-        LivingHurtEvent frozen = new LivingHurtEvent(player, ice, 10.0F);
-        MinecraftForge.EVENT_BUS.post(frozen);
-        near(helper, frozen.getAmount(), 5.0F, "Arctic pair works against the Snow Queen's breath");
-        AliceArmorEffects.forgetState(player);
+        ServerLevel wonderland = player.server.getLevel(WonderlandLevels.KEY);
+        ServerLevel stock = player.server.getLevel(TFGenerationSettings.DIMENSION_KEY);
+
+        var config = WonderlandConfig.TWILIGHT_FOREST_ARMOR_BONUSES;
+        boolean previous = config.get();
+        try {
+            for (boolean enabled : new boolean[] {true, false}) {
+                config.set(enabled);
+                var item = helmet.getAttributeModifiers(EquipmentSlot.HEAD);
+                helper.assertTrue(item.containsKey(Attributes.ARMOR), "The item keeps its native armor");
+                helper.assertTrue(item.get(Attributes.ARMOR_TOUGHNESS).stream()
+                                .anyMatch(mod -> mod.getName().startsWith("Wonderland ")) == enabled,
+                        "Only the extra per-piece attributes are configurable");
+                for (ServerLevel level : java.util.List.of(overworld, wonderland, stock)) {
+                    enterForest(player, level);
+                    ArmorSetEffects.tick(player);
+                    near(helper, (float) player.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE),
+                            enabled ? 0.20F : 0, "Ironwood pair in " + level.dimension().location());
+                    Arrow arrow = new Arrow(level, player);
+                    LivingHurtEvent hit = new LivingHurtEvent(player, player.damageSources().arrow(arrow, null), 10);
+                    MinecraftForge.EVENT_BUS.post(hit);
+                    near(helper, hit.getAmount(), enabled ? 8 : 10, "Naga pair in " + level.dimension().location());
+                }
+            }
+            equip(player, ArmorSet.ALICE);
+            ArmorSetEffects.tick(player);
+            AliceArmorEffects.onWonderlandConsumableUsed(player);
+            near(helper, player.getAbsorptionAmount(), 1, "Disabled Twilight Forest bonuses leave Alice's barrier intact");
+
+            config.set(true);
+            equip(player, ArmorSet.ARCTIC);
+            DamageSource ice = TFDamageTypes.getDamageSource(player.level(), TFDamageTypes.CHILLING_BREATH);
+            LivingHurtEvent frozen = new LivingHurtEvent(player, ice, 10.0F);
+            MinecraftForge.EVENT_BUS.post(frozen);
+            near(helper, frozen.getAmount(), 5.0F, "Arctic pair works against the Snow Queen's breath");
+        } finally {
+            config.set(previous);
+            AliceArmorEffects.forgetState(player);
+        }
         helper.succeed();
     }
 
@@ -232,8 +257,12 @@ public final class ArmorSetGameTests {
     }
 
     private static void complete(GameTestHelper helper, ServerPlayer player, String path) {
-        Advancement advancement = player.server.getAdvancements().getAdvancement(new ResourceLocation("twilightforest", path));
-        helper.assertTrue(advancement != null, "Missing Twilight Forest advancement " + path);
+        complete(helper, player, TwilightWonderland.MOD_ID, path);
+    }
+
+    private static void complete(GameTestHelper helper, ServerPlayer player, String namespace, String path) {
+        Advancement advancement = player.server.getAdvancements().getAdvancement(new ResourceLocation(namespace, path));
+        helper.assertTrue(advancement != null, "Missing advancement " + namespace + ":" + path);
         for (String criterion : advancement.getCriteria().keySet()) player.getAdvancements().award(advancement, criterion);
     }
 

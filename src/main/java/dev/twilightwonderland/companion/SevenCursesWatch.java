@@ -99,12 +99,12 @@ public final class SevenCursesWatch {
     private static final Map<UUID, CombatState> STATES = new HashMap<>();
 
     public enum Stage {
-        NAGA("naga", List.of(tf("progress_naga"))),
-        LICH("lich", List.of(tf("progress_lich"))),
-        LABYRINTH("labyrinth", List.of(tf("progress_labyrinth"), tf("progress_hydra"))),
-        UR_GHAST("ur_ghast", List.of(tf("progress_ur_ghast"), tf("progress_knights"))),
-        GLACIER("glacier", List.of(tf("progress_glacier"), tf("progress_yeti"))),
-        HIGHLANDS("highlands", List.of(tf("progress_troll"), tf("progress_merge")));
+        NAGA("naga", List.of(milestone("progress_naga"))),
+        LICH("lich", List.of(milestone("progress_lich"))),
+        LABYRINTH("labyrinth", List.of(milestone("progress_labyrinth"), milestone("progress_hydra"))),
+        UR_GHAST("ur_ghast", List.of(milestone("progress_ur_ghast"), milestone("progress_knights"))),
+        GLACIER("glacier", List.of(milestone("progress_glacier"), milestone("progress_yeti"))),
+        HIGHLANDS("highlands", List.of(milestone("progress_troll"), milestone("progress_merge")));
 
         private final String key;
         private final List<ResourceLocation> advancements;
@@ -179,8 +179,8 @@ public final class SevenCursesWatch {
         return STATES.computeIfAbsent(player.getUUID(), id -> new CombatState());
     }
 
-    private static ResourceLocation tf(String path) {
-        return new ResourceLocation("twilightforest", path);
+    private static ResourceLocation milestone(String path) {
+        return new ResourceLocation(TwilightWonderland.MOD_ID, path);
     }
 
     public static boolean isEquipped(LivingEntity entity) {
@@ -315,7 +315,7 @@ public final class SevenCursesWatch {
         return mask;
     }
 
-    /** Recomputes and persists the player's Twilight Forest progression reversal mask; returns newly unlocked bits. */
+    /** Recomputes and persists the player's Wonderland progression reversal mask; returns newly unlocked bits. */
     public static int refreshProgressMask(ServerPlayer player) {
         CompanionRecord rec = CompanionVessel.record(player);
         int oldMask = rec.progressMask();

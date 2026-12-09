@@ -1,5 +1,6 @@
 package dev.twilightwonderland.companion;
 
+import dev.twilightwonderland.WonderlandLevels;
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.isolation.ForkLevel;
@@ -18,7 +19,6 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
-import twilightforest.world.registration.TFGenerationSettings;
 
 import javax.annotation.Nullable;
 import java.util.*;
@@ -213,7 +213,7 @@ public final class CompanionTasks {
     }
 
     private static void checkIsolationHazard(WonderlandCompanion companion, ServerPlayer owner) {
-        if (!owner.serverLevel().dimension().equals(TFGenerationSettings.DIMENSION_KEY)
+        if (!owner.serverLevel().dimension().equals(WonderlandLevels.KEY)
                 && !(owner.serverLevel() instanceof ForkLevel)) {
             return;
         }

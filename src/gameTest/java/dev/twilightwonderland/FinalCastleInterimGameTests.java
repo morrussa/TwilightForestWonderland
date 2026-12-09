@@ -32,7 +32,6 @@ import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import twilightforest.world.components.structures.finalcastle.FinalCastleBossGazeboComponent;
 import twilightforest.world.components.structures.finalcastle.FinalCastleMainComponent;
-import twilightforest.world.registration.TFGenerationSettings;
 
 import java.util.UUID;
 
@@ -41,7 +40,7 @@ import java.util.UUID;
 public final class FinalCastleInterimGameTests {
     @GameTest(template = "empty", timeoutTicks = 160)
     public static void nativeGazeboBuildsCompleteGothicGuillotineSanctum(GameTestHelper helper) {
-        ServerLevel level = helper.getLevel();
+        ServerLevel level = helper.getLevel().getServer().getLevel(WonderlandLevels.KEY);
         BlockPos horizontal = helper.absolutePos(new BlockPos(128, 0, 128));
         BlockPos start = new BlockPos(horizontal.getX(), 220, horizontal.getZ());
         FinalCastleMainComponent keep = new FinalCastleMainComponent(0, start.getX(), 0, start.getZ());
@@ -87,7 +86,7 @@ public final class FinalCastleInterimGameTests {
     @GameTest(template = "empty", timeoutTicks = 200)
     public static void firstUsePlaysCinematicAndAwardsApronOnceThenRepeatsImmediately(GameTestHelper helper) {
         ServerLevel overworld = helper.getLevel();
-        ServerLevel forest = overworld.getServer().getLevel(TFGenerationSettings.DIMENSION_KEY);
+        ServerLevel forest = overworld.getServer().getLevel(WonderlandLevels.KEY);
         BlockPos landing = helper.absolutePos(new BlockPos(2, 3, 2));
         overworld.setBlock(landing.below(), Blocks.STONE.defaultBlockState(), 2);
         overworld.setBlock(landing, Blocks.AIR.defaultBlockState(), 2);

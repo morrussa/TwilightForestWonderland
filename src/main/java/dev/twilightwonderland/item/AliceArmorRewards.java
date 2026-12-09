@@ -1,6 +1,7 @@
 package dev.twilightwonderland.item;
 
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.WonderlandLevels;
 import net.minecraft.ChatFormatting;
 import net.minecraft.advancements.Advancement;
 import net.minecraft.nbt.CompoundTag;
@@ -17,14 +18,13 @@ import net.minecraftforge.event.entity.player.AdvancementEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-import twilightforest.world.registration.TFGenerationSettings;
 
 import java.util.Set;
 
-/** Uses the player's Twilight Forest milestones and the Final Castle guillotine awakening. */
+/** Uses the player's Wonderland milestones and the Final Castle guillotine awakening. */
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID)
 public final class AliceArmorRewards {
-    private static final String RIBBON_GRANTED = "aliceRibbonGranted"; // Also read saves from the prototype.
+    private static final String RIBBON_GRANTED = "aliceRibbonGranted";
     private static final String REWARD_MASK = "aliceArmorRewards";
     private static final int SHOES = 1;
     private static final int SKIRT = 2;
@@ -71,7 +71,7 @@ public final class AliceArmorRewards {
     private static void reconcile(ServerPlayer player) {
         if (player instanceof FakePlayer || player.isSpectator() || !player.isAlive()) return;
         CompoundTag data = player.getPersistentData().getCompound(TwilightWonderland.MOD_ID);
-        boolean entered = player.level().dimension().equals(TFGenerationSettings.DIMENSION_KEY);
+        boolean entered = WonderlandLevels.isWonderland(player.level());
         if (!data.getBoolean(RIBBON_GRANTED)) {
             if (!entered) return;
             data.putBoolean(RIBBON_GRANTED, true);
@@ -123,7 +123,7 @@ public final class AliceArmorRewards {
     }
 
     private static ResourceLocation milestone(String path) {
-        return new ResourceLocation("twilightforest", path);
+        return new ResourceLocation(TwilightWonderland.MOD_ID, path);
     }
 
     private AliceArmorRewards() {}

@@ -1,0 +1,24 @@
+{
+  "criteria": {
+    "meal": {
+      "trigger": "minecraft:consume_item",
+      "conditions": {
+        "player": {
+          "location": {
+            "dimension": "twilight_wonderland:wonderland"
+          }
+        },
+        "item": {
+          "items": [
+            "twilightforest:meef_stroganoff"
+          ]
+        }
+      }
+    }
+  },
+  "requirements": [
+    [
+      "meal"
+    ]
+  ]
+}

@@ -1,8 +1,15 @@
 [portal]
-# 进入 Wonderland 后可以返回，并且在进入时生成返回传送门。
-# false：默认单程进入；已有的暮色传送门也不能用于返程。
-# true：允许通过暮色传送门返回，并在下次进入时生成返回门。
+# 是否允许通过仙境门返回；不会修改暮色森林的钻石门。
+# false：仙境门仅用于进入；断头台仍可返回主世界。
+# true：允许使用仙境返程门。
 allowReturnFromWonderland = false
+# 只控制仙境仪式的开门权限；暮色森林的钻石门仍读取上游配置。
+disablePortalCreation = false
+adminOnlyPortals = false
+# 是否在开门前预先检查安全落点；实际传送始终会检查落点。
+checkPortalDestination = false
+# 可选的仙境入口成就 ID，留空则不要求成就。
+portalUnlockedByAdvancement = ""
 
 [sen]
 # 入场时赋值，仅在成功进入 Wonderland 后生效；范围 0–100。
@@ -11,7 +18,7 @@ meatEntrySen = 0
 # 消耗品的 SEN 变化量（−100 至 100）。
 drinkMeSenChange = -20
 eatMeSenChange = 20
-# SEN ≤ 此值时，在暮色森林中显示局部雾气和藏宝猫笑。
+# SEN ≤ 此值时，在仙境中显示局部雾气和藏宝猫笑。
 lowSenThreshold = 30
 # 基础间隔 tick；实际出现另加 0–1/3 的随机延迟。
 cheshireHintInterval = 240
@@ -39,10 +46,15 @@ futureLeakEnabled = true
 intimacyEnabled = true
 
 [narrative]
-# 踏入暮色森林各关键生态群系时，按高/低 SEN 浮现不同的《爱丽丝梦游仙境》黑童话环境低语。
+# 踏入仙境各关键生态群系时，按高/低 SEN 浮现不同的《爱丽丝梦游仙境》黑童话环境低语。
 biomeWhispers = true
-# 向暮色森林结构宝箱注入 7 卷散落的《仙境童话残卷》，可阅读或交予零时白兔归档。
+# 向仙境结构宝箱注入 7 卷散落的《仙境童话残卷》，可阅读或交予零时白兔归档。
 archiveLootEnabled = true
+
+[armor]
+# 给暮色森林套装添加仙境加成；开启时在所有维度生效。修改后重启世界。
+# false 恢复暮色原装备属性和效果，不影响爱丽丝套装。
+twilightForestSetBonuses = true
 
 [isolation]
 # 真实局部分叉已接入；自动分离默认关闭，管理员可用命令在测试世界验证。

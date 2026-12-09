@@ -1,5 +1,6 @@
 package dev.twilightwonderland.combat.naga;
 
+import dev.twilightwonderland.config.NagaStartupConfig;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
@@ -14,6 +15,7 @@ import java.util.function.Predicate;
 public final class NagaRaycast {
     private NagaRaycast() {}
     public static boolean handles(Entity entity) {
+        if (!NagaStartupConfig.enabled()) return false;
         return entity instanceof NagaRemnant||entity instanceof Naga n && n.isAlive() && ((NagaAccess) n).twilightWonderland$combat().hasPose()
                 || entity instanceof NagaSegment p && p.getParent().isAlive()
                 && ((NagaAccess) p.getParent()).twilightWonderland$combat().hasPose();

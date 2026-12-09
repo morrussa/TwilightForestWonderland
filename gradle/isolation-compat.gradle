@@ -55,7 +55,7 @@ if (providers.gradleProperty('compatClient').isPresent()) {
     sourceSets.main.java.srcDir('src/isolationCompatClient/java')
     minecraft.runs.named('client') {
         workingDir = layout.projectDirectory.dir(providers.gradleProperty('compatClientDir')
-                .getOrElse("run-gametest/isolation-compat/${request}-client"))
+                .getOrElse("run-gametest/wonderland-isolation-compat/${request}-client"))
         args '--quickPlaySingleplayer', 'isolation-compat-client', '--width', '1280', '--height', '800'
         systemProperty 'wonderland.compatProfile', request
     }

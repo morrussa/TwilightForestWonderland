@@ -8,6 +8,39 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class IsolationJournalTest {
     @TempDir Path temp;
+    @Test void wonderlandReplaysOnlyItsOwnDimensionJournal() throws Exception {
+        var area = new IsolationArea(3, 4);
+        Path legacyIndex = temp.resolve("twilight_wonderland/isolation/index.dat");
+        Path legacyJournal = legacyIndex.resolveSibling("index.dat.journal");
+        var legacy = new IsolationDirectory(legacyIndex);
+        var legacyRegion = legacy.region(area);
+        legacyRegion.resetPending = true;
+        legacyRegion.resetting = true;
+        legacyRegion.retainedBranch = UUID.randomUUID();
+        legacy.save(legacyRegion);
+        // A replay of this synthetic legacy journal would rewrite its torn ending.
+        Files.write(legacyJournal, new byte[]{0}, StandardOpenOption.APPEND);
+        byte[] legacyBytes = Files.readAllBytes(legacyJournal);
+
+        Path index = IsolationDirectory.indexIn(temp.resolve("dimensions/twilight_wonderland/wonderland"));
+        assertEquals(temp.resolve("dimensions/twilight_wonderland/wonderland/isolation/index.dat"), index);
+        assertFalse(IsolationDirectory.hasHistory(index));
+        var wonderland = new IsolationDirectory(index);
+        assertTrue(wonderland.regions().isEmpty());
+        var region = wonderland.region(area);
+        region.resetPending = true;
+        region.resetting = true;
+        region.retainedBranch = UUID.randomUUID();
+        wonderland.save(region);
+
+        assertFalse(Files.exists(index));
+        assertTrue(IsolationDirectory.hasHistory(index), "A Wonderland journal alone must trigger startup recovery");
+        var restored = new IsolationDirectory(index);
+        assertTrue(restored.region(area).resetting && restored.region(area).resetPending);
+        assertEquals(region.retainedBranch, restored.region(area).retainedBranch);
+        assertTrue(restored.owning(legacyRegion.retainedBranch).isEmpty());
+        assertArrayEquals(legacyBytes, Files.readAllBytes(legacyJournal));
+    }
     @Test void incrementalRecoveryIncludesResetIntentWithoutSnapshot() throws Exception {
         Path path = temp.resolve("index.dat");
         var directory = new IsolationDirectory(path);

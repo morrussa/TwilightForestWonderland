@@ -29,8 +29,7 @@ public abstract class IsolationServerLevelMixin implements IsolationAccess.Level
                                            double radius, ResourceKey<Level> dimension, Packet<?> packet) {
         ServerLevel self = (ServerLevel) (Object) this;
         if (!IsolationService.managedDimension(self)) { list.broadcast(except, x, y, z, radius, dimension, packet); return; }
-        for (ServerPlayer player : self.players())
-            if (player != except && player.distanceToSqr(x, y, z) < radius * radius) player.connection.send(packet);
+        IsolationNetwork.broadcastNearby(self, except, x, y, z, radius, packet);
     }
     @Redirect(method = "globalLevelEvent", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/server/players/PlayerList;broadcastAll(Lnet/minecraft/network/protocol/Packet;)V"))

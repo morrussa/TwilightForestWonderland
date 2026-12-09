@@ -1,0 +1,36 @@
+{
+  "criteria": {
+    "defeated": {
+      "trigger": "minecraft:player_killed_entity",
+      "conditions": {
+        "player": {
+          "location": {
+            "dimension": "twilight_wonderland:wonderland"
+          }
+        },
+        "entity": {
+          "type": "twilightforest:alpha_yeti"
+        }
+      }
+    },
+    "participated": {
+      "trigger": "twilightforest:hurt_boss",
+      "conditions": {
+        "player": {
+          "location": {
+            "dimension": "twilight_wonderland:wonderland"
+          }
+        },
+        "hurt_entity": {
+          "type": "twilightforest:alpha_yeti"
+        }
+      }
+    }
+  },
+  "requirements": [
+    [
+      "defeated",
+      "participated"
+    ]
+  ]
+}

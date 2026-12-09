@@ -37,9 +37,9 @@ public final class IsolationClientCompatibilityFixture {
     @SubscribeEvent public static void login(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         observer = player;
-        service = IsolationService.get(player.server);
         started = System.nanoTime();
         try {
+            service = IsolationService.get(player.server);
             scene(service.root, Blocks.GOLD_BLOCK);
             publicEntity = stand(service.root);
             observer.setGameMode(GameType.CREATIVE);
@@ -117,7 +117,7 @@ public final class IsolationClientCompatibilityFixture {
             Block expected = isolated ? Blocks.EMERALD_BLOCK : Blocks.GOLD_BLOCK;
             int expectedEntity = isolated ? privateEntity : publicEntity;
             int forbiddenEntity = isolated ? publicEntity : privateEntity;
-            boolean matches = mc.level.getBlockState(MARKER).is(expected)
+            boolean matches = WonderlandLevels.isWonderland(mc.level) && mc.level.getBlockState(MARKER).is(expected)
                     && mc.level.getEntity(expectedEntity) != null
                     && (forbiddenEntity < 0 || mc.level.getEntity(forbiddenEntity) == null)
                     && (current == 0 || mc.level != previous);

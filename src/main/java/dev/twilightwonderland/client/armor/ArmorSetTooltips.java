@@ -1,8 +1,8 @@
 package dev.twilightwonderland.client.armor;
 
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.item.ArmorSet;
-import dev.twilightwonderland.item.WonderlandItems;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -23,7 +23,7 @@ public final class ArmorSetTooltips {
     @SubscribeEvent
     public static void tooltip(ItemTooltipEvent event) {
         ArmorSet set = ArmorSet.of(event.getItemStack());
-        if (set == null) return;
+        if (set == null || set != ArmorSet.ALICE && !WonderlandConfig.twilightForestArmorBonuses()) return;
         Player player = event.getEntity();
         int count = player == null ? 0 : ArmorSet.inspect(player).count(set);
         int max = set.pieces().size();

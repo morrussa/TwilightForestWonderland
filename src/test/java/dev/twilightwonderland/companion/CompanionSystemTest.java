@@ -347,12 +347,6 @@ class CompanionSystemTest {
         assertNonBlankValues(zh, "zh_cn.json");
         assertNonBlankValues(en, "en_us.json");
 
-        JsonObject tfZh = readJson("/assets/twilightforest/lang/zh_cn.json");
-        JsonObject tfEn = readJson("/assets/twilightforest/lang/en_us.json");
-        assertEquals(tfZh.keySet(), tfEn.keySet(), "Overridden twilightforest lang files must have identical keys");
-        assertNonBlankValues(tfZh, "twilightforest zh_cn.json");
-        assertNonBlankValues(tfEn, "twilightforest en_us.json");
-
         for (WonderlandArchiveBooks.Folio folio : WonderlandArchiveBooks.Folio.values()) {
             assertTrue(zh.has(folio.titleKey()), "Missing title: " + folio.titleKey());
             assertTrue(zh.has(folio.subtitleKey()), "Missing subtitle: " + folio.subtitleKey());

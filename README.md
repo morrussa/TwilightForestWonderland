@@ -6,8 +6,15 @@ An addon mod for **Minecraft 1.20.1 / Forge**, built on top of **The Twilight Fo
 
 ## Important warnings
 
-- **Save safety:** This mod makes extensive changes to the game and to existing content. Installing it into an existing world may cause irreversible changes or damage to that save. Back up your world before installing.
+- **New world required:** This is a breaking dimension change. Worlds created with an earlier Wonderland build are not supported and are not migrated. Start a new world and keep any old saves separately.
 - **Content warning:** This mod contains horror elements and unsettling content. It may not be suitable for all players.
+
+## Entering the two dimensions
+
+- A diamond opens The Twilight Forest's original portal under its default settings. This portal and its return route are owned by The Twilight Forest.
+- In the Overworld, a live rabbit or raw rabbit in a flower-bordered 4×4 pool opens a Wonderland portal. Both variants lead to `twilight_wonderland:wonderland`. Ordinary Wonderland portal returns are disabled by default; the Final Castle guillotine is a separate way out.
+- The Naga overhaul applies globally by default, including in the original Twilight Forest. Set `enabled=false` in `config/twilight_wonderland-naga.properties` and restart to use the upstream Naga in both dimensions. Dedicated servers and their clients must use the same setting.
+- Wonderland's bonuses for Twilight Forest armor sets apply in all dimensions by default. To keep the original armor behavior, set `twilightForestSetBonuses = false` under `[armor]` in the world's `serverconfig/twilight_wonderland-server.toml` and restart. This does not change the Alice set.
 
 ## Requirements
 
@@ -47,7 +54,7 @@ The release artifact is written to `build/libs/twilight_wonderland-0.2.0.jar`.
 
 - **Code** — GNU General Public License v3.0 only (`GPL-3.0-only`). See [LICENSE](LICENSE).
 - **Resources** — All Rights Reserved. Textures, models, animations, sounds, language files, logos and other non-code assets may not be reused without permission. See [LICENSE-ASSETS](LICENSE-ASSETS).
-- Third-party content keeps its original license, including files under `src/main/resources/assets/twilightforest/`.
+- The Twilight Forest's blocks, biomes, structures and rendering resources are referenced from the installed dependency at runtime, not bundled in this JAR.
 
 ## Credits
 

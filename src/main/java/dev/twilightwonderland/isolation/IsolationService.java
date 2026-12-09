@@ -2,6 +2,7 @@ package dev.twilightwonderland.isolation;
 
 import com.mojang.logging.LogUtils;
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.WonderlandLevels;
 import dev.twilightwonderland.combat.naga.NagaRemnantLedger;
 import dev.twilightwonderland.config.WonderlandConfig;
 import net.minecraft.core.BlockPos;
@@ -21,6 +22,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkStatus;
 import net.minecraft.world.level.chunk.storage.IOWorker;
+import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.level.storage.LevelStorageSource;
@@ -35,7 +37,6 @@ import net.minecraftforge.event.server.*;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.slf4j.Logger;
-import twilightforest.world.registration.TFGenerationSettings;
 
 import javax.annotation.Nullable;
 import java.io.IOException;
@@ -51,7 +52,7 @@ public final class IsolationService {
     public static final TagKey<Block> EXEMPT = TagKey.create(Registries.BLOCK,
             new ResourceLocation(TwilightWonderland.MOD_ID, "isolation_break_exempt"));
     private static final TicketType<UUID> PREPARATION = TicketType.create("wonderland_fork", UUID::compareTo);
-    private static final String BRANCH = "isolationBranch";
+    private static final String BRANCH = "wonderlandIsolationBranch";
     private record Session(ServerPlayer player, IsolationArea area, UUID branch, long graceUntil) {}
     private static final class Preparing {
         final ServerPlayer player;
@@ -90,31 +91,40 @@ public final class IsolationService {
     private boolean stopped;
     private IsolationLoadBudget.Load load = new IsolationLoadBudget.Load(0, 0, 0, 0, 0, 0);
 
-    private IsolationService(MinecraftServer server) throws IOException {
-        this(server, Objects.requireNonNull(server.getLevel(TFGenerationSettings.DIMENSION_KEY)));
-    }
     private IsolationService(MinecraftServer server, ServerLevel root) throws IOException {
         this.server = server;
         this.root = root;
-        storageRoot = server.getWorldPath(LevelResource.ROOT).resolve("twilight_wonderland/isolation").toAbsolutePath().normalize();
-        directory = new IsolationDirectory(storageRoot.resolve("index.dat"));
+        Path index = indexPath(server);
+        storageRoot = index.getParent();
+        directory = new IsolationDirectory(index);
         cleanup = new RetiredBranchCleanup(storageRoot.resolve("branches"));
+    }
+
+    private static Path indexPath(MinecraftServer server) {
+        // Never probe or replay the former world-root isolation history for native Twilight Forest.
+        Path dimensionRoot = DimensionType.getStorageFolder(WonderlandLevels.KEY, server.getWorldPath(LevelResource.ROOT));
+        return IsolationDirectory.indexIn(dimensionRoot);
     }
 
     public static IsolationService get(MinecraftServer server) {
         IsolationService service = SERVICES.get(server);
         if (service != null) return service;
-        try { service = new IsolationService(server); SERVICES.put(server, service); return service; }
-        catch (IOException e) { throw new IllegalStateException("Cannot open isolation history directory", e); }
+        ServerLevel root = server.getLevel(WonderlandLevels.KEY);
+        if (root == null) throw new IllegalStateException("Wonderland dimension is not loaded");
+        try { service = new IsolationService(server, root); SERVICES.put(server, service); return service; }
+        catch (IOException e) { throw new IllegalStateException("Cannot open Wonderland isolation history", e); }
     }
     public static Collection<ForkLevel> levels(MinecraftServer server) {
         IsolationService service = SERVICES.get(server);
         return service == null ? List.of() : service.levelsSnapshot;
     }
     public static boolean managedDimension(ServerLevel level) {
+        if (!WonderlandLevels.isWonderland(level)) return false;
         IsolationService service = SERVICES.get(level.getServer());
-        return level instanceof ForkLevel || level.dimension().equals(TFGenerationSettings.DIMENSION_KEY)
-                && service != null && !service.levels.isEmpty();
+        return service != null && !service.levelsSnapshot.isEmpty() && service.owns(level);
+    }
+    private boolean owns(ServerLevel level) {
+        return level == root || level instanceof ForkLevel fork && levels.get(fork.branch) == fork;
     }
     @Nullable public static CompletableFuture<Void> readBarrier(ServerLevel level, ChunkPos pos) {
         IsolationService service = SERVICES.get(level.getServer());
@@ -136,18 +146,20 @@ public final class IsolationService {
 
     /** Simultaneous newcomers use pristine generation; sequential visitors inherit the settled history. */
     public boolean enter(ServerPlayer player, boolean forceFork) {
-        if (stopped || player.level().dimension() != root.dimension() || !player.isAlive()
+        ServerLevel source = player.serverLevel();
+        if (stopped || !owns(source) || !player.isAlive()
                 || player.isPassenger() || player.isVehicle() || player.isSpectator()) return false;
         IsolationArea area = IsolationArea.at(player.blockPosition());
         IsolationDirectory.Region region = directory.region(area);
         if (region.resetting || resetBarriers.containsKey(area.key()) || preparing.containsKey(player.getUUID())) return false;
         if (preparing.size() >= 2) return false;
-        if (player.serverLevel() instanceof ForkLevel fork && fork.area.equals(area) && !forceFork) {
+        if (source instanceof ForkLevel fork && fork.area.equals(area) && !forceFork) {
             sessions.put(player.getUUID(), new Session(player, fork.area, fork.branch, now() + 100));
             return true;
         }
         boolean occupied = sessions.values().stream().anyMatch(s -> s.area.equals(area) && s.player != player
-                && s.player.isAlive() && s.player.position().distanceToSqr(player.position()) < 96 * 96);
+                && s.player.serverLevel() == source && s.player.isAlive()
+                && s.player.position().distanceToSqr(player.position()) < 96 * 96);
         if (!forceFork && !occupied) {
             if (region.retainedBranch != null) {
                 try { return prepare(player, open(area, region.retainedBranch, region.epoch)); }
@@ -211,6 +223,7 @@ public final class IsolationService {
 
     /** Explicitly returns to the original world; natural admission can subsequently select retained history. */
     public boolean leave(ServerPlayer player) {
+        if (!owns(player.serverLevel())) return false;
         Preparing pending = preparing.get(player.getUUID());
         if (pending != null) cancelPreparation(pending);
         if (player.serverLevel() instanceof ForkLevel) {
@@ -360,7 +373,7 @@ public final class IsolationService {
     }
     private void routePlayers() {
         sessions.entrySet().removeIf(entry -> !entry.getValue().player.isAlive() || entry.getValue().player.hasDisconnected()
-                || entry.getValue().player.level().dimension() != root.dimension());
+                || !owns(entry.getValue().player.serverLevel()));
         for (ForkLevel level : List.copyOf(levels.values())) {
             for (ServerPlayer player : List.copyOf(level.players())) {
                 if (!level.area.equals(IsolationArea.at(player.blockPosition())) && !preparing.containsKey(player.getUUID()))
@@ -373,7 +386,7 @@ public final class IsolationService {
         IsolationSpatialIndex<Session> nearby = new IsolationSpatialIndex<>();
         sessions.values().forEach(s -> nearby.add(s.player.serverLevel(), s.player.getX(), s.player.getZ(), s));
         for (ServerPlayer player : List.copyOf(server.getPlayerList().getPlayers())) {
-            if (player.level().dimension() != root.dimension() || !player.isAlive() || player.isSpectator() || player.isCreative()) continue;
+            if (!owns(player.serverLevel()) || !player.isAlive() || player.isSpectator() || player.isCreative()) continue;
             if (preparing.containsKey(player.getUUID())) continue;
             Session old = sessions.get(player.getUUID());
             IsolationArea area = IsolationArea.at(player.blockPosition());
@@ -458,14 +471,15 @@ public final class IsolationService {
         metrics.record("scene_close", System.nanoTime() - started);
     }
     public static void broken(ServerPlayer player, BlockPos pos, BlockState original) {
-        if (player instanceof FakePlayer || original.isAir() || original.is(EXEMPT)) return;
+        ServerLevel level = player.serverLevel();
+        if (!WonderlandLevels.isWonderland(level) || player instanceof FakePlayer || original.isAir() || original.is(EXEMPT)) return;
         IsolationService service = SERVICES.get(player.server);
-        if (service == null || player.level().dimension() != service.root.dimension()
+        if (service == null || !service.owns(level)
                 || !WonderlandConfig.ISOLATION_ENABLED.get() && !service.sessions.containsKey(player.getUUID())) return;
         IsolationArea area = IsolationArea.at(pos);
+        if (level instanceof ForkLevel fork && !fork.area.equals(area)) return;
         IsolationDirectory.Region region = service.directory.region(area);
-        UUID branch = player.serverLevel() instanceof ForkLevel fork ? fork.branch : null;
-        if (branch != null && !((ForkLevel) player.serverLevel()).area.equals(area)) return;
+        UUID branch = level instanceof ForkLevel fork ? fork.branch : null;
         boolean wasPending = region.resetPending;
         boolean already = Objects.equals(branch, region.retainedBranch) ? region.retainedBroken : region.branches.getOrDefault(branch, false);
         if (already) return;
@@ -649,47 +663,44 @@ public final class IsolationService {
         metrics.record("metadata_append", System.nanoTime() - started);
     }
     private static void clearBranch(ServerPlayer player) {
-        CompoundTag data = player.getPersistentData().getCompound(TwilightWonderland.MOD_ID);
-        data.remove(BRANCH); player.getPersistentData().put(TwilightWonderland.MOD_ID, data);
+        player.getPersistentData().getCompound(TwilightWonderland.MOD_ID).remove(BRANCH);
     }
     public static void teleported(ServerPlayer player) {
         IsolationService service = SERVICES.get(player.server);
         if (service == null) return;
-        if (player.level().dimension() != service.root.dimension()) {
+        ServerLevel level = player.serverLevel();
+        if (!service.owns(level)) {
             service.sessions.remove(player.getUUID()); clearBranch(player); return;
         }
-        UUID branch = player.serverLevel() instanceof ForkLevel f ? f.branch : null;
-        service.sessions.put(player.getUUID(), new Session(player, IsolationArea.at(player.blockPosition()), branch, service.now() + 100));
-        if (branch == null) clearBranch(player);
-        else {
+        UUID branch = level instanceof ForkLevel f ? f.branch : null;
+        if (branch == null) {
+            clearBranch(player);
+            if (!WonderlandConfig.ISOLATION_ENABLED.get() && !service.sessions.containsKey(player.getUUID())) return;
+        } else {
             CompoundTag data = player.getPersistentData().getCompound(TwilightWonderland.MOD_ID);
             data.putUUID(BRANCH, branch);
             player.getPersistentData().put(TwilightWonderland.MOD_ID, data);
         }
+        service.sessions.put(player.getUUID(), new Session(player, IsolationArea.at(player.blockPosition()), branch, service.now() + 100));
     }
 
     @SubscribeEvent public static void tickServer(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         MinecraftServer server = event.getServer();
-        if (WonderlandConfig.ISOLATION_ENABLED.get() && server.getLevel(TFGenerationSettings.DIMENSION_KEY) != null) get(server);
+        if (WonderlandConfig.ISOLATION_ENABLED.get() && server.getLevel(WonderlandLevels.KEY) != null) get(server);
         IsolationService service = SERVICES.get(server);
         if (service != null) service.tick(event::haveTime);
     }
-    @SubscribeEvent public static void loaded(LevelEvent.Load event) {
-        if (!(event.getLevel() instanceof ServerLevel level) || level instanceof ForkLevel
-                || level.dimension() != TFGenerationSettings.DIMENSION_KEY) return;
-        Path index = level.getServer().getWorldPath(LevelResource.ROOT).resolve("twilight_wonderland/isolation/index.dat");
-        if (!Files.exists(index) && !Files.exists(index.resolveSibling("index.dat.journal"))) return;
-        try {
-            IsolationService service = new IsolationService(level.getServer(), level);
-            SERVICES.put(level.getServer(), service);
-            for (var region : service.directory.regions())
-                if (region.resetting) {
-                    if (!service.tryReset(region))
-                        throw new IllegalStateException("Interrupted isolation reset could not be recovered before loading players: " + region.area);
-                    ((IsolationAccess.Chunks) level.getChunkSource().chunkMap).isolation$await(service.resetCompletion(region.area));
-                }
-        } catch (IOException e) { throw new IllegalStateException("Cannot recover isolation index", e); }
+    public static void recoverExisting(MinecraftServer server) {
+        ServerLevel level = server.getLevel(WonderlandLevels.KEY);
+        if (level == null || !IsolationDirectory.hasHistory(indexPath(server))) return;
+        IsolationService service = get(server);
+        for (var region : service.directory.regions()) {
+            if (!region.resetting) continue;
+            if (!service.tryReset(region))
+                throw new IllegalStateException("Interrupted Wonderland isolation reset could not be recovered before loading players: " + region.area);
+            ((IsolationAccess.Chunks) level.getChunkSource().chunkMap).isolation$await(service.resetCompletion(region.area));
+        }
     }
     @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
@@ -702,7 +713,8 @@ public final class IsolationService {
         }
     }
     @SubscribeEvent public static void login(PlayerEvent.PlayerLoggedInEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer player) || player.level().dimension() != TFGenerationSettings.DIMENSION_KEY) return;
+        if (!(event.getEntity() instanceof ServerPlayer player)
+                || player.serverLevel() != player.server.getLevel(WonderlandLevels.KEY)) return;
         CompoundTag data = player.getPersistentData().getCompound(TwilightWonderland.MOD_ID);
         if (!data.hasUUID(BRANCH)) return;
         IsolationService service = get(player.server);

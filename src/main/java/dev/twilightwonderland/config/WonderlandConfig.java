@@ -5,6 +5,10 @@ import net.minecraftforge.common.ForgeConfigSpec;
 public final class WonderlandConfig {
     public static final ForgeConfigSpec SPEC;
     public static final ForgeConfigSpec.BooleanValue ALLOW_RETURN_FROM_WONDERLAND;
+    public static final ForgeConfigSpec.BooleanValue DISABLE_PORTAL_CREATION;
+    public static final ForgeConfigSpec.BooleanValue ADMIN_ONLY_PORTALS;
+    public static final ForgeConfigSpec.BooleanValue CHECK_PORTAL_DESTINATION;
+    public static final ForgeConfigSpec.ConfigValue<String> PORTAL_ADVANCEMENT;
     public static final ForgeConfigSpec.IntValue RABBIT_ENTRY_SEN;
     public static final ForgeConfigSpec.IntValue MEAT_ENTRY_SEN;
     public static final ForgeConfigSpec.IntValue DRINK_ME_SEN_CHANGE;
@@ -38,6 +42,7 @@ public final class WonderlandConfig {
     public static final ForgeConfigSpec.IntValue MUSHROOM_SCALE_COOLDOWN;
     public static final ForgeConfigSpec.BooleanValue NARRATIVE_BIOME_WHISPERS;
     public static final ForgeConfigSpec.BooleanValue NARRATIVE_ARCHIVE_LOOT;
+    public static final ForgeConfigSpec.BooleanValue TWILIGHT_FOREST_ARMOR_BONUSES;
     public static final ForgeConfigSpec.BooleanValue ISOLATION_ENABLED;
     public static final ForgeConfigSpec.IntValue ISOLATION_MAX_FORKS;
     public static final ForgeConfigSpec.IntValue ISOLATION_VIEW_DISTANCE;
@@ -52,13 +57,20 @@ public final class WonderlandConfig {
         builder.push("portal");
         ALLOW_RETURN_FROM_WONDERLAND = builder
                 .comment(
-                        "进入 Wonderland 后可以返回，并且在进入时生成返回传送门。默认：false。",
-                        "Allow return travel through Twilight Forest portals and generate a return portal on entry.",
-                        "When false, existing Twilight Forest portals also cannot be used to leave Wonderland.",
-                        "Wonderland currently uses the twilightforest:twilight_forest dimension.",
-                        "Commands, other mods' teleports and respawning are not affected.",
-                        "Enabling this does not create portals retroactively; enter again to generate one.")
+                        "允许使用 Wonderland 传送门返回主世界，并在进入时尝试生成返程门。默认：false。",
+                        "Allow Wonderland portals to return to the Overworld and create a return portal on suitable terrain on entry.",
+                        "Does not affect Twilight Forest portals, guillotine travel, or respawning.")
                 .define("allowReturnFromWonderland", false);
+        DISABLE_PORTAL_CREATION = builder.comment("Disable the live-rabbit and raw-rabbit rituals, not existing portals.")
+                .define("disablePortalCreation", false);
+        ADMIN_ONLY_PORTALS = builder.comment("Only operators can activate Wonderland portal rituals.")
+                .define("adminOnlyPortals", false);
+        CHECK_PORTAL_DESTINATION = builder.comment("Check for a safe landing before opening a Wonderland portal.",
+                        "Travel always requires a safe landing, even when this pre-check is disabled.")
+                .define("checkPortalDestination", false);
+        PORTAL_ADVANCEMENT = builder.comment("Optional advancement required to activate Wonderland rituals or enter Wonderland.",
+                        "An empty, invalid, or unknown advancement ID leaves Wonderland portals unlocked.")
+                .define("portalUnlockedByAdvancement", "");
         builder.pop();
         builder.push("sen");
         RABBIT_ENTRY_SEN = builder.comment("活兔白门进入 Wonderland 时的 SEN。")
@@ -69,7 +81,7 @@ public final class WonderlandConfig {
                 .defineInRange("drinkMeSenChange", -20, -100, 100);
         EAT_ME_SEN_CHANGE = builder.comment("吃完「吃我」后的 SEN 变化；负数降低，正数恢复。")
                 .defineInRange("eatMeSenChange", 20, -100, 100);
-        LOW_SEN_THRESHOLD = builder.comment("SEN 不高于此值时，在暮色森林中可看见柴郡猫的藏宝提示。")
+        LOW_SEN_THRESHOLD = builder.comment("SEN 不高于此值时，在仙境中可看见柴郡猫的藏宝提示。")
                 .defineInRange("lowSenThreshold", 30, 0, 100);
         CHESHIRE_HINT_INTERVAL = builder.comment("猫笑提示的基础间隔（tick，20 tick = 1 秒），另有最多三分之一的随机延迟。")
                 .defineInRange("cheshireHintInterval", 240, 80, 2400);
@@ -78,7 +90,7 @@ public final class WonderlandConfig {
         builder.pop();
         builder.push("messenger");
         RABBIT_MESSENGER_ENABLED = builder.comment(
-                        "首次进入暮色后遇见衔书白兔；完成一次交谈或取得它的遗书后不再自然出现。")
+                        "首次进入仙境后遇见衔书白兔；完成一次交谈或取得它的遗书后不再自然出现。")
                 .define("enabled", true);
         RABBIT_MESSENGER_LIFETIME = builder.comment("信使最长停留时间（tick）；超时化烟离开，不强制加载区块。")
                 .defineInRange("lifetime", 1200, 400, 3600);
@@ -149,18 +161,25 @@ public final class WonderlandConfig {
         builder.pop();
         builder.push("narrative");
         NARRATIVE_BIOME_WHISPERS = builder.comment(
-                        "踏入暮色森林各关键生态群系时，按高/低 SEN 浮现不同的《爱丽丝梦游仙境》黑童话环境低语。")
+                        "踏入仙境各关键生态群系时，按高/低 SEN 浮现不同的《爱丽丝梦游仙境》黑童话环境低语。")
                 .define("biomeWhispers", true);
         NARRATIVE_ARCHIVE_LOOT = builder.comment(
-                        "向暮色森林结构宝箱注入 7 卷散落的《仙境童话残卷》，可阅读或交予零时白兔归档。")
+                        "向仙境结构宝箱注入 7 卷散落的《仙境童话残卷》，可阅读或交予零时白兔归档。")
                 .define("archiveLootEnabled", true);
+        builder.pop();
+        builder.push("armor");
+        TWILIGHT_FOREST_ARMOR_BONUSES = builder.comment(
+                        "Whether Wonderland adds its bonuses to Twilight Forest armor sets in all dimensions.",
+                        "Does not affect the Alice set or charms. Restart the world after changing this.")
+                .worldRestart()
+                .define("twilightForestSetBonuses", true);
         builder.pop();
         builder.push("isolation");
         ISOLATION_ENABLED = builder.comment(
                         "自动局部分叉。实验功能，默认关闭；管理员命令可在测试存档显式创建分支。",
                         "同时占用同一区域并失去观察联系会分叉；多条历史的有效破坏导致无人使用后的区域重生。",
                         "重生会移除区域建筑、容器、实体和相关进度状态；草等豁免方块不计入触发。",
-                        "使用相同暮色维度 ID 的独立 ServerLevel；第三方按维度 ID 缓存状态的模组需要专项验证。")
+                        "使用相同仙境维度 ID 的独立 ServerLevel；第三方按维度 ID 缓存状态的模组需要专项验证。")
                 .define("enabled", false);
         ISOLATION_MAX_FORKS = builder.comment("同时打开的额外分支场景上限；达到上限时推迟分离。")
                 .defineInRange("maxActiveForks", 4, 1, 16);
@@ -178,6 +197,10 @@ public final class WonderlandConfig {
                 .defineInRange("maxAdmissionTickMs", 45d, 5d, 1000d);
         builder.pop();
         SPEC = builder.build();
+    }
+
+    public static boolean twilightForestArmorBonuses() {
+        return !SPEC.isLoaded() || TWILIGHT_FOREST_ARMOR_BONUSES.get();
     }
 
     private WonderlandConfig() {

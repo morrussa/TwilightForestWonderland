@@ -21,8 +21,6 @@ Exceptions:
 
 - Java source code and build scripts are licensed under GPL-3.0-only. See the
   LICENSE file.
-- Third-party content retains its original license. In particular, files under
-  src/main/resources/assets/twilightforest/ are derived from The Twilight Forest
-  and remain subject to that project's terms.
+- Third-party content retains its original license.
 - Minecraft, Minecraft Forge, GeckoLib, Curios, Pehkui and The Twilight Forest
   are not covered by this license and are not bundled with the mod.

@@ -2,6 +2,7 @@ package dev.twilightwonderland.narrative;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import dev.twilightwonderland.WonderlandLevels;
 import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.item.WonderlandItems;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
@@ -48,6 +49,7 @@ public final class ArchiveFolioLootModifier extends LootModifier {
     @Nonnull
     @Override
     protected ObjectArrayList<ItemStack> doApply(ObjectArrayList<ItemStack> generatedLoot, LootContext context) {
+        if (!WonderlandLevels.isWonderland(context.getLevel())) return generatedLoot;
         ResourceLocation tableId = context.getQueriedLootTableId();
         if (tableId != null) {
             if (MUSHROOM_CHARM_CHESTS.contains(tableId)

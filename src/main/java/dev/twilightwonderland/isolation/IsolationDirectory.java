@@ -3,7 +3,6 @@ package dev.twilightwonderland.isolation;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtIo;
-import net.minecraft.world.level.ChunkPos;
 
 import java.io.IOException;
 import java.io.*;
@@ -64,9 +63,21 @@ public final class IsolationDirectory {
     private final Path journal;
     private long sequence;
 
+    static Path indexIn(Path dimensionRoot) {
+        return dimensionRoot.resolve("isolation").resolve("index.dat").toAbsolutePath().normalize();
+    }
+
+    static boolean hasHistory(Path index) {
+        return Files.exists(index) || Files.exists(journalPath(index));
+    }
+
+    private static Path journalPath(Path index) {
+        return index.resolveSibling(index.getFileName() + ".journal");
+    }
+
     public IsolationDirectory(Path path) throws IOException {
         this.path = path;
-        journal = path.resolveSibling(path.getFileName() + ".journal");
+        journal = journalPath(path);
         if (Files.exists(path)) {
             CompoundTag snapshot = NbtIo.readCompressed(path.toFile());
             sequence = snapshot.getLong("Sequence");

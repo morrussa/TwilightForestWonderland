@@ -24,9 +24,14 @@ public record PortalShape(BlockPos origin) {
         return Optional.empty();
     }
 
+    public boolean contains(BlockPos pos) {
+        int dx = pos.getX() - origin.getX();
+        int dz = pos.getZ() - origin.getZ();
+        return pos.getY() == origin.getY() && dx >= 0 && dx < WIDTH && dz >= 0 && dz < WIDTH;
+    }
+
     public boolean validPool(Level level) {
-        if (!level.hasChunkAt(origin.offset(-1, 0, -1)) || !level.hasChunkAt(origin.offset(WIDTH, 0, WIDTH)))
-            return false;
+        if (!hasFootprint(level, origin)) return false;
         for (int x = -1; x <= WIDTH; x++) {
             for (int z = -1; z <= WIDTH; z++) {
                 BlockPos pos = origin.offset(x, 0, z);
@@ -56,15 +61,37 @@ public record PortalShape(BlockPos origin) {
         }
     }
 
+    boolean hasUsablePortal(Level level) {
+        BlockState state = level.getBlockState(origin);
+        if (!(state.getBlock() instanceof WonderlandPortalBlock) || state.getValue(TFPortalBlock.DISALLOW_RETURN)
+                || !hasFootprint(level, origin)) return false;
+        for (BlockPos pos : BlockPos.betweenClosed(origin, origin.offset(WIDTH - 1, 0, WIDTH - 1))) {
+            if (level.getBlockState(pos) != state) return false;
+        }
+        return true;
+    }
+
     public static boolean canPlaceReturn(Level level, BlockPos origin, boolean requireDirt) {
+        if (!hasFootprint(level, origin) || level.isOutsideBuildHeight(origin.above(4))) return false;
         for (int x = -1; x <= WIDTH; x++) {
             for (int z = -1; z <= WIDTH; z++) {
                 BlockPos ground = origin.offset(x, 0, z);
                 BlockState state = level.getBlockState(ground);
-                if (requireDirt ? !state.is(BlockTags.DIRT) : !state.isFaceSturdy(level, ground, Direction.UP))
+                if (state.hasBlockEntity() || !state.getFluidState().isEmpty()
+                        || (requireDirt ? !state.is(BlockTags.DIRT) : !state.isFaceSturdy(level, ground, Direction.UP))) {
                     return false;
+                }
+                if (!isEdge(x, z)) {
+                    BlockPos under = ground.below();
+                    BlockState support = level.getBlockState(under);
+                    if (!support.isFaceSturdy(level, under, Direction.UP)
+                            && (!support.canBeReplaced() || !support.getFluidState().isEmpty() || support.hasBlockEntity())) {
+                        return false;
+                    }
+                }
                 for (int y = 1; y <= 4; y++) {
-                    if (!level.getBlockState(ground.above(y)).canBeReplaced()) return false;
+                    BlockState above = level.getBlockState(ground.above(y));
+                    if (!above.canBeReplaced() || !above.getFluidState().isEmpty()) return false;
                 }
             }
         }
@@ -75,7 +102,10 @@ public record PortalShape(BlockPos origin) {
         for (int x = -1; x <= WIDTH; x++) {
             for (int z = -1; z <= WIDTH; z++) {
                 BlockPos ground = origin.offset(x, 0, z);
-                level.setBlock(ground.below(), Blocks.DIRT.defaultBlockState(), 2);
+                if (!isEdge(x, z)
+                        && !level.getBlockState(ground.below()).isFaceSturdy(level, ground.below(), Direction.UP)) {
+                    level.setBlock(ground.below(), Blocks.DIRT.defaultBlockState(), 2);
+                }
                 for (int y = 1; y <= 4; y++) level.setBlock(ground.above(y), Blocks.AIR.defaultBlockState(), 2);
                 if (isEdge(x, z)) {
                     level.setBlock(ground, Blocks.GRASS_BLOCK.defaultBlockState(), 2);
@@ -85,6 +115,17 @@ public record PortalShape(BlockPos origin) {
         }
         new PortalShape(origin).fill(level, kind.state().setValue(TFPortalBlock.DISALLOW_RETURN, locked));
         return origin;
+    }
+
+    private static boolean hasFootprint(Level level, BlockPos origin) {
+        if (level.isOutsideBuildHeight(origin.below()) || level.isOutsideBuildHeight(origin.above())) return false;
+        for (int x : new int[]{-1, WIDTH}) {
+            for (int z : new int[]{-1, WIDTH}) {
+                BlockPos corner = origin.offset(x, 0, z);
+                if (!level.hasChunkAt(corner) || !level.getWorldBorder().isWithinBounds(corner)) return false;
+            }
+        }
+        return true;
     }
 
     private static boolean isEdge(int x, int z) {

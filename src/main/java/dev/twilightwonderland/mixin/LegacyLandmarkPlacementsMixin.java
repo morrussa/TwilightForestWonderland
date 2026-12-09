@@ -1,6 +1,6 @@
 package dev.twilightwonderland.mixin;
 
-import dev.twilightwonderland.worldgen.FinalRegionSource;
+import dev.twilightwonderland.worldgen.WonderlandChunkGenerator;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.WorldGenLevel;
 import org.spongepowered.asm.mixin.Mixin;
@@ -16,11 +16,12 @@ public abstract class LegacyLandmarkPlacementsMixin {
     private static void twilightWonderland$matchCastleMap(
             int chunkX, int chunkZ, WorldGenLevel world, CallbackInfoReturnable<TFLandmark> cir) {
         if (cir.getReturnValue() != TFLandmark.FINAL_CASTLE) return;
-        var source = world.getLevel().getChunkSource().getGenerator().getBiomeSource();
-        if (source instanceof FinalRegionSource finalSource) {
+        var generator = WonderlandChunkGenerator.in(world.getLevel());
+        if (generator != null) {
             ChunkPos center = new ChunkPos(LegacyLandmarkPlacements.getNearestCenterXZ(chunkX, chunkZ));
-            if (!finalSource.twilightWonderland$finalRegion().isCastleChunk(center.x, center.z))
+            if (!generator.finalRegion().isCastleChunk(center.x, center.z)) {
                 cir.setReturnValue(TFLandmark.NOTHING);
+            }
         }
     }
 }

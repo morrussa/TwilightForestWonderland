@@ -1,0 +1,36 @@
+{
+  "criteria": {
+    "defeated": {
+      "trigger": "minecraft:player_killed_entity",
+      "conditions": {
+        "player": {
+          "location": {
+            "dimension": "twilight_wonderland:wonderland"
+          }
+        },
+        "entity": {
+          "type": "twilightforest:naga"
+        }
+      }
+    },
+    "participated": {
+      "trigger": "twilightforest:hurt_boss",
+      "conditions": {
+        "player": {
+          "location": {
+            "dimension": "twilight_wonderland:wonderland"
+          }
+        },
+        "hurt_entity": {
+          "type": "twilightforest:naga"
+        }
+      }
+    }
+  },
+  "requirements": [
+    [
+      "defeated",
+      "participated"
+    ]
+  ]
+}

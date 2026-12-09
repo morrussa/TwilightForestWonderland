@@ -18,7 +18,6 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-import twilightforest.world.registration.TFGenerationSettings;
 
 /** Explicit fixture flag only; never compiled into a normal release. */
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID)
@@ -30,7 +29,7 @@ public final class SenVisualFixture {
     @SubscribeEvent
     public static void login(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        var level = player.server.getLevel(TFGenerationSettings.DIMENSION_KEY);
+        var level = player.server.getLevel(WonderlandLevels.KEY);
         for (int x = -10; x <= 26; x++) for (int z = -4; z <= 32; z++) {
             level.setBlock(new BlockPos(x, 79, z), Blocks.GRASS_BLOCK.defaultBlockState(), 3);
             for (int y = 80; y < 92; y++) level.setBlock(new BlockPos(x, y, z), Blocks.AIR.defaultBlockState(), 3);

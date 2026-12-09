@@ -1,5 +1,6 @@
 package dev.twilightwonderland.narrative;
 
+import dev.twilightwonderland.WonderlandLevels;
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.companion.CompanionNetwork;
 import dev.twilightwonderland.companion.CompanionVessel;
@@ -21,7 +22,6 @@ import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-import twilightforest.world.registration.TFGenerationSettings;
 
 import javax.annotation.Nullable;
 import java.util.Map;
@@ -126,7 +126,7 @@ public final class WonderlandBiomeWhispers {
         if (!player.isAlive() || player.isSpectator()) {
             return;
         }
-        if (!player.serverLevel().dimension().equals(TFGenerationSettings.DIMENSION_KEY)
+        if (!player.serverLevel().dimension().equals(WonderlandLevels.KEY)
                 && !(player.serverLevel() instanceof ForkLevel)) {
             return;
         }

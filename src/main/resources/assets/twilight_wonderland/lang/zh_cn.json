@@ -78,7 +78,7 @@
   "message.twilight_wonderland.isolation_warning": "森林正在分开你们的路径。若不同分支都大面积改动地形或建筑，无人后这片区域会重置；贵重物品请随身携带。",
   "message.twilight_wonderland.isolation_marked": "这片区域已被标记重置，离开后将恢复原样。",
   "message.twilight_wonderland.isolation_capacity": "暂时无法分离。",
-  "message.twilight_wonderland.isolation_unavailable": "当前无法分离（需在暮色森林且未骑乘）。",
+  "message.twilight_wonderland.isolation_unavailable": "当前无法分离（需在仙境且未骑乘）。",
   "entity.twilight_wonderland.alice_companion": "白兔",
   "container.twilight_wonderland.companion_satchel": "白兔背包",
   "key.categories.twilight_wonderland": "暮色仙境",

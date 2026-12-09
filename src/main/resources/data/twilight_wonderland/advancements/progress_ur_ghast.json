@@ -1,0 +1,36 @@
+{
+  "criteria": {
+    "defeated": {
+      "trigger": "minecraft:player_killed_entity",
+      "conditions": {
+        "player": {
+          "location": {
+            "dimension": "twilight_wonderland:wonderland"
+          }
+        },
+        "entity": {
+          "type": "twilightforest:ur_ghast"
+        }
+      }
+    },
+    "participated": {
+      "trigger": "twilightforest:hurt_boss",
+      "conditions": {
+        "player": {
+          "location": {
+            "dimension": "twilight_wonderland:wonderland"
+          }
+        },
+        "hurt_entity": {
+          "type": "twilightforest:ur_ghast"
+        }
+      }
+    }
+  },
+  "requirements": [
+    [
+      "defeated",
+      "participated"
+    ]
+  ]
+}

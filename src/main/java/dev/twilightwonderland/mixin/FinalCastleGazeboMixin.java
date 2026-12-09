@@ -1,6 +1,7 @@
 package dev.twilightwonderland.mixin;
 
 import dev.twilightwonderland.narrative.FinalCastleInterim;
+import dev.twilightwonderland.worldgen.WonderlandChunkGenerator;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.WorldGenLevel;
@@ -28,7 +29,8 @@ public abstract class FinalCastleGazeboMixin extends StructurePiece {
     private void twilightWonderland$replaceFinalGazeboWipSign(
             WorldGenLevel world, int x, int y, int z, BoundingBox sbb,
             String rawText, boolean forcePlace, float additionalYOffset, CallbackInfo ci) {
-        if (!forcePlace || !((Object) this instanceof FinalCastleBossGazeboComponent)) {
+        if (!forcePlace || !((Object) this instanceof FinalCastleBossGazeboComponent)
+                || WonderlandChunkGenerator.in(world.getLevel()) == null) {
             return;
         }
         ci.cancel();

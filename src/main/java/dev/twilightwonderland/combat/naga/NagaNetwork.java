@@ -1,6 +1,7 @@
 package dev.twilightwonderland.combat.naga;
 
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.config.NagaStartupConfig;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -15,8 +16,11 @@ import java.util.function.Supplier;
 
 /** Motion clocks and jaw sampling require matching client and server resources. */
 public final class NagaNetwork {
+    // Advertise the startup mode even when no pose packets are registered. A server and
+    // client with different attributes, hitboxes or renderers must not complete login.
+    private static final String PROTOCOL = NagaStartupConfig.enabled() ? "17" : "17-original";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(TwilightWonderland.MOD_ID, "naga"), () -> "17", "17"::equals, "17"::equals);
+            new ResourceLocation(TwilightWonderland.MOD_ID, "naga"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
     public record State(int id, UUID uuid, long tick, int sequence, NagaAction action, int age, int count,
                         List<NagaCombat.PartPose> poses, boolean recovering, boolean enraged, Vec3 roarOrigin, double jaw,double fan,boolean dismembered) {
         static void encode(State s, FriendlyByteBuf b) {
@@ -63,7 +67,11 @@ public final class NagaNetwork {
         }
     }
     public static void register() {
-        CHANNEL.registerMessage(0, State.class, State::encode, State::decode, State::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        boolean enabled = NagaStartupConfig.enabled();
+        if (NagaAccess.class.isAssignableFrom(Naga.class) != enabled)
+            throw new IllegalStateException("Twilight Wonderland's Naga mixin does not match the Naga startup setting");
+        if (enabled)
+            CHANNEL.registerMessage(0, State.class, State::encode, State::decode, State::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
     private static State state(Naga naga) {
         var c = ((NagaAccess) naga).twilightWonderland$combat();

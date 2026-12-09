@@ -78,7 +78,7 @@
   "message.twilight_wonderland.isolation_warning": "The forest is splitting your paths. If different branches both break terrain or builds, this area resets after everyone leaves. Carry valuables on you.",
   "message.twilight_wonderland.isolation_marked": "This area is marked for reset once everyone leaves.",
   "message.twilight_wonderland.isolation_capacity": "Cannot split right now.",
-  "message.twilight_wonderland.isolation_unavailable": "Cannot split here (must be dismounted in the Twilight Forest).",
+  "message.twilight_wonderland.isolation_unavailable": "Cannot split here (must be dismounted in Wonderland).",
   "entity.twilight_wonderland.alice_companion": "White Rabbit",
   "container.twilight_wonderland.companion_satchel": "Rabbit Satchel",
   "key.categories.twilight_wonderland": "Twilight Wonderland",

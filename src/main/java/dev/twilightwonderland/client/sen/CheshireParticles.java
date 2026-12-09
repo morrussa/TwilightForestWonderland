@@ -1,5 +1,6 @@
 package dev.twilightwonderland.client.sen;
 
+import dev.twilightwonderland.WonderlandLevels;
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.sen.ClientSen;
@@ -14,7 +15,6 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RegisterParticleProvidersEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-import twilightforest.world.registration.TFGenerationSettings;
 
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class CheshireParticles {
@@ -27,7 +27,7 @@ public final class CheshireParticles {
     private static boolean visible(ClientLevel level) {
         var player = Minecraft.getInstance().player;
         return player != null && player.isAlive() && !player.isSpectator() && !player.isSleeping()
-                && level.dimension().equals(TFGenerationSettings.DIMENSION_KEY)
+                && level.dimension().equals(WonderlandLevels.KEY)
                 && ClientSen.get() <= WonderlandConfig.LOW_SEN_THRESHOLD.get();
     }
 

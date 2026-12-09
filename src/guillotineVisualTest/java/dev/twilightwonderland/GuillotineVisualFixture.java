@@ -31,7 +31,6 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import twilightforest.world.components.structures.finalcastle.FinalCastleBossGazeboComponent;
 import twilightforest.world.components.structures.finalcastle.FinalCastleMainComponent;
-import twilightforest.world.registration.TFGenerationSettings;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -77,7 +76,7 @@ public final class GuillotineVisualFixture {
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         ServerLevel overworld = player.server.getLevel(Level.OVERWORLD);
-        ServerLevel forest = player.server.getLevel(TFGenerationSettings.DIMENSION_KEY);
+        ServerLevel forest = player.server.getLevel(WonderlandLevels.KEY);
         if (overworld == null || forest == null) return;
 
         // Stable lighting & weather in both dimensions
@@ -163,7 +162,7 @@ public final class GuillotineVisualFixture {
         if (poseIdx >= 0 && poseIdx < STATIC_POSES.size()) {
             requestedPose = -1;
             CameraPose pose = STATIC_POSES.get(poseIdx);
-            ServerLevel forest = observer.server.getLevel(TFGenerationSettings.DIMENSION_KEY);
+            ServerLevel forest = observer.server.getLevel(WonderlandLevels.KEY);
             if (forest != null) {
                 boolean isLast = (poseIdx == STATIC_POSES.size() - 1);
                 observer.getAbilities().flying = !isLast;
@@ -178,7 +177,7 @@ public final class GuillotineVisualFixture {
         }
         if (triggerInteractRequested) {
             triggerInteractRequested = false;
-            ServerLevel forest = observer.server.getLevel(TFGenerationSettings.DIMENSION_KEY);
+            ServerLevel forest = observer.server.getLevel(WonderlandLevels.KEY);
             if (forest != null && observer.serverLevel() == forest) {
                 var result = GuillotineStructure.interact(forest, guillotineCore, observer, InteractionHand.MAIN_HAND);
                 System.out.println("GUILLOTINE_VISUAL interact result=" + result

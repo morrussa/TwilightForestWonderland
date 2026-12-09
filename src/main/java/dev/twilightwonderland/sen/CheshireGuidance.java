@@ -1,5 +1,6 @@
 package dev.twilightwonderland.sen;
 
+import dev.twilightwonderland.WonderlandLevels;
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.config.WonderlandConfig;
 import net.minecraft.core.BlockPos;
@@ -15,7 +16,6 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-import twilightforest.world.registration.TFGenerationSettings;
 
 import java.util.Map;
 import java.util.Optional;
@@ -30,7 +30,7 @@ public final class CheshireGuidance {
 
     public static boolean eligible(ServerPlayer player) {
         return player.isAlive() && !player.isSpectator() && !player.isSleeping()
-                && player.level().dimension().equals(TFGenerationSettings.DIMENSION_KEY)
+                && player.level().dimension().equals(WonderlandLevels.KEY)
                 && PlayerSen.get(player) <= WonderlandConfig.LOW_SEN_THRESHOLD.get();
     }
 

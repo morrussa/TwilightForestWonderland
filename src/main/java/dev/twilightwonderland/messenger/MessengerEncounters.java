@@ -1,5 +1,6 @@
 package dev.twilightwonderland.messenger;
 
+import dev.twilightwonderland.WonderlandLevels;
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.config.WonderlandConfig;
 import net.minecraft.core.BlockPos;
@@ -14,7 +15,6 @@ import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-import twilightforest.world.registration.TFGenerationSettings;
 
 import javax.annotation.Nullable;
 import java.util.HashMap;
@@ -53,7 +53,7 @@ public final class MessengerEncounters {
                 || player instanceof net.minecraftforge.common.util.FakePlayer
                 || player.tickCount % 20 != 0 || !WonderlandConfig.RABBIT_MESSENGER_ENABLED.get()
                 || !MessengerResources.packaged()
-                || !player.level().dimension().equals(TFGenerationSettings.DIMENSION_KEY)
+                || !player.level().dimension().equals(WonderlandLevels.KEY)
                 || !player.isAlive() || player.isSpectator() || player.isCreative() || player.isSleeping()
                 || delivered(player) || ACTIVE.containsKey(player.getUUID())) return;
         long now = player.serverLevel().getGameTime();
@@ -71,7 +71,7 @@ public final class MessengerEncounters {
     @Nullable
     public static RabbitMessenger spawn(ServerPlayer player, boolean resetDelivery) {
         if (ACTIVE.containsKey(player.getUUID()) || !player.isAlive() || player.isSpectator()
-                || !player.level().dimension().equals(TFGenerationSettings.DIMENSION_KEY)
+                || !player.level().dimension().equals(WonderlandLevels.KEY)
                 || !resetDelivery && delivered(player)) return null;
         Optional<Vec3> place = findSpawn(player);
         if (place.isEmpty()) return null;
@@ -142,7 +142,7 @@ public final class MessengerEncounters {
     @SubscribeEvent public static void changedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             removeFor(player);
-            if (event.getTo().equals(TFGenerationSettings.DIMENSION_KEY) && !delivered(player))
+            if (event.getTo().equals(WonderlandLevels.KEY) && !delivered(player))
                 schedule(player, player.serverLevel().getGameTime() + 100);
         }
     }

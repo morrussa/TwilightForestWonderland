@@ -157,7 +157,7 @@ public final class MessengerGameTests {
 
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void loadedTerrainSpawnIsUniqueAndLogoutCleansItUp(GameTestHelper helper) {
-        ServerLevel forest = helper.getLevel().getServer().getLevel(twilightforest.world.registration.TFGenerationSettings.DIMENSION_KEY);
+        ServerLevel forest = helper.getLevel().getServer().getLevel(WonderlandLevels.KEY);
         BlockPos origin = new BlockPos(32, 200, 32);
         for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-12, -1, -12), origin.offset(12, 3, 12)))
             forest.setBlock(pos, pos.getY() == 199 ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState(), 3);

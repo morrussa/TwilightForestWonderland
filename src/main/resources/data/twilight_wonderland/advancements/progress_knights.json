@@ -1,0 +1,33 @@
+{
+  "criteria": {
+    "cleared": {
+      "trigger": "twilightforest:kill_all_phantoms",
+      "conditions": {
+        "player": {
+          "location": {
+            "dimension": "twilight_wonderland:wonderland"
+          }
+        }
+      }
+    },
+    "participated": {
+      "trigger": "twilightforest:hurt_boss",
+      "conditions": {
+        "player": {
+          "location": {
+            "dimension": "twilight_wonderland:wonderland"
+          }
+        },
+        "hurt_entity": {
+          "type": "twilightforest:knight_phantom"
+        }
+      }
+    }
+  },
+  "requirements": [
+    [
+      "cleared",
+      "participated"
+    ]
+  ]
+}

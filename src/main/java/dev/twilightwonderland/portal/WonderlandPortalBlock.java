@@ -24,7 +24,7 @@ public final class WonderlandPortalBlock extends TFPortalBlock {
 
     @Override
     public void entityInside(BlockState state, Level level, BlockPos pos, Entity entity) {
-        if (level instanceof ServerLevel && !state.getValue(DISALLOW_RETURN)) {
+        if (level instanceof ServerLevel && entity.level() == level && !state.getValue(DISALLOW_RETURN)) {
             PortalTravel.transfer(entity, kind);
         }
     }

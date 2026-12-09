@@ -1,0 +1,8 @@
+{
+  "type": "twilightforest:twilight_forest_type",
+  "generator": {
+    "type": "twilight_wonderland:wonderland",
+    "noise_settings": "twilightforest:twilight_noise_gen",
+    "biome_layer": "twilightforest:biomes_along_streams"
+  }
+}

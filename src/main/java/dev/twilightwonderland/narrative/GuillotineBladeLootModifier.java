@@ -1,5 +1,6 @@
 package dev.twilightwonderland.narrative;
 
+import dev.twilightwonderland.WonderlandLevels;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.twilightwonderland.TwilightWonderland;
@@ -16,7 +17,6 @@ import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 import net.minecraftforge.common.loot.IGlobalLootModifier;
 import net.minecraftforge.common.loot.LootModifier;
-import twilightforest.world.registration.TFGenerationSettings;
 
 /** Exact, opt-in boss tag; deliberately empty until the Highlands boss has been chosen. */
 public final class GuillotineBladeLootModifier extends LootModifier {
@@ -34,7 +34,7 @@ public final class GuillotineBladeLootModifier extends LootModifier {
         var entity = context.getParamOrNull(LootContextParams.THIS_ENTITY);
         // Do not inject into chests, fishing, or nested unrelated loot rolls using the same entity.
         if (entity instanceof LivingEntity living && living.getType().is(SOURCES)
-                && context.getLevel().dimension().equals(TFGenerationSettings.DIMENSION_KEY)
+                && context.getLevel().dimension().equals(WonderlandLevels.KEY)
                 && context.hasParam(LootContextParams.DAMAGE_SOURCE)
                 && living.getLootTable().equals(context.getQueriedLootTableId())
                 && loot.stream().noneMatch(stack -> stack.is(GuillotineContent.BLADE_ITEM.get()))) {

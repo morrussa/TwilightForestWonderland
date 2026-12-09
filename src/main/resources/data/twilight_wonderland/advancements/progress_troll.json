@@ -1,0 +1,26 @@
+{
+  "criteria": {
+    "lamp": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "player": {
+          "location": {
+            "dimension": "twilight_wonderland:wonderland"
+          }
+        },
+        "items": [
+          {
+            "items": [
+              "twilightforest:lamp_of_cinders"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "lamp"
+    ]
+  ]
+}

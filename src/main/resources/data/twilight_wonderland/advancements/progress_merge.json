@@ -1,0 +1,63 @@
+{
+  "criteria": {
+    "hydra": {
+      "trigger": "minecraft:tick",
+      "conditions": {
+        "player": {
+          "location": {
+            "dimension": "twilight_wonderland:wonderland"
+          },
+          "type_specific": {
+            "type": "player",
+            "advancements": {
+              "twilight_wonderland:progress_hydra": true
+            }
+          }
+        }
+      }
+    },
+    "ur_ghast": {
+      "trigger": "minecraft:tick",
+      "conditions": {
+        "player": {
+          "location": {
+            "dimension": "twilight_wonderland:wonderland"
+          },
+          "type_specific": {
+            "type": "player",
+            "advancements": {
+              "twilight_wonderland:progress_ur_ghast": true
+            }
+          }
+        }
+      }
+    },
+    "glacier": {
+      "trigger": "minecraft:tick",
+      "conditions": {
+        "player": {
+          "location": {
+            "dimension": "twilight_wonderland:wonderland"
+          },
+          "type_specific": {
+            "type": "player",
+            "advancements": {
+              "twilight_wonderland:progress_glacier": true
+            }
+          }
+        }
+      }
+    }
+  },
+  "requirements": [
+    [
+      "hydra"
+    ],
+    [
+      "ur_ghast"
+    ],
+    [
+      "glacier"
+    ]
+  ]
+}

@@ -1,6 +1,7 @@
 package dev.twilightwonderland;
 
 import com.mojang.authlib.GameProfile;
+import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.portal.PortalActivation;
 import dev.twilightwonderland.portal.PortalKind;
 import dev.twilightwonderland.portal.PortalShape;
@@ -10,20 +11,31 @@ import dev.twilightwonderland.sen.PlayerSen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.Connection;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Rabbit;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
-import net.minecraftforge.common.util.ITeleporter;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import twilightforest.TFTickHandler;
+import twilightforest.block.TFPortalBlock;
+import twilightforest.init.TFBlocks;
 import twilightforest.world.registration.TFGenerationSettings;
 
 import java.util.UUID;
@@ -37,12 +49,12 @@ public final class RabbitPortalGameTests {
         BlockPos origin = helper.absolutePos(new BlockPos(2, 2, 2));
         pool(level, origin);
         ItemEntity diamond = item(level, origin, Items.DIAMOND);
-        helper.assertTrue(!PortalActivation.tryActivate(level, diamond, null), "Diamonds must no longer open a portal");
+        helper.assertTrue(!PortalActivation.tryActivate(level, diamond, null), "Diamonds are not Wonderland catalysts");
         ItemEntity cooked = item(level, origin, Items.COOKED_RABBIT);
         helper.assertTrue(!PortalActivation.tryActivate(level, cooked, null), "Cooked rabbit is not raw rabbit");
 
         Rabbit rabbit = new Rabbit(EntityType.RABBIT, level);
-        rabbit.setPos(origin.getX() + 1.5, origin.getY() + 0.2, origin.getZ() + 1.5);
+        rabbit.setPos(center(origin));
         helper.assertTrue(PortalActivation.tryActivate(level, rabbit, null), "A live rabbit must open the flower pool");
         helper.assertTrue(rabbit.isAlive(), "The live rabbit must not be sacrificed");
         for (BlockPos pos : BlockPos.betweenClosed(origin, origin.offset(3, 0, 3))) {
@@ -79,36 +91,161 @@ public final class RabbitPortalGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 100)
-    public static void senDependsOnlyOnSuccessfulEntryAndPersistsOnClone(GameTestHelper helper) {
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void stockOfferingWinsOnlyItsPoolAndEachPortalReachesItsOwnLevel(GameTestHelper helper) {
         ServerLevel overworld = helper.getLevel();
-        ServerLevel wonderland = overworld.getServer().getLevel(TFGenerationSettings.DIMENSION_KEY);
-        helper.assertTrue(wonderland != null, "Wonderland must exist");
-        TestPlayer first = new TestPlayer(overworld, true);
-        TestPlayer second = new TestPlayer(overworld, true);
-        PlayerSen.set(first, 47);
-        PlayerSen.set(second, 73);
-        PortalTravel.transfer(first, PortalKind.RABBIT);
-        helper.assertTrue(PlayerSen.get(first) == PortalKind.RABBIT.entrySen(), "White entry must set its configured SEN");
-        helper.assertTrue(PlayerSen.get(second) == 73, "One player's entry must not change another player's SEN");
-        PortalTravel.transfer(second, PortalKind.BLOOD);
-        helper.assertTrue(PlayerSen.get(second) == PortalKind.BLOOD.entrySen(), "Red entry must set its configured SEN");
-        TestPlayer blocked = new TestPlayer(overworld, false);
-        PlayerSen.set(blocked, 42);
-        PortalTravel.transfer(blocked, PortalKind.BLOOD);
-        helper.assertTrue(PlayerSen.get(blocked) == 42, "Failed entry must not overwrite SEN");
-        TestPlayer clone = new TestPlayer(wonderland, true);
-        net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(new PlayerEvent.Clone(clone, second, true));
-        helper.assertTrue(PlayerSen.get(clone) == PlayerSen.get(second), "Respawn must preserve SEN");
-        PlayerSen.set(first, -20);
-        PlayerSen.set(second, 200);
-        helper.assertTrue(PlayerSen.get(first) == 0 && PlayerSen.get(second) == 100, "SEN must stay in the supported range");
-        helper.succeed();
+        ServerLevel forest = overworld.getServer().getLevel(TFGenerationSettings.DIMENSION_KEY);
+        ServerLevel wonderland = overworld.getServer().getLevel(WonderlandLevels.KEY);
+        helper.assertTrue(forest != null && wonderland != null && forest != wonderland,
+                "Both separate portal dimensions must be loaded in the fresh test world");
+        BlockPos stockPool = helper.absolutePos(new BlockPos(2, 2, 2))
+                .atY(Math.min(forest.getMaxBuildHeight(), overworld.getMaxBuildHeight()) - 24);
+        BlockPos rabbitPool = stockPool.above(5);
+        pool(overworld, stockPool);
+        pool(overworld, rabbitPool);
+
+        var owner = new TestPlayer(overworld);
+        owner.setPos(Vec3.atBottomCenterOf(stockPool.offset(-1, 1, 1)));
+        overworld.addNewPlayer(owner);
+        ItemEntity diamond = item(overworld, stockPool, Items.DIAMOND);
+        diamond.setThrower(owner.getUUID());
+        overworld.addFreshEntity(diamond);
+        Rabbit rabbitOffering = rabbit(overworld, stockPool);
+        Rabbit stockTraveler = null;
+        ItemEntity rawRabbit = item(overworld, rabbitPool, Items.RABBIT);
+        overworld.addFreshEntity(rawRabbit);
+        ItemEntity unownedDiamond = item(overworld, rabbitPool, Items.DIAMOND);
+        overworld.addFreshEntity(unownedDiamond);
+        Rabbit wonderlandTraveler = null;
+        Entity inForest = null;
+        Entity stockReturned = null;
+        Entity inWonderland = null;
+        boolean originalReturn = WonderlandConfig.ALLOW_RETURN_FROM_WONDERLAND.get();
+        try {
+            WonderlandConfig.ALLOW_RETURN_FROM_WONDERLAND.set(false);
+            var tick = new TickEvent.PlayerTickEvent(TickEvent.Phase.END, owner);
+            // Deliberately run Wonderland first: its own tick must still defer the contested pool to TF.
+            PortalActivation.onPlayerTick(tick);
+            helper.assertTrue(overworld.getBlockState(stockPool).is(Blocks.WATER) && diamond.getItem().getCount() == 3,
+                    "A valid stock offering reserves only its pool and is not consumed by Wonderland");
+            helper.assertTrue(overworld.getBlockState(rabbitPool).is(WonderlandBlocks.BLOOD_PORTAL.get())
+                            && rawRabbit.getItem().getCount() == 2 && unownedDiamond.getItem().getCount() == 3,
+                    "The unrelated Wonderland pool must open; an unowned diamond does not reserve it");
+            TFTickHandler.playerTick(tick);
+            var stockPortal = TFBlocks.TWILIGHT_PORTAL.get();
+            helper.assertTrue(overworld.getBlockState(stockPool).is(stockPortal) && diamond.getItem().getCount() == 2,
+                    "TF's unmodified ritual must consume one diamond and open the stock block");
+
+            // Provide an existing stock endpoint so this test does not depend on finding buildable natural terrain.
+            stockTraveler = rabbit(overworld, stockPool);
+            double forestScale = forest.dimensionType().coordinateScale();
+            BlockPos stockCell = stockTraveler.blockPosition();
+            BlockPos forestPool = BlockPos.containing(stockCell.getX() / forestScale, stockCell.getY(),
+                    stockCell.getZ() / forestScale);
+            pool(forest, forestPool);
+            new PortalShape(forestPool).fill(forest, stockPortal.defaultBlockState());
+            inForest = PortalReturnGameTests.observeArrival(stockTraveler, forest,
+                    rabbit -> stockPortal.entityInside(overworld.getBlockState(stockCell), overworld, stockCell, rabbit));
+            helper.assertTrue(inForest instanceof Rabbit && inForest != stockTraveler && inForest.isAddedToWorld()
+                            && stockTraveler.getRemovalReason() == Entity.RemovalReason.CHANGED_DIMENSION,
+                    "A real stock portal contact must recreate the traveler in Twilight Forest, not Wonderland");
+            stockReturned = PortalReturnGameTests.observeArrival(inForest, overworld,
+                    rabbit -> TFPortalBlock.attemptSendEntity(rabbit, false, true));
+            helper.assertTrue(stockReturned instanceof Rabbit && stockReturned != inForest && stockReturned.isAddedToWorld()
+                            && inForest.getRemovalReason() == Entity.RemovalReason.CHANGED_DIMENSION,
+                    "The stock return must work even when Wonderland return is disabled");
+
+            wonderlandTraveler = rabbit(overworld, rabbitPool);
+            BlockPos arrival = PortalReturnGameTests.mapped(overworld, wonderland, wonderlandTraveler.position());
+            PortalReturnGameTests.prepareLanding(wonderland, arrival);
+            BlockPos cell = wonderlandTraveler.blockPosition();
+            var state = overworld.getBlockState(cell);
+            inWonderland = PortalReturnGameTests.observeArrival(wonderlandTraveler, wonderland,
+                    rabbit -> state.getBlock().entityInside(state, overworld, cell, rabbit));
+            helper.assertTrue(inWonderland instanceof Rabbit && inWonderland != wonderlandTraveler
+                            && inWonderland.isAddedToWorld() && inWonderland.isOnPortalCooldown()
+                            && wonderlandTraveler.getRemovalReason() == Entity.RemovalReason.CHANGED_DIMENSION,
+                    "A real Wonderland portal contact must recreate the traveler in Wonderland with a cooldown");
+            helper.succeed();
+        } finally {
+            WonderlandConfig.ALLOW_RETURN_FROM_WONDERLAND.set(originalReturn);
+            owner.discard();
+            diamond.discard();
+            rawRabbit.discard();
+            unownedDiamond.discard();
+            rabbitOffering.discard();
+            for (Entity traveler : new Entity[]{stockTraveler, inForest, stockReturned, wonderlandTraveler, inWonderland}) {
+                if (traveler != null) traveler.discard();
+            }
+        }
     }
 
-    private static ItemEntity item(ServerLevel level, BlockPos origin, net.minecraft.world.item.Item item) {
-        return new ItemEntity(level, origin.getX() + 1.5, origin.getY() + 0.2, origin.getZ() + 1.5,
-                new ItemStack(item, 3));
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void senDependsOnlyOnSuccessfulEntryAndPersistsOnClone(GameTestHelper helper) {
+        ServerLevel overworld = helper.getLevel();
+        ServerLevel wonderland = overworld.getServer().getLevel(WonderlandLevels.KEY);
+        helper.assertTrue(wonderland != null, "Wonderland must exist");
+        BlockPos feet = helper.absolutePos(new BlockPos(2, 2, 2))
+                .atY(Math.min(wonderland.getMaxBuildHeight(), overworld.getMaxBuildHeight()) - 16);
+        var first = new TestPlayer(overworld);
+        var second = new TestPlayer(overworld);
+        var blocked = new TestPlayer(overworld);
+        for (ServerPlayer player : new ServerPlayer[]{first, second, blocked}) {
+            player.setPos(Vec3.atBottomCenterOf(player == second ? feet.east(2) : feet));
+            overworld.addNewPlayer(player);
+            PortalReturnGameTests.prepareLanding(wonderland, PortalReturnGameTests.mapped(overworld, wonderland, player.position()));
+        }
+        try {
+            PlayerSen.set(first, 47);
+            PlayerSen.set(second, 73);
+            helper.assertTrue(PortalTravel.transfer(first, PortalKind.RABBIT) == first && first.serverLevel() == wonderland
+                            && first.isOnPortalCooldown() && PlayerSen.get(first) == PortalKind.RABBIT.entrySen(),
+                    "Real white entry must apply its configured SEN and cooldown");
+            helper.assertTrue(PlayerSen.get(second) == 73, "One player's entry must not change another player's SEN");
+            helper.assertTrue(PortalTravel.transfer(second, PortalKind.BLOOD) == second && second.serverLevel() == wonderland
+                            && second.isOnPortalCooldown() && PlayerSen.get(second) == PortalKind.BLOOD.entrySen(),
+                    "Real red entry must apply its configured SEN and cooldown");
+
+            PlayerSen.set(blocked, 42);
+            var border = wonderland.getWorldBorder();
+            double originalSize = border.getSize();
+            try {
+                border.setSize(0.25);
+                helper.assertTrue(PortalTravel.transfer(blocked, PortalKind.BLOOD) == null
+                                && overworld.getEntity(blocked.getUUID()) == blocked && blocked.serverLevel() == overworld
+                                && PlayerSen.get(blocked) == 42 && !blocked.isOnPortalCooldown(),
+                        "With no safe landing, the player must remain registered in the source with unchanged SEN and cooldown");
+            } finally {
+                border.setSize(originalSize);
+            }
+            var clone = new TestPlayer(wonderland);
+            MinecraftForge.EVENT_BUS.post(new PlayerEvent.Clone(clone, second, true));
+            helper.assertTrue(PlayerSen.get(clone) == PlayerSen.get(second), "Respawn must preserve SEN");
+            PlayerSen.set(first, -20);
+            PlayerSen.set(second, 200);
+            helper.assertTrue(PlayerSen.get(first) == 0 && PlayerSen.get(second) == 100, "SEN must stay in the supported range");
+            helper.succeed();
+        } finally {
+            first.discard();
+            second.discard();
+            blocked.discard();
+        }
+    }
+
+    private static Vec3 center(BlockPos origin) {
+        return new Vec3(origin.getX() + 1.5, origin.getY() + 0.2, origin.getZ() + 1.5);
+    }
+
+    private static ItemEntity item(ServerLevel level, BlockPos origin, Item item) {
+        Vec3 at = center(origin);
+        return new ItemEntity(level, at.x, at.y, at.z, new ItemStack(item, 3));
+    }
+
+    private static Rabbit rabbit(ServerLevel level, BlockPos origin) {
+        var rabbit = new Rabbit(EntityType.RABBIT, level);
+        rabbit.setPos(center(origin));
+        level.addFreshEntity(rabbit);
+        return rabbit;
     }
 
     private static void pool(ServerLevel level, BlockPos origin) {
@@ -118,21 +255,17 @@ public final class RabbitPortalGameTests {
             level.setBlock(pos.below(), Blocks.STONE.defaultBlockState(), 2);
             level.setBlock(pos, (edge ? Blocks.GRASS_BLOCK : Blocks.WATER).defaultBlockState(), 2);
             level.setBlock(pos.above(), (edge ? Blocks.DANDELION : Blocks.AIR).defaultBlockState(), 2);
+            level.setBlock(pos.above(2), Blocks.AIR.defaultBlockState(), 2);
         }
     }
 
     private static final class TestPlayer extends ServerPlayer {
-        private final boolean succeeds;
-
-        private TestPlayer(ServerLevel level, boolean succeeds) {
-            super(level.getServer(), level, new GameProfile(UUID.randomUUID(), "SenTest"));
-            this.succeeds = succeeds;
-        }
-
-        @Override
-        public Entity changeDimension(ServerLevel destination, ITeleporter teleporter) {
-            if (succeeds) setServerLevel(destination);
-            return succeeds ? this : null;
+        private TestPlayer(ServerLevel level) {
+            super(level.getServer(), level, new GameProfile(UUID.randomUUID(), "PortalFixture"));
+            connection = new ServerGamePacketListenerImpl(level.getServer(), new Connection(PacketFlow.SERVERBOUND), this) {
+                @Override public void send(Packet<?> packet) {}
+                @Override public void disconnect(Component reason) {}
+            };
         }
     }
 }
