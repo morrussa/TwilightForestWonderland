@@ -1,7 +1,5 @@
 # Twilight Wonderland
 
-![Twilight Wonderland Cover](docs/images/cover_banner.png)
-
 An addon mod for **Minecraft 1.20.1 / Forge**, built on top of **The Twilight Forest**.
 
 ## Important warnings
