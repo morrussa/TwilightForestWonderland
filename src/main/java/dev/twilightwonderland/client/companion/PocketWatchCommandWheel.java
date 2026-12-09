@@ -3,7 +3,9 @@ package dev.twilightwonderland.client.companion;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.companion.CompanionNetwork;
+import dev.twilightwonderland.companion.CompanionNetwork.FocusState;
 import dev.twilightwonderland.companion.CompanionNetwork.WatchCommand;
+import dev.twilightwonderland.companion.CompanionOrders;
 import dev.twilightwonderland.companion.CompanionTasks;
 import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.item.WonderlandItems;
@@ -17,6 +19,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.InputEvent;
@@ -28,13 +31,16 @@ import net.minecraftforge.fml.common.Mod;
 import org.joml.Matrix4f;
 
 import javax.annotation.Nullable;
+import java.util.UUID;
 
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID, value = Dist.CLIENT)
 public final class PocketWatchCommandWheel {
     private static final String HUD = "hud.twilight_wonderland.pocket_watch.wheel.";
+    private static final String ORDER = "message.twilight_wonderland.companion_order.";
     private static final Sector[] SECTORS = Sector.values();
     private static final double STEP = Math.PI * 2.0 / SECTORS.length;
     @Nullable private static WatchGesture gesture;
+    @Nullable private static UUID previewedTarget;
     private static int selected = -1;
     private static boolean waitingForRelease;
 
@@ -112,6 +118,13 @@ public final class PocketWatchCommandWheel {
             selected = -1;
             PocketWatchDragHandler.beginDrag(mc.player);
             return;
+        } else if (sector == Sector.FOCUS) {
+            // Never send a fresh pick the player did not see in the wheel.
+            if (previewedTarget == null) {
+                feedback(mc.player, Component.translatable(ORDER + "no_target"));
+            } else {
+                CompanionNetwork.sendFocusCommand(gesture.hand(), previewedTarget);
+            }
         } else {
             CompanionNetwork.sendWatchCommand(sector.command, gesture.hand());
         }
@@ -129,16 +142,34 @@ public final class PocketWatchCommandWheel {
             boolean forward = event.getScrollDelta() > 0;
             selected = selected < 0 ? (forward ? 0 : SECTORS.length - 1)
                     : Math.floorMod(selected + (forward ? 1 : -1), SECTORS.length);
+            previewedTarget = null;
         }
         event.setCanceled(true);
+    }
+
+    private static boolean showsWheel(Minecraft mc) {
+        return gesture != null && gesture.isValid(mc) && mc.options.keyUse.isDown() && !PocketWatchDragHandler.isDragging();
+    }
+
+    static boolean isPreviewingFocus(Minecraft mc) {
+        return showsWheel(mc) && selected >= 0 && SECTORS[selected] == Sector.FOCUS && ClientCompanionState.isManifested();
     }
 
     @SubscribeEvent
     public static void onHud(RenderGuiEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
-        if (gesture == null || !gesture.isValid(mc) || PocketWatchDragHandler.isDragging()) return;
-
         GuiGraphics graphics = event.getGuiGraphics();
+        FocusState focus = ClientCompanionState.activeFocus();
+        if (!showsWheel(mc)) {
+            FocusTargetOverlay.render(graphics, mc, null, focus);
+            return;
+        }
+
+        Sector sector = selected < 0 ? null : SECTORS[selected];
+        Component detail = sector == null ? null : unavailable(sector, mc.player);
+        LivingEntity preview = sector == Sector.FOCUS && detail == null ? CompanionOrders.aimedTarget(mc.player) : null;
+        if (preview != null && !preview.isAlive()) preview = null;
+
         graphics.pose().pushPose();
         graphics.pose().translate(0.0, 0.0, 500.0); // Keep the dial and labels above fading chat.
         int x = graphics.guiWidth() / 2;
@@ -148,9 +179,9 @@ public final class PocketWatchCommandWheel {
         Matrix4f pose = graphics.pose().last().pose();
         VertexConsumer dial = graphics.bufferSource().getBuffer(RenderType.gui());
         for (int i = 0; i < SECTORS.length; i++) {
-            Sector sector = SECTORS[i];
-            boolean enabled = unavailable(sector, mc.player) == null;
-            boolean current = sector.task != null && sector.task.equals(ClientCompanionState.currentTask());
+            Sector entry = SECTORS[i];
+            boolean enabled = unavailable(entry, mc.player) == null;
+            boolean current = entry.task != null && entry.task.equals(ClientCompanionState.currentTask());
             double center = STEP * i - Math.PI / 2.0;
             double start = center - STEP / 2.0 + 0.035;
             double end = center + STEP / 2.0 - 0.035;
@@ -160,22 +191,57 @@ public final class PocketWatchCommandWheel {
             arc(dial, pose, x, y, outer - (current ? 3F : 1F), outer, start, end, rim);
         }
         graphics.flush();
+        FocusTargetOverlay.render(graphics, mc, preview, focus);
         float labelRadius = (inner + outer) / 2F;
+        float labelWidth = 2.0F * labelRadius * (float) Math.sin(STEP / 2.0);
         for (int i = 0; i < SECTORS.length; i++) {
-            Sector sector = SECTORS[i];
+            Sector entry = SECTORS[i];
             double angle = STEP * i - Math.PI / 2.0;
             int labelX = x + (int) Math.round(Math.cos(angle) * labelRadius);
-            int labelY = y + (int) Math.round(Math.sin(angle) * labelRadius) - mc.font.lineHeight / 2;
-            boolean enabled = unavailable(sector, mc.player) == null;
+            int labelY = y + (int) Math.round(Math.sin(angle) * labelRadius);
+            boolean enabled = unavailable(entry, mc.player) == null;
             int color = !enabled ? 0xA99BA6 : i == selected ? 0x251915 : 0xFFF1D3;
-            Component label = sector.label();
-            graphics.drawString(mc.font, label, labelX - mc.font.width(label) / 2, labelY, color, i != selected);
+            Component label = entry.label();
+            int width = mc.font.width(label);
+            float scale = Math.min(1.0F, labelWidth / Math.max(1, width));
+            graphics.pose().pushPose();
+            graphics.pose().translate(labelX, labelY, 0);
+            graphics.pose().scale(scale, scale, 1F);
+            graphics.drawString(mc.font, label, -width / 2, -mc.font.lineHeight / 2, color, i != selected);
+            graphics.pose().popPose();
         }
-        Component detail = selected < 0 ? null : unavailable(SECTORS[selected], mc.player);
+        int detailColor = 0xF6B291;
+        if (sector == Sector.FOCUS) {
+            previewedTarget = preview == null ? null : preview.getUUID();
+            if (preview != null) {
+                detail = Component.translatable(HUD + "focus_preview", preview.getDisplayName());
+                detailColor = 0xFFF1D3;
+            } else if (detail == null) {
+                detail = Component.translatable(HUD + "focus_aim");
+            }
+        } else if (sector == Sector.CLEAR_FOCUS && detail == null) {
+            detail = Component.translatable(HUD + "clear_focus_hint");
+            detailColor = 0xFFF1D3;
+        }
+        int detailY = y + Mth.ceil(outer) + 6;
         if (detail != null) {
-            graphics.drawCenteredString(mc.font, detail, x, y + Mth.ceil(outer) + 6, 0xF6B291);
+            drawDetail(graphics, mc, detail, x, detailY, detailColor);
+            detailY += mc.font.lineHeight + 2;
+        }
+        if (focus != null) {
+            drawDetail(graphics, mc, Component.translatable(HUD + "focus_active", focus.targetName()), x, detailY, 0xE7C1FF);
         }
         graphics.pose().popPose();
+    }
+
+    private static void drawDetail(GuiGraphics graphics, Minecraft mc, Component detail, int x, int y, int color) {
+        int maxWidth = Math.max(1, graphics.guiWidth() - 12);
+        if (mc.font.width(detail) > maxWidth) {
+            String clipped = mc.font.plainSubstrByWidth(detail.getString(), Math.max(1, maxWidth - mc.font.width("…")));
+            graphics.drawCenteredString(mc.font, clipped + "…", x, y, color);
+        } else {
+            graphics.drawCenteredString(mc.font, detail, x, y, color);
+        }
     }
 
     private static void arc(VertexConsumer vertices, Matrix4f pose, int x, int y, float inner, float outer,
@@ -206,8 +272,12 @@ public final class PocketWatchCommandWheel {
         if (sector == Sector.DEPLOY && player.getCooldowns().isOnCooldown(WonderlandItems.RABBIT_POCKET_WATCH.get())) {
             return Component.translatable(HUD + "cooldown");
         }
-        if ((sector == Sector.FOCUS || sector == Sector.REGROUP) && !ClientCompanionState.isManifested()) {
+        if ((sector == Sector.FOCUS || sector == Sector.CLEAR_FOCUS || sector == Sector.REGROUP)
+                && !ClientCompanionState.isManifested()) {
             return Component.translatable(HUD + "absent");
+        }
+        if (sector == Sector.CLEAR_FOCUS && ClientCompanionState.activeFocus() == null) {
+            return Component.translatable(HUD + "focus_none");
         }
         return null;
     }
@@ -224,6 +294,7 @@ public final class PocketWatchCommandWheel {
 
     private static void close() {
         gesture = null;
+        previewedTarget = null;
         selected = -1;
         PocketWatchDragHandler.reset();
     }
@@ -243,6 +314,7 @@ public final class PocketWatchCommandWheel {
     private enum Sector {
         TOGGLE(WatchCommand.TOGGLE_MANIFEST, null),
         FOCUS(WatchCommand.FOCUS, null),
+        CLEAR_FOCUS(WatchCommand.CLEAR_FOCUS, null),
         FOLLOW(WatchCommand.FOLLOW, CompanionTasks.IDLE_ID),
         GUARD(WatchCommand.GUARD, CompanionTasks.GUARD_ID),
         GUIDE(WatchCommand.GUIDE, CompanionTasks.GUIDE_ID),

@@ -387,7 +387,9 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
 
         ServerPlayer owner = resolveOwner();
         if (owner == null || !owner.isAlive() || owner.level() != level() || owner.isSpectator()) {
+            boolean hadFocus = tactics.focus() != null;
             tactics.clearOrders(this, owner);
+            if (hadFocus && owner != null) CompanionVessel.publishWatchState(owner);
             stopCombat();
             return;
         }
@@ -409,6 +411,9 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
             syncRecordFlags(rec);
         }
 
+        if (seated() && combatStyle() == CompanionCombatStyle.MELEE) {
+            CompanionOrders.activeFocus(this, owner);
+        }
         CompanionAI.tickAuxiliarySurvival(this, owner);
         currentTask().tick(this, owner);
     }

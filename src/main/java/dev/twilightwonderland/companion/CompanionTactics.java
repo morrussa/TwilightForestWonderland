@@ -31,13 +31,19 @@ final class CompanionTactics {
         resetMovement();
     }
 
-    @Nullable LivingEntity focus(int tick) {
-        if (tick >= focusUntil) focus = null;
+    @Nullable LivingEntity focus() {
         return focus;
     }
 
-    void clearFocus() {
+    boolean focusExpired(int tick) {
+        return tick >= focusUntil;
+    }
+
+    @Nullable LivingEntity clearFocus() {
+        LivingEntity previous = focus;
         focus = null;
+        focusUntil = 0;
+        return previous;
     }
 
     void regroup(WonderlandCompanion rabbit, ServerPlayer owner) {

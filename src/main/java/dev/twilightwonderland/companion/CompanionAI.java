@@ -1,7 +1,6 @@
 package dev.twilightwonderland.companion;
 
 import dev.twilightwonderland.item.WonderlandItems;
-import net.minecraft.ChatFormatting;
 import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.ResourceLocation;
@@ -163,11 +162,7 @@ public final class CompanionAI {
         CompanionCombatStyle style = companion.combatStyle();
         CompanionTactics tactics = companion.tactics();
         Vec3 anchor = companion.activeAnchorPos();
-        LivingEntity focus = tactics.focus(companion.tickCount);
-        if (focus != null && (!validTarget(companion, owner, focus) || !withinBattleArea(companion, owner, focus, true))) {
-            tactics.clearFocus();
-            focus = null;
-        }
+        LivingEntity focus = CompanionOrders.activeFocus(companion, owner);
         double leash = anchor != null ? (style == CompanionCombatStyle.RANGED ? 3.5 : 7.0)
                 : focus != null ? 26.0 : 11.0;
         Vec3 home = anchor != null ? anchor : owner.position();
@@ -220,8 +215,7 @@ public final class CompanionAI {
             if (tactics.stalled(companion.tickCount, dist)) {
                 tactics.abandon(threat, companion.tickCount);
                 if (focus != null) {
-                    tactics.clearFocus();
-                    CompanionOrders.feedback(owner, "unreachable", ChatFormatting.GRAY, threat.getDisplayName());
+                    CompanionOrders.finishFocus(owner, companion, "unreachable");
                 }
                 companion.engage(null);
                 if (allowMovement) moveTowardRestPoint(companion, owner, anchor, 3.4, 7.5);
@@ -639,7 +633,7 @@ public final class CompanionAI {
                 || (entity instanceof Mob mob && (mob.getTarget() == owner || mob.getTarget() == rabbit)));
     }
 
-    private static boolean validTarget(WonderlandCompanion rabbit, ServerPlayer owner, @Nullable LivingEntity entity) {
+    static boolean validTarget(WonderlandCompanion rabbit, ServerPlayer owner, @Nullable LivingEntity entity) {
         return entity != null && entity.isAlive() && entity.isAttackable() && !entity.isInvulnerable()
                 && entity.level() == rabbit.level() && !CompanionShots.protectedAlly(rabbit, owner, entity)
                 && !(entity instanceof Creeper && rabbit.combatStyle() == CompanionCombatStyle.MELEE);

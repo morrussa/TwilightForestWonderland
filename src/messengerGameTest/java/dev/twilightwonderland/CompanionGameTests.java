@@ -15,15 +15,18 @@ import dev.twilightwonderland.scale.PlayerScaleState;
 import dev.twilightwonderland.scale.PlayerScaleSystem;
 import dev.twilightwonderland.sen.PlayerSen;
 import net.minecraft.advancements.Advancement;
+import net.minecraft.commands.arguments.EntityAnchorArgument.Anchor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
+import net.minecraft.network.PacketSendListener;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -202,17 +205,68 @@ public final class CompanionGameTests {
 
         CompanionTasks.GUARD.tick(rabbit, owner);
         helper.assertTrue(rabbit.getTarget() == attacker, "Guard must cover the immediate attacker");
+        owner.lookAt(Anchor.EYES, aimed.getEyePosition());
+        UUID preview = aimed.getUUID();
         BlockPos wall = center.offset(0, 1, 2);
         level.setBlockAndUpdate(wall, Blocks.STONE.defaultBlockState());
-        CompanionVessel.handleWatchCommand(owner, WatchCommand.FOCUS, InteractionHand.MAIN_HAND);
-        helper.assertTrue(rabbit.getTarget() == attacker, "Focus may not select enemies through a wall");
+        CompanionVessel.handleWatchCommand(owner, WatchCommand.FOCUS, InteractionHand.MAIN_HAND, preview);
+        helper.assertTrue(rabbit.getTarget() == attacker && orderFeedbackCount(owner, "no_target") == 1,
+                "Focus may not select enemies through a wall");
         level.setBlockAndUpdate(wall, Blocks.AIR.defaultBlockState());
-        CompanionVessel.handleWatchCommand(owner, WatchCommand.FOCUS, InteractionHand.MAIN_HAND);
-        rabbit.tickCount += 6;
-        CompanionTasks.GUARD.tick(rabbit, owner);
-        helper.assertTrue(rabbit.getTarget() == aimed, "Focus must beat automatic threat scoring");
+        CompanionVessel.handleWatchCommand(owner, WatchCommand.FOCUS, InteractionHand.MAIN_HAND, preview);
+        int focusStarted = rabbit.tickCount;
+        helper.assertTrue(rabbit.getTarget() == aimed, "Focus must override the automatic target");
 
-        rabbit.setTacticalAnchor(rabbit.position(), 400);
+        // Start the next Guard tick late in the focus window without simulating pathing.
+        rabbit.tickCount = focusStarted + 147;
+        level.setBlockAndUpdate(wall, Blocks.STONE.defaultBlockState());
+        CompanionVessel.handleWatchCommand(owner, WatchCommand.FOCUS, InteractionHand.MAIN_HAND, preview);
+        level.setBlockAndUpdate(wall, Blocks.AIR.defaultBlockState());
+        CompanionTasks.GUARD.tick(rabbit, owner);
+        helper.assertTrue(rabbit.getTarget() == aimed && orderFeedbackCount(owner, "no_target") == 2,
+                "An obstructed focus retry must leave the previous lock in place");
+
+        rabbit.tickCount += 6;
+        owner.lookAt(Anchor.EYES, attacker.getEyePosition());
+        CompanionVessel.handleWatchCommand(owner, WatchCommand.FOCUS, InteractionHand.MAIN_HAND, preview);
+        CompanionTasks.GUARD.tick(rabbit, owner);
+        helper.assertTrue(rabbit.getTarget() == aimed && orderFeedbackCount(owner, "aim_changed") == 1,
+                "A server hit on the attacker must not replace the previewed lock");
+
+        rabbit.tickCount = focusStarted + 159;
+        CompanionTasks.GUARD.tick(rabbit, owner);
+        helper.assertTrue(rabbit.getTarget() == aimed, "The original lock should last through tick 159");
+        rabbit.tickCount++;
+        CompanionTasks.GUARD.tick(rabbit, owner);
+        helper.assertTrue(rabbit.getTarget() == attacker, "Rejected retries must not extend focus beyond tick 160");
+
+        Vec3 post = rabbit.position();
+        rabbit.setTacticalAnchor(post, 400);
+        owner.lookAt(Anchor.EYES, aimed.getEyePosition());
+        rabbit.tickCount += 5; // Guard's next scan is due on the following tick.
+        CompanionVessel.handleWatchCommand(owner, WatchCommand.FOCUS, InteractionHand.MAIN_HAND, preview);
+        helper.assertTrue(rabbit.getTarget() == aimed, "Clear Focus needs a lock while guarding the post");
+        CompanionVessel.handleWatchCommand(owner, WatchCommand.CLEAR_FOCUS, InteractionHand.MAIN_HAND);
+        rabbit.tickCount++;
+        CompanionTasks.GUARD.tick(rabbit, owner);
+        helper.assertTrue(rabbit.getTarget() == attacker && guardsPost(owner, rabbit, post),
+                "Clear Focus must resume automatic defense without changing the post or duty");
+
+        rabbit.tickCount += 5; // Again leave a Guard scan due on the following tick.
+        CompanionVessel.handleWatchCommand(owner, WatchCommand.FOCUS, InteractionHand.MAIN_HAND, preview);
+        helper.assertTrue(rabbit.getTarget() == aimed, "The rabbit can lock the target again after clearing");
+        aimed.setInvulnerable(true);
+        rabbit.tickCount++;
+        CompanionTasks.GUARD.tick(rabbit, owner);
+        helper.assertTrue(rabbit.getTarget() == attacker && guardsPost(owner, rabbit, post),
+                "Losing an invalid focus target must resume defense at the same post without regrouping");
+
+        aimed.setInvulnerable(false);
+        rabbit.tickCount++;
+        CompanionTasks.GUARD.tick(rabbit, owner);
+        helper.assertTrue(rabbit.getTarget() == attacker, "A lost lock must not resume when its target becomes valid again");
+        CompanionVessel.handleWatchCommand(owner, WatchCommand.FOCUS, InteractionHand.MAIN_HAND, preview);
+        helper.assertTrue(rabbit.getTarget() == aimed, "Regroup should have both a lock and a post to clear");
         CompanionVessel.handleWatchCommand(owner, WatchCommand.REGROUP, InteractionHand.MAIN_HAND);
         helper.assertTrue(rabbit.getTarget() == null && rabbit.activeAnchorPos() == null,
                 "Regroup must cancel both focus and the watch anchor");
@@ -223,9 +277,12 @@ public final class CompanionGameTests {
         rabbit.tickCount += 60;
         CompanionTasks.GUARD.tick(rabbit, owner);
         helper.assertTrue(rabbit.getTarget() == attacker, "Guard may defend again once regrouping is complete");
+        helper.assertTrue(orderFeedbackCount(owner, "expired") == 1 && orderFeedbackCount(owner, "cleared") == 1
+                        && orderFeedbackCount(owner, "lost") == 1,
+                "Each focus exit must send its reason once in the action bar without a client transport");
 
         CompanionVessel.setTask(owner, CompanionTasks.STAY, null);
-        CompanionOrders.issue(owner, true);
+        CompanionVessel.handleWatchCommand(owner, WatchCommand.REGROUP, InteractionHand.MAIN_HAND);
         helper.assertTrue(!rabbit.seated() && CompanionVessel.record(owner).taskId().equals(CompanionTasks.IDLE_ID),
                 "Regroup must stand the rabbit up and persist the switch to Follow");
         CompanionVessel.recall(owner, true);
@@ -233,6 +290,22 @@ public final class CompanionGameTests {
         aimed.discard();
         clearPlatform(level, center);
         helper.succeed();
+    }
+
+    private static boolean guardsPost(CompanionTestPlayer owner, WonderlandCompanion rabbit, Vec3 post) {
+        return post.equals(rabbit.activeAnchorPos()) && rabbit.currentTask() == CompanionTasks.GUARD
+                && CompanionVessel.record(owner).taskId().equals(CompanionTasks.GUARD_ID);
+    }
+
+    private static long orderFeedbackCount(CompanionTestPlayer owner, String reason) {
+        String prefix = "message.twilight_wonderland.companion_order.";
+        return owner.packets.stream().filter(packet -> packet instanceof ClientboundSystemChatPacket chat
+                && chat.overlay() && chat.content().getContents() instanceof TranslatableContents text
+                && (text.getKey().equals(prefix + reason)
+                        || (text.getKey().equals(prefix + "kept_focus") && text.getArgs().length > 0
+                                && text.getArgs()[0] instanceof Component cause
+                                && cause.getContents() instanceof TranslatableContents why
+                                && why.getKey().equals(prefix + reason)))).count();
     }
 
     @GameTest(template = "empty", timeoutTicks = 100)
@@ -1011,7 +1084,7 @@ public final class CompanionGameTests {
         private CompanionTestPlayer(ServerLevel level, GameProfile profile) {
             super(level.getServer(), level, profile);
             connection = new ServerGamePacketListenerImpl(level.getServer(), new Connection(PacketFlow.SERVERBOUND), this) {
-                @Override public void send(Packet<?> packet) { packets.add(packet); }
+                @Override public void send(Packet<?> packet, PacketSendListener listener) { packets.add(packet); }
                 @Override public void disconnect(Component reason) {}
             };
         }

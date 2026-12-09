@@ -1,16 +1,24 @@
 package dev.twilightwonderland.client.companion;
 
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.companion.CompanionNetwork.FocusState;
 import dev.twilightwonderland.companion.CompanionTasks;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+
+import javax.annotation.Nullable;
 
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID, value = Dist.CLIENT)
 public final class ClientCompanionState {
     private static volatile WatchState watch = WatchState.EMPTY;
+    @Nullable private static ScopedFocus focus;
 
     public static boolean isPocketWatchUnlocked() {
         return watch.unlocked();
@@ -36,15 +44,37 @@ public final class ClientCompanionState {
         return watch.taskId();
     }
 
+    @Nullable
+    static FocusState activeFocus() {
+        return focus != null && focus.isCurrent(Minecraft.getInstance()) ? focus.state() : null;
+    }
+
     public static void setWatchState(boolean equipped, boolean unlocked, boolean manifested, boolean rewinding,
-                                     ResourceLocation taskId) {
+                                     ResourceLocation taskId, @Nullable FocusState activeFocus) {
         watch = new WatchState(equipped, unlocked, manifested, rewinding, taskId);
+        Minecraft mc = Minecraft.getInstance();
+        focus = equipped && manifested && !rewinding && activeFocus != null && mc.level != null && mc.player != null
+                ? new ScopedFocus(mc.level, mc.player, activeFocus) : null;
+    }
+
+    @SubscribeEvent
+    public static void onClientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase == TickEvent.Phase.END && focus != null && !focus.isCurrent(Minecraft.getInstance())) {
+            focus = null;
+        }
     }
 
     @SubscribeEvent
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
         watch = WatchState.EMPTY;
+        focus = null;
         PocketWatchCommandWheel.reset();
+    }
+
+    private record ScopedFocus(ClientLevel level, LocalPlayer player, FocusState state) {
+        boolean isCurrent(Minecraft mc) {
+            return level == mc.level && player == mc.player;
+        }
     }
 
     private record WatchState(boolean equipped, boolean unlocked, boolean manifested, boolean rewinding,

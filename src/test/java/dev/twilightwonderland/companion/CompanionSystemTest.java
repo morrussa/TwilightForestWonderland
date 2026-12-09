@@ -149,18 +149,22 @@ class CompanionSystemTest {
     void watchCommandAndStatePacketsRoundTrip() {
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         try {
+            UUID preview = UUID.fromString("a5c40ec4-8a98-43e2-be5a-dbc8e04c1785");
             for (var command : CompanionNetwork.WatchCommand.values()) {
                 for (var hand : InteractionHand.values()) {
-                    var packet = new CompanionNetwork.WatchCommandPacket(command, hand);
+                    var packet = new CompanionNetwork.WatchCommandPacket(command, hand,
+                            command == CompanionNetwork.WatchCommand.FOCUS ? preview : null);
                     CompanionNetwork.WatchCommandPacket.encode(packet, buf);
                     assertEquals(packet, CompanionNetwork.WatchCommandPacket.decode(buf));
                     assertEquals(0, buf.readableBytes());
                     buf.clear();
                 }
             }
+            var focus = new CompanionNetwork.FocusState(318, preview, Component.translatable("entity.minecraft.zombie"));
             for (var state : List.of(
-                    new CompanionNetwork.SyncWatchStatePacket(true, false, true, false, CompanionTasks.GUARD_ID),
-                    new CompanionNetwork.SyncWatchStatePacket(false, true, false, true, CompanionTasks.STAY_ID))) {
+                    new CompanionNetwork.SyncWatchStatePacket(true, false, true, false, CompanionTasks.GUARD_ID, focus),
+                    new CompanionNetwork.SyncWatchStatePacket(true, false, true, false, CompanionTasks.GUARD_ID, null),
+                    new CompanionNetwork.SyncWatchStatePacket(false, true, false, true, CompanionTasks.STAY_ID, null))) {
                 CompanionNetwork.SyncWatchStatePacket.encode(state, buf);
                 assertEquals(state, CompanionNetwork.SyncWatchStatePacket.decode(buf));
                 assertEquals(0, buf.readableBytes());
@@ -176,21 +180,26 @@ class CompanionSystemTest {
         var companion = new CompanionNetwork.RabbitSpeechPacket(318,
                 UUID.fromString("a5c40ec4-8a98-43e2-be5a-dbc8e04c1785"),
                 Component.translatable("dialogue.twilight_wonderland.companion.murmur_high")
-                        .withStyle(ChatFormatting.GRAY), 100);
+                        .withStyle(ChatFormatting.GRAY), 100, false);
         var messenger = new CompanionNetwork.RabbitSpeechPacket(420,
                 UUID.fromString("4f4396a3-ad42-4380-9e70-1796d03db2aa"),
                 Component.translatable("dialogue.twilight_wonderland.rabbit.0")
-                        .withStyle(ChatFormatting.WHITE), MessengerLifecycle.LINE_TICKS);
+                        .withStyle(ChatFormatting.WHITE), MessengerLifecycle.LINE_TICKS, false);
+        var order = new CompanionNetwork.RabbitSpeechPacket(companion.entityId(), companion.entityUuid(),
+                Component.translatable("message.twilight_wonderland.companion_order.focus",
+                        Component.translatable("entity.minecraft.zombie")).withStyle(ChatFormatting.LIGHT_PURPLE), 60, true);
 
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         try {
             CompanionNetwork.RabbitSpeechPacket.encode(companion, buf);
             CompanionNetwork.RabbitSpeechPacket.encode(messenger, buf);
-            for (var expected : List.of(companion, messenger)) {
+            CompanionNetwork.RabbitSpeechPacket.encode(order, buf);
+            for (var expected : List.of(companion, messenger, order)) {
                 var decoded = CompanionNetwork.RabbitSpeechPacket.decode(buf);
                 assertEquals(expected.entityId(), decoded.entityId());
                 assertEquals(expected.entityUuid(), decoded.entityUuid());
                 assertEquals(expected.durationTicks(), decoded.durationTicks());
+                assertEquals(expected.actionBarFallback(), decoded.actionBarFallback());
                 assertInstanceOf(TranslatableContents.class, decoded.text().getContents());
                 assertEquals(expected.text(), decoded.text());
             }

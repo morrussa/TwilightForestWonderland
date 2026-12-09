@@ -111,11 +111,21 @@ public final class CompanionVessel {
         if (unlockedNow) announceLandingUnlock(player, active);
     }
 
+    static void publishWatchState(ServerPlayer player) {
+        CompanionRecord rec = CACHE.get(player);
+        if (rec != null) publishWatchState(player, rec);
+    }
+
     private static void publishWatchState(ServerPlayer player, CompanionRecord rec) {
         if (player.connection == null || player instanceof FakePlayer) return;
-        var state = new CompanionNetwork.SyncWatchStatePacket(SevenCursesWatch.isEquipped(player),
+        boolean equipped = SevenCursesWatch.isEquipped(player);
+        WonderlandCompanion rabbit = active(player);
+        var target = equipped && rec.manifested() && !rec.rewinding() && rabbit != null
+                && rabbit.level() == player.serverLevel() ? rabbit.tactics().focus() : null;
+        var focus = target == null ? null : new CompanionNetwork.FocusState(target.getId(), target.getUUID(), target.getDisplayName());
+        var state = new CompanionNetwork.SyncWatchStatePacket(equipped,
                 rec.hasUnlockedPocketWatch(WonderlandConfig.COMPANION_TELEPORT_WATCH_BOND.get()),
-                rec.manifested(), rec.rewinding(), rec.taskId());
+                rec.manifested(), rec.rewinding(), rec.taskId(), focus);
         var previous = WATCH_STATES.put(player, state);
         if (state.equals(previous)) return;
         CompanionNetwork.syncWatchState(player, state);
@@ -313,6 +323,11 @@ public final class CompanionVessel {
     }
 
     public static void handleWatchCommand(ServerPlayer player, CompanionNetwork.WatchCommand command, InteractionHand hand) {
+        handleWatchCommand(player, command, hand, null);
+    }
+
+    public static void handleWatchCommand(ServerPlayer player, CompanionNetwork.WatchCommand command, InteractionHand hand,
+                                          @Nullable UUID preview) {
         if (!player.isAlive() || player.isSpectator()
                 || !player.getItemInHand(hand).is(WonderlandItems.RABBIT_POCKET_WATCH.get())
                 || !SevenCursesWatch.isEquipped(player)) return;
@@ -329,8 +344,7 @@ public final class CompanionVessel {
             case GUARD -> setTask(player, CompanionTasks.GUARD, null);
             case GUIDE -> setTask(player, CompanionTasks.GUIDE, null);
             case STAY -> setTask(player, CompanionTasks.STAY, null);
-            case FOCUS -> CompanionOrders.issue(player, false);
-            case REGROUP -> CompanionOrders.issue(player, true);
+            case FOCUS, CLEAR_FOCUS, REGROUP -> CompanionOrders.issue(player, command, preview);
         }
     }
 
@@ -431,6 +445,7 @@ public final class CompanionVessel {
         }
 
         companion.tactics().clearOrders(companion, player);
+        publishWatchState(player, rec);
         companion.stopCombat();
         companion.moveTo(dest.x, dest.y, dest.z, player.getYRot() + 180.0F, 0.0F);
         companion.setDeltaMovement(Vec3.ZERO);
@@ -724,6 +739,7 @@ public final class CompanionVessel {
             handleLevelMismatch(player, rec, companion);
         } else if (companion == null && rec.manifested() && !rec.rewinding() && player.isAlive() && !player.isSpectator()) {
             findSafeSpotNear(player).ifPresent(spot -> spawnAt(player, rec, spot));
+            publishWatchState(player, rec);
         }
     }
 
@@ -781,7 +797,12 @@ public final class CompanionVessel {
     @SubscribeEvent
     public static void entityLeft(EntityLeaveLevelEvent event) {
         if (!event.getLevel().isClientSide() && event.getEntity() instanceof WonderlandCompanion companion) {
-            companion.ownerId().ifPresent(id -> ACTIVE.remove(id, companion));
+            companion.ownerId().ifPresent(id -> {
+                if (ACTIVE.remove(id, companion)) {
+                    ServerPlayer owner = companion.resolveOwner();
+                    if (owner != null) publishWatchState(owner);
+                }
+            });
         }
     }
 

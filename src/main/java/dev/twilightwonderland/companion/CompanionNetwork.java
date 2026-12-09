@@ -27,7 +27,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 public final class CompanionNetwork {
-    private static final String VERSION = "5";
+    private static final String VERSION = "7";
     private static final int DEFAULT_RABBIT_SPEECH_TICKS = 100;
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(TwilightWonderland.MOD_ID, "companion"),
@@ -45,7 +45,7 @@ public final class CompanionNetwork {
     }
 
     public enum WatchCommand {
-        TOGGLE_MANIFEST, FOLLOW, GUARD, GUIDE, STAY, FOCUS, REGROUP
+        TOGGLE_MANIFEST, FOLLOW, GUARD, GUIDE, STAY, FOCUS, REGROUP, CLEAR_FOCUS
     }
 
     public static void register() {
@@ -65,7 +65,11 @@ public final class CompanionNetwork {
     }
 
     public static void sendWatchCommand(WatchCommand command, InteractionHand hand) {
-        CHANNEL.sendToServer(new WatchCommandPacket(command, hand));
+        CHANNEL.sendToServer(new WatchCommandPacket(command, hand, null));
+    }
+
+    public static void sendFocusCommand(InteractionHand hand, UUID preview) {
+        CHANNEL.sendToServer(new WatchCommandPacket(WatchCommand.FOCUS, hand, preview));
     }
 
     public static void sendAction(int entityId, Action action, int value) {
@@ -90,6 +94,15 @@ public final class CompanionNetwork {
 
     /** Returns whether a live speaker can carry the line, even if the recipient has no transport. */
     public static boolean sendRabbitSpeech(ServerPlayer player, @Nullable Entity speaker, Component text, int durationTicks) {
+        return sendRabbitSpeech(player, speaker, text, durationTicks, false);
+    }
+
+    static boolean sendOrderSpeech(ServerPlayer player, WonderlandCompanion speaker, Component text) {
+        return sendRabbitSpeech(player, speaker, text, 60, true);
+    }
+
+    private static boolean sendRabbitSpeech(ServerPlayer player, @Nullable Entity speaker, Component text,
+                                            int durationTicks, boolean actionBarFallback) {
         if (speaker == null || !speaker.isAlive()) return false;
         boolean owned = speaker instanceof WonderlandCompanion companion && companion.belongsTo(player)
                 || speaker instanceof RabbitMessenger messenger && messenger.belongsTo(player);
@@ -98,26 +111,29 @@ public final class CompanionNetwork {
         if (!owned || speaker.level() != level || level.getEntity(speaker.getId()) != speaker) return false;
         if (!(player instanceof FakePlayer) && player.connection != null && player.connection.connection.isConnected()) {
             CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
-                    new RabbitSpeechPacket(speaker.getId(), speaker.getUUID(), text, durationTicks));
+                    new RabbitSpeechPacket(speaker.getId(), speaker.getUUID(), text, durationTicks, actionBarFallback));
+            return true;
         }
-        return true;
+        return !actionBarFallback;
     }
 
-    record WatchCommandPacket(WatchCommand command, InteractionHand hand) {
+    record WatchCommandPacket(WatchCommand command, InteractionHand hand, @Nullable UUID preview) {
         static void encode(WatchCommandPacket msg, FriendlyByteBuf buf) {
             buf.writeEnum(msg.command);
             buf.writeEnum(msg.hand);
+            buf.writeNullable(msg.preview, FriendlyByteBuf::writeUUID);
         }
 
         static WatchCommandPacket decode(FriendlyByteBuf buf) {
-            return new WatchCommandPacket(buf.readEnum(WatchCommand.class), buf.readEnum(InteractionHand.class));
+            return new WatchCommandPacket(buf.readEnum(WatchCommand.class), buf.readEnum(InteractionHand.class),
+                    buf.readNullable(FriendlyByteBuf::readUUID));
         }
 
         static void handle(WatchCommandPacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
             NetworkEvent.Context ctx = ctxSupplier.get();
             ctx.enqueueWork(() -> {
                 ServerPlayer player = ctx.getSender();
-                if (player != null) CompanionVessel.handleWatchCommand(player, msg.command, msg.hand);
+                if (player != null) CompanionVessel.handleWatchCommand(player, msg.command, msg.hand, msg.preview);
             });
             ctx.setPacketHandled(true);
         }
@@ -210,8 +226,10 @@ public final class CompanionNetwork {
         }
     }
 
+    public record FocusState(int targetId, UUID targetUuid, Component targetName) {}
+
     record SyncWatchStatePacket(boolean equipped, boolean unlocked, boolean manifested, boolean rewinding,
-                                ResourceLocation taskId) {
+                                ResourceLocation taskId, @Nullable FocusState focus) {
         boolean canCraft() {
             return equipped || unlocked;
         }
@@ -222,38 +240,46 @@ public final class CompanionNetwork {
             buf.writeBoolean(msg.manifested);
             buf.writeBoolean(msg.rewinding);
             buf.writeResourceLocation(msg.taskId);
+            buf.writeNullable(msg.focus, (out, focus) -> {
+                out.writeVarInt(focus.targetId());
+                out.writeUUID(focus.targetUuid());
+                out.writeComponent(focus.targetName());
+            });
         }
 
         static SyncWatchStatePacket decode(FriendlyByteBuf buf) {
             return new SyncWatchStatePacket(buf.readBoolean(), buf.readBoolean(), buf.readBoolean(),
-                    buf.readBoolean(), buf.readResourceLocation());
+                    buf.readBoolean(), buf.readResourceLocation(),
+                    buf.readNullable(in -> new FocusState(in.readVarInt(), in.readUUID(), in.readComponent())));
         }
 
         static void handle(SyncWatchStatePacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
             NetworkEvent.Context ctx = ctxSupplier.get();
             ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
                     () -> () -> ClientCompanionState.setWatchState(msg.equipped, msg.unlocked, msg.manifested,
-                            msg.rewinding, msg.taskId)));
+                            msg.rewinding, msg.taskId, msg.focus)));
             ctx.setPacketHandled(true);
         }
     }
 
-    record RabbitSpeechPacket(int entityId, UUID entityUuid, Component text, int durationTicks) {
+    record RabbitSpeechPacket(int entityId, UUID entityUuid, Component text, int durationTicks, boolean actionBarFallback) {
         static void encode(RabbitSpeechPacket msg, FriendlyByteBuf buf) {
             buf.writeVarInt(msg.entityId);
             buf.writeUUID(msg.entityUuid);
             buf.writeComponent(msg.text);
             buf.writeVarInt(msg.durationTicks);
+            buf.writeBoolean(msg.actionBarFallback);
         }
 
         static RabbitSpeechPacket decode(FriendlyByteBuf buf) {
-            return new RabbitSpeechPacket(buf.readVarInt(), buf.readUUID(), buf.readComponent(), buf.readVarInt());
+            return new RabbitSpeechPacket(buf.readVarInt(), buf.readUUID(), buf.readComponent(), buf.readVarInt(), buf.readBoolean());
         }
 
         static void handle(RabbitSpeechPacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
             NetworkEvent.Context ctx = ctxSupplier.get();
             ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
-                    () -> () -> RabbitSpeechBubbles.add(msg.entityId, msg.entityUuid, msg.text, msg.durationTicks)));
+                    () -> () -> RabbitSpeechBubbles.add(msg.entityId, msg.entityUuid, msg.text,
+                            msg.durationTicks, msg.actionBarFallback)));
             ctx.setPacketHandled(true);
         }
     }
