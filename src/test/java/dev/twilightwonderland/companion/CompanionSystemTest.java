@@ -4,14 +4,18 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.twilightwonderland.hallucination.HallucinationState;
+import dev.twilightwonderland.messenger.MessengerLifecycle;
 import dev.twilightwonderland.messenger.MessengerResources;
 import dev.twilightwonderland.narrative.WonderlandArchiveBooks;
 import dev.twilightwonderland.narrative.WonderlandBiomeWhispers;
 import dev.twilightwonderland.narrative.WonderlandItemLore;
 import dev.twilightwonderland.scale.PlayerScaleState;
 import io.netty.buffer.Unpooled;
+import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import org.junit.jupiter.api.Test;
@@ -21,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -161,6 +166,35 @@ class CompanionSystemTest {
                 assertEquals(0, buf.readableBytes());
                 buf.clear();
             }
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
+    void rabbitSpeechPacketsPreserveSpeakerAndLocalizableComponent() {
+        var companion = new CompanionNetwork.RabbitSpeechPacket(318,
+                UUID.fromString("a5c40ec4-8a98-43e2-be5a-dbc8e04c1785"),
+                Component.translatable("dialogue.twilight_wonderland.companion.murmur_high")
+                        .withStyle(ChatFormatting.GRAY), 100);
+        var messenger = new CompanionNetwork.RabbitSpeechPacket(420,
+                UUID.fromString("4f4396a3-ad42-4380-9e70-1796d03db2aa"),
+                Component.translatable("dialogue.twilight_wonderland.rabbit.0")
+                        .withStyle(ChatFormatting.WHITE), MessengerLifecycle.LINE_TICKS);
+
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            CompanionNetwork.RabbitSpeechPacket.encode(companion, buf);
+            CompanionNetwork.RabbitSpeechPacket.encode(messenger, buf);
+            for (var expected : List.of(companion, messenger)) {
+                var decoded = CompanionNetwork.RabbitSpeechPacket.decode(buf);
+                assertEquals(expected.entityId(), decoded.entityId());
+                assertEquals(expected.entityUuid(), decoded.entityUuid());
+                assertEquals(expected.durationTicks(), decoded.durationTicks());
+                assertInstanceOf(TranslatableContents.class, decoded.text().getContents());
+                assertEquals(expected.text(), decoded.text());
+            }
+            assertEquals(0, buf.readableBytes());
         } finally {
             buf.release();
         }

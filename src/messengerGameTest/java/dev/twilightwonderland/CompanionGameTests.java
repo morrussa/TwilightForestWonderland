@@ -21,6 +21,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.resources.ResourceLocation;
@@ -619,12 +620,21 @@ public final class CompanionGameTests {
                 "Calibration Lv.3 action must execute");
         helper.assertTrue(PlayerSen.get(owner) == 12 && rec.syncBoostTicks() > 0,
                 "Lv.3 low-SEN stare respects low SEN and grants outer-god combat surge");
-        helper.assertTrue(!owner.messages.isEmpty(),
-                "Lv.3 action emits uncanny dialogue");
+        helper.assertTrue(owner.messages.stream().noneMatch(CompanionGameTests::isRabbitChat),
+                "A visible rabbit does not duplicate calibration dialogue in chat");
 
         CompanionVessel.recall(owner, true);
+        owner.messages.clear();
+        helper.assertTrue(CompanionSync.askWonderlandLore(owner)
+                        && owner.messages.stream().anyMatch(CompanionGameTests::isRabbitChat),
+                "An explicit lore request without a visible rabbit still has a chat reply");
         clearPlatform(level, center);
         helper.succeed();
+    }
+
+    private static boolean isRabbitChat(Component message) {
+        return message.getContents() instanceof TranslatableContents text
+                && text.getKey().equals("entity.twilight_wonderland.alice_companion");
     }
 
     @GameTest(template = "empty", timeoutTicks = 100)

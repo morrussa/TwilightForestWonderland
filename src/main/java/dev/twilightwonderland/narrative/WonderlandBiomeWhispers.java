@@ -1,6 +1,7 @@
 package dev.twilightwonderland.narrative;
 
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.companion.CompanionNetwork;
 import dev.twilightwonderland.companion.CompanionVessel;
 import dev.twilightwonderland.companion.WonderlandCompanion;
 import dev.twilightwonderland.config.WonderlandConfig;
@@ -177,13 +178,10 @@ public final class WonderlandBiomeWhispers {
 
         if (chapter.companionReacts()) {
             WonderlandCompanion companion = CompanionVessel.active(player);
-            if (companion != null && companion.distanceToSqr(player) <= 14 * 14) {
+            if (companion != null && companion.level() == player.level() && companion.distanceToSqr(player) <= 14 * 14) {
                 companion.gestureTalk(60);
-                player.sendSystemMessage(Component.translatable("entity.twilight_wonderland.alice_companion")
-                        .withStyle(ChatFormatting.LIGHT_PURPLE)
-                        .append(Component.literal("：").withStyle(ChatFormatting.GRAY))
-                        .append(Component.translatable(chapter.companionAsideKey())
-                                .withStyle(ChatFormatting.WHITE)));
+                CompanionNetwork.sendRabbitSpeech(player, companion, Component.translatable(chapter.companionAsideKey())
+                        .withStyle(ChatFormatting.WHITE));
             }
         }
     }

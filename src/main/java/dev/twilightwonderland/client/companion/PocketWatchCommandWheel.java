@@ -171,10 +171,10 @@ public final class PocketWatchCommandWheel {
             Component label = sector.label();
             graphics.drawString(mc.font, label, labelX - mc.font.width(label) / 2, labelY, color, i != selected);
         }
-        graphics.drawCenteredString(mc.font, Component.translatable(HUD + "title"), x, y - Mth.ceil(outer) - 13, 0xFFE2AD);
         Component detail = selected < 0 ? null : unavailable(SECTORS[selected], mc.player);
-        graphics.drawCenteredString(mc.font, detail != null ? detail : Component.translatable(HUD + "hint", Component.keybind("key.use")),
-                x, y + Mth.ceil(outer) + 6, detail == null ? 0xFFF1D3 : 0xF6B291);
+        if (detail != null) {
+            graphics.drawCenteredString(mc.font, detail, x, y + Mth.ceil(outer) + 6, 0xF6B291);
+        }
         graphics.pose().popPose();
     }
 

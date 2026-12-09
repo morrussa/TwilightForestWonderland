@@ -145,7 +145,7 @@ public final class CompanionSync {
         String lineKey = drinkMe
                 ? "dialogue.twilight_wonderland.companion.feed.drink_me"
                 : "dialogue.twilight_wonderland.companion.feed.lv" + rec.covenantLevel();
-        sendRabbitLine(player, Component.translatable(lineKey).withStyle(ChatFormatting.WHITE));
+        sendRabbitLine(player, companion, Component.translatable(lineKey).withStyle(ChatFormatting.WHITE));
 
         if (newTier > 0) {
             announceCalibrationRankUp(player, companion, newTier);
@@ -170,12 +170,12 @@ public final class CompanionSync {
                     WonderlandArchiveBooks.Folio.values().length).withStyle(ChatFormatting.GRAY));
         }
 
-        sendRabbitLine(player, Component.translatable(folio.companionCommentKey())
+        sendRabbitLine(player, companion, Component.translatable(folio.companionCommentKey())
                 .withStyle(ChatFormatting.WHITE));
 
         if (newlyRecorded && rec.archiveCount() == WonderlandArchiveBooks.Folio.values().length) {
             player.playNotifySound(SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.85F, 0.65F);
-            sendRabbitLine(player, Component.translatable("dialogue.twilight_wonderland.companion.archive_complete")
+            sendRabbitLine(player, companion, Component.translatable("dialogue.twilight_wonderland.companion.archive_complete")
                     .withStyle(ChatFormatting.LIGHT_PURPLE));
         }
 
@@ -199,7 +199,7 @@ public final class CompanionSync {
         player.sendSystemMessage(Component.translatable(
                 "message.twilight_wonderland.calibration_rank_up",
                 Component.translatable(calibrationTitleKey(tier))).withStyle(ChatFormatting.LIGHT_PURPLE));
-        sendRabbitLine(player, Component.translatable("dialogue.twilight_wonderland.companion.rank_up.lv" + tier)
+        sendRabbitLine(player, companion, Component.translatable("dialogue.twilight_wonderland.companion.rank_up.lv" + tier)
                 .withStyle(ChatFormatting.WHITE));
     }
 
@@ -247,7 +247,7 @@ public final class CompanionSync {
         String greetKey = (lowSen
                 ? "dialogue.twilight_wonderland.companion.greet_low.lv"
                 : "dialogue.twilight_wonderland.companion.greet_high.lv") + tier;
-        sendRabbitLine(player, Component.translatable(greetKey)
+        sendRabbitLine(player, companion, Component.translatable(greetKey)
                 .withStyle(lowSen ? ChatFormatting.GRAY : ChatFormatting.WHITE));
 
         Component loreBtn = Component.translatable("dialogue.twilight_wonderland.companion.choice_lore")
@@ -291,7 +291,7 @@ public final class CompanionSync {
         Optional<WonderlandBiomeWhispers.Chapter> chapter = WonderlandBiomeWhispers.chapterForBiome(biomeId);
 
         if (chapter.isPresent()) {
-            sendRabbitLine(player, Component.translatable(
+            sendRabbitLine(player, companion, Component.translatable(
                     "dialogue.twilight_wonderland.companion.ask_biome." + chapter.get().id())
                     .withStyle(ChatFormatting.WHITE));
         } else {
@@ -306,7 +306,7 @@ public final class CompanionSync {
             } else {
                 stageKey = "early";
             }
-            sendRabbitLine(player, Component.translatable(
+            sendRabbitLine(player, companion, Component.translatable(
                     "dialogue.twilight_wonderland.companion.ask_progress." + stageKey)
                     .withStyle(ChatFormatting.WHITE));
         }
@@ -361,7 +361,7 @@ public final class CompanionSync {
             } else {
                 player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 240, 0, true, false, true));
             }
-            sendRabbitLine(player, Component.translatable("dialogue.twilight_wonderland.calibrate.lv1")
+            sendRabbitLine(player, companion, Component.translatable("dialogue.twilight_wonderland.calibrate.lv1")
                     .withStyle(ChatFormatting.WHITE));
         } else if (tier == 2) {
             // Lv.2 听表剥离: cleanse 1 ordinary harmful effect (never meltdown) + slight calm
@@ -373,7 +373,7 @@ public final class CompanionSync {
             if (!cleansed && senBefore < 50) {
                 PlayerSen.set(player, senBefore + 6);
             }
-            sendRabbitLine(player, Component.translatable(cleansed
+            sendRabbitLine(player, companion, Component.translatable(cleansed
                     ? "dialogue.twilight_wonderland.calibrate.lv2.cleansed"
                     : "dialogue.twilight_wonderland.calibrate.lv2.quiet")
                     .withStyle(ChatFormatting.WHITE));
@@ -385,12 +385,12 @@ public final class CompanionSync {
             player.playNotifySound(SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.75F, lowSen ? 0.6F : 1.05F);
             if (lowSen) {
                 rec.setSyncBoostTicks(400);
-                sendRabbitLine(player, Component.translatable("dialogue.twilight_wonderland.calibrate.lv3.low")
+                sendRabbitLine(player, companion, Component.translatable("dialogue.twilight_wonderland.calibrate.lv3.low")
                         .withStyle(ChatFormatting.DARK_PURPLE));
             } else {
                 player.heal(4.0F);
                 player.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 300, 0, true, false, true));
-                sendRabbitLine(player, Component.translatable("dialogue.twilight_wonderland.calibrate.lv3.high")
+                sendRabbitLine(player, companion, Component.translatable("dialogue.twilight_wonderland.calibrate.lv3.high")
                         .withStyle(ChatFormatting.WHITE));
             }
         }
@@ -439,6 +439,12 @@ public final class CompanionSync {
     }
 
     public static void sendRabbitLine(ServerPlayer player, Component speech) {
+        sendRabbitLine(player, null, speech);
+    }
+
+    private static void sendRabbitLine(ServerPlayer player, @Nullable WonderlandCompanion companion, Component speech) {
+        WonderlandCompanion speaker = companion != null ? companion : CompanionVessel.active(player);
+        if (CompanionNetwork.sendRabbitSpeech(player, speaker, speech)) return;
         player.sendSystemMessage(Component.translatable("entity.twilight_wonderland.alice_companion")
                 .withStyle(ChatFormatting.LIGHT_PURPLE)
                 .append(Component.literal("：").withStyle(ChatFormatting.GRAY))

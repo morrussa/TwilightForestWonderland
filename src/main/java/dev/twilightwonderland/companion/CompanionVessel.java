@@ -356,8 +356,8 @@ public final class CompanionVessel {
                 drop.setNoPickUpDelay();
             }
         }
-        player.sendSystemMessage(Component.translatable("message.twilight_wonderland.command_watch_granted",
-                Component.keybind("key.use")).withStyle(ChatFormatting.GOLD));
+        player.sendSystemMessage(Component.translatable("message.twilight_wonderland.command_watch_granted")
+                .withStyle(ChatFormatting.GOLD));
     }
 
     private static void announceLandingUnlock(ServerPlayer player, @Nullable WonderlandCompanion companion) {

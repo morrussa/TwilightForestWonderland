@@ -77,8 +77,6 @@ public final class PocketWatchDragHandler {
     static void cancel(LocalPlayer player) {
         reset();
         player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.5F, 0.75F);
-        player.displayClientMessage(Component.translatable("hud.twilight_wonderland.pocket_watch.cancelled")
-                .withStyle(ChatFormatting.GRAY), true);
     }
 
     @SubscribeEvent
@@ -88,17 +86,6 @@ public final class PocketWatchDragHandler {
         if (player == null) return;
 
         updateTarget(player);
-        if (targetPos != null) {
-            double dist = player.position().distanceTo(targetPos);
-            String key = targetValid
-                    ? "hud.twilight_wonderland.pocket_watch.aim_valid"
-                    : "hud.twilight_wonderland.pocket_watch.aim_invalid";
-            player.displayClientMessage(
-                    Component.translatable(key, String.format(java.util.Locale.ROOT, "%.1f", dist),
-                                    Component.keybind("key.use"), Component.keybind("key.attack"))
-                            .withStyle(targetValid ? ChatFormatting.AQUA : ChatFormatting.RED),
-                    true);
-        }
     }
 
     private static void updateTarget(LocalPlayer player) {

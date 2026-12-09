@@ -1,5 +1,6 @@
 package dev.twilightwonderland.messenger;
 
+import dev.twilightwonderland.companion.CompanionNetwork;
 import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.item.WonderlandItems;
 import dev.twilightwonderland.sen.PlayerSen;
@@ -227,9 +228,9 @@ public final class RabbitMessenger extends PathfinderMob implements GeoEntity {
     }
 
     private void say(ServerPlayer player, int line) {
-        player.sendSystemMessage(Component.translatable("entity.twilight_wonderland.rabbit_messenger")
-                .withStyle(ChatFormatting.LIGHT_PURPLE).append(Component.literal("：").withStyle(ChatFormatting.GRAY))
-                .append(Component.translatable("dialogue.twilight_wonderland.rabbit." + line).withStyle(ChatFormatting.WHITE)));
+        CompanionNetwork.sendRabbitSpeech(player, this,
+                Component.translatable("dialogue.twilight_wonderland.rabbit." + line).withStyle(ChatFormatting.WHITE),
+                MessengerLifecycle.LINE_TICKS);
         player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, .3F, .7F + line * .13F);
     }
 

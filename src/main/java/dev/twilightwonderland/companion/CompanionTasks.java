@@ -60,8 +60,8 @@ public final class CompanionTasks {
                             ? "dialogue.twilight_wonderland.companion.murmur_low"
                             : "dialogue.twilight_wonderland.companion.murmur_high";
                 }
-                owner.displayClientMessage(Component.translatable(murmurKey)
-                        .withStyle(deepBond ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.GRAY), true);
+                CompanionNetwork.sendRabbitSpeech(owner, companion, Component.translatable(murmurKey)
+                        .withStyle(deepBond ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.GRAY));
             }
         }
     });

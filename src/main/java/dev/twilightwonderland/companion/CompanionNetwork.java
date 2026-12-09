@@ -2,13 +2,18 @@ package dev.twilightwonderland.companion;
 
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.client.companion.ClientCompanionState;
+import dev.twilightwonderland.client.companion.RabbitSpeechBubbles;
+import dev.twilightwonderland.messenger.RabbitMessenger;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.network.NetworkDirection;
 import net.minecraftforge.network.NetworkEvent;
@@ -16,11 +21,14 @@ import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
+import javax.annotation.Nullable;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Supplier;
 
 public final class CompanionNetwork {
-    private static final String VERSION = "4";
+    private static final String VERSION = "5";
+    private static final int DEFAULT_RABBIT_SPEECH_TICKS = 100;
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(TwilightWonderland.MOD_ID, "companion"),
             () -> VERSION, VERSION::equals, VERSION::equals);
@@ -50,8 +58,10 @@ public final class CompanionNetwork {
                 SwitchTabPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
         CHANNEL.registerMessage(id++, TeleportCompanionPacket.class, TeleportCompanionPacket::encode, TeleportCompanionPacket::decode,
                 TeleportCompanionPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
-        CHANNEL.registerMessage(id, SyncWatchStatePacket.class, SyncWatchStatePacket::encode, SyncWatchStatePacket::decode,
+        CHANNEL.registerMessage(id++, SyncWatchStatePacket.class, SyncWatchStatePacket::encode, SyncWatchStatePacket::decode,
                 SyncWatchStatePacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(id, RabbitSpeechPacket.class, RabbitSpeechPacket::encode, RabbitSpeechPacket::decode,
+                RabbitSpeechPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 
     public static void sendWatchCommand(WatchCommand command, InteractionHand hand) {
@@ -72,6 +82,25 @@ public final class CompanionNetwork {
 
     static void syncWatchState(ServerPlayer player, SyncWatchStatePacket state) {
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), state);
+    }
+
+    public static boolean sendRabbitSpeech(ServerPlayer player, @Nullable Entity speaker, Component text) {
+        return sendRabbitSpeech(player, speaker, text, DEFAULT_RABBIT_SPEECH_TICKS);
+    }
+
+    /** Returns whether a live speaker can carry the line, even if the recipient has no transport. */
+    public static boolean sendRabbitSpeech(ServerPlayer player, @Nullable Entity speaker, Component text, int durationTicks) {
+        if (speaker == null || !speaker.isAlive()) return false;
+        boolean owned = speaker instanceof WonderlandCompanion companion && companion.belongsTo(player)
+                || speaker instanceof RabbitMessenger messenger && messenger.belongsTo(player);
+        ServerLevel level = player.serverLevel();
+        // Fork levels share a dimension key; the exact level and its live entity must match.
+        if (!owned || speaker.level() != level || level.getEntity(speaker.getId()) != speaker) return false;
+        if (!(player instanceof FakePlayer) && player.connection != null && player.connection.connection.isConnected()) {
+            CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
+                    new RabbitSpeechPacket(speaker.getId(), speaker.getUUID(), text, durationTicks));
+        }
+        return true;
     }
 
     record WatchCommandPacket(WatchCommand command, InteractionHand hand) {
@@ -205,6 +234,26 @@ public final class CompanionNetwork {
             ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
                     () -> () -> ClientCompanionState.setWatchState(msg.equipped, msg.unlocked, msg.manifested,
                             msg.rewinding, msg.taskId)));
+            ctx.setPacketHandled(true);
+        }
+    }
+
+    record RabbitSpeechPacket(int entityId, UUID entityUuid, Component text, int durationTicks) {
+        static void encode(RabbitSpeechPacket msg, FriendlyByteBuf buf) {
+            buf.writeVarInt(msg.entityId);
+            buf.writeUUID(msg.entityUuid);
+            buf.writeComponent(msg.text);
+            buf.writeVarInt(msg.durationTicks);
+        }
+
+        static RabbitSpeechPacket decode(FriendlyByteBuf buf) {
+            return new RabbitSpeechPacket(buf.readVarInt(), buf.readUUID(), buf.readComponent(), buf.readVarInt());
+        }
+
+        static void handle(RabbitSpeechPacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
+            NetworkEvent.Context ctx = ctxSupplier.get();
+            ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                    () -> () -> RabbitSpeechBubbles.add(msg.entityId, msg.entityUuid, msg.text, msg.durationTicks)));
             ctx.setPacketHandled(true);
         }
     }
