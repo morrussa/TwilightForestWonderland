@@ -167,7 +167,7 @@ public final class PocketWatchCommandWheel {
         event.setCanceled(true);
     }
 
-    private static boolean showsWheel(Minecraft mc) {
+    public static boolean showsWheel(Minecraft mc) {
         return gesture != null && gesture.isValid(mc) && mc.options.keyUse.isDown() && !PocketWatchDragHandler.isDragging();
     }
 

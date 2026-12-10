@@ -105,18 +105,6 @@ public final class RevolverTiming {
                 * (1.0F - ease(closingProgress(elapsedTicks, duration), 0.0F, 1.0F));
     }
 
-    public static float recoil(float age) {
-        if (age < 0.0F || age >= 12.0F) return 0.0F;
-        if (age < 1.0F) return Mth.lerp(ease(age, 0.0F, 1.0F), 0.42F, 1.0F);
-        if (age < 5.0F) return Mth.lerp(ease(age, 1.0F, 5.0F), 1.0F, 0.24F);
-        if (age < 8.0F) return Mth.lerp(ease(age, 5.0F, 8.0F), 0.24F, -0.078F);
-        return Mth.lerp(ease(age, 8.0F, 12.0F), -0.078F, 0.0F);
-    }
-
-    public static float muzzleFlash(float age) {
-        return age >= 0.0F && age < 1.25F ? 1.0F - age / 1.25F : 0.0F;
-    }
-
     private static float ease(float tick, float start, float end) {
         float p = Mth.clamp((tick - start) / Math.max(0.001F, end - start), 0.0F, 1.0F);
         return p * p * (3.0F - 2.0F * p);

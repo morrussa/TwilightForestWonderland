@@ -63,6 +63,8 @@ public final class RevolverVisualFixture {
         TOP_UP(InteractionHand.MAIN_HAND, HumanoidArm.RIGHT, 4, RevolverItem.CAPACITY, false),
         LEFT_INTERRUPT(InteractionHand.OFF_HAND, HumanoidArm.RIGHT, 2, 3, true),
         LEFT_MAIN(InteractionHand.MAIN_HAND, HumanoidArm.LEFT, 3, RevolverItem.CAPACITY, true),
+        DRAW(InteractionHand.MAIN_HAND, HumanoidArm.RIGHT, RevolverItem.CAPACITY, RevolverItem.CAPACITY, false),
+        LAST_ROUND(InteractionHand.OFF_HAND, HumanoidArm.RIGHT, 1, 0, true),
         IDLE_FIRE(InteractionHand.MAIN_HAND, HumanoidArm.RIGHT, RevolverItem.CAPACITY, RevolverItem.CAPACITY - 1, false);
 
         final InteractionHand hand;
@@ -79,8 +81,12 @@ public final class RevolverVisualFixture {
             this.tied = tied;
         }
 
+        boolean fires() {
+            return this == IDLE_FIRE || this == LAST_ROUND;
+        }
+
         boolean reload() {
-            return this != IDLE_FIRE;
+            return this != DRAW && !fires();
         }
 
         int reloadDuration() {
@@ -205,6 +211,10 @@ public final class RevolverVisualFixture {
         player.xRotO = 2.0F;
         mc.options.mainHand().set(scene.handedness);
         mc.options.keyShift.setDown(scene.reload());
+        if (scene == Scene.DRAW) {
+            drawTick(mc, player, state, scene);
+            return;
+        }
         ItemStack held = player.getItemInHand(scene.hand);
         if (!held.is(WonderlandItems.REVOLVER.get())) return;
         int loaded = RevolverItem.chambers(held);
@@ -234,7 +244,7 @@ public final class RevolverVisualFixture {
             LOGGER.info("REVOLVER_VISUAL release {} at {} ms (use tick {})", scene, millis(releaseTime - recordingStart), useTick);
         }
         if (!player.isUsingItem()) mc.options.keyUse.setDown(false);
-        if (scene == Scene.IDLE_FIRE && shotSyncAge < 0 && shots == 1) {
+        if (scene.fires() && shotSyncAge < 0 && shots == 1) {
             shotSyncAge = age;
             LOGGER.info("REVOLVER_VISUAL shot_sync {} at {} ms", scene, millis(System.nanoTime() - recordingStart));
         }
@@ -252,6 +262,27 @@ public final class RevolverVisualFixture {
             throw new IllegalStateException("Unexpected revolver outcome: " + state + ", client rounds=" + loaded
                     + ", reserve=" + reserve + ", shots=" + shots + ", released=" + released);
         }
+    }
+
+    /** Records the hand-off from an empty hotbar slot through the settled custom draw. */
+    private static void drawTick(Minecraft mc, LocalPlayer player, ServerState state, Scene scene) {
+        var inventory = player.getInventory();
+        if (inputTime == 0) {
+            inventory.selected = 1;
+            if (!inventory.getItem(0).is(WonderlandItems.REVOLVER.get()) || RevolverItem.chambers(inventory.getItem(0)) != scene.start
+                    || player.getMainArm() != scene.handedness || !player.onGround() || player.isUsingItem()) return;
+            if (++stable == READY_TICKS - 20) beginCapture(mc, scene);
+            if (stable == READY_TICKS) {
+                inventory.selected = 0;
+                inputTime = System.nanoTime();
+                LOGGER.info("REVOLVER_VISUAL input {} at {} ms (draw)", scene, millis(inputTime - recordingStart));
+            }
+            return;
+        }
+        age++;
+        if (age < 20 || !player.getMainHandItem().is(WonderlandItems.REVOLVER.get())
+                || RevolverItem.chambers(player.getMainHandItem()) != scene.end || state.loaded != scene.end) return;
+        finishCapture(mc, scene, state);
     }
 
     private static void startWorld(Minecraft mc) {

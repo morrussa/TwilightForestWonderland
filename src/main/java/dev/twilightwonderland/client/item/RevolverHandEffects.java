@@ -5,19 +5,19 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.client.firstperson.FirstPersonItemRenderer;
+import dev.twilightwonderland.combat.revolver.FirearmItem;
 import dev.twilightwonderland.combat.revolver.RevolverItem;
-import dev.twilightwonderland.combat.revolver.RevolverTiming;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.ItemRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.HumanoidArm;
-import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraftforge.client.event.RenderHandEvent;
@@ -55,14 +55,17 @@ final class RevolverHandEffects {
         float side = sample.arm() == HumanoidArm.RIGHT ? 1.0F : -1.0F;
         float aspect = (float) mc.getWindow().getWidth() / Math.max(1, mc.getWindow().getHeight());
         float fit = Mth.clamp(aspect * 9.0F / 16.0F, 0.55F, 1.0F);
-        var rig = new RevolverViewRig(frame, side, fit, event.getEquipProgress(), event.getSwingProgress(), sample.kick());
+        float chop = Mth.sin(Mth.sqrt(event.getSwingProgress()) * Mth.PI);
+        float time = player.level().getGameTime() % 128 + event.getPartialTick();
+        var draw = FirearmPose.draw(player, event.getHand(), stack, event.getPartialTick());
+        var rig = new RevolverViewRig(frame, side, fit, draw, sample.recoil(), chop, time);
 
         pose.pushPose();
         try {
             transform(pose, rig.body);
             draw(renderer, stack, event, parts.body);
             if (frame.open() > 0.001F) drawYoke(renderer, stack, event, parts.yoke, frame.open());
-            flash(event, RevolverTiming.muzzleFlash(sample.shotAge()));
+            flash(event, sample.recoil().flash(), FirearmItem.shotSequence(stack) * 67.0F);
         } finally {
             pose.popPose();
         }
@@ -108,7 +111,11 @@ final class RevolverHandEffects {
     private static void wrist(RenderHandEvent event, LocalPlayer player, HumanoidArm arm, Vector3f palm,
                               float fit, float twist, boolean support, float reach) {
         float side = arm == HumanoidArm.RIGHT ? 1.0F : -1.0F;
-        Vector3f axis = new Vector3f(palm).sub(side * (support ? 0.54F : 0.60F) * fit, -0.55F, -0.06F).normalize();
+        Vector3f axis = new Vector3f(palm)
+                .sub(side * (support ? RevolverViewRig.SUPPORT_ELBOW_X : RevolverViewRig.ELBOW_X) * fit,
+                        support ? RevolverViewRig.SUPPORT_ELBOW_Y : RevolverViewRig.ELBOW_Y,
+                        support ? RevolverViewRig.SUPPORT_ELBOW_Z : RevolverViewRig.ELBOW_Z)
+                .normalize();
         Quaternionf turn = new Quaternionf().rotationTo(0, 1, 0, axis.x, axis.y, axis.z)
                 .rotateY(side * (twist + (support ? 24.0F : -18.0F)) * Mth.DEG_TO_RAD);
         float width = 0.82F;
@@ -163,16 +170,28 @@ final class RevolverHandEffects {
         }
     }
 
-    private static void flash(RenderHandEvent event, float flash) {
+    private static void flash(RenderHandEvent event, float flash, float roll) {
         if (flash <= 0.0F) return;
         PoseStack pose = event.getPoseStack();
         pose.pushPose();
         pose.translate((17.665F - 8.0F) / 16.0F, (9.665F - 8.0F) / 16.0F, 0.0F);
-        float size = Mth.lerp(flash, 0.104F, 0.122F);
-        int alpha = Mth.ceil(248.0F * Mth.sqrt(flash));
+        // The star opens fast and holds while it fades, so the first frames read as a flash, not a puff.
+        float size = Mth.lerp(1.0F - flash, 0.44F, 0.30F);
+        int alpha = Mth.ceil(255.0F * Mth.sqrt(flash));
         var vertices = event.getMultiBufferSource().getBuffer(RenderType.entityTranslucentEmissive(FLASH));
-        front(vertices, pose.last(), size, alpha);
-        side(vertices, pose.last(), size * 0.88F, alpha);
+        for (int i = 0; i < 3; i++) {
+            pose.pushPose();
+            pose.mulPose(Axis.XP.rotationDegrees(roll + i * 60.0F));
+            front(vertices, pose.last(), size, alpha);
+            pose.popPose();
+        }
+        for (int i = 0; i < 2; i++) {
+            pose.pushPose();
+            pose.mulPose(Axis.XP.rotationDegrees(roll + i * 90.0F));
+            side(vertices, pose.last(), size * 0.80F, alpha);
+            pose.popPose();
+        }
+        front(vertices, pose.last(), size * 2.1F, Mth.ceil(alpha * 0.34F));
         pose.popPose();
     }
 

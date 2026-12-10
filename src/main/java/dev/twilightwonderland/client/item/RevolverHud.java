@@ -1,6 +1,7 @@
 package dev.twilightwonderland.client.item;
 
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.client.companion.PocketWatchCommandWheel;
 import dev.twilightwonderland.combat.revolver.FirearmItem;
 import dev.twilightwonderland.combat.revolver.RevolverItem;
 import dev.twilightwonderland.combat.revolver.RevolverTiming;
@@ -14,6 +15,7 @@ import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FastColor;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
@@ -33,15 +35,21 @@ import org.jetbrains.annotations.Nullable;
 
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID, value = Dist.CLIENT)
 public final class RevolverHud {
-    private static final int PANEL = 0xe61a2028;
-    private static final int EDGE = 0xff4a5a68;
-    private static final int RECESS = 0xff293642;
-    private static final int STEEL = 0xff819bad;
-    private static final int ACTIVE = 0xffb9cddb;
-    private static final int COUNTER = 0xffe5edf3;
+    private static final int PANEL = 0xd9181d24;
+    private static final int EDGE = 0xff586773;
+    private static final int RECESS = 0xff2b353e;
+    private static final int STEEL = 0xff8ea3af;
+    private static final int ACTIVE = 0xffcad8dd;
+    private static final int COUNTER = 0xfff0f5f7;
+    private static final int RESERVE = 0xff9faeb7;
+    private static final int EMPTY = 0xffe8a978;
+    private static final int EMPTY_EDGE = 0xffbe835b;
     private static final float EMPTY_FLASH_TICKS = 6.0F;
+    private static final float COUNT_SCALE = 1.5F;
     private static final float RESERVE_SCALE = 0.75F;
-    private static final int RESERVE_ICON_SPACE = 10;
+    private static final float RESERVE_ICON_SCALE = 0.625F;
+    private static final int RESERVE_ICON_SPACE = 11;
+    private static final int HEADER_GAP = 5;
     private static final ItemStack RESERVE_ICON = new ItemStack(Items.IRON_NUGGET);
     private static double worldFov = Double.NaN;
 
@@ -80,21 +88,26 @@ public final class RevolverHud {
         LocalPlayer player = visiblePlayer(minecraft);
         if (player == null) return;
         if (minecraft.options.renderDebug && !player.isReducedDebugInfo() && !minecraft.options.reducedDebugInfo().get()) return;
-        ItemStack stack = selectedItem(player);
-        if (!(stack.getItem() instanceof FirearmItem firearm)) return;
+        HeldFirearm gun = selectedGun(player);
+        if (gun == null || !RevolverHudLayout.showsSpread(gun.firearm().loaded(gun.stack()), gun.reloading(),
+                PocketWatchCommandWheel.showsWheel(minecraft))) return;
 
         GuiGraphics graphics = event.getGuiGraphics();
         int height = graphics.guiHeight();
-        double pixels = RevolverHudLayout.spreadPixels(firearm.spreadDegrees(stack, player, event.getPartialTick()),
+        double pixels = RevolverHudLayout.spreadPixels(gun.firearm().spreadDegrees(gun.stack(), player, event.getPartialTick()),
                 worldFov, minecraft.options.fov().get(), height);
         var reticle = RevolverHudLayout.reticle(graphics.guiWidth(), height, pixels, attackIndicatorHeight(minecraft, player));
         if (reticle == null) return;
+        int alpha = Math.round(0xa6 * reticle.opacity());
+        if (alpha == 0) return;
+        int ink = (alpha << 24) | 0xd6e1e9;
+        int shadow = (Math.round(0x64 * reticle.opacity()) << 24) | 0x101922;
         int x = reticle.centerX(), y = reticle.centerY(), radius = reticle.radius();
         int length = RevolverHudLayout.STROKE_LENGTH;
-        stroke(graphics, x - radius - length + 1, y, length, 1);
-        stroke(graphics, x + radius, y, length, 1);
-        stroke(graphics, x, y - radius - length + 1, 1, length);
-        stroke(graphics, x, reticle.lowerY(), 1, length);
+        stroke(graphics, x - radius - length + 1, y, length, 1, ink, shadow);
+        stroke(graphics, x + radius, y, length, 1, ink, shadow);
+        stroke(graphics, x, y - radius - length + 1, 1, length, ink, shadow);
+        stroke(graphics, x, reticle.lowerY(), 1, length, ink, shadow);
     }
 
     @SubscribeEvent
@@ -102,45 +115,49 @@ public final class RevolverHud {
         Minecraft minecraft = Minecraft.getInstance();
         LocalPlayer player = visiblePlayer(minecraft);
         if (player == null) return;
-        ItemStack stack = selectedItem(player);
-        if (!(stack.getItem() instanceof FirearmItem firearm)) return;
+        HeldFirearm gun = selectedGun(player);
+        if (gun == null) return;
+        FirearmItem firearm = gun.firearm();
+        ItemStack stack = gun.stack();
 
         GuiGraphics graphics = event.getGuiGraphics();
         Font font = minecraft.font;
         int capacity = firearm.profile().capacity();
         int loaded = firearm.loaded(stack);
-        String rounds = loaded + "/" + capacity;
+        String rounds = Integer.toString(loaded);
         String reserve = player.getAbilities().instabuild ? "∞" : Integer.toString(firearm.reserveAmmo(player));
         int reserveWidth = Mth.ceil(font.width(reserve) * RESERVE_SCALE);
-        int contentWidth = Math.max(font.width(rounds) + RESERVE_ICON_SPACE + reserveWidth + 6, capacity * 6 - 2);
+        int headerWidth = Mth.ceil(font.width(rounds) * COUNT_SCALE) + HEADER_GAP + RESERVE_ICON_SPACE + reserveWidth;
+        int contentWidth = RevolverHudLayout.contentWidth(headerWidth, capacity);
         int vitals = minecraft.gui instanceof ForgeGui gui ? Math.max(gui.leftHeight, gui.rightHeight) : 59;
-        var panel = RevolverHudLayout.panel(graphics.guiWidth(), graphics.guiHeight(), contentWidth,
-                hotbarRight(minecraft, player), vitals, minecraft.options.showSubtitles().get());
+        var hotbar = RevolverHudLayout.hotbar(player.getMainArm() == HumanoidArm.RIGHT, !player.getOffhandItem().isEmpty(),
+                minecraft.options.attackIndicator().get() == AttackIndicatorStatus.HOTBAR);
+        boolean reloading = gun.reloading();
+        var panel = RevolverHudLayout.panel(graphics.guiWidth(), graphics.guiHeight(), contentWidth, hotbar, vitals,
+                minecraft.options.showSubtitles().get(), gun.arm() == HumanoidArm.RIGHT, reloading);
         if (panel == null) return;
 
         int left = panel.left(), top = panel.top(), right = left + panel.width(), padding = panel.padding();
-        graphics.fill(left, top, right, top + RevolverHudLayout.PANEL_HEIGHT, PANEL);
-        graphics.fill(left, top, right, top + 1, EDGE);
-        boolean reloading = player.isUsingItem() && player.getUseItem() == stack;
-        int roundsColor = COUNTER;
+        graphics.fill(left, top, right, top + panel.height(), PANEL);
+        int roundsColor = loaded == 0 ? EMPTY : COUNTER;
         if (loaded == 0 && !reloading) {
             float age = FirearmItem.shotAge(stack, player.level().getGameTime(), event.getPartialTick());
             if (age >= 0.0F && age < EMPTY_FLASH_TICKS) {
-                roundsColor = FastColor.ARGB32.lerp(1.0F - age / EMPTY_FLASH_TICKS, COUNTER, 0xfff2ae89);
+                roundsColor = FastColor.ARGB32.lerp(1.0F - age / EMPTY_FLASH_TICKS, EMPTY, 0xffffd0a2);
             }
         }
-        graphics.drawString(font, rounds, left + padding, top + 3, roundsColor, false);
-        renderReserve(graphics, font, reserve, right - padding - reserveWidth, top);
-
         int stripLeft = left + padding;
-        int stripWidth = panel.width() - 2 * padding;
-        renderChambers(graphics, stripLeft, top + 14, stripWidth, panel.compact() ? 1 : 2,
+        drawScaled(graphics, font, rounds, stripLeft, top + 2, COUNT_SCALE, roundsColor);
+        renderReserve(graphics, font, reserve, right - padding - reserveWidth, top);
+        renderChambers(graphics, stripLeft, top + RevolverHudLayout.CHAMBER_TOP, contentWidth,
                 capacity, loaded, firearm.cylinderIndex(stack));
         if (reloading) {
             float progress = RevolverTiming.reloadProgress(player.getTicksUsingItem() + event.getPartialTick(), stack.getUseDuration());
-            graphics.fill(stripLeft, top + 20, stripLeft + stripWidth, top + 22, RECESS);
-            int filled = Math.round(stripWidth * progress);
-            if (filled > 0) graphics.fill(stripLeft, top + 20, stripLeft + filled, top + 22, ACTIVE);
+            int barTop = top + RevolverHudLayout.RELOAD_BAR_TOP;
+            int barBottom = barTop + RevolverHudLayout.RELOAD_BAR_HEIGHT;
+            graphics.fill(stripLeft, barTop, stripLeft + contentWidth, barBottom, RECESS);
+            int filled = Math.round(contentWidth * progress);
+            if (filled > 0) graphics.fill(stripLeft, barTop, stripLeft + filled, barBottom, ACTIVE);
         }
     }
 
@@ -148,30 +165,37 @@ public final class RevolverHud {
         var pose = graphics.pose();
         pose.pushPose();
         pose.translate(textLeft - RESERVE_ICON_SPACE, top + 3, 0);
-        pose.scale(0.5F, 0.5F, 1.0F);
+        pose.scale(RESERVE_ICON_SCALE, RESERVE_ICON_SCALE, 1.0F);
         graphics.renderItem(RESERVE_ICON, 0, 0);
         pose.popPose();
+        drawScaled(graphics, font, reserve, textLeft, top + 5, RESERVE_SCALE, RESERVE);
+    }
+
+    private static void drawScaled(GuiGraphics graphics, Font font, String text, int left, int top, float scale, int color) {
+        var pose = graphics.pose();
         pose.pushPose();
-        pose.translate(textLeft, top + 4, 0);
-        pose.scale(RESERVE_SCALE, RESERVE_SCALE, 1.0F);
-        graphics.drawString(font, reserve, 0, 0, ACTIVE, false);
+        pose.translate(left, top, 0);
+        pose.scale(scale, scale, 1.0F);
+        graphics.drawString(font, text, 0, 0, color, false);
         pose.popPose();
     }
 
-    private static void renderChambers(GuiGraphics graphics, int left, int top, int width, int gap,
-                                       int capacity, int loaded, int active) {
+    private static void renderChambers(GuiGraphics graphics, int left, int top, int width, int capacity, int loaded, int active) {
+        int gap = RevolverHudLayout.CHAMBER_GAP;
+        int bottom = top + RevolverHudLayout.CHAMBER_HEIGHT;
         for (int i = 0; i < capacity; i++) {
             int start = left + i * (width + gap) / capacity;
             int end = left + (i + 1) * (width + gap) / capacity - gap;
-            graphics.fill(start, top, end, top + 4, i == active ? ACTIVE : EDGE);
-            boolean occupied = Math.floorMod(i - active, capacity) < loaded;
-            graphics.fill(start + 1, top + 1, end - 1, top + 3, occupied ? STEEL : RECESS);
+            boolean occupied = RevolverHudLayout.chamberLoaded(i, active, capacity, loaded);
+            int border = i == active ? (occupied ? ACTIVE : EMPTY_EDGE) : (occupied ? STEEL : EDGE);
+            graphics.fill(start, top, end, bottom, border);
+            if (!occupied) graphics.fill(start + 1, top + 1, end - 1, bottom - 1, RECESS);
         }
     }
 
-    private static void stroke(GuiGraphics graphics, int x, int y, int width, int height) {
-        graphics.fill(x + 1, y + 1, x + width + 1, y + height + 1, 0x70101922);
-        graphics.fill(x, y, x + width, y + height, 0xb5c5d3df);
+    private static void stroke(GuiGraphics graphics, int x, int y, int width, int height, int ink, int shadow) {
+        graphics.fill(x + 1, y + 1, x + width + 1, y + height + 1, shadow);
+        graphics.fill(x, y, x + width, y + height, ink);
     }
 
     private static int attackIndicatorHeight(Minecraft minecraft, LocalPlayer player) {
@@ -181,12 +205,6 @@ public final class RevolverHud {
                 && player.getCurrentItemAttackStrengthDelay() > 5.0F ? 16 : 0;
     }
 
-    private static int hotbarRight(Minecraft minecraft, LocalPlayer player) {
-        if (player.getMainArm() == HumanoidArm.LEFT && !player.getOffhandItem().isEmpty()) return 120;
-        if (player.getMainArm() == HumanoidArm.RIGHT && minecraft.options.attackIndicator().get() == AttackIndicatorStatus.HOTBAR) return 115;
-        return 92;
-    }
-
     @Nullable
     private static LocalPlayer visiblePlayer(Minecraft minecraft) {
         LocalPlayer player = minecraft.player;
@@ -194,11 +212,18 @@ public final class RevolverHud {
                 && minecraft.options.getCameraType().isFirstPerson() && minecraft.getCameraEntity() == player ? player : null;
     }
 
-    private static ItemStack selectedItem(LocalPlayer player) {
-        if (player.isUsingItem() && player.getUseItem().getItem() instanceof FirearmItem) return player.getUseItem();
-        ItemStack main = player.getMainHandItem();
-        return main.getItem() instanceof FirearmItem ? main : player.getOffhandItem();
+    @Nullable
+    private static HeldFirearm selectedGun(LocalPlayer player) {
+        boolean reloading = player.isUsingItem() && player.getUseItem().getItem() instanceof FirearmItem;
+        InteractionHand hand = reloading ? player.getUsedItemHand()
+                : player.getMainHandItem().getItem() instanceof FirearmItem ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
+        ItemStack stack = reloading ? player.getUseItem() : player.getItemInHand(hand);
+        if (!(stack.getItem() instanceof FirearmItem firearm)) return null;
+        HumanoidArm arm = hand == InteractionHand.MAIN_HAND ? player.getMainArm() : player.getMainArm().getOpposite();
+        return new HeldFirearm(firearm, stack, arm, reloading);
     }
+
+    private record HeldFirearm(FirearmItem firearm, ItemStack stack, HumanoidArm arm, boolean reloading) {}
 
     private RevolverHud() {}
 }

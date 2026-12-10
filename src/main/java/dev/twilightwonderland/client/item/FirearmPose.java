@@ -60,8 +60,7 @@ public final class FirearmPose {
         HandMotion motion = hand == InteractionHand.MAIN_HAND ? MAIN : OFF;
         boolean matches = motion.matches(stack, slot(player, hand));
         if (!matches) motion.reload.reset();
-        float age = matches && motion.sequence == FirearmItem.shotSequence(stack)
-                ? motion.shotAge + partialTick : Float.POSITIVE_INFINITY;
+        float age = motion.shotAge(stack, slot(player, hand), partialTick);
         int first = revolver.cylinderIndex(stack);
         int loaded = revolver.loaded(stack);
         var frame = RevolverReloadMotion.idle(first, loaded, spareSide);
@@ -75,8 +74,19 @@ public final class FirearmPose {
         } else {
             motion.reload.reset();
         }
-        float kick = using ? 0.0F : RevolverTiming.recoil(age) * revolver.tuning(stack).recoil() * (1.0F - frame.open());
-        return new HandFrame(drawn, arm, frame, age, kick);
+        float strength = !using && age < RevolverRecoil.SETTLE_TICKS ? revolver.tuning(stack).recoil() * (1.0F - frame.open()) : 0.0F;
+        return new HandFrame(drawn, arm, frame, RevolverRecoil.sample(age, strength));
+    }
+
+    static float shotAge(LocalPlayer player, InteractionHand hand, float partialTick) {
+        return (hand == InteractionHand.MAIN_HAND ? MAIN : OFF).shotAge(player.getItemInHand(hand), slot(player, hand), partialTick);
+    }
+
+    static RevolverDraw.Offset draw(LocalPlayer player, InteractionHand hand, ItemStack shown, float partialTick) {
+        HandMotion motion = hand == InteractionHand.MAIN_HAND ? MAIN : OFF;
+        boolean current = shown == player.getItemInHand(hand);
+        if (!motion.matches(shown, slot(player, hand))) return current ? RevolverDraw.sample(0) : RevolverDraw.Offset.REST;
+        return motion.draw.shown(ticks + (double) partialTick, current);
     }
 
     static void reset() {
@@ -97,10 +107,11 @@ public final class FirearmPose {
         return hand == InteractionHand.MAIN_HAND ? player.getInventory().selected : -1;
     }
 
-    record HandFrame(ItemStack stack, HumanoidArm arm, RevolverReloadMotion.Frame reload, float shotAge, float kick) {}
+    record HandFrame(ItemStack stack, HumanoidArm arm, RevolverReloadMotion.Frame reload, RevolverRecoil.State recoil) {}
 
     private static final class HandMotion {
         private final RevolverReloadMotion.Playback reload = new RevolverReloadMotion.Playback();
+        private final RevolverDraw.Playback draw = new RevolverDraw.Playback();
         private Item item;
         private int slot;
         private int sequence;
@@ -120,7 +131,7 @@ public final class FirearmPose {
                 shotAge = next == sequence + 1 && FirearmItem.shotAge(stack, time, 0.0F) < 10.0F
                         ? 0.0F : Float.POSITIVE_INFINITY;
             } else {
-                shotAge = shotAge < RevolverTiming.SETTLE_TICKS ? shotAge + 1.0F : Float.POSITIVE_INFINITY;
+                shotAge = shotAge < RevolverRecoil.SETTLE_TICKS ? shotAge + 1.0F : Float.POSITIVE_INFINITY;
             }
             item = stack.getItem();
             slot = currentSlot;
@@ -136,9 +147,15 @@ public final class FirearmPose {
             return item == stack.getItem() && this.slot == slot;
         }
 
+        private float shotAge(ItemStack stack, int slot, float partialTick) {
+            return matches(stack, slot) && sequence == FirearmItem.shotSequence(stack)
+                    ? shotAge + partialTick : Float.POSITIVE_INFINITY;
+        }
+
         private void reset() {
             item = null;
             shotAge = Float.POSITIVE_INFINITY;
+            draw.reset();
             idleTicks = 0;
             reload.reset();
         }

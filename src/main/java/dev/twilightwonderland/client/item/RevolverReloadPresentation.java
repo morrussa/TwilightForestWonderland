@@ -9,8 +9,10 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.client.event.RenderHandEvent;
+import net.minecraftforge.client.event.ViewportEvent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Set;
@@ -18,9 +20,12 @@ import java.util.Set;
 public final class RevolverReloadPresentation implements FirstPersonLayer {
     public static final RevolverReloadPresentation INSTANCE = new RevolverReloadPresentation();
     private static final Set<FirstPersonChannel> HANDS = Set.of(FirstPersonChannel.HANDS);
+    private static final Set<FirstPersonChannel> CAMERA = Set.of(FirstPersonChannel.CAMERA);
     private Draw main, off;
     private InteractionHand active;
     private boolean spareEmpty;
+    private InteractionHand kickHand;
+    private float kickAge;
 
     public void begin(LocalPlayer player, ItemStack mainStack, ItemStack offStack, float partialTick) {
         end();
@@ -45,8 +50,34 @@ public final class RevolverReloadPresentation implements FirstPersonLayer {
     }
 
     @Override
+    public void prepare(FirstPersonFrame frame) {
+        kickHand = null;
+        if (!frame.firstPerson() || !WonderlandClientConfig.customFirstPersonAnimationsEnabled()
+                || frame.player().isUsingItem() || frame.effectScale() <= 0.0F) return;
+        // The camera pass precedes the hand pass. Use the same confirmed shot clock, even with two guns.
+        float mainAge = FirearmPose.shotAge(frame.player(), InteractionHand.MAIN_HAND, frame.partialTick());
+        float offAge = FirearmPose.shotAge(frame.player(), InteractionHand.OFF_HAND, frame.partialTick());
+        kickAge = Math.min(mainAge, offAge);
+        if (kickAge < RevolverRecoil.SETTLE_TICKS) kickHand = mainAge <= offAge ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
+    }
+
+    @Override
     public Set<FirstPersonChannel> channels(FirstPersonFrame frame) {
-        return active != null ? HANDS : Set.of();
+        if (active != null) return HANDS;
+        return kickHand != null ? CAMERA : Set.of();
+    }
+
+    @Override
+    public void camera(FirstPersonFrame frame, ViewportEvent.ComputeCameraAngles event) {
+        if (kickHand == null) return;
+        LocalPlayer player = frame.player();
+        ItemStack stack = player.getItemInHand(kickHand);
+        if (!(stack.getItem() instanceof RevolverItem revolver)) return;
+        float side = (player.getMainArm() == HumanoidArm.RIGHT) == (kickHand == InteractionHand.MAIN_HAND) ? 1.0F : -1.0F;
+        var kick = RevolverRecoil.camera(kickAge, revolver.tuning(stack).recoil() * frame.effectScale());
+        event.setPitch(event.getPitch() - kick.pitch());
+        event.setYaw(event.getYaw() + side * kick.yaw());
+        event.setRoll(event.getRoll() + side * kick.roll());
     }
 
     @Override
@@ -79,6 +110,7 @@ public final class RevolverReloadPresentation implements FirstPersonLayer {
     @Override
     public void reset() {
         end();
+        kickHand = null;
         FirearmPose.reset();
     }
 

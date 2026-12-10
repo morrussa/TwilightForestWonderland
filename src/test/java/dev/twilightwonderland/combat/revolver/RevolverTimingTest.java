@@ -121,16 +121,4 @@ class RevolverTimingTest {
             assertEquals(0.0F, RevolverTiming.cylinderOpen(closed, duration));
         }
     }
-
-    @Test
-    void kickPeaksQuicklyAndReturnsThroughASmallCounterMotion() {
-        assertEquals(1.0F, RevolverTiming.recoil(1.0F));
-        assertTrue(RevolverTiming.recoil(0.0F) > 0.0F);
-        assertTrue(RevolverTiming.recoil(5.0F) > 0.0F);
-        assertTrue(RevolverTiming.recoil(8.0F) < 0.0F);
-        assertEquals(0.0F, RevolverTiming.recoil(12.0F));
-        assertTrue(RevolverTiming.muzzleFlash(0.5F) > 0.0F);
-        assertEquals(0.0F, RevolverTiming.muzzleFlash(2.0F));
-        assertEquals(0.0F, RevolverTiming.recoil(Float.POSITIVE_INFINITY));
-    }
 }
