@@ -27,7 +27,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 public final class CompanionNetwork {
-    private static final String VERSION = "7";
+    private static final String VERSION = "8";
     private static final int DEFAULT_RABBIT_SPEECH_TICKS = 100;
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(TwilightWonderland.MOD_ID, "companion"),
@@ -60,16 +60,20 @@ public final class CompanionNetwork {
                 TeleportCompanionPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
         CHANNEL.registerMessage(id++, SyncWatchStatePacket.class, SyncWatchStatePacket::encode, SyncWatchStatePacket::decode,
                 SyncWatchStatePacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
-        CHANNEL.registerMessage(id, RabbitSpeechPacket.class, RabbitSpeechPacket::encode, RabbitSpeechPacket::decode,
+        CHANNEL.registerMessage(id++, RabbitSpeechPacket.class, RabbitSpeechPacket::encode, RabbitSpeechPacket::decode,
                 RabbitSpeechPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(id, WatchCommandResultPacket.class, WatchCommandResultPacket::encode,
+                WatchCommandResultPacket::decode, WatchCommandResultPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 
-    public static void sendWatchCommand(WatchCommand command, InteractionHand hand) {
-        CHANNEL.sendToServer(new WatchCommandPacket(command, hand, null));
+    public static void sendWatchCommand(WatchCommand command, InteractionHand hand, long requestId) {
+        requireRequestId(requestId);
+        CHANNEL.sendToServer(new WatchCommandPacket(command, hand, null, requestId));
     }
 
-    public static void sendFocusCommand(InteractionHand hand, UUID preview) {
-        CHANNEL.sendToServer(new WatchCommandPacket(WatchCommand.FOCUS, hand, preview));
+    public static void sendFocusCommand(InteractionHand hand, UUID preview, long requestId) {
+        requireRequestId(requestId);
+        CHANNEL.sendToServer(new WatchCommandPacket(WatchCommand.FOCUS, hand, preview, requestId));
     }
 
     public static void sendAction(int entityId, Action action, int value) {
@@ -80,8 +84,18 @@ public final class CompanionNetwork {
         CHANNEL.sendToServer(new SwitchTabPacket(entityId, tab, curiosPage));
     }
 
-    public static void sendTeleport(Vec3 target) {
-        CHANNEL.sendToServer(new TeleportCompanionPacket(target.x, target.y, target.z));
+    public static void sendTeleport(Vec3 target, long requestId) {
+        requireRequestId(requestId);
+        CHANNEL.sendToServer(new TeleportCompanionPacket(target.x, target.y, target.z, requestId));
+    }
+
+    private static void requireRequestId(long requestId) {
+        if (requestId == 0L) throw new IllegalArgumentException("Watch request ID must be nonzero");
+    }
+
+    private static void sendWatchCommandResult(ServerPlayer player, long requestId, boolean accepted) {
+        if (player instanceof FakePlayer || player.connection == null || !player.connection.connection.isConnected()) return;
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new WatchCommandResultPacket(requestId, accepted));
     }
 
     static void syncWatchState(ServerPlayer player, SyncWatchStatePacket state) {
@@ -117,23 +131,26 @@ public final class CompanionNetwork {
         return !actionBarFallback;
     }
 
-    record WatchCommandPacket(WatchCommand command, InteractionHand hand, @Nullable UUID preview) {
+    record WatchCommandPacket(WatchCommand command, InteractionHand hand, @Nullable UUID preview, long requestId) {
         static void encode(WatchCommandPacket msg, FriendlyByteBuf buf) {
             buf.writeEnum(msg.command);
             buf.writeEnum(msg.hand);
             buf.writeNullable(msg.preview, FriendlyByteBuf::writeUUID);
+            buf.writeLong(msg.requestId);
         }
 
         static WatchCommandPacket decode(FriendlyByteBuf buf) {
             return new WatchCommandPacket(buf.readEnum(WatchCommand.class), buf.readEnum(InteractionHand.class),
-                    buf.readNullable(FriendlyByteBuf::readUUID));
+                    buf.readNullable(FriendlyByteBuf::readUUID), buf.readLong());
         }
 
         static void handle(WatchCommandPacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
             NetworkEvent.Context ctx = ctxSupplier.get();
             ctx.enqueueWork(() -> {
                 ServerPlayer player = ctx.getSender();
-                if (player != null) CompanionVessel.handleWatchCommand(player, msg.command, msg.hand, msg.preview);
+                if (player == null || msg.requestId == 0L) return;
+                boolean accepted = CompanionVessel.handleWatchCommand(player, msg.command, msg.hand, msg.preview);
+                sendWatchCommandResult(player, msg.requestId, accepted);
             });
             ctx.setPacketHandled(true);
         }
@@ -205,23 +222,44 @@ public final class CompanionNetwork {
         }
     }
 
-    public record TeleportCompanionPacket(double x, double y, double z) {
+    public record TeleportCompanionPacket(double x, double y, double z, long requestId) {
         static void encode(TeleportCompanionPacket msg, FriendlyByteBuf buf) {
             buf.writeDouble(msg.x);
             buf.writeDouble(msg.y);
             buf.writeDouble(msg.z);
+            buf.writeLong(msg.requestId);
         }
 
         static TeleportCompanionPacket decode(FriendlyByteBuf buf) {
-            return new TeleportCompanionPacket(buf.readDouble(), buf.readDouble(), buf.readDouble());
+            return new TeleportCompanionPacket(buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readLong());
         }
 
         static void handle(TeleportCompanionPacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
             NetworkEvent.Context ctx = ctxSupplier.get();
             ctx.enqueueWork(() -> {
                 ServerPlayer player = ctx.getSender();
-                if (player != null) CompanionVessel.teleportWithWatch(player, new Vec3(msg.x, msg.y, msg.z));
+                if (player == null || msg.requestId == 0L) return;
+                boolean accepted = CompanionVessel.teleportWithWatch(player, new Vec3(msg.x, msg.y, msg.z));
+                sendWatchCommandResult(player, msg.requestId, accepted);
             });
+            ctx.setPacketHandled(true);
+        }
+    }
+
+    record WatchCommandResultPacket(long requestId, boolean accepted) {
+        static void encode(WatchCommandResultPacket msg, FriendlyByteBuf buf) {
+            buf.writeLong(msg.requestId);
+            buf.writeBoolean(msg.accepted);
+        }
+
+        static WatchCommandResultPacket decode(FriendlyByteBuf buf) {
+            return new WatchCommandResultPacket(buf.readLong(), buf.readBoolean());
+        }
+
+        static void handle(WatchCommandResultPacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
+            NetworkEvent.Context ctx = ctxSupplier.get();
+            ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                    () -> () -> ClientCompanionState.watchCommandResult(msg.requestId, msg.accepted)));
             ctx.setPacketHandled(true);
         }
     }

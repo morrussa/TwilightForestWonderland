@@ -3,7 +3,6 @@ package dev.twilightwonderland.client.companion;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.twilightwonderland.TwilightWonderland;
-import dev.twilightwonderland.companion.CompanionNetwork;
 import dev.twilightwonderland.companion.CompanionVessel;
 import dev.twilightwonderland.companion.WonderlandCompanion;
 import dev.twilightwonderland.item.RabbitPocketWatchItem;
@@ -48,16 +47,18 @@ public final class PocketWatchDragHandler {
         updateTarget(player);
     }
 
-    static void finishDrag(LocalPlayer player) {
-        if (!dragging) return;
+    @Nullable
+    static Vec3 confirmTarget(LocalPlayer player) {
+        if (!dragging) return null;
         updateTarget(player);
-        if (targetValid && targetPos != null) {
-            CompanionNetwork.sendTeleport(targetPos);
-        } else {
-            player.displayClientMessage(Component.translatable("message.twilight_wonderland.companion_no_space")
-                    .withStyle(ChatFormatting.RED), true);
-        }
-        reset();
+        if (targetValid) return targetPos;
+        player.displayClientMessage(Component.translatable("message.twilight_wonderland.companion_no_space")
+                .withStyle(ChatFormatting.RED), true);
+        return null;
+    }
+
+    static boolean hasValidTarget() {
+        return dragging && targetValid;
     }
 
     static void reset() {
@@ -81,11 +82,9 @@ public final class PocketWatchDragHandler {
 
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || !dragging) return;
-        LocalPlayer player = Minecraft.getInstance().player;
-        if (player == null) return;
-
-        updateTarget(player);
+        Minecraft mc = Minecraft.getInstance();
+        if (event.phase != TickEvent.Phase.END || !PocketWatchCommandWheel.isPreviewingDeploy(mc)) return;
+        updateTarget(mc.player);
     }
 
     private static void updateTarget(LocalPlayer player) {
@@ -116,12 +115,10 @@ public final class PocketWatchDragHandler {
 
     @SubscribeEvent
     public static void onRenderLevelStage(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
-        if (!isDragging() || targetPos == null) return;
-
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS || targetPos == null) return;
         Minecraft mc = Minecraft.getInstance();
+        if (!PocketWatchCommandWheel.isPreviewingDeploy(mc)) return;
         LocalPlayer player = mc.player;
-        if (player == null || mc.level == null) return;
 
         Camera camera = event.getCamera();
         Vec3 camPos = camera.getPosition();

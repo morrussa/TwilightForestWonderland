@@ -22,14 +22,14 @@ public final class CompanionOrders {
     private static final double AIM_RANGE = 24.0;
     private static final String MESSAGE = "message.twilight_wonderland.companion_order.";
 
-    static void issue(ServerPlayer player, WatchCommand command, @Nullable UUID preview) {
+    static boolean issue(ServerPlayer player, WatchCommand command, @Nullable UUID preview) {
         WonderlandCompanion rabbit = CompanionVessel.active(player);
         if (rabbit == null || !rabbit.belongsTo(player) || rabbit.level() != player.level()) {
             player.displayClientMessage(Component.translatable(MESSAGE + "absent").withStyle(ChatFormatting.GRAY), true);
-            return;
+            return false;
         }
 
-        switch (command) {
+        return switch (command) {
             case FOCUS -> issueFocus(player, rabbit, preview);
             case CLEAR_FOCUS -> finishFocus(player, rabbit, "cleared");
             case REGROUP -> {
@@ -42,12 +42,13 @@ public final class CompanionOrders {
                 CompanionVessel.publishWatchState(player);
                 chime(player, 1.1F);
                 player.displayClientMessage(Component.translatable(MESSAGE + "regroup").withStyle(ChatFormatting.LIGHT_PURPLE), true);
+                yield true;
             }
             default -> throw new IllegalArgumentException("Not a tactical order: " + command);
-        }
+        };
     }
 
-    private static void issueFocus(ServerPlayer player, WonderlandCompanion rabbit, @Nullable UUID preview) {
+    private static boolean issueFocus(ServerPlayer player, WonderlandCompanion rabbit, @Nullable UUID preview) {
         LivingEntity target = aimedTarget(player);
         if (target == null || !CompanionAI.canFocus(rabbit, player, target)) {
             rejectFocus(player, rabbit, "no_target");
@@ -61,7 +62,9 @@ public final class CompanionOrders {
             CompanionVessel.publishWatchState(player);
             chime(player, 1.55F);
             feedback(player, rabbit, Component.translatable(MESSAGE + "focus", target.getDisplayName()), ChatFormatting.LIGHT_PURPLE);
+            return true;
         }
+        return false;
     }
 
     @Nullable
@@ -78,11 +81,12 @@ public final class CompanionOrders {
         return null;
     }
 
-    static void finishFocus(ServerPlayer player, WonderlandCompanion rabbit, String reason) {
+    static boolean finishFocus(ServerPlayer player, WonderlandCompanion rabbit, String reason) {
         LivingEntity target = rabbit.tactics().clearFocus();
-        if (target == null) return;
+        if (target == null) return false;
         CompanionVessel.publishWatchState(player);
         feedback(player, rabbit, Component.translatable(MESSAGE + reason, target.getDisplayName()), ChatFormatting.GRAY);
+        return true;
     }
 
     private static boolean canReachFocus(WonderlandCompanion rabbit, ServerPlayer player, LivingEntity target) {

@@ -3,9 +3,11 @@ package dev.twilightwonderland.client.firstperson;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.client.companion.PocketWatchPresentation;
 import dev.twilightwonderland.client.guillotine.GuillotineCinematicClient;
 import dev.twilightwonderland.client.hallucination.HallucinationSensoryEffects;
 import dev.twilightwonderland.client.item.MedicineAnimation;
+import dev.twilightwonderland.client.item.RevolverReloadPresentation;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -45,6 +47,10 @@ public final class FirstPersonController {
         register(new ResourceLocation(TwilightWonderland.MOD_ID, "guillotine"),
                 SCENE_PRIORITY, GuillotineCinematicClient.INSTANCE);
         register(new ResourceLocation(TwilightWonderland.MOD_ID, "medicine"), ITEM_PRIORITY, MEDICINE);
+        register(new ResourceLocation(TwilightWonderland.MOD_ID, "revolver_reload"), ITEM_PRIORITY,
+                RevolverReloadPresentation.INSTANCE);
+        register(new ResourceLocation(TwilightWonderland.MOD_ID, "pocket_watch"), ITEM_PRIORITY - 1,
+                PocketWatchPresentation.INSTANCE);
         register(new ResourceLocation(TwilightWonderland.MOD_ID, "hallucinations"),
                 AMBIENT_PRIORITY, new HallucinationSensoryEffects());
     }
@@ -98,7 +104,9 @@ public final class FirstPersonController {
         FirstPersonFrame frame = frame(event.getPartialTick());
         if (frame == null || !frame.firstPerson()) return;
         FirstPersonLayer owner = owners(frame).get(FirstPersonChannel.HANDS);
-        if (owner != null && owner.hands(frame, event)) event.setCanceled(true);
+        if ((owner != null && owner.hands(frame, event)) || RevolverReloadPresentation.INSTANCE.idleHands(frame, event)) {
+            event.setCanceled(true);
+        }
     }
 
     @SubscribeEvent

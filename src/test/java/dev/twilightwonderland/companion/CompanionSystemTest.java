@@ -146,20 +146,27 @@ class CompanionSystemTest {
     }
 
     @Test
-    void watchCommandAndStatePacketsRoundTrip() {
+    void watchRequestAndStatePacketsRoundTrip() {
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         try {
             UUID preview = UUID.fromString("a5c40ec4-8a98-43e2-be5a-dbc8e04c1785");
+            long requestId = 1L << 42;
             for (var command : CompanionNetwork.WatchCommand.values()) {
                 for (var hand : InteractionHand.values()) {
                     var packet = new CompanionNetwork.WatchCommandPacket(command, hand,
-                            command == CompanionNetwork.WatchCommand.FOCUS ? preview : null);
+                            command == CompanionNetwork.WatchCommand.FOCUS ? preview : null, requestId++);
                     CompanionNetwork.WatchCommandPacket.encode(packet, buf);
                     assertEquals(packet, CompanionNetwork.WatchCommandPacket.decode(buf));
                     assertEquals(0, buf.readableBytes());
                     buf.clear();
                 }
             }
+            var landing = new CompanionNetwork.TeleportCompanionPacket(12.5, 64.0, -7.25, -requestId);
+            CompanionNetwork.TeleportCompanionPacket.encode(landing, buf);
+            assertEquals(landing, CompanionNetwork.TeleportCompanionPacket.decode(buf));
+            assertEquals(0, buf.readableBytes());
+            buf.clear();
+
             var focus = new CompanionNetwork.FocusState(318, preview, Component.translatable("entity.minecraft.zombie"));
             for (var state : List.of(
                     new CompanionNetwork.SyncWatchStatePacket(true, false, true, false, CompanionTasks.GUARD_ID, focus),
@@ -167,6 +174,23 @@ class CompanionSystemTest {
                     new CompanionNetwork.SyncWatchStatePacket(false, true, false, true, CompanionTasks.STAY_ID, null))) {
                 CompanionNetwork.SyncWatchStatePacket.encode(state, buf);
                 assertEquals(state, CompanionNetwork.SyncWatchStatePacket.decode(buf));
+                assertEquals(0, buf.readableBytes());
+                buf.clear();
+            }
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
+    void watchCommandResultsOnlyCarryRequestIdAndAcceptance() {
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            for (var result : List.of(new CompanionNetwork.WatchCommandResultPacket(Long.MAX_VALUE, true),
+                    new CompanionNetwork.WatchCommandResultPacket(Long.MIN_VALUE, false))) {
+                CompanionNetwork.WatchCommandResultPacket.encode(result, buf);
+                assertEquals(Long.BYTES + 1, buf.readableBytes());
+                assertEquals(result, CompanionNetwork.WatchCommandResultPacket.decode(buf));
                 assertEquals(0, buf.readableBytes());
                 buf.clear();
             }

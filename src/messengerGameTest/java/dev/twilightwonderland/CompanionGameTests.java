@@ -137,46 +137,58 @@ public final class CompanionGameTests {
         owner.setItemInHand(InteractionHand.MAIN_HAND, charm);
         CompanionRecord rec = CompanionVessel.record(owner);
 
-        CompanionVessel.handleWatchCommand(owner, WatchCommand.GUARD, InteractionHand.OFF_HAND);
-        CompanionVessel.handleWatchCommand(owner, WatchCommand.TOGGLE_MANIFEST, InteractionHand.OFF_HAND);
-        helper.assertTrue(!rec.manifested() && rec.taskId().equals(CompanionTasks.IDLE_ID),
+        helper.assertTrue(!CompanionVessel.handleWatchCommand(owner, WatchCommand.GUARD, InteractionHand.OFF_HAND)
+                        && !CompanionVessel.handleWatchCommand(owner, WatchCommand.TOGGLE_MANIFEST, InteractionHand.OFF_HAND)
+                        && !rec.manifested() && rec.taskId().equals(CompanionTasks.IDLE_ID),
                 "Holding the watch and an unequipped charm is not enough to issue commands");
         helper.assertTrue(SevenCursesWatch.tryForceEquip(owner, charm), "The command wheel requires an equipped contract");
         helper.assertTrue(owner.getInventory().countItem(WonderlandItems.RABBIT_POCKET_WATCH.get()) == 1,
                 "Binding with an existing watch does not duplicate it");
-        CompanionVessel.handleWatchCommand(owner, WatchCommand.STAY, InteractionHand.MAIN_HAND);
-        helper.assertTrue(rec.taskId().equals(CompanionTasks.IDLE_ID), "The packet's named hand must actually hold the watch");
+        helper.assertTrue(!CompanionVessel.handleWatchCommand(owner, WatchCommand.STAY, InteractionHand.MAIN_HAND)
+                        && rec.taskId().equals(CompanionTasks.IDLE_ID), "The packet's named hand must actually hold the watch");
 
         owner.setGameMode(GameType.SPECTATOR);
-        CompanionVessel.handleWatchCommand(owner, WatchCommand.GUARD, InteractionHand.OFF_HAND);
-        helper.assertTrue(rec.taskId().equals(CompanionTasks.IDLE_ID), "Spectators cannot issue orders");
+        helper.assertTrue(!CompanionVessel.handleWatchCommand(owner, WatchCommand.GUARD, InteractionHand.OFF_HAND)
+                        && rec.taskId().equals(CompanionTasks.IDLE_ID), "Spectators cannot issue orders");
         owner.setGameMode(GameType.SURVIVAL);
         owner.setHealth(0.0F);
-        CompanionVessel.handleWatchCommand(owner, WatchCommand.GUARD, InteractionHand.OFF_HAND);
-        helper.assertTrue(rec.taskId().equals(CompanionTasks.IDLE_ID), "Dead players cannot issue orders");
+        helper.assertTrue(!CompanionVessel.handleWatchCommand(owner, WatchCommand.GUARD, InteractionHand.OFF_HAND)
+                        && rec.taskId().equals(CompanionTasks.IDLE_ID), "Dead players cannot issue orders");
         owner.setHealth(owner.getMaxHealth());
 
-        CompanionVessel.handleWatchCommand(owner, WatchCommand.GUARD, InteractionHand.OFF_HAND);
-        helper.assertTrue(rec.taskId().equals(CompanionTasks.GUARD_ID), "Guard can be selected below the landing threshold");
-        CompanionVessel.handleWatchCommand(owner, WatchCommand.GUIDE, InteractionHand.OFF_HAND);
-        helper.assertTrue(rec.taskId().equals(CompanionTasks.GUIDE_ID), "Guide is selected directly even when recalled");
+        helper.assertTrue(CompanionVessel.handleWatchCommand(owner, WatchCommand.FOLLOW, InteractionHand.OFF_HAND)
+                        && rec.taskId().equals(CompanionTasks.IDLE_ID) && CompanionVessel.active(owner) == null,
+                "Re-selecting the stored task is accepted even before the rabbit manifests");
+        helper.assertTrue(CompanionVessel.handleWatchCommand(owner, WatchCommand.GUARD, InteractionHand.OFF_HAND)
+                        && rec.taskId().equals(CompanionTasks.GUARD_ID), "Guard can be selected below the landing threshold");
+        helper.assertTrue(CompanionVessel.handleWatchCommand(owner, WatchCommand.GUIDE, InteractionHand.OFF_HAND)
+                        && rec.taskId().equals(CompanionTasks.GUIDE_ID), "Guide is selected directly even when recalled");
+        helper.assertTrue(!CompanionVessel.handleWatchCommand(owner, WatchCommand.REGROUP, InteractionHand.OFF_HAND)
+                        && orderFeedbackCount(owner, "absent") == 1, "Regroup requires a present rabbit");
         rec.setManifested(true);
         CompanionVessel.commitChanges(owner);
-        CompanionVessel.handleWatchCommand(owner, WatchCommand.TOGGLE_MANIFEST, InteractionHand.OFF_HAND);
-        helper.assertTrue(!rec.manifested() && CompanionVessel.active(owner) == null,
+        helper.assertTrue(CompanionVessel.handleWatchCommand(owner, WatchCommand.TOGGLE_MANIFEST, InteractionHand.OFF_HAND)
+                        && !rec.manifested() && CompanionVessel.active(owner) == null,
                 "Toggle clears a pending persisted manifestation instead of spawning the rabbit");
 
-        CompanionVessel.handleWatchCommand(owner, WatchCommand.TOGGLE_MANIFEST, InteractionHand.OFF_HAND);
+        rec.triggerRewind(100);
+        helper.assertTrue(!CompanionVessel.handleWatchCommand(owner, WatchCommand.TOGGLE_MANIFEST, InteractionHand.OFF_HAND)
+                        && !rec.manifested() && CompanionVessel.active(owner) == null,
+                "Toggle rejects a manifestation blocked by rewind");
+        rec.clearRewind();
+        helper.assertTrue(CompanionVessel.handleWatchCommand(owner, WatchCommand.TOGGLE_MANIFEST, InteractionHand.OFF_HAND),
+                "Toggle accepts a successful manifestation");
         WonderlandCompanion rabbit = CompanionVessel.active(owner);
         helper.assertTrue(rec.manifested() && rabbit != null && rabbit.currentTask() == CompanionTasks.GUIDE,
                 "Toggle manifests with the stored task without requiring landing unlock");
-        CompanionVessel.handleWatchCommand(owner, WatchCommand.STAY, InteractionHand.OFF_HAND);
-        helper.assertTrue(rabbit.seated(), "Stay seats a manifested rabbit");
-        CompanionVessel.handleWatchCommand(owner, WatchCommand.FOLLOW, InteractionHand.OFF_HAND);
-        helper.assertTrue(!rabbit.seated() && rabbit.currentTask() == CompanionTasks.IDLE, "Follow selects the existing idle task");
+        helper.assertTrue(CompanionVessel.handleWatchCommand(owner, WatchCommand.STAY, InteractionHand.OFF_HAND)
+                        && rabbit.seated(), "Stay seats a manifested rabbit");
+        helper.assertTrue(CompanionVessel.handleWatchCommand(owner, WatchCommand.FOLLOW, InteractionHand.OFF_HAND)
+                        && !rabbit.seated() && rabbit.currentTask() == CompanionTasks.IDLE,
+                "Follow selects the existing idle task");
         rec.setManifested(false);
-        CompanionVessel.handleWatchCommand(owner, WatchCommand.TOGGLE_MANIFEST, InteractionHand.OFF_HAND);
-        helper.assertTrue(!rec.manifested() && CompanionVessel.active(owner) == null && rabbit.isRemoved(),
+        helper.assertTrue(CompanionVessel.handleWatchCommand(owner, WatchCommand.TOGGLE_MANIFEST, InteractionHand.OFF_HAND)
+                        && !rec.manifested() && CompanionVessel.active(owner) == null && rabbit.isRemoved(),
                 "Toggle still recalls an existing rabbit if the persisted intent is out of step");
 
         MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(owner));
@@ -209,18 +221,19 @@ public final class CompanionGameTests {
         UUID preview = aimed.getUUID();
         BlockPos wall = center.offset(0, 1, 2);
         level.setBlockAndUpdate(wall, Blocks.STONE.defaultBlockState());
-        CompanionVessel.handleWatchCommand(owner, WatchCommand.FOCUS, InteractionHand.MAIN_HAND, preview);
-        helper.assertTrue(rabbit.getTarget() == attacker && orderFeedbackCount(owner, "no_target") == 1,
+        helper.assertTrue(!CompanionVessel.handleWatchCommand(owner, WatchCommand.FOCUS, InteractionHand.MAIN_HAND, preview)
+                        && rabbit.getTarget() == attacker && orderFeedbackCount(owner, "no_target") == 1,
                 "Focus may not select enemies through a wall");
         level.setBlockAndUpdate(wall, Blocks.AIR.defaultBlockState());
-        CompanionVessel.handleWatchCommand(owner, WatchCommand.FOCUS, InteractionHand.MAIN_HAND, preview);
+        helper.assertTrue(CompanionVessel.handleWatchCommand(owner, WatchCommand.FOCUS, InteractionHand.MAIN_HAND, preview)
+                        && rabbit.getTarget() == aimed, "Focus must override the automatic target");
         int focusStarted = rabbit.tickCount;
-        helper.assertTrue(rabbit.getTarget() == aimed, "Focus must override the automatic target");
 
         // Start the next Guard tick late in the focus window without simulating pathing.
         rabbit.tickCount = focusStarted + 147;
         level.setBlockAndUpdate(wall, Blocks.STONE.defaultBlockState());
-        CompanionVessel.handleWatchCommand(owner, WatchCommand.FOCUS, InteractionHand.MAIN_HAND, preview);
+        helper.assertTrue(!CompanionVessel.handleWatchCommand(owner, WatchCommand.FOCUS, InteractionHand.MAIN_HAND, preview),
+                "An obstructed focus retry must be rejected");
         level.setBlockAndUpdate(wall, Blocks.AIR.defaultBlockState());
         CompanionTasks.GUARD.tick(rabbit, owner);
         helper.assertTrue(rabbit.getTarget() == aimed && orderFeedbackCount(owner, "no_target") == 2,
@@ -228,7 +241,8 @@ public final class CompanionGameTests {
 
         rabbit.tickCount += 6;
         owner.lookAt(Anchor.EYES, attacker.getEyePosition());
-        CompanionVessel.handleWatchCommand(owner, WatchCommand.FOCUS, InteractionHand.MAIN_HAND, preview);
+        helper.assertTrue(!CompanionVessel.handleWatchCommand(owner, WatchCommand.FOCUS, InteractionHand.MAIN_HAND, preview),
+                "A changed aim preview must be rejected");
         CompanionTasks.GUARD.tick(rabbit, owner);
         helper.assertTrue(rabbit.getTarget() == aimed && orderFeedbackCount(owner, "aim_changed") == 1,
                 "A server hit on the attacker must not replace the previewed lock");
@@ -244,17 +258,20 @@ public final class CompanionGameTests {
         rabbit.setTacticalAnchor(post, 400);
         owner.lookAt(Anchor.EYES, aimed.getEyePosition());
         rabbit.tickCount += 5; // Guard's next scan is due on the following tick.
-        CompanionVessel.handleWatchCommand(owner, WatchCommand.FOCUS, InteractionHand.MAIN_HAND, preview);
-        helper.assertTrue(rabbit.getTarget() == aimed, "Clear Focus needs a lock while guarding the post");
-        CompanionVessel.handleWatchCommand(owner, WatchCommand.CLEAR_FOCUS, InteractionHand.MAIN_HAND);
+        helper.assertTrue(CompanionVessel.handleWatchCommand(owner, WatchCommand.FOCUS, InteractionHand.MAIN_HAND, preview)
+                        && rabbit.getTarget() == aimed, "Clear Focus needs a lock while guarding the post");
+        helper.assertTrue(CompanionVessel.handleWatchCommand(owner, WatchCommand.CLEAR_FOCUS, InteractionHand.MAIN_HAND),
+                "Clearing an existing focus lock must succeed");
+        helper.assertTrue(!CompanionVessel.handleWatchCommand(owner, WatchCommand.CLEAR_FOCUS, InteractionHand.MAIN_HAND),
+                "Clearing an empty focus lock must not report success");
         rabbit.tickCount++;
         CompanionTasks.GUARD.tick(rabbit, owner);
         helper.assertTrue(rabbit.getTarget() == attacker && guardsPost(owner, rabbit, post),
                 "Clear Focus must resume automatic defense without changing the post or duty");
 
         rabbit.tickCount += 5; // Again leave a Guard scan due on the following tick.
-        CompanionVessel.handleWatchCommand(owner, WatchCommand.FOCUS, InteractionHand.MAIN_HAND, preview);
-        helper.assertTrue(rabbit.getTarget() == aimed, "The rabbit can lock the target again after clearing");
+        helper.assertTrue(CompanionVessel.handleWatchCommand(owner, WatchCommand.FOCUS, InteractionHand.MAIN_HAND, preview)
+                        && rabbit.getTarget() == aimed, "The rabbit can lock the target again after clearing");
         aimed.setInvulnerable(true);
         rabbit.tickCount++;
         CompanionTasks.GUARD.tick(rabbit, owner);
@@ -265,10 +282,10 @@ public final class CompanionGameTests {
         rabbit.tickCount++;
         CompanionTasks.GUARD.tick(rabbit, owner);
         helper.assertTrue(rabbit.getTarget() == attacker, "A lost lock must not resume when its target becomes valid again");
-        CompanionVessel.handleWatchCommand(owner, WatchCommand.FOCUS, InteractionHand.MAIN_HAND, preview);
-        helper.assertTrue(rabbit.getTarget() == aimed, "Regroup should have both a lock and a post to clear");
-        CompanionVessel.handleWatchCommand(owner, WatchCommand.REGROUP, InteractionHand.MAIN_HAND);
-        helper.assertTrue(rabbit.getTarget() == null && rabbit.activeAnchorPos() == null,
+        helper.assertTrue(CompanionVessel.handleWatchCommand(owner, WatchCommand.FOCUS, InteractionHand.MAIN_HAND, preview)
+                        && rabbit.getTarget() == aimed, "Regroup should have both a lock and a post to clear");
+        helper.assertTrue(CompanionVessel.handleWatchCommand(owner, WatchCommand.REGROUP, InteractionHand.MAIN_HAND)
+                        && rabbit.getTarget() == null && rabbit.activeAnchorPos() == null,
                 "Regroup must cancel both focus and the watch anchor");
         rabbit.tickCount += 8;
         CompanionTasks.GUARD.tick(rabbit, owner);
@@ -282,8 +299,11 @@ public final class CompanionGameTests {
                 "Each focus exit must send its reason once in the action bar without a client transport");
 
         CompanionVessel.setTask(owner, CompanionTasks.STAY, null);
-        CompanionVessel.handleWatchCommand(owner, WatchCommand.REGROUP, InteractionHand.MAIN_HAND);
-        helper.assertTrue(!rabbit.seated() && CompanionVessel.record(owner).taskId().equals(CompanionTasks.IDLE_ID),
+        helper.assertTrue(!CompanionVessel.handleWatchCommand(owner, WatchCommand.FOCUS, InteractionHand.MAIN_HAND, preview)
+                        && orderFeedbackCount(owner, "out_of_reach") == 1,
+                "A seated melee rabbit must reject focus on the correctly aimed target");
+        helper.assertTrue(CompanionVessel.handleWatchCommand(owner, WatchCommand.REGROUP, InteractionHand.MAIN_HAND)
+                        && !rabbit.seated() && CompanionVessel.record(owner).taskId().equals(CompanionTasks.IDLE_ID),
                 "Regroup must stand the rabbit up and persist the switch to Follow");
         CompanionVessel.recall(owner, true);
         attacker.discard();

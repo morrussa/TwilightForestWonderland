@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import dev.twilightwonderland.combat.revolver.GunAttachmentSlot;
 import dev.twilightwonderland.combat.revolver.GunAttachments;
 import dev.twilightwonderland.combat.revolver.RevolverItem;
+import dev.twilightwonderland.combat.revolver.RevolverTiming;
 import dev.twilightwonderland.item.WonderlandItems;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
@@ -38,19 +39,23 @@ import java.util.UUID;
 @GameTestHolder(TwilightWonderland.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class RevolverGameTests {
-    private static final int RELOAD_TICKS = 32;
+    private static final int FULL_RELOAD_TICKS = RevolverTiming.reloadDuration(RevolverItem.CAPACITY);
+    private static final int FIRST_INSERTION_TICK = RevolverTiming.insertionSeatTick(0);
+    private static final int SECOND_INSERTION_TICK = RevolverTiming.insertionSeatTick(1);
     private static final float SHOT_DAMAGE = 7.0F;
     private static final ResourceLocation TIE_SCALPEL = ResourceLocation.fromNamespaceAndPath(TwilightWonderland.MOD_ID, "tie_scalpel");
 
     private RevolverGameTests() {}
 
-    @GameTest(template = "empty", timeoutTicks = 100)
+    @GameTest(template = "empty", timeoutTicks = 140)
     public static void dryFirePartialReloadAndServerHit(GameTestHelper helper) {
         FakePlayer player = survivalPlayer(helper);
         var revolver = WonderlandItems.REVOLVER.get();
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(revolver));
         LivingEntity target = target(helper);
         float health = target.getHealth();
+        int twoRoundDuration = RevolverTiming.reloadDuration(2);
+        int oneRoundDuration = RevolverTiming.reloadDuration(1);
 
         helper.startSequence()
                 .thenExecute(() -> {
@@ -58,7 +63,7 @@ public final class RevolverGameTests {
                     helper.assertTrue(target.getHealth() == health && chambers(player) == 0,
                             "Dry fire must leave the target unharmed and the revolver empty");
                 })
-                .thenExecuteFor(RELOAD_TICKS, player::doTick)
+                .thenExecuteFor(8, player::doTick)
                 .thenExecute(() -> {
                     var inventory = player.getInventory();
                     inventory.setItem(1, new ItemStack(Items.GOLD_NUGGET, 6));
@@ -67,29 +72,65 @@ public final class RevolverGameTests {
                             "Gold nuggets alone must not start a reload");
                     inventory.setItem(2, new ItemStack(Items.IRON_NUGGET));
                     inventory.setItem(9, new ItemStack(Items.IRON_NUGGET));
-                    startReload(helper, player);
+                    ItemStack idle = player.getMainHandItem().copy();
+                    startReload(helper, player, twoRoundDuration);
+                    helper.assertTrue(!revolver.shouldCauseReequipAnimation(idle, player.getMainHandItem(), false),
+                            "Setting the transient reload plan must not visibly re-equip the gun");
                 })
-                .thenExecuteFor(10, player::doTick)
+                .thenExecuteFor(FIRST_INSERTION_TICK - 1, player::doTick)
                 .thenExecute(() -> {
                     player.releaseUsingItem();
-                    helper.assertTrue(chambers(player) == 0 && player.getInventory().countItem(Items.IRON_NUGGET) == 2,
-                            "Letting go before the reload ends must not spend ammunition");
-                    startReload(helper, player);
+                    helper.assertTrue(!player.isUsingItem() && !player.getMainHandItem().hasTag()
+                                    && chambers(player) == 0 && player.getInventory().countItem(Items.IRON_NUGGET) == 2,
+                            "Releasing one tick before the first seat must spend nothing and clear the plan");
+                    startReload(helper, player, twoRoundDuration);
                 })
-                .thenExecuteFor(RELOAD_TICKS - 1, player::doTick)
+                .thenExecuteFor(FIRST_INSERTION_TICK, player::doTick)
+                .thenExecute(() -> {
+                    ItemStack stack = player.getMainHandItem();
+                    var inventory = player.getInventory();
+                    helper.assertTrue(player.isUsingItem() && chambers(player) == 1 && inventory.countItem(Items.IRON_NUGGET) == 1,
+                            "The first seat must load exactly one chamber and consume exactly one nugget");
+                    helper.assertTrue(stack.getUseDuration() == twoRoundDuration && player.getTicksUsingItem() == FIRST_INSERTION_TICK,
+                            "The use duration and elapsed tick must stay on the initial plan when the chambers change");
+                    revolver.onUseTick(helper.getLevel(), player, stack, twoRoundDuration - FIRST_INSERTION_TICK + 1);
+                    helper.assertTrue(chambers(player) == 1 && inventory.countItem(Items.IRON_NUGGET) == 1,
+                            "Repeating the same insertion callback must not load or spend another round");
+                    ItemStack beforeRelease = stack.copy();
+                    player.releaseUsingItem();
+                    helper.assertTrue(!player.isUsingItem() && chambers(player) == 1 && inventory.countItem(Items.IRON_NUGGET) == 1,
+                            "Releasing after the first seat must keep that round without spending the next one");
+                    helper.assertTrue(stack.getUseDuration() == FULL_RELOAD_TICKS
+                                    && !revolver.shouldCauseReequipAnimation(beforeRelease, stack, false),
+                            "Clearing a canceled plan must not keep the old duration or re-equip the gun");
+                    startReload(helper, player, oneRoundDuration);
+                })
+                .thenExecuteFor(oneRoundDuration - 1, player::doTick)
                 .thenExecute(() -> {
                     var inventory = player.getInventory();
-                    helper.assertTrue(player.isUsingItem() && chambers(player) == 0
-                                    && inventory.countItem(Items.IRON_NUGGET) == 2,
-                            "After 31 held ticks no rounds may be loaded or nuggets spent");
+                    helper.assertTrue(player.isUsingItem() && chambers(player) == 2
+                                    && inventory.countItem(Items.IRON_NUGGET) == 0,
+                            "The last available round must already be seated before the closing phase ends");
                     player.doTick();
                     helper.assertTrue(!player.isUsingItem() && chambers(player) == 2
                                     && inventory.countItem(Items.IRON_NUGGET) == 0,
-                            "Tick 32 must load exactly the two available iron nuggets");
+                            "A one-round reload must finish in " + oneRoundDuration + " ticks without adding or spending another round");
+                    helper.assertTrue(player.getMainHandItem().getUseDuration() == FULL_RELOAD_TICKS,
+                            "Finishing a partial reload must clear the old duration");
                     helper.assertTrue(inventory.countItem(Items.GOLD_NUGGET) == 6 && target.getHealth() == health,
                             "Reload must leave non-ammo and the target untouched");
 
+                    ItemStack before = player.getMainHandItem().copy();
                     fireAt(helper, player, target);
+                    ItemStack after = player.getMainHandItem();
+                    helper.assertTrue(!revolver.shouldCauseReequipAnimation(before, after, false),
+                            "Synced firing state must not lower the gun as if re-equipped");
+                    helper.assertTrue(revolver.shouldCauseReequipAnimation(before, after, true),
+                            "A real slot change must still re-equip the gun");
+                    ItemStack renamed = after.copy();
+                    renamed.setHoverName(Component.literal("A visibly different revolver"));
+                    helper.assertTrue(revolver.shouldCauseReequipAnimation(after, renamed, false),
+                            "Non-combat tags must still be considered for re-equipping");
                     helper.assertTrue(health - target.getHealth() == SHOT_DAMAGE,
                             "The server shot must deal 7 HP; dealt " + (health - target.getHealth()));
                     helper.assertTrue(chambers(player) == 1 && player.getCooldowns().isOnCooldown(revolver),
@@ -100,7 +141,7 @@ public final class RevolverGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 100)
+    @GameTest(template = "empty", timeoutTicks = 140)
     public static void stoneWallStopsRevolverShot(GameTestHelper helper) {
         FakePlayer player = survivalPlayer(helper);
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(WonderlandItems.REVOLVER.get()));
@@ -112,17 +153,23 @@ public final class RevolverGameTests {
         helper.setBlock(wall.above(), Blocks.STONE);
 
         helper.startSequence()
-                .thenExecute(() -> startReload(helper, player))
-                .thenExecuteFor(RELOAD_TICKS, player::doTick)
+                .thenExecute(() -> startReload(helper, player, FULL_RELOAD_TICKS))
+                .thenExecuteFor(FULL_RELOAD_TICKS - 1, player::doTick)
                 .thenExecute(() -> {
-                    helper.assertTrue(chambers(player) == RevolverItem.CAPACITY
+                    helper.assertTrue(player.isUsingItem() && chambers(player) == RevolverItem.CAPACITY
                                     && player.getInventory().countItem(Items.IRON_NUGGET) == 2,
-                            "A full reload must fill the cylinder and leave the excess nuggets");
+                            "All six chambers must already be seated while the gun is still closing");
+                    player.doTick();
+                    helper.assertTrue(!player.isUsingItem() && chambers(player) == RevolverItem.CAPACITY
+                                    && player.getInventory().countItem(Items.IRON_NUGGET) == 2,
+                            "The full reload must finish on tick " + FULL_RELOAD_TICKS + " and leave the excess nuggets untouched");
+                    helper.assertTrue(useMainHand(player) == InteractionResult.FAIL && !player.isUsingItem(),
+                            "A full cylinder must not start another reload");
                     fireAt(helper, player, target);
                     helper.assertTrue(target.getHealth() == health && chambers(player) == RevolverItem.CAPACITY - 1,
                             "A shot into the stone wall must spend one round without hurting the target");
                 })
-                .thenExecuteFor(RELOAD_TICKS, player::doTick)
+                .thenExecuteFor(RevolverTiming.SETTLE_TICKS, player::doTick)
                 .thenExecute(() -> {
                     // Positive control: the same target and line of fire, now without the wall.
                     helper.setBlock(wall, Blocks.AIR);
@@ -135,6 +182,67 @@ public final class RevolverGameTests {
     }
 
     @GameTest(template = "empty", timeoutTicks = 100)
+    public static void reloadPlanIsFixedAndCannotOverdraw(GameTestHelper helper) {
+        FakePlayer player = survivalPlayer(helper);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(WonderlandItems.REVOLVER.get()));
+        var inventory = player.getInventory();
+        inventory.setItem(1, new ItemStack(Items.IRON_NUGGET, 2));
+        int duration = RevolverTiming.reloadDuration(2);
+
+        helper.startSequence()
+                .thenExecute(() -> startReload(helper, player, duration))
+                .thenExecuteFor(FIRST_INSERTION_TICK, player::doTick)
+                .thenExecute(() -> {
+                    helper.assertTrue(chambers(player) == 1 && inventory.countItem(Items.IRON_NUGGET) == 1,
+                            "One round must already be seated before the reserve changes");
+                    inventory.setItem(1, ItemStack.EMPTY);
+                })
+                .thenExecuteFor(SECOND_INSERTION_TICK - FIRST_INSERTION_TICK, player::doTick)
+                .thenExecute(() -> {
+                    helper.assertTrue(!player.isUsingItem() && chambers(player) == 1
+                                    && inventory.countItem(Items.IRON_NUGGET) == 0,
+                            "Losing the remaining reserve must stop the next insertion, not create a round");
+                    inventory.setItem(1, new ItemStack(Items.IRON_NUGGET, 2));
+                    startReload(helper, player, duration);
+                    inventory.setItem(1, new ItemStack(Items.IRON_NUGGET, 6));
+                })
+                .thenExecuteFor(FIRST_INSERTION_TICK, player::doTick)
+                .thenExecute(() -> {
+                    // Forge can replace the active stack with a synced copy during use.
+                    player.setItemInHand(InteractionHand.MAIN_HAND, player.getMainHandItem().copy());
+                })
+                .thenExecuteFor(duration - FIRST_INSERTION_TICK - 1, player::doTick)
+                .thenExecute(() -> {
+                    helper.assertTrue(player.isUsingItem() && chambers(player) == 3
+                                    && inventory.countItem(Items.IRON_NUGGET) == 4,
+                            "Neither extra reserve nor a synced stack copy may extend or restart the two-round plan");
+                    player.doTick();
+                    helper.assertTrue(!player.isUsingItem() && chambers(player) == 3
+                                    && inventory.countItem(Items.IRON_NUGGET) == 4,
+                            "A two-round reload must finish in " + duration + " ticks and must not spend again at completion");
+                })
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void creativeReloadNeedsAndConsumesNoReserve(GameTestHelper helper) {
+        FakePlayer player = survivalPlayer(helper);
+        player.setGameMode(GameType.CREATIVE);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(WonderlandItems.REVOLVER.get()));
+
+        helper.startSequence()
+                .thenExecute(() -> {
+                    startReload(helper, player, FULL_RELOAD_TICKS);
+                    player.getInventory().setItem(1, new ItemStack(Items.IRON_NUGGET));
+                })
+                .thenExecuteFor(FULL_RELOAD_TICKS, player::doTick)
+                .thenExecute(() -> helper.assertTrue(!player.isUsingItem() && chambers(player) == RevolverItem.CAPACITY
+                                && player.getInventory().countItem(Items.IRON_NUGGET) == 1,
+                        "Creative must fill every chamber without needing or consuming reserve ammunition"))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
     public static void tieScalpelCraftingPreservesRevolverAndAddsMeleeDamage(GameTestHelper helper) {
         FakePlayer player = survivalPlayer(helper);
         ItemStack revolver = new ItemStack(WonderlandItems.REVOLVER.get());
@@ -143,9 +251,10 @@ public final class RevolverGameTests {
         player.setItemInHand(InteractionHand.MAIN_HAND, revolver);
         player.getInventory().setItem(1, new ItemStack(Items.IRON_NUGGET, 3));
 
+        int duration = RevolverTiming.reloadDuration(3);
         helper.startSequence()
-                .thenExecute(() -> startReload(helper, player))
-                .thenExecuteFor(RELOAD_TICKS, player::doTick)
+                .thenExecute(() -> startReload(helper, player, duration))
+                .thenExecuteFor(duration, player::doTick)
                 .thenExecute(() -> craftAndCheckMelee(helper, player))
                 .thenSucceed();
     }
@@ -234,16 +343,17 @@ public final class RevolverGameTests {
         return player.gameMode.useItem(player, player.serverLevel(), player.getMainHandItem(), InteractionHand.MAIN_HAND);
     }
 
-    private static void startReload(GameTestHelper helper, FakePlayer player) {
+    private static void startReload(GameTestHelper helper, FakePlayer player, int duration) {
         player.setShiftKeyDown(true);
         helper.assertTrue(useMainHand(player).consumesAction() && player.isUsingItem()
                         && player.getUsedItemHand() == InteractionHand.MAIN_HAND
-                        && player.getUseItemRemainingTicks() == RELOAD_TICKS,
-                "Sneak-use of the held revolver must start a 32-tick reload");
+                        && player.getUseItemRemainingTicks() == duration,
+                "Sneak-use of the held revolver must start a " + duration + "-tick reload");
     }
 
     private static void fireAt(GameTestHelper helper, FakePlayer player, LivingEntity target) {
         player.setShiftKeyDown(false);
+        player.setOnGround(true);
         player.lookAt(EntityAnchorArgument.Anchor.EYES, target.getBoundingBox().getCenter());
         helper.assertTrue(useMainHand(player).consumesAction(), "The server must accept normal use of the held revolver");
     }

@@ -2,6 +2,8 @@ package dev.twilightwonderland.client.companion;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.client.companion.PocketWatchMotion.Phase;
+import dev.twilightwonderland.client.guillotine.GuillotineCinematicClient;
 import dev.twilightwonderland.companion.CompanionNetwork;
 import dev.twilightwonderland.companion.CompanionNetwork.FocusState;
 import dev.twilightwonderland.companion.CompanionNetwork.WatchCommand;
@@ -21,6 +23,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.client.event.RenderGuiEvent;
@@ -48,7 +51,8 @@ public final class PocketWatchCommandWheel {
     public static void onInteraction(InputEvent.InteractionKeyMappingTriggered event) {
         Minecraft mc = Minecraft.getInstance();
         if (event.isAttack()) {
-            if (gesture != null && gesture.isValid(mc) && PocketWatchDragHandler.isDragging()) {
+            if (isPreviewingDeploy(mc)) {
+                PocketWatchPresentation.INSTANCE.finish(gesture, Sector.DEPLOY, Phase.CANCELLED);
                 PocketWatchDragHandler.cancel(mc.player);
                 close();
             }
@@ -78,13 +82,26 @@ public final class PocketWatchCommandWheel {
             return;
         }
 
+        PocketWatchPresentation presentation = PocketWatchPresentation.INSTANCE;
         if (gesture != null) {
-            if (gesture.isValid(mc) && gesture.hand() == hand && PocketWatchDragHandler.isDragging()) {
-                PocketWatchDragHandler.finishDrag(player);
+            if (gesture.hand() == hand && isPreviewingDeploy(mc)) {
+                Component reason = unavailable(Sector.DEPLOY, player);
+                if (reason != null) {
+                    feedback(player, reason);
+                    presentation.finish(gesture, Sector.DEPLOY, Phase.REJECTED);
+                } else {
+                    Vec3 landing = PocketWatchDragHandler.confirmTarget(player);
+                    if (landing != null) {
+                        CompanionNetwork.sendTeleport(landing, presentation.submit(gesture, Sector.DEPLOY));
+                    } else {
+                        presentation.finish(gesture, Sector.DEPLOY, Phase.REJECTED);
+                    }
+                }
             }
             close();
             return;
         }
+        presentation.clearFeedback();
         gesture = new WatchGesture(player, mc.level, hand, stack, player.getInventory().selected);
         selected = -1;
     }
@@ -96,7 +113,7 @@ public final class PocketWatchCommandWheel {
         boolean useHeld = mc.options.keyUse.isDown();
         if (!useHeld) waitingForRelease = false;
         if (gesture == null) return;
-        if (!gesture.isValid(mc) || !ClientCompanionState.isContractEquipped()) {
+        if (!gesture.isValid(mc)) {
             close();
             return;
         }
@@ -111,9 +128,11 @@ public final class PocketWatchCommandWheel {
         }
 
         Sector sector = SECTORS[selected];
+        PocketWatchPresentation presentation = PocketWatchPresentation.INSTANCE;
         Component unavailable = unavailable(sector, mc.player);
         if (unavailable != null) {
             feedback(mc.player, unavailable);
+            presentation.finish(gesture, sector, Phase.REJECTED);
         } else if (sector == Sector.DEPLOY) {
             selected = -1;
             PocketWatchDragHandler.beginDrag(mc.player);
@@ -122,11 +141,12 @@ public final class PocketWatchCommandWheel {
             // Never send a fresh pick the player did not see in the wheel.
             if (previewedTarget == null) {
                 feedback(mc.player, Component.translatable(ORDER + "no_target"));
+                presentation.finish(gesture, sector, Phase.REJECTED);
             } else {
-                CompanionNetwork.sendFocusCommand(gesture.hand(), previewedTarget);
+                CompanionNetwork.sendFocusCommand(gesture.hand(), previewedTarget, presentation.submit(gesture, sector));
             }
         } else {
-            CompanionNetwork.sendWatchCommand(sector.command, gesture.hand());
+            CompanionNetwork.sendWatchCommand(sector.command, gesture.hand(), presentation.submit(gesture, sector));
         }
         close();
     }
@@ -150,6 +170,28 @@ public final class PocketWatchCommandWheel {
     private static boolean showsWheel(Minecraft mc) {
         return gesture != null && gesture.isValid(mc) && mc.options.keyUse.isDown() && !PocketWatchDragHandler.isDragging();
     }
+
+    static boolean isPreviewingDeploy(Minecraft mc) {
+        return PocketWatchDragHandler.isDragging() && gesture != null && gesture.isValid(mc);
+    }
+
+    @Nullable
+    static Preview preview(Minecraft mc) {
+        if (isPreviewingDeploy(mc)) {
+            boolean ready = unavailable(Sector.DEPLOY, mc.player) == null && PocketWatchDragHandler.hasValidTarget();
+            return new Preview(gesture.hand(), Sector.DEPLOY, ready ? Phase.READY : Phase.BLOCKED);
+        }
+        if (!showsWheel(mc)) return null;
+        if (selected < 0) return new Preview(gesture.hand(), null, Phase.SELECTING);
+        Sector sector = SECTORS[selected];
+        Phase phase;
+        if (unavailable(sector, mc.player) != null) phase = Phase.BLOCKED;
+        else if (sector == Sector.FOCUS) phase = previewedTarget == null ? Phase.AIMING : Phase.READY;
+        else phase = Phase.SELECTING;
+        return new Preview(gesture.hand(), sector, phase);
+    }
+
+    record Preview(InteractionHand hand, @Nullable Sector sector, Phase phase) {}
 
     static boolean isPreviewingFocus(Minecraft mc) {
         return showsWheel(mc) && selected >= 0 && SECTORS[selected] == Sector.FOCUS && ClientCompanionState.isManifested();
@@ -289,7 +331,7 @@ public final class PocketWatchCommandWheel {
     private static boolean canInteract(Minecraft mc) {
         return mc.player != null && mc.player.isAlive() && !mc.player.isSpectator() && !mc.player.isUsingItem()
                 && mc.level != null && mc.screen == null && mc.getOverlay() == null && !mc.options.hideGui
-                && mc.isWindowActive() && mc.mouseHandler.isMouseGrabbed();
+                && mc.isWindowActive() && mc.mouseHandler.isMouseGrabbed() && !GuillotineCinematicClient.isLockingInput();
     }
 
     private static void close() {
@@ -304,14 +346,16 @@ public final class PocketWatchCommandWheel {
         waitingForRelease = false;
     }
 
-    private record WatchGesture(LocalPlayer player, ClientLevel level, InteractionHand hand, ItemStack stack, int slot) {
+    record WatchGesture(LocalPlayer player, ClientLevel level, InteractionHand hand, ItemStack stack, int slot) {
         boolean isValid(Minecraft mc) {
-            return canInteract(mc) && mc.player == player && mc.level == level && player.getItemInHand(hand) == stack
+            return canInteract(mc) && ClientCompanionState.isContractEquipped()
+                    && mc.player == player && mc.level == level && player.getItemInHand(hand) == stack
+                    && stack.is(WonderlandItems.RABBIT_POCKET_WATCH.get())
                     && (hand != InteractionHand.MAIN_HAND || slot == player.getInventory().selected);
         }
     }
 
-    private enum Sector {
+    enum Sector {
         TOGGLE(WatchCommand.TOGGLE_MANIFEST, null),
         FOCUS(WatchCommand.FOCUS, null),
         CLEAR_FOCUS(WatchCommand.CLEAR_FOCUS, null),
@@ -328,6 +372,17 @@ public final class PocketWatchCommandWheel {
         Sector(@Nullable WatchCommand command, @Nullable ResourceLocation task) {
             this.command = command;
             this.task = task;
+        }
+
+        float dialAngle() {
+            return (float) Math.toDegrees(STEP * ordinal());
+        }
+
+        static Sector forTask(ResourceLocation task) {
+            for (Sector sector : SECTORS) {
+                if (task.equals(sector.task)) return sector;
+            }
+            return FOLLOW;
         }
 
         Component label() {

@@ -1,0 +1,271 @@
+{
+  "meta": {
+    "format_version": "5.0",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "revolver_round",
+  "resolution": {
+    "width": 32,
+    "height": 32
+  },
+  "elements": [
+    {
+      "name": "Amber base",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "uuid": "3dc278a1-e357-546f-b806-ec8ad914d4a6",
+      "from": [
+        8,
+        7.73,
+        7.73
+      ],
+      "to": [
+        8.13,
+        8.27,
+        8.27
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            16,
+            16,
+            32
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "Amber body",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "uuid": "d8942842-ee9c-540d-a31a-356130414ffd",
+      "from": [
+        8.13,
+        7.76,
+        7.76
+      ],
+      "to": [
+        9.28,
+        8.24,
+        8.24
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    },
+    {
+      "name": "Pewter tip",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "origin": [
+        8,
+        8,
+        8
+      ],
+      "uuid": "7f43528a-6e53-5ad6-bd83-3ae5831fe41c",
+      "from": [
+        9.28,
+        7.8,
+        7.8
+      ],
+      "to": [
+        9.62,
+        8.2,
+        8.2
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        },
+        "north": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            16,
+            0,
+            32,
+            16
+          ],
+          "texture": 0
+        }
+      }
+    }
+  ],
+  "textures": [
+    {
+      "name": "revolver_round.png",
+      "folder": "item",
+      "namespace": "twilight_wonderland",
+      "id": "0",
+      "width": 32,
+      "height": 32,
+      "uv_width": 32,
+      "uv_height": 32,
+      "internal": true,
+      "saved": true,
+      "visible": true,
+      "particle": true,
+      "uuid": "1d0eb92d-9a0a-5526-9970-0544304beedf",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAABS0lEQVR4nGPsj9NlIAVcFQ0gST0TA40B05C3gMXWXIkkDb+YlEdYEDHR2gKW98/fk6ThI8+XERZETLS2gOX5u18kabj84MoICyImWlvAcvM1Il0nBphgVTR/wxk4W1xOlEwf4DKdAa8UQcACoVxMpB8/eY5HnYuJ9J4zT8mwgIl4ByaS5Q/GO0sTGBgY8DsfAmRlJBkYGNZ+cmCgMBXtPH7vvUb6e430ncfvkWQWURbsPH7PLLHz+u3H128/NkvspNwOdAsgpkPYEDsYKAMs+w5eYmBgEOGDJicGDXQV719DK4zbd1+D6gMlE4p8cGp+uaaqLIStqSp7an45eQ7HaYGZiiDEDojpZiqCFFoACxlUOxgOd0AZFAOWh+9/yQuyEan64ftfl6+QXh88fE9UnfOQOGVoABpEZx9+w+8P8kxHiWQ8RpBtOgMDAwCVmm7L/BAj+wAAAABJRU5ErkJggg=="
+    }
+  ],
+  "outliner": [
+    "3dc278a1-e357-546f-b806-ec8ad914d4a6",
+    "d8942842-ee9c-540d-a31a-356130414ffd",
+    "7f43528a-6e53-5ad6-bd83-3ae5831fe41c"
+  ]
+}

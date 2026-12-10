@@ -1,13 +1,12 @@
 package dev.twilightwonderland.client.item;
 
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Axis;
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.combat.revolver.FirearmItem;
+import dev.twilightwonderland.combat.revolver.RevolverItem;
+import dev.twilightwonderland.combat.revolver.RevolverTiming;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
@@ -21,74 +20,127 @@ import org.jetbrains.annotations.Nullable;
 
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID, value = Dist.CLIENT)
 public final class FirearmPose {
-    private static final Recoil MAIN = new Recoil();
-    private static final Recoil OFF = new Recoil();
+    private static final HandMotion MAIN = new HandMotion();
+    private static final HandMotion OFF = new HandMotion();
     private static LocalPlayer owner;
+    private static ClientLevel level;
+    private static long ticks;
 
     @SubscribeEvent
     public static void sample(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
-        LocalPlayer player = Minecraft.getInstance().player;
-        if (owner != player) {
-            MAIN.reset();
-            OFF.reset();
-            owner = player;
-        }
-        if (player == null) return;
-        MAIN.sample(player.getMainHandItem(), player.getInventory().selected);
-        OFF.sample(player.getOffhandItem(), -1);
+        Minecraft mc = Minecraft.getInstance();
+        updateOwner(mc);
+        LocalPlayer player = mc.player;
+        if (player == null || !player.isAlive() || mc.isPaused()) return;
+        ticks++;
+        long time = player.level().getGameTime();
+        MAIN.sample(player, InteractionHand.MAIN_HAND, player.getMainHandItem(), time);
+        OFF.sample(player, InteractionHand.OFF_HAND, player.getOffhandItem(), time);
     }
 
     public static float cylinderOpen(ItemStack stack, @Nullable LivingEntity entity) {
-        if (entity == null || !entity.isUsingItem() || entity.getUseItem() != stack) return 0.0F;
-        int elapsed = entity.getTicksUsingItem();
-        return elapsed >= 5 && stack.getUseDuration() - elapsed > 5 ? 1.0F : 0.0F;
+        if (entity == null || !entity.isUsingItem() || entity.getItemInHand(entity.getUsedItemHand()) != stack) return 0.0F;
+        if (entity != Minecraft.getInstance().player) return 1.0F;
+        return RevolverTiming.cylinderOpen(entity.getTicksUsingItem(), stack.getUseDuration()) >= 0.5F ? 1.0F : 0.0F;
     }
 
-    public static void apply(PoseStack pose, AbstractClientPlayer player, InteractionHand hand, ItemStack stack, float partialTick) {
-        if (!(stack.getItem() instanceof FirearmItem firearm)) return;
+    private static boolean reloading(LocalPlayer player, InteractionHand hand, ItemStack stack) {
+        return player.isUsingItem() && player.getUsedItemHand() == hand && player.getUseItem().is(stack.getItem());
+    }
+
+    @Nullable
+    static HandFrame capture(LocalPlayer player, InteractionHand hand, ItemStack drawn, float partialTick) {
+        if (!(drawn.getItem() instanceof RevolverItem revolver)) return null;
+        updateOwner(Minecraft.getInstance());
+        ItemStack stack = player.getItemInHand(hand);
+        if (!stack.is(revolver)) return null;
         HumanoidArm arm = hand == InteractionHand.MAIN_HAND ? player.getMainArm() : player.getMainArm().getOpposite();
-        int side = arm == HumanoidArm.RIGHT ? 1 : -1;
-        Recoil recoil = hand == InteractionHand.MAIN_HAND ? MAIN : OFF;
-        float kick = Mth.lerp(partialTick, recoil.previous, recoil.current) * firearm.tuning(stack).recoil();
-        if (player.isUsingItem() && player.getUsedItemHand() == hand) {
-            float elapsed = player.getTicksUsingItem() + partialTick;
-            float ease = Mth.clamp(Math.min(elapsed, stack.getUseDuration() - elapsed) / 6.0F, 0.0F, 1.0F);
-            ease *= ease * (3.0F - 2.0F * ease);
-            pose.translate(-0.045F * side * ease, -0.078F * ease, 0.034F * ease);
-            pose.mulPose(Axis.XP.rotationDegrees(9.0F * ease));
-            pose.mulPose(Axis.YP.rotationDegrees(-14.0F * side * ease));
-            pose.mulPose(Axis.ZP.rotationDegrees(-13.0F * side * ease));
-        } else if (kick > 0.001F) {
-            pose.translate(0.0F, 0.018F * kick, 0.086F * kick);
-            pose.mulPose(Axis.XP.rotationDegrees(9.0F * kick));
-            pose.mulPose(Axis.ZP.rotationDegrees(2.2F * side * kick));
+        float spareSide = arm == HumanoidArm.RIGHT ? -1.0F : 1.0F;
+        HandMotion motion = hand == InteractionHand.MAIN_HAND ? MAIN : OFF;
+        boolean matches = motion.matches(stack, slot(player, hand));
+        if (!matches) motion.reload.reset();
+        float age = matches && motion.sequence == FirearmItem.shotSequence(stack)
+                ? motion.shotAge + partialTick : Float.POSITIVE_INFINITY;
+        int first = revolver.cylinderIndex(stack);
+        int loaded = revolver.loaded(stack);
+        var frame = RevolverReloadMotion.idle(first, loaded, spareSide);
+        boolean using = reloading(player, hand, stack);
+        double now = ticks + (double) partialTick;
+        if (using || motion.reload.returning(now)) {
+            float elapsed = using ? player.getTicksUsingItem() + partialTick : -1.0F;
+            if (using) frame = RevolverReloadMotion.keyframe(elapsed, player.getUseItem().getUseDuration(),
+                    first, loaded, revolver.reloadCommitted(stack), spareSide);
+            frame = motion.reload.sample(frame, elapsed, now);
+        } else {
+            motion.reload.reset();
         }
+        float kick = using ? 0.0F : RevolverTiming.recoil(age) * revolver.tuning(stack).recoil() * (1.0F - frame.open());
+        return new HandFrame(drawn, arm, frame, age, kick);
     }
 
-    private static final class Recoil {
+    static void reset() {
+        MAIN.reset();
+        OFF.reset();
+        owner = null;
+        level = null;
+    }
+
+    private static void updateOwner(Minecraft mc) {
+        if (owner == mc.player && level == mc.level) return;
+        reset();
+        owner = mc.player;
+        level = mc.level;
+    }
+
+    private static int slot(LocalPlayer player, InteractionHand hand) {
+        return hand == InteractionHand.MAIN_HAND ? player.getInventory().selected : -1;
+    }
+
+    record HandFrame(ItemStack stack, HumanoidArm arm, RevolverReloadMotion.Frame reload, float shotAge, float kick) {}
+
+    private static final class HandMotion {
+        private final RevolverReloadMotion.Playback reload = new RevolverReloadMotion.Playback();
         private Item item;
         private int slot;
         private int sequence;
-        private float previous;
-        private float current;
+        private float shotAge = Float.POSITIVE_INFINITY;
+        private int idleTicks;
 
-        private void sample(ItemStack stack, int slot) {
-            if (!(stack.getItem() instanceof FirearmItem)) {
+        private void sample(LocalPlayer player, InteractionHand hand, ItemStack stack, long time) {
+            if (!(stack.getItem() instanceof RevolverItem)) {
                 reset();
                 return;
             }
+            int currentSlot = FirearmPose.slot(player, hand);
             int next = FirearmItem.shotSequence(stack);
-            previous = current;
-            current = item == stack.getItem() && this.slot == slot && next == sequence + 1 ? 1.0F : current * 0.52F;
+            if (!matches(stack, currentSlot)) {
+                reset();
+            } else if (next != sequence) {
+                shotAge = next == sequence + 1 && FirearmItem.shotAge(stack, time, 0.0F) < 10.0F
+                        ? 0.0F : Float.POSITIVE_INFINITY;
+            } else {
+                shotAge = shotAge < RevolverTiming.SETTLE_TICKS ? shotAge + 1.0F : Float.POSITIVE_INFINITY;
+            }
             item = stack.getItem();
-            this.slot = slot;
+            slot = currentSlot;
             sequence = next;
+            if (reloading(player, hand, stack)) {
+                idleTicks = 0;
+            } else if (idleTicks <= RevolverReloadMotion.RETURN_TICKS && ++idleTicks > RevolverReloadMotion.RETURN_TICKS) {
+                reload.reset();
+            }
+        }
+
+        private boolean matches(ItemStack stack, int slot) {
+            return item == stack.getItem() && this.slot == slot;
         }
 
         private void reset() {
             item = null;
-            previous = current = 0.0F;
+            shotAge = Float.POSITIVE_INFINITY;
+            idleTicks = 0;
+            reload.reset();
         }
     }
 

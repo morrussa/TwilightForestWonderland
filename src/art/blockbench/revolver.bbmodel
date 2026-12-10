@@ -12,8 +12,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [2.96, 8.75, 7.01],
-      "to": [4.83, 12.22, 8.99],
+      "from": [2.96, 8.75, 7.109],
+      "to": [4.83, 12.22, 8.891],
       "origin": [8, 8, 8],
       "uuid": "6215259e-27a8-5136-b783-f00a63641ea2",
       "faces": {
@@ -48,8 +48,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [1.83, 8.7, 7.02],
-      "to": [3.43, 9.5, 8.98],
+      "from": [1.83, 8.7, 7.118],
+      "to": [3.43, 9.5, 8.882],
       "origin": [3.2, 9.05, 8],
       "uuid": "dd258f09-c248-5df7-8395-47a88c2915cc",
       "rotation": [0, 0, -22.5],
@@ -67,8 +67,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [3.3, 11.99, 6.96],
-      "to": [9.37, 12.55, 9.04],
+      "from": [3.3, 11.99, 7.064],
+      "to": [9.37, 12.55, 8.936],
       "origin": [8, 8, 8],
       "uuid": "2fb46ee6-bd80-5e34-9f74-bb3dd3d06112",
       "faces": {
@@ -85,8 +85,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [3.45, 8.49, 6.97],
-      "to": [9.12, 9.11, 9.03],
+      "from": [3.45, 8.49, 7.073],
+      "to": [9.12, 9.11, 8.927],
       "origin": [8, 8, 8],
       "uuid": "5ff1b8fd-a49b-53c7-b2b8-70db6eaf183b",
       "faces": {
@@ -103,8 +103,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [8.29, 8.8, 6.86],
-      "to": [9.25, 11.99, 9.14],
+      "from": [8.29, 8.8, 6.974],
+      "to": [9.25, 11.99, 9.026],
       "origin": [8, 8, 8],
       "uuid": "f83969ea-42b7-5b6d-a429-877211b35864",
       "faces": {
@@ -121,8 +121,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [9.12, 8.82, 7.02],
-      "to": [10.56, 10.26, 8.98],
+      "from": [9.12, 8.82, 7.118],
+      "to": [10.56, 9.92, 8.882],
       "origin": [8, 8, 8],
       "uuid": "4c1f0fe1-f227-5cb1-9cb0-506f50919858",
       "faces": {
@@ -135,19 +135,55 @@
       }
     },
     {
-      "name": "Shroud main cheeks",
+      "name": "Shroud lower cheek",
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [10.1, 9.05, 6.62],
-      "to": [17.08, 11.18, 9.38],
+      "from": [10.1, 9.05, 6.8684],
+      "to": [17.08, 9.94, 9.1316],
       "origin": [8, 8, 8],
       "uuid": "8bf89697-aa70-54f8-8cf6-181c54a7af51",
       "faces": {
-        "north": {"uv": [47.92, 0.08, 32.08, 15.92], "texture": 0},
-        "east": {"uv": [47.92, 0.08, 32.08, 15.92], "texture": 0},
-        "south": {"uv": [32.08, 0.08, 47.92, 15.92], "texture": 0},
-        "west": {"uv": [32.08, 0.08, 47.92, 15.92], "texture": 0},
+        "north": {"uv": [47.92, 9.28, 32.08, 15.92], "texture": 0},
+        "east": {"uv": [47.92, 9.28, 32.08, 15.92], "texture": 0},
+        "south": {"uv": [32.08, 9.28, 47.92, 15.92], "texture": 0},
+        "west": {"uv": [32.08, 9.28, 47.92, 15.92], "texture": 0},
+        "up": {"uv": [96.08, 0.08, 111.92, 15.92], "texture": 0},
+        "down": {"uv": [96.08, 0.08, 111.92, 15.92], "texture": 0}
+      }
+    },
+    {
+      "name": "Shroud channel roof",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "from": [10.1, 10.99, 6.8684],
+      "to": [17.08, 11.18, 9.1316],
+      "origin": [8, 8, 8],
+      "uuid": "79966bda-d39e-51a0-8281-08b55abc816a",
+      "faces": {
+        "north": {"uv": [47.92, 0.08, 32.08, 1.52], "texture": 0},
+        "east": {"uv": [47.92, 0.08, 32.08, 1.52], "texture": 0},
+        "south": {"uv": [32.08, 0.08, 47.92, 1.52], "texture": 0},
+        "west": {"uv": [32.08, 0.08, 47.92, 1.52], "texture": 0},
+        "up": {"uv": [48.08, 0.08, 63.92, 15.92], "texture": 0},
+        "down": {"uv": [96.08, 0.08, 111.92, 15.92], "texture": 0}
+      }
+    },
+    {
+      "name": "Shroud channel stop",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "from": [13.24, 9.94, 6.8684],
+      "to": [17.08, 10.99, 9.1316],
+      "origin": [8, 8, 8],
+      "uuid": "fa9ad3fe-96d6-5210-aa6d-24ab81f84d13",
+      "faces": {
+        "north": {"uv": [47.92, 1.52, 39.208, 9.28], "texture": 0},
+        "east": {"uv": [47.92, 1.52, 32.08, 9.28], "texture": 0},
+        "south": {"uv": [39.208, 1.52, 47.92, 9.28], "texture": 0},
+        "west": {"uv": [96.08, 0.08, 111.92, 15.92], "texture": 0},
         "up": {"uv": [48.08, 0.08, 63.92, 15.92], "texture": 0},
         "down": {"uv": [96.08, 0.08, 111.92, 15.92], "texture": 0}
       }
@@ -157,8 +193,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [9.84, 8.8, 6.86],
-      "to": [17.24, 9.16, 9.14],
+      "from": [9.84, 8.8, 7.0652],
+      "to": [17.24, 9.16, 8.9348],
       "origin": [8, 8, 8],
       "uuid": "6ccd135a-5dcf-5c83-8550-58a9b65c6fed",
       "faces": {
@@ -175,8 +211,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [9.14, 11.85, 6.66],
-      "to": [17.19, 12.24, 9.34],
+      "from": [9.14, 11.85, 6.9012],
+      "to": [17.19, 12.24, 9.0988],
       "origin": [8, 8, 8],
       "uuid": "9a3ff17b-73f7-5e10-ba94-a594ff9dd86f",
       "faces": {
@@ -193,8 +229,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [9.18, 11.12, 7.49],
-      "to": [17.06, 11.88, 8.51],
+      "from": [9.18, 11.12, 7.5818],
+      "to": [17.06, 11.88, 8.4182],
       "origin": [8, 8, 8],
       "uuid": "e460df25-a6c7-50b8-b98e-11b129de433d",
       "faces": {
@@ -211,8 +247,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [9.12, 11.11, 6.66],
-      "to": [9.51, 11.91, 9.34],
+      "from": [9.12, 11.11, 6.9012],
+      "to": [9.51, 11.91, 9.0988],
       "origin": [8, 8, 8],
       "uuid": "15f364d5-e383-5c57-a1db-898ddac3184b",
       "faces": {
@@ -229,8 +265,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [10.79, 11.11, 6.66],
-      "to": [11.2, 11.91, 9.34],
+      "from": [10.79, 11.11, 6.9012],
+      "to": [11.2, 11.91, 9.0988],
       "origin": [8, 8, 8],
       "uuid": "5c528c2a-ff0d-59c1-8199-c794f649a3d3",
       "faces": {
@@ -247,8 +283,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [12.48, 11.11, 6.66],
-      "to": [12.89, 11.91, 9.34],
+      "from": [12.48, 11.11, 6.9012],
+      "to": [12.89, 11.91, 9.0988],
       "origin": [8, 8, 8],
       "uuid": "509bf30e-fbfa-5012-a8c7-39542c5df904",
       "faces": {
@@ -265,8 +301,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [14.24, 11.11, 6.66],
-      "to": [14.66, 11.91, 9.34],
+      "from": [14.24, 11.11, 6.9012],
+      "to": [14.66, 11.91, 9.0988],
       "origin": [8, 8, 8],
       "uuid": "8b240924-0b5c-5def-a5ad-0dce6da4ddd6",
       "faces": {
@@ -283,8 +319,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [16.16, 11.11, 6.66],
-      "to": [17.26, 11.91, 9.34],
+      "from": [16.16, 11.11, 6.9012],
+      "to": [17.26, 11.91, 9.0988],
       "origin": [8, 8, 8],
       "uuid": "d9c27a8c-6dff-593f-a56a-3b1f41415e4c",
       "faces": {
@@ -301,8 +337,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [16.97, 9.11, 6.7],
-      "to": [17.43, 11.38, 9.3],
+      "from": [16.97, 9.11, 6.934],
+      "to": [17.43, 11.38, 9.066],
       "origin": [8, 8, 8],
       "uuid": "dbb513de-f8c3-5c08-ada3-2998435b3e9d",
       "faces": {
@@ -319,8 +355,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [17.25, 9.15, 7.36],
-      "to": [17.66, 10.18, 8.64],
+      "from": [17.25, 9.15, 7.4752],
+      "to": [17.66, 10.18, 8.5248],
       "origin": [8, 8, 8],
       "uuid": "b5d6c400-c398-5b2d-94f9-fa38973a9478",
       "faces": {
@@ -337,8 +373,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [17.65, 9.37, 7.63],
-      "to": [17.665, 9.96, 8.37],
+      "from": [17.65, 9.37, 7.6966],
+      "to": [17.665, 9.96, 8.3034],
       "origin": [8, 8, 8],
       "uuid": "1abd793a-07a9-52f3-b6b8-e742d87edd68",
       "faces": {"east": {"uv": [127.92, 0.08, 112.08, 15.92], "texture": 0}}
@@ -348,8 +384,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [14.05, 10.22, 6.605],
-      "to": [15.38, 10.39, 6.621],
+      "from": [14.05, 10.22, 6.8561],
+      "to": [15.38, 10.39, 6.86922],
       "origin": [8, 8, 8],
       "uuid": "815b7934-1a3b-5aaa-bba3-13d4681f00db",
       "faces": {
@@ -366,8 +402,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [14.05, 10.22, 9.379],
-      "to": [15.38, 10.39, 9.395],
+      "from": [14.05, 10.22, 9.13078],
+      "to": [15.38, 10.39, 9.1439],
       "origin": [8, 8, 8],
       "uuid": "8bb39acd-9680-53b4-8209-f6cdb7b81e42",
       "faces": {
@@ -384,8 +420,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [9.62, 12.2, 7.08],
-      "to": [16.75, 12.46, 8.92],
+      "from": [9.62, 12.2, 7.2456],
+      "to": [16.75, 12.46, 8.7544],
       "origin": [8, 8, 8],
       "uuid": "156c3efa-5996-547e-af87-ead4fde7a831",
       "faces": {
@@ -402,8 +438,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [10.05, 12.43, 6.99],
-      "to": [10.36, 12.58, 9.01],
+      "from": [10.05, 12.43, 7.1718],
+      "to": [10.36, 12.58, 8.8282],
       "origin": [8, 8, 8],
       "uuid": "159fa95c-90c9-57fc-bd60-f94be9b9f45b",
       "faces": {
@@ -420,8 +456,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [10.96, 12.43, 6.99],
-      "to": [11.27, 12.58, 9.01],
+      "from": [10.96, 12.43, 7.1718],
+      "to": [11.27, 12.58, 8.8282],
       "origin": [8, 8, 8],
       "uuid": "5c70612c-e020-58c1-a61b-b6ce4f4b5037",
       "faces": {
@@ -438,8 +474,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [11.87, 12.43, 6.99],
-      "to": [12.18, 12.58, 9.01],
+      "from": [11.87, 12.43, 7.1718],
+      "to": [12.18, 12.58, 8.8282],
       "origin": [8, 8, 8],
       "uuid": "464dd0fc-0e84-5b41-b6a7-7e204860858e",
       "faces": {
@@ -456,8 +492,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [12.78, 12.43, 6.99],
-      "to": [13.09, 12.58, 9.01],
+      "from": [12.78, 12.43, 7.1718],
+      "to": [13.09, 12.58, 8.8282],
       "origin": [8, 8, 8],
       "uuid": "add1c94c-a3c9-5aab-b5fd-355475087b19",
       "faces": {
@@ -474,8 +510,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [13.69, 12.43, 6.99],
-      "to": [14.0, 12.58, 9.01],
+      "from": [13.69, 12.43, 7.1718],
+      "to": [14.0, 12.58, 8.8282],
       "origin": [8, 8, 8],
       "uuid": "0b6fda51-c791-5bb3-9ac3-779768cd874a",
       "faces": {
@@ -492,8 +528,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [14.6, 12.43, 6.99],
-      "to": [14.91, 12.58, 9.01],
+      "from": [14.6, 12.43, 7.1718],
+      "to": [14.91, 12.58, 8.8282],
       "origin": [8, 8, 8],
       "uuid": "65f4713b-9b1c-5eee-b334-59095f50ea8a",
       "faces": {
@@ -510,8 +546,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [15.51, 12.43, 6.99],
-      "to": [15.82, 12.58, 9.01],
+      "from": [15.51, 12.43, 7.1718],
+      "to": [15.82, 12.58, 8.8282],
       "origin": [8, 8, 8],
       "uuid": "a27ff853-4bbe-58f2-ba52-4e7c18db8e60",
       "faces": {
@@ -528,8 +564,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [16.54, 12.16, 7.59],
-      "to": [17.15, 12.52, 8.41],
+      "from": [16.54, 12.16, 7.6638],
+      "to": [17.15, 12.52, 8.3362],
       "origin": [8, 8, 8],
       "uuid": "f5a2fb93-4d58-5b76-8deb-99ca84898ba4",
       "faces": {
@@ -546,8 +582,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [16.66, 12.43, 7.69],
-      "to": [17.04, 12.73, 8.31],
+      "from": [16.66, 12.43, 7.7458],
+      "to": [17.04, 12.73, 8.2542],
       "origin": [8, 8, 8],
       "uuid": "3de6297a-b631-56d7-acda-d1109cba6960",
       "faces": {
@@ -564,8 +600,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [3.28, 12.35, 7.21],
-      "to": [4.47, 12.76, 8.79],
+      "from": [3.28, 12.35, 7.3522],
+      "to": [4.47, 12.76, 8.6478],
       "origin": [8, 8, 8],
       "uuid": "0df52f64-21ef-5fa5-a543-39eb7400db71",
       "faces": {
@@ -582,8 +618,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [3.54, 9.61, 6.942],
-      "to": [3.85, 9.91, 6.978],
+      "from": [3.54, 9.61, 7.0478],
+      "to": [3.85, 9.91, 7.0802],
       "origin": [8, 8, 8],
       "uuid": "cf55dc33-5885-51f1-81d1-8c7f175d8856",
       "faces": {
@@ -600,8 +636,8 @@
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [3.54, 9.61, 9.022],
-      "to": [3.85, 9.91, 9.058],
+      "from": [3.54, 9.61, 8.9198],
+      "to": [3.85, 9.91, 8.9522],
       "origin": [8, 8, 8],
       "uuid": "29f6f9bc-194f-5c0c-a15e-d4e8a642eb80",
       "faces": {
@@ -1082,70 +1118,70 @@
       }
     },
     {
-      "name": "Drum end shading 1",
+      "name": "Recessed chamber 1",
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [4.435, 10.73, 8.6587],
-      "to": [4.449, 11.11, 9.0387],
+      "from": [4.435, 10.54, 8.4687],
+      "to": [4.449, 11.3, 9.2287],
       "origin": [8, 8, 8],
       "uuid": "3aafadde-ae06-5ebc-af27-7d4c9f79beaa",
-      "faces": {"west": {"uv": [112.08, 0.08, 127.92, 15.92], "texture": 0}}
+      "faces": {"west": {"uv": [112.08, 16.08, 127.92, 31.92], "texture": 0}}
     },
     {
-      "name": "Drum end shading 2",
+      "name": "Recessed chamber 2",
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [4.435, 11.22, 7.81],
-      "to": [4.449, 11.6, 8.19],
+      "from": [4.435, 11.03, 7.62],
+      "to": [4.449, 11.79, 8.38],
       "origin": [8, 8, 8],
       "uuid": "2ec8caeb-fbfd-57cc-9c46-51aec4e11d51",
-      "faces": {"west": {"uv": [112.08, 0.08, 127.92, 15.92], "texture": 0}}
+      "faces": {"west": {"uv": [112.08, 16.08, 127.92, 31.92], "texture": 0}}
     },
     {
-      "name": "Drum end shading 3",
+      "name": "Recessed chamber 3",
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [4.435, 10.73, 6.9613],
-      "to": [4.449, 11.11, 7.3413],
+      "from": [4.435, 10.54, 6.7713],
+      "to": [4.449, 11.3, 7.5313],
       "origin": [8, 8, 8],
       "uuid": "8553da53-348f-59d1-8bb2-73035ae7f867",
-      "faces": {"west": {"uv": [112.08, 0.08, 127.92, 15.92], "texture": 0}}
+      "faces": {"west": {"uv": [112.08, 16.08, 127.92, 31.92], "texture": 0}}
     },
     {
-      "name": "Drum end shading 4",
+      "name": "Recessed chamber 4",
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [4.435, 9.75, 6.9613],
-      "to": [4.449, 10.13, 7.3413],
+      "from": [4.435, 9.56, 6.7713],
+      "to": [4.449, 10.32, 7.5313],
       "origin": [8, 8, 8],
       "uuid": "89e347a0-9d41-5eef-824a-ee5248d801d0",
-      "faces": {"west": {"uv": [112.08, 0.08, 127.92, 15.92], "texture": 0}}
+      "faces": {"west": {"uv": [112.08, 16.08, 127.92, 31.92], "texture": 0}}
     },
     {
-      "name": "Drum end shading 5",
+      "name": "Recessed chamber 5",
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [4.435, 9.26, 7.81],
-      "to": [4.449, 9.64, 8.19],
+      "from": [4.435, 9.07, 7.62],
+      "to": [4.449, 9.83, 8.38],
       "origin": [8, 8, 8],
       "uuid": "f815123c-af5a-55cc-b349-15f6194d498f",
-      "faces": {"west": {"uv": [112.08, 0.08, 127.92, 15.92], "texture": 0}}
+      "faces": {"west": {"uv": [112.08, 16.08, 127.92, 31.92], "texture": 0}}
     },
     {
-      "name": "Drum end shading 6",
+      "name": "Recessed chamber 6",
       "type": "cube",
       "box_uv": false,
       "autouv": 0,
-      "from": [4.435, 9.75, 8.6587],
-      "to": [4.449, 10.13, 9.0387],
+      "from": [4.435, 9.56, 8.4687],
+      "to": [4.449, 10.32, 9.2287],
       "origin": [8, 8, 8],
       "uuid": "ff452b15-63c4-5c89-bf67-51fa5f8730e8",
-      "faces": {"west": {"uv": [112.08, 0.08, 127.92, 15.92], "texture": 0}}
+      "faces": {"west": {"uv": [112.08, 16.08, 127.92, 31.92], "texture": 0}}
     },
     {
       "name": "Yoke cover",
@@ -1164,6 +1200,78 @@
         "up": {"uv": [64.08, 0.08, 79.92, 15.92], "texture": 0},
         "down": {"uv": [64.08, 0.08, 79.92, 15.92], "texture": 0}
       }
+    },
+    {
+      "name": "Ejector rod shaft",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "from": [8.34, 10.25, 7.82],
+      "to": [12.29, 10.61, 8.18],
+      "origin": [13.0, 10.43, 8.0],
+      "uuid": "b24c2435-5ed4-5b5f-be39-3183b662ab98",
+      "faces": {
+        "north": {"uv": [82.5, 22.5, 89.5, 25.5], "texture": 0},
+        "east": {"uv": [82.5, 22.5, 89.5, 25.5], "texture": 0},
+        "south": {"uv": [82.5, 22.5, 89.5, 25.5], "texture": 0},
+        "west": {"uv": [82.5, 22.5, 89.5, 25.5], "texture": 0},
+        "up": {"uv": [49.0, 0.5, 61.0, 1.5], "texture": 0},
+        "down": {"uv": [49.0, 10.5, 61.0, 13.5], "texture": 0}
+      }
+    },
+    {
+      "name": "Ejector rod collar",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "from": [12.26, 10.18, 7.75],
+      "to": [12.49, 10.68, 8.25],
+      "origin": [13.0, 10.43, 8.0],
+      "uuid": "9917f0bd-d27c-5e15-a115-c4ccfe7a520e",
+      "faces": {
+        "north": {"uv": [76.5, 0.5, 65.5, 11.5], "texture": 0},
+        "east": {"uv": [76.5, 0.5, 65.5, 11.5], "texture": 0},
+        "south": {"uv": [65.5, 0.5, 76.5, 11.5], "texture": 0},
+        "west": {"uv": [65.5, 0.5, 76.5, 11.5], "texture": 0},
+        "up": {"uv": [65.5, 0.5, 76.5, 11.5], "texture": 0},
+        "down": {"uv": [65.5, 0.5, 76.5, 11.5], "texture": 0}
+      }
+    },
+    {
+      "name": "Ejector rod cap",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "from": [12.47, 10.08, 7.65],
+      "to": [12.86, 10.78, 8.35],
+      "origin": [13.0, 10.43, 8.0],
+      "uuid": "f7346388-d25a-531d-a105-2f3346931193",
+      "faces": {
+        "north": {"uv": [60.5, 0.5, 49.5, 13.5], "texture": 0},
+        "east": {"uv": [60.5, 0.5, 49.5, 13.5], "texture": 0},
+        "south": {"uv": [49.5, 0.5, 60.5, 13.5], "texture": 0},
+        "west": {"uv": [49.5, 0.5, 60.5, 13.5], "texture": 0},
+        "up": {"uv": [49.0, 0.5, 61.0, 1.5], "texture": 0},
+        "down": {"uv": [49.0, 10.5, 61.0, 13.5], "texture": 0}
+      }
+    },
+    {
+      "name": "Ejector rod contact pad",
+      "type": "cube",
+      "box_uv": false,
+      "autouv": 0,
+      "from": [12.84, 10.17, 7.74],
+      "to": [13.0, 10.69, 8.26],
+      "origin": [13.0, 10.43, 8.0],
+      "uuid": "143d0190-5db2-593d-90d6-1335e860236e",
+      "faces": {
+        "north": {"uv": [82.5, 22.5, 89.5, 25.5], "texture": 0},
+        "east": {"uv": [81.5, 21.5, 90.5, 27.5], "texture": 0},
+        "south": {"uv": [82.5, 22.5, 89.5, 25.5], "texture": 0},
+        "west": {"uv": [65.5, 0.5, 76.5, 11.5], "texture": 0},
+        "up": {"uv": [49.0, 0.5, 61.0, 1.5], "texture": 0},
+        "down": {"uv": [49.0, 10.5, 61.0, 13.5], "texture": 0}
+      }
     }
   ],
   "groups": [
@@ -1181,7 +1289,8 @@
     },
     {"name": "Yoke", "origin": [8.38, 9.26, 8.06], "uuid": "7a59d3e4-92e2-58ed-91bc-249f39ef2090", "export": true},
     {"name": "Grip and guard", "origin": [8, 8, 8], "uuid": "dde284da-68d9-5c9c-ae3f-866c62a36daf", "export": true},
-    {"name": "Hammer", "origin": [8, 8, 8], "uuid": "f7afd7b6-ae4d-500e-824e-5b59630f179c", "export": true}
+    {"name": "Hammer", "origin": [8, 8, 8], "uuid": "f7afd7b6-ae4d-500e-824e-5b59630f179c", "export": true},
+    {"name": "Ejector rod", "origin": [13.0, 10.43, 8.0], "uuid": "6fca2d76-a4b1-5680-8574-f8e284082a6f", "export": true}
   ],
   "outliner": [
     {
@@ -1196,6 +1305,8 @@
         "f83969ea-42b7-5b6d-a429-877211b35864",
         "4c1f0fe1-f227-5cb1-9cb0-506f50919858",
         "8bf89697-aa70-54f8-8cf6-181c54a7af51",
+        "79966bda-d39e-51a0-8281-08b55abc816a",
+        "fa9ad3fe-96d6-5210-aa6d-24ab81f84d13",
         "6ccd135a-5dcf-5c83-8550-58a9b65c6fed",
         "9a3ff17b-73f7-5e10-ba94-a594ff9dd86f",
         "e460df25-a6c7-50b8-b98e-11b129de433d",
@@ -1275,6 +1386,16 @@
       "uuid": "f7afd7b6-ae4d-500e-824e-5b59630f179c",
       "isOpen": false,
       "children": ["39de5a04-5120-5b1a-9b54-191e88ce1abe", "c0baf21c-7d0c-516b-91a4-f96353603b8d"]
+    },
+    {
+      "uuid": "6fca2d76-a4b1-5680-8574-f8e284082a6f",
+      "isOpen": false,
+      "children": [
+        "b24c2435-5ed4-5b5f-be39-3183b662ab98",
+        "9917f0bd-d27c-5e15-a115-c4ccfe7a520e",
+        "f7346388-d25a-531d-a105-2f3346931193",
+        "143d0190-5db2-593d-90d6-1335e860236e"
+      ]
     }
   ],
   "textures": [
@@ -1292,7 +1413,7 @@
       "visible": true,
       "particle": true,
       "uuid": "a936faaf-ff46-56f9-af45-796c8a362307",
-      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAIAAABMXPacAAAC60lEQVR42u2Zy04TUQCGfxpd2HsFi9C04CXGoNHizsS9a7ckPgA7F67c+yI+gr6CSy+RBMJCSp2mUEpBCrU1lFYXk9RJIcOctiNO/b7VZPinnfQ7/5wzh4nll6/kjcJGUVImO+MxXyxYkuZv5ozy+cX7HvPbOzVJyUTMY35zoyjpxq15o3zZsmTCVqlolA8JLpSJp8+WjC5ot9u+3tD07HWj/Pfanq/3QwPGnEv8BO40Dg98/XwacMEgAAHMAWNG2frm8tdMbs4oTwPGvQF71aqkyXTaJWRnbOKplM/jt2T4HrA7wn7cmwpJWq11acB/Ngc4x7g79YP6yG/i9pUjSV9bMUmRaHjgBqSmrhm15HTeHvvO/PHxce84Eo2e+Tk/Gg0aEFQm7izkzS4IjXLhlJ+5LCmXCEt6u16X1OmeGH3Cz2ZzJHfy5O60pPfrO33nnQ3wQqdzQgMC1YDnyy88RncrVUmRZPzcZHXrzzhqNY+MbqhUKEhKz2Y9fEtJUipttns6l8sa5ZcexyTlPFxlWSVJr998pAGBWgXZ49o7ztHtB9F4ou9M8upk7/hgf88l6Qcra+WRJ2mA2IwLMCtr5cEGOwLYDfWZ5tGhpHDs/HXa4qOHZ57//OlL35kHC5nesftayE6++1ChATTAB5zrn2H6MdgqyB7d9krfeYZVUPAbUK1sG13QaraM8pF49C88901H+ulnvfuTnTmAOSDIT//h34SdcwBvwuPVgP1ds72gzq+ur3NA47BulDTdfzdls1IfeZIG6J/6j9giv4LYjEMAIAABgAAEAAIQAAhAACAAAYAABAACEAAIQAAgAAGAAAQAAhAACEAAIAABgAAEAAIQAAhAACAAAYAABAACEAAIQAAgAAGAAAQAAhAACEAAIAABgAAEAAIQAAhAACAAAYAABCAAEIAAQAACAAEIAAQgABCAAEAAAgABCAAEIAAQgABAAAIAAQgABCAAEIAAQAACAAEIAAQgAIbiN2FB349ooICAAAAAAElFTkSuQmCC"
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAIAAABMXPacAAAD5UlEQVR4nO3ay24SYRjG8ZcGEwVKoQd6SqdUDTHVaOvOxE1XTXe6tMYL6M6FK2/DazBujYkxroyJa41NbEmjgDSUllOhRTCtVDOdBCdAh/kq41Po84sLwryMk/nPx+BE18qTp2JP7FtCRCanxm3OJ2JJEQlf1pTm5+Zv2JxP7+REJDDQb3M+fnz8M1fCSvOppH5U9m1t6p+yr09pmjrOtXh/WekDh4eH4qTRiTGl+d1cXpzEFdDj3OgDOOvKe0VH9897ABgDgDEAWA/eA1LJ7xZbJ7VppXmncQWAufOZjIgMhUIWQ8aMwR8MOnpAqeSm0vxuLqu4f6vr/fqwfkV+yR3J/8IVcDbuAeZr3FqpWOr4QVy9tC8iX6v6Ux2vz3PqFRAcHmk7Y9Y8b1z75vmDg4P6a6/P13I/P8plOS2uADBXZHZO7QN9nfzhNDd+QUS0Af2qfxXV11bt6JfSHn5WKh05krvXRkXkQ3Sn4X3zCrCjVlM7fq4AMNejlcc2R7Pb+n3CG/C3ncxs/b2OqhX9+92+zVhMREITUzb+Fv33UjCk9vR0Wmu/Z7PlO/qdSbPxqeTx77dnrxPn/R9iZ8TC4pLF1ndv3xgv3MZ1bZ/56naCzz/Q8E5gcKj+uljIW0w6YXUtdYpJ4+y/fPG85eS9Bw8XFpeMBrwHdJ757BcL+YY/9U3GGAMoW11LtV0W9bPfvMncgAEc1PLsN2/qqZtwZX9PRDz97X+nzd++1fL9Tx8/N7xzc3ay/tr6t5Ax+T7O/xXRVdw9sKKV1ocq4+veuLqNX/rmd5onRSS6Hh3TNOsDHtO06Hq0mwJ0nYser50xd2Y7rbTfaqWqNO/1t36C2CmVpuvazpXe/F1/Et4DulU4ErGzyX0evv3/RfM9wHrSEBgcKRay4UgksbHR8uwHBke6JkDXSSfj49pMvUHzgHH208m4HqCQVXsWVPt95Og9oLxXUppUff6uKr5dUpz0mBucNGycfa4AB9VPsTVXZHbeycOgNvgwDowBwBgAjAHAGACMAcAYAIwBwBgAjAHAGACMAcAYAIwBwBgAjAHAGACMAcAYAIwBwBgAjAHAGACMAcAYAIwBwBgAjAHAGACMAcAYAIwBwBgAjAHAGACMAcAYAIwBwBgAjAHAGACMAcAYAIwBwBgAjAHAGACMAcAYAIwBwBgAjAHAGACMAcAYAIwBwBgAjAHAGACMAcAYAIwBwBgAjAHAGACMAcAYAIwBwBgAjAHAGACMAcAYAIwBwBgAjAHAGACMAcAYAIwBwBgAjAHAGACMAcAYAIwBwBgAjAHAGACMAcAYAIwBwBgAjAHAGECw/gDg2jFSlqKByQAAAABJRU5ErkJggg=="
     }
   ],
   "display": {

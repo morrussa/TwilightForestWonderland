@@ -1,6 +1,7 @@
 package dev.twilightwonderland;
 
 import dev.twilightwonderland.boat.BoatEntities;
+import dev.twilightwonderland.combat.revolver.RevolverSounds;
 import dev.twilightwonderland.combat.revolver.menu.GunAttachmentMenus;
 import dev.twilightwonderland.combat.revolver.menu.GunAttachmentNetwork;
 import dev.twilightwonderland.config.WonderlandClientConfig;
@@ -41,6 +42,7 @@ public final class TwilightWonderland {
         GuillotineStructure.setReturnHandler(GuillotineReturn::activate);
         WonderlandItems.ITEMS.register(context.getModEventBus());
         WonderlandItems.TABS.register(context.getModEventBus());
+        RevolverSounds.register(context.getModEventBus());
         WonderlandParticles.PARTICLES.register(context.getModEventBus());
         SenNetwork.register();
         context.getModEventBus().addListener(WonderlandScale::setup);

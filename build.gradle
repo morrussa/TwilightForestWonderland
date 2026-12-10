@@ -154,6 +154,27 @@ if (providers.gradleProperty('rabbitWheelVisualTest').isPresent()) {
     }
 }
 
+// Isolated, opt-in recording of the real Pocket Watch controls in a fresh fixture world.
+if (providers.gradleProperty('pocketWatchVisualTest').isPresent()) {
+    sourceSets.main.java.srcDir('src/pocketWatchVisualTest/java')
+    minecraft.runs.named('client') {
+        workingDir = layout.projectDirectory.dir('run-gametest/pocket-watch-client')
+        systemProperty 'wonderland.pocketWatchVisualTest', 'true'
+        args '--width', '1280', '--height', '720'
+    }
+}
+
+// Isolated, opt-in reload and firing framebuffer recording in a fresh fixture world.
+if (providers.gradleProperty('revolverVisualTest').isPresent()) {
+    sourceSets.main.java.srcDir('src/revolverVisualTest/java')
+    minecraft.runs.named('client') {
+        workingDir = layout.projectDirectory.dir(providers.gradleProperty('revolverVisualDir')
+                .getOrElse('build/verification/revolver-visual'))
+        systemProperty 'wonderland.revolverVisualTest', 'true'
+        args '--width', '960', '--height', '540'
+    }
+}
+
 // A missing property will result in an error. Properties are expanded using ${} Groovy notation.
 // When "copyIdeResources" is enabled, this will also run before the game launches in IDE environments.
 // See https://docs.gradle.org/current/dsl/org.gradle.language.jvm.tasks.ProcessResources.html

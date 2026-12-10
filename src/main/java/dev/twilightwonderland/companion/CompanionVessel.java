@@ -322,30 +322,43 @@ public final class CompanionVessel {
         return SevenCursesWatch.isEquipped(player) || hasUnlockedPocketWatch(player);
     }
 
-    public static void handleWatchCommand(ServerPlayer player, CompanionNetwork.WatchCommand command, InteractionHand hand) {
-        handleWatchCommand(player, command, hand, null);
+    public static boolean handleWatchCommand(ServerPlayer player, CompanionNetwork.WatchCommand command, InteractionHand hand) {
+        return handleWatchCommand(player, command, hand, null);
     }
 
-    public static void handleWatchCommand(ServerPlayer player, CompanionNetwork.WatchCommand command, InteractionHand hand,
-                                          @Nullable UUID preview) {
+    public static boolean handleWatchCommand(ServerPlayer player, CompanionNetwork.WatchCommand command, InteractionHand hand,
+                                             @Nullable UUID preview) {
         if (!player.isAlive() || player.isSpectator()
                 || !player.getItemInHand(hand).is(WonderlandItems.RABBIT_POCKET_WATCH.get())
-                || !SevenCursesWatch.isEquipped(player)) return;
+                || !SevenCursesWatch.isEquipped(player)) return false;
 
-        switch (command) {
+        return switch (command) {
             case TOGGLE_MANIFEST -> {
-                if (record(player).manifested() || active(player) != null) {
-                    recall(player, false);
-                } else {
-                    manifest(player, null);
+                boolean wasManifested = record(player).manifested();
+                if (wasManifested || active(player) != null) {
+                    // Recall can clear intent even if there is no live entity to remove.
+                    yield recall(player, false) || wasManifested;
                 }
+                yield manifest(player, null) != null;
             }
-            case FOLLOW -> setTask(player, CompanionTasks.IDLE, null);
-            case GUARD -> setTask(player, CompanionTasks.GUARD, null);
-            case GUIDE -> setTask(player, CompanionTasks.GUIDE, null);
-            case STAY -> setTask(player, CompanionTasks.STAY, null);
+            case FOLLOW -> {
+                setTask(player, CompanionTasks.IDLE, null);
+                yield true;
+            }
+            case GUARD -> {
+                setTask(player, CompanionTasks.GUARD, null);
+                yield true;
+            }
+            case GUIDE -> {
+                setTask(player, CompanionTasks.GUIDE, null);
+                yield true;
+            }
+            case STAY -> {
+                setTask(player, CompanionTasks.STAY, null);
+                yield true;
+            }
             case FOCUS, CLEAR_FOCUS, REGROUP -> CompanionOrders.issue(player, command, preview);
-        }
+        };
     }
 
     static void onContractEquipmentChanged(ServerPlayer player) {

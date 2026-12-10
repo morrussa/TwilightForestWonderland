@@ -57,6 +57,10 @@ public final class ClientCompanionState {
                 ? new ScopedFocus(mc.level, mc.player, activeFocus) : null;
     }
 
+    public static void watchCommandResult(long requestId, boolean accepted) {
+        PocketWatchPresentation.INSTANCE.resolve(requestId, accepted);
+    }
+
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase == TickEvent.Phase.END && focus != null && !focus.isCurrent(Minecraft.getInstance())) {

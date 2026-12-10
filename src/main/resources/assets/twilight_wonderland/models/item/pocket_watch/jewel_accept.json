@@ -1,0 +1,21 @@
+{
+	"format_version": "1.20.1",
+	"credit": "Made with Blockbench",
+	"ambientocclusion": false,
+	"texture_size": [64, 64],
+	"textures": {
+		"0": "twilight_wonderland:item/pocket_watch/watch_atlas",
+		"particle": "twilight_wonderland:item/pocket_watch/watch_atlas"
+	},
+	"elements": [
+		{
+			"name": "inset_status_wheel",
+			"from": [7.3, 3.84, 9.94],
+			"to": [8.7, 4.48, 9.96],
+			"rotation": {"angle": 0, "axis": "y", "origin": [8, 8, 8]},
+			"faces": {
+				"south": {"uv": [6.5, 13, 8, 14], "texture": "#0"}
+			}
+		}
+	]
+}

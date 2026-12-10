@@ -1,0 +1,54 @@
+{
+	"format_version": "1.20.1",
+	"credit": "Made with Blockbench",
+	"ambientocclusion": false,
+	"texture_size": [64, 64],
+	"textures": {
+		"0": "twilight_wonderland:item/pocket_watch/watch_atlas",
+		"particle": "twilight_wonderland:item/pocket_watch/watch_atlas"
+	},
+	"elements": [
+		{
+			"name": "order_hand",
+			"from": [7.78, 7.6, 9.95],
+			"to": [8.22, 11.24, 10.09],
+			"rotation": {"angle": 0, "axis": "y", "origin": [8, 8, 8]},
+			"faces": {
+				"north": {"uv": [12.75, 10.75, 13.25, 11.25], "texture": "#0"},
+				"east": {"uv": [12.75, 10.75, 13.25, 11.25], "texture": "#0"},
+				"south": {"uv": [12.75, 10.75, 13.25, 11.25], "texture": "#0"},
+				"west": {"uv": [12.75, 12, 13.25, 12.5], "texture": "#0"},
+				"up": {"uv": [12.75, 12, 13.25, 12.5], "texture": "#0"},
+				"down": {"uv": [12.75, 10.75, 13.25, 11.25], "texture": "#0"}
+			}
+		},
+		{
+			"name": "hand_tip",
+			"from": [7.89, 11.19, 9.96],
+			"to": [8.11, 11.52, 10.08],
+			"rotation": {"angle": 0, "axis": "y", "origin": [8, 8, 8]},
+			"faces": {
+				"north": {"uv": [12.75, 10.75, 13.25, 11.25], "texture": "#0"},
+				"east": {"uv": [12.75, 10.75, 13.25, 11.25], "texture": "#0"},
+				"south": {"uv": [12.75, 10.75, 13.25, 11.25], "texture": "#0"},
+				"west": {"uv": [12.75, 10.75, 13.25, 11.25], "texture": "#0"},
+				"up": {"uv": [12.75, 10.75, 13.25, 11.25], "texture": "#0"},
+				"down": {"uv": [12.75, 10.75, 13.25, 11.25], "texture": "#0"}
+			}
+		},
+		{
+			"name": "square_arbor",
+			"from": [7.68, 7.68, 10.09],
+			"to": [8.32, 8.32, 10.24],
+			"rotation": {"angle": 0, "axis": "y", "origin": [8, 8, 8]},
+			"faces": {
+				"north": {"uv": [12.75, 4.5, 13.25, 5], "texture": "#0"},
+				"east": {"uv": [12.75, 2, 13.25, 2.5], "texture": "#0"},
+				"south": {"uv": [12.75, 4.5, 13.25, 5], "texture": "#0"},
+				"west": {"uv": [12.75, 4.5, 13.25, 5], "texture": "#0"},
+				"up": {"uv": [12.75, 4.5, 13.25, 5], "texture": "#0"},
+				"down": {"uv": [12.75, 0.75, 13.25, 1.25], "texture": "#0"}
+			}
+		}
+	]
+}

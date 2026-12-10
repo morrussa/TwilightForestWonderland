@@ -1,0 +1,9 @@
+{
+  "revolver.fire": {"sounds": ["twilight_wonderland:revolver/fire"], "subtitle": "subtitles.twilight_wonderland.revolver.fire"},
+  "revolver.dry": {"sounds": ["twilight_wonderland:revolver/dry"], "subtitle": "subtitles.twilight_wonderland.revolver.dry"},
+  "revolver.open": {"sounds": ["twilight_wonderland:revolver/open"], "subtitle": "subtitles.twilight_wonderland.revolver.open"},
+  "revolver.seat": {"sounds": ["twilight_wonderland:revolver/seat"], "subtitle": "subtitles.twilight_wonderland.revolver.seat"},
+  "revolver.close": {"sounds": ["twilight_wonderland:revolver/close"], "subtitle": "subtitles.twilight_wonderland.revolver.close"},
+  "revolver.hit_block": {"sounds": ["twilight_wonderland:revolver/hit_block"], "subtitle": "subtitles.twilight_wonderland.revolver.hit_block"},
+  "revolver.hit_entity": {"sounds": ["twilight_wonderland:revolver/hit_entity"], "subtitle": "subtitles.twilight_wonderland.revolver.hit_entity"}
+}
