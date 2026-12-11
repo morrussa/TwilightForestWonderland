@@ -3,7 +3,9 @@ package dev.twilightwonderland;
 import com.mojang.authlib.GameProfile;
 import dev.twilightwonderland.boat.BoatEntities;
 import dev.twilightwonderland.boat.PaperBoat;
+import dev.twilightwonderland.boat.PaperBoatColors;
 import dev.twilightwonderland.item.WonderlandItems;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
@@ -198,6 +200,52 @@ public final class PaperBoatGameTests {
         } finally {
             level.getEntitiesOfClass(ItemEntity.class, nearby).forEach(Entity::discard);
             restored.discard();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void dyeAndSneakPickupPreservePaperBoatColor(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos floor = new BlockPos(3, 1, 3);
+        helper.setBlock(floor, Blocks.STONE);
+
+        PaperBoat boat = new PaperBoat(BoatEntities.PAPER_BOAT.get(), level);
+        boat.moveTo(Vec3.atBottomCenterOf(helper.absolutePos(floor).above()));
+        level.addFreshEntity(boat);
+
+        FakePlayer player = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "PaperBoatDyeFixture"));
+        player.setGameMode(GameType.SURVIVAL);
+        player.setPos(boat.getX(), boat.getY(), boat.getZ() + 1.2D);
+
+        try {
+            ItemStack dye = new ItemStack(Items.PINK_DYE);
+            player.setItemInHand(InteractionHand.MAIN_HAND, dye);
+            helper.assertTrue(boat.interact(player, InteractionHand.MAIN_HAND).consumesAction()
+                            && dye.isEmpty()
+                            && boat.getPaperColor() == DyeColor.PINK.getId(),
+                    "Using dye on a paper boat must consume one dye and tint the boat");
+
+            CompoundTag saved = new CompoundTag();
+            helper.assertTrue(boat.save(saved), "A dyed paper boat must save cleanly");
+            PaperBoat reloaded = (PaperBoat) EntityType.create(saved, level)
+                    .orElseThrow(() -> new IllegalStateException("Could not reload dyed paper boat"));
+            helper.assertTrue(reloaded.getPaperColor() == DyeColor.PINK.getId(),
+                    "NBT must preserve the dyed paper boat color");
+
+            player.setShiftKeyDown(true);
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            helper.assertTrue(boat.interact(player, InteractionHand.MAIN_HAND).consumesAction() && boat.isRemoved(),
+                    "Sneak-interacting with an empty paper boat must fold and pick it up");
+
+            ItemStack pickedUp = player.getInventory().items.stream()
+                    .filter(s -> s.is(WonderlandItems.PAPER_BOAT.get()))
+                    .findFirst()
+                    .orElse(ItemStack.EMPTY);
+            helper.assertTrue(!pickedUp.isEmpty() && PaperBoatColors.getColor(pickedUp) == DyeColor.PINK.getId(),
+                    "Picked-up paper boat item must keep its dyed color");
+        } finally {
+            boat.discard();
         }
         helper.succeed();
     }
