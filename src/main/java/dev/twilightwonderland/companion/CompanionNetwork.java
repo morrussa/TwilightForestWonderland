@@ -41,7 +41,8 @@ public final class CompanionNetwork {
         RECALL,
         TALK,
         LORE,
-        CALIBRATE
+        CALIBRATE,
+        PAT
     }
 
     public enum WatchCommand {
@@ -188,6 +189,7 @@ public final class CompanionNetwork {
                     case TALK -> CompanionSync.openDialogueMenu(player, companion);
                     case LORE -> CompanionSync.askWonderlandLore(player);
                     case CALIBRATE -> CompanionSync.performCalibration(player);
+                    case PAT -> companion.triggerPat(player);
                 }
             });
             ctx.setPacketHandled(true);

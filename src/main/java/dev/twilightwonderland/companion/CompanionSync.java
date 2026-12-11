@@ -25,6 +25,7 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.registries.ForgeRegistries;
 
 import javax.annotation.Nullable;
@@ -52,6 +53,32 @@ public final class CompanionSync {
 
     public static String calibrationTitleKey(int level) {
         return "calibration.twilight_wonderland.tier." + Math.max(0, Math.min(3, level));
+    }
+
+    /**
+     * Pure geometric check for whether the owner is looking up beneath the companion's skirt
+     * (e.g., crouching/standing lower or shrunk with the Mushroom Charm).
+     */
+    public static boolean isPeekingUnderSkirt(
+            Vec3 ownerEyePos,
+            Vec3 ownerLookDir,
+            float ownerPitchDeg,
+            Vec3 companionPos,
+            float companionHeight,
+            boolean seated) {
+        double dx = companionPos.x - ownerEyePos.x;
+        double dz = companionPos.z - ownerEyePos.z;
+        double horizDistSqr = dx * dx + dz * dz;
+        if (horizDistSqr < 0.04 || horizDistSqr > 3.4 * 3.4) return false;
+
+        double waistY = companionPos.y + (seated ? 0.68 : companionHeight * 0.62);
+        if (ownerEyePos.y >= waistY) return false;
+        if (ownerPitchDeg > -15.0F) return false;
+
+        Vec3 skirtCenter = new Vec3(companionPos.x, companionPos.y + (seated ? 0.42 : companionHeight * 0.48), companionPos.z);
+        Vec3 toSkirt = skirtCenter.subtract(ownerEyePos).normalize();
+        Vec3 look = ownerLookDir.normalize();
+        return look.dot(toSkirt) > 0.72;
     }
 
     public static boolean isCareItem(ItemStack stack) {
@@ -123,15 +150,15 @@ public final class CompanionSync {
 
         int newTier = rec.addBond(gain);
         CompanionVessel.commitChanges(player);
-        companion.gestureTalk(45);
+        companion.triggerHappy(42);
 
         if (player.level() instanceof ServerLevel server) {
-            server.sendParticles(ParticleTypes.ASH,
-                    companion.getX(), companion.getY() + 1.35, companion.getZ(),
-                    8, 0.25, 0.25, 0.25, 0.015);
+            server.sendParticles(ParticleTypes.HEART,
+                    companion.getX(), companion.getY() + 1.5, companion.getZ(),
+                    specialTreat ? 4 : 2, 0.24, 0.18, 0.24, 0.015);
             server.sendParticles(ParticleTypes.END_ROD,
                     companion.getX(), companion.getY() + 1.25, companion.getZ(),
-                    3, 0.2, 0.2, 0.2, 0.01);
+                    4, 0.2, 0.2, 0.2, 0.01);
         }
         player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, 0.55F, 1.15F);
 
@@ -442,7 +469,7 @@ public final class CompanionSync {
         sendRabbitLine(player, null, speech);
     }
 
-    private static void sendRabbitLine(ServerPlayer player, @Nullable WonderlandCompanion companion, Component speech) {
+    public static void sendRabbitLine(ServerPlayer player, @Nullable WonderlandCompanion companion, Component speech) {
         WonderlandCompanion speaker = companion != null ? companion : CompanionVessel.active(player);
         if (CompanionNetwork.sendRabbitSpeech(player, speaker, speech)) return;
         player.sendSystemMessage(Component.translatable("entity.twilight_wonderland.alice_companion")

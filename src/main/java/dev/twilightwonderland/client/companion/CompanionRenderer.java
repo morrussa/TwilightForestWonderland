@@ -39,7 +39,11 @@ public final class CompanionRenderer extends GeoEntityRenderer<WonderlandCompani
 
             @Override
             public void setCustomAnimations(WonderlandCompanion entity, long id, AnimationState<WonderlandCompanion> state) {
-                if (entity.talkTicks() > 0 || entity.attackAnimTicks() > 0) return;
+                if (entity.talkTicks() > 0 || entity.attackAnimTicks() > 0
+                        || entity.peekShyTicks() > 0 || entity.patTicks() > 0
+                        || entity.happyTicks() > 0 || entity.sleepyDoze()) {
+                    return;
+                }
                 var look = state.getData(DataTickets.ENTITY_MODEL_DATA);
                 if (look != null) {
                     getBone("Head").ifPresent(head -> {

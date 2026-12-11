@@ -20,6 +20,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -80,6 +81,16 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
             SynchedEntityData.defineId(WonderlandCompanion.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> HURT_ANIM_TICKS =
             SynchedEntityData.defineId(WonderlandCompanion.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> PAT_TICKS =
+            SynchedEntityData.defineId(WonderlandCompanion.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> PEEK_SHY_TICKS =
+            SynchedEntityData.defineId(WonderlandCompanion.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> HAPPY_TICKS =
+            SynchedEntityData.defineId(WonderlandCompanion.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> CURIOUS_BEG =
+            SynchedEntityData.defineId(WonderlandCompanion.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> SLEEPY_DOZE =
+            SynchedEntityData.defineId(WonderlandCompanion.class, EntityDataSerializers.BOOLEAN);
 
     private final AnimatableInstanceCache animationCache = GeckoLibUtil.createInstanceCache(this);
     private final CompanionTactics tactics = new CompanionTactics();
@@ -88,6 +99,16 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
     private int rangedCooldown;
     private int eatCooldown;
     private int defensiveBlinkCooldown;
+    private int peekSustainedTicks;
+    private int peekCooldownTicks;
+    private int peekCount;
+    private int patStreak;
+    private long lastPatGameTime = Long.MIN_VALUE;
+    private long nextPatBondGameTime = Long.MIN_VALUE;
+    private int begWhisperCooldown;
+    private int seatedIdleTicks;
+    private int sleepyWhisperCooldown;
+    private int victoryCheerCooldown;
     private boolean rewound;
     @Nullable
     private Vec3 anchorPos;
@@ -139,6 +160,11 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
         entityData.define(TALK_TICKS, 0);
         entityData.define(ATTACK_TICKS, 0);
         entityData.define(HURT_ANIM_TICKS, 0);
+        entityData.define(PAT_TICKS, 0);
+        entityData.define(PEEK_SHY_TICKS, 0);
+        entityData.define(HAPPY_TICKS, 0);
+        entityData.define(CURIOUS_BEG, false);
+        entityData.define(SLEEPY_DOZE, false);
     }
 
     public void bind(ServerPlayer owner, CompanionRecord record) {
@@ -310,6 +336,101 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
         return entityData.get(HURT_ANIM_TICKS);
     }
 
+    public int patTicks() {
+        return entityData.get(PAT_TICKS);
+    }
+
+    public int peekShyTicks() {
+        return entityData.get(PEEK_SHY_TICKS);
+    }
+
+    public int happyTicks() {
+        return entityData.get(HAPPY_TICKS);
+    }
+
+    public boolean curiousBeg() {
+        return entityData.get(CURIOUS_BEG);
+    }
+
+    public boolean sleepyDoze() {
+        return entityData.get(SLEEPY_DOZE);
+    }
+
+    public void triggerHappy(int ticks) {
+        entityData.set(HAPPY_TICKS, Math.max(happyTicks(), ticks));
+        wakeFromDoze();
+    }
+
+    public void wakeFromDoze() {
+        seatedIdleTicks = 0;
+        if (sleepyDoze()) entityData.set(SLEEPY_DOZE, false);
+    }
+
+    public boolean canTriggerVictoryCheer() {
+        if (victoryCheerCooldown > 0) return false;
+        victoryCheerCooldown = 500;
+        return true;
+    }
+
+    public static boolean isGentlePatItem(ItemStack stack) {
+        return stack.isEmpty() || stack.is(Items.FEATHER) || stack.is(ItemTags.FLOWERS);
+    }
+
+    public void triggerPat(ServerPlayer owner) {
+        triggerPat(owner, ItemStack.EMPTY);
+    }
+
+    public void triggerPat(ServerPlayer owner, ItemStack patItem) {
+        long now = owner.serverLevel().getGameTime();
+        boolean wasDozing = sleepyDoze();
+        wakeFromDoze();
+        entityData.set(PAT_TICKS, 52);
+        getLookControl().setLookAt(owner, 35.0F, 35.0F);
+
+        if (now - lastPatGameTime <= 140L) {
+            patStreak = Math.min(4, patStreak + 1);
+        } else {
+            patStreak = 1;
+        }
+        lastPatGameTime = now;
+
+        if (level() instanceof ServerLevel server) {
+            server.sendParticles(ParticleTypes.HEART,
+                    getX(), getY() + getBbHeight() + 0.12, getZ(),
+                    patStreak >= 3 ? 4 : 2, 0.24, 0.14, 0.24, 0.01);
+            server.sendParticles(ParticleTypes.END_ROD,
+                    getX(), getY() + getBbHeight() * 0.82, getZ(),
+                    2, 0.20, 0.15, 0.20, 0.01);
+        }
+        owner.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL,
+                0.42F, 1.22F + Math.min(3, patStreak) * 0.08F);
+
+        CompanionRecord rec = CompanionVessel.record(owner);
+        int newTier = -1;
+        if (now >= nextPatBondGameTime) {
+            nextPatBondGameTime = now + 6000L;
+            newTier = rec.addBond(1);
+            CompanionVessel.commitChanges(owner);
+        }
+
+        String key;
+        if (wasDozing) {
+            key = "dialogue.twilight_wonderland.companion.wake_fake_sleep";
+        } else if (!patItem.isEmpty() && patItem.is(ItemTags.FLOWERS)) {
+            key = "dialogue.twilight_wonderland.companion.pat.flower";
+        } else if (patStreak >= 3) {
+            key = "dialogue.twilight_wonderland.companion.pat.flustered";
+        } else if (rec.covenantLevel() >= 2) {
+            key = "dialogue.twilight_wonderland.companion.pat.high_" + (owner.getRandom().nextInt(2));
+        } else {
+            key = "dialogue.twilight_wonderland.companion.pat.low_" + (owner.getRandom().nextInt(2));
+        }
+        CompanionSync.sendRabbitLine(owner, this, Component.translatable(key).withStyle(ChatFormatting.WHITE));
+        if (newTier > 0) {
+            CompanionSync.announceCalibrationRankUp(owner, this, newTier);
+        }
+    }
+
     public int strikeCooldown() { return strikeCooldown; }
     public void setStrikeCooldown(int ticks) { this.strikeCooldown = Math.max(0, ticks); }
 
@@ -376,10 +497,17 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
         if (talkTicks() > 0) entityData.set(TALK_TICKS, talkTicks() - 1);
         if (attackAnimTicks() > 0) entityData.set(ATTACK_TICKS, attackAnimTicks() - 1);
         if (hurtAnimTicks() > 0) entityData.set(HURT_ANIM_TICKS, hurtAnimTicks() - 1);
+        if (patTicks() > 0) entityData.set(PAT_TICKS, patTicks() - 1);
+        if (peekShyTicks() > 0) entityData.set(PEEK_SHY_TICKS, peekShyTicks() - 1);
+        if (happyTicks() > 0) entityData.set(HAPPY_TICKS, happyTicks() - 1);
         if (strikeCooldown > 0) strikeCooldown--;
         if (rangedCooldown > 0) rangedCooldown--;
         if (eatCooldown > 0) eatCooldown--;
         if (defensiveBlinkCooldown > 0) defensiveBlinkCooldown--;
+        if (peekCooldownTicks > 0) peekCooldownTicks--;
+        if (begWhisperCooldown > 0) begWhisperCooldown--;
+        if (sleepyWhisperCooldown > 0) sleepyWhisperCooldown--;
+        if (victoryCheerCooldown > 0) victoryCheerCooldown--;
         if (anchorTicks > 0) {
             anchorTicks--;
             if (anchorTicks == 0) anchorPos = null;
@@ -416,6 +544,71 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
         }
         CompanionAI.tickAuxiliarySurvival(this, owner);
         currentTask().tick(this, owner);
+        tickCuteInteractions(owner);
+    }
+
+    private void tickCuteInteractions(ServerPlayer owner) {
+        boolean busy = getTarget() != null || attackAnimTicks() > 0 || hurtAnimTicks() > 0;
+
+        // 1. Detect owner peeking up under her skirt
+        if (!busy && peekShyTicks() <= 0 && peekCooldownTicks <= 0
+                && CompanionSync.isPeekingUnderSkirt(owner.getEyePosition(), owner.getLookAngle(), owner.getXRot(),
+                position(), getBbHeight(), seated())) {
+            peekSustainedTicks++;
+            if (peekSustainedTicks >= 8) {
+                peekSustainedTicks = 0;
+                peekCooldownTicks = 160;
+                peekCount++;
+                wakeFromDoze();
+                entityData.set(PEEK_SHY_TICKS, 54);
+                getNavigation().stop();
+                setRunning(false);
+                getLookControl().setLookAt(owner, 45.0F, 45.0F);
+                if (level() instanceof ServerLevel server) {
+                    server.sendParticles(ParticleTypes.POOF,
+                            getX(), getY() + 0.65, getZ(), 4, 0.18, 0.12, 0.18, 0.015);
+                }
+                owner.playNotifySound(SoundEvents.AMETHYST_BLOCK_BREAK, SoundSource.NEUTRAL, 0.45F, 1.55F);
+                String lineKey = "dialogue.twilight_wonderland.companion.peek_shy." + ((peekCount - 1) % 4);
+                CompanionSync.sendRabbitLine(owner, this, Component.translatable(lineKey).withStyle(ChatFormatting.WHITE));
+            }
+        } else {
+            peekSustainedTicks = Math.max(0, peekSustainedTicks - 1);
+        }
+
+        // 2. Eager kuudere treat-begging when owner holds a favorite snack nearby
+        boolean holdingTreat = CompanionSync.isCareItem(owner.getMainHandItem())
+                || CompanionSync.isCareItem(owner.getOffhandItem());
+        boolean wantsTreat = !busy && !seated() && patTicks() <= 0 && peekShyTicks() <= 0 && happyTicks() <= 0
+                && holdingTreat && distanceToSqr(owner) <= 5.5 * 5.5 && hasLineOfSight(owner);
+        if (curiousBeg() != wantsTreat) {
+            entityData.set(CURIOUS_BEG, wantsTreat);
+        }
+        if (wantsTreat) {
+            getLookControl().setLookAt(owner, 30.0F, 30.0F);
+            if (begWhisperCooldown <= 0) {
+                begWhisperCooldown = 480;
+                String key = "dialogue.twilight_wonderland.companion.beg." + owner.getRandom().nextInt(2);
+                CompanionSync.sendRabbitLine(owner, this, Component.translatable(key).withStyle(ChatFormatting.GRAY));
+            }
+        }
+
+        // 3. Seated fake-sleeping easter egg (homage to Node feigning sleep)
+        if (seated() && !busy && patTicks() <= 0 && peekShyTicks() <= 0 && talkTicks() <= 0 && happyTicks() <= 0) {
+            seatedIdleTicks++;
+            if (seatedIdleTicks >= 300) {
+                if (!sleepyDoze()) {
+                    entityData.set(SLEEPY_DOZE, true);
+                }
+                if (sleepyWhisperCooldown <= 0 && distanceToSqr(owner) <= 7.0 * 7.0) {
+                    sleepyWhisperCooldown = 800;
+                    String key = "dialogue.twilight_wonderland.companion.sleepy." + owner.getRandom().nextInt(2);
+                    CompanionSync.sendRabbitLine(owner, this, Component.translatable(key).withStyle(ChatFormatting.GRAY));
+                }
+            }
+        } else {
+            wakeFromDoze();
+        }
     }
 
     public boolean tryStrike(LivingEntity target) {
@@ -461,6 +654,7 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
         }
 
         // Default right-click: open TouhouLittleMaid-style Companion GUI (equipment, backpack, curios, AI strategy)
+        wakeFromDoze();
         gestureTalk(30);
         CompanionMenus.openCompanionScreen(serverPlayer, this, CompanionMenu.defaultTab(), 0);
         serverPlayer.playNotifySound(SoundEvents.BOOK_PAGE_TURN, SoundSource.NEUTRAL, 0.65F, 1.2F);
@@ -487,6 +681,14 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
 
     @Override
     public boolean hurt(DamageSource source, float amount) {
+        if (!level().isClientSide && !rewound
+                && source.getEntity() instanceof ServerPlayer owner && belongsTo(owner)) {
+            ItemStack mainHand = owner.getMainHandItem();
+            if (isGentlePatItem(mainHand)) {
+                triggerPat(owner, mainHand);
+            }
+            return false;
+        }
         if (rewound || isInvulnerableTo(source)) return false;
 
         // Offhand Shield blocking (TouhouLittleMaid style)
@@ -585,11 +787,25 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
                 return state.setAndContinue(RawAnimation.begin()
                         .then("animation.rabbit_messenger.hurt", Animation.LoopType.PLAY_ONCE));
             }
+            if (peekShyTicks() > 0) {
+                return state.setAndContinue(RawAnimation.begin()
+                        .then("animation.rabbit_messenger.peek_shy", Animation.LoopType.HOLD_ON_LAST_FRAME));
+            }
+            if (patTicks() > 0) {
+                return state.setAndContinue(RawAnimation.begin().thenLoop("animation.rabbit_messenger.pat"));
+            }
+            if (happyTicks() > 0) {
+                return state.setAndContinue(RawAnimation.begin().thenLoop("animation.rabbit_messenger.happy"));
+            }
             if (seated()) {
-                return state.setAndContinue(RawAnimation.begin().thenLoop("animation.rabbit_messenger.sit"));
+                return state.setAndContinue(RawAnimation.begin().thenLoop(
+                        sleepyDoze() ? "animation.rabbit_messenger.sleepy" : "animation.rabbit_messenger.sit"));
             }
             if (talkTicks() > 0 && !state.isMoving()) {
                 return state.setAndContinue(RawAnimation.begin().thenLoop("animation.rabbit_messenger.talk"));
+            }
+            if (curiousBeg() && !state.isMoving()) {
+                return state.setAndContinue(RawAnimation.begin().thenLoop("animation.rabbit_messenger.curious"));
             }
             if (state.isMoving()) {
                 return state.setAndContinue(RawAnimation.begin().thenLoop(
@@ -597,7 +813,21 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
             }
             return state.setAndContinue(RawAnimation.begin().thenLoop("animation.rabbit_messenger.idle"));
         }));
+        controllers.add(new AnimationController<>(this, "expression", 2, state -> {
+            if (peekShyTicks() > 0) {
+                return state.setAndContinue(RawAnimation.begin().thenLoop("animation.rabbit_messenger.expr_flustered"));
+            }
+            if (patTicks() > 0 || happyTicks() > 0) {
+                return state.setAndContinue(RawAnimation.begin().thenLoop("animation.rabbit_messenger.expr_happy"));
+            }
+            if (curiousBeg()) {
+                return state.setAndContinue(RawAnimation.begin().thenLoop("animation.rabbit_messenger.expr_blush"));
+            }
+            return state.setAndContinue(RawAnimation.begin().thenLoop("animation.rabbit_messenger.expr_neutral"));
+        }));
         controllers.add(new AnimationController<>(this, "blink", 0, state ->
-                state.setAndContinue(RawAnimation.begin().thenLoop("animation.rabbit_messenger.blink"))));
+                seated() && sleepyDoze()
+                        ? software.bernie.geckolib.core.object.PlayState.STOP
+                        : state.setAndContinue(RawAnimation.begin().thenLoop("animation.rabbit_messenger.blink"))));
     }
 }

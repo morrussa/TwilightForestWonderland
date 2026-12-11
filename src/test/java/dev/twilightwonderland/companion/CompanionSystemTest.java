@@ -18,6 +18,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 
 import java.io.InputStreamReader;
@@ -68,10 +69,48 @@ class CompanionSystemTest {
                 StandardCharsets.UTF_8)) {
             JsonObject animRoot = JsonParser.parseReader(reader).getAsJsonObject();
             JsonObject anims = animRoot.getAsJsonObject("animations");
-            for (String clip : List.of("idle", "walk", "run", "sit", "talk", "attack", "hurt", "vanish", "blink")) {
+            for (String clip : List.of(
+                    "idle", "walk", "run", "sit", "talk", "attack", "hurt", "vanish", "blink",
+                    "pat", "peek_shy", "happy", "curious", "sleepy",
+                    "expr_neutral", "expr_happy", "expr_blush", "expr_flustered")) {
                 assertTrue(anims.has("animation.rabbit_messenger." + clip), "Missing clip: " + clip);
             }
         }
+
+        try (var reader = new InputStreamReader(Objects.requireNonNull(
+                CompanionSystemTest.class.getResourceAsStream(
+                        "/assets/twilight_wonderland/geo/rabbit_messenger_maiden.geo.json")),
+                StandardCharsets.UTF_8)) {
+            JsonObject geoRoot = JsonParser.parseReader(reader).getAsJsonObject();
+            var bones = geoRoot.getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject().getAsJsonArray("bones");
+            var boneNames = new java.util.HashSet<String>();
+            for (JsonElement el : bones) {
+                boneNames.add(el.getAsJsonObject().get("name").getAsString());
+            }
+            assertTrue(boneNames.contains("Pelvis_Underwear"), "Missing Pelvis_Underwear bone");
+            assertTrue(boneNames.contains("Inner_Petticoat_Lining"), "Missing Inner_Petticoat_Lining bone");
+            assertTrue(boneNames.contains("BlushCheeks"), "Missing BlushCheeks bone");
+            assertTrue(boneNames.contains("FlusteredMark"), "Missing FlusteredMark bone");
+            assertFalse(boneNames.contains("HappyEyes"), "HappyEyes overlay must not replace her real eyes");
+        }
+    }
+
+    @Test
+    void peekingUnderSkirtDetectionMatchesLowUpwardGazeOnly() {
+        Vec3 rabbitPos = new Vec3(0.0, 64.0, 0.0);
+        // Crouched / low-elevation player looking up toward her skirt from ~1.5 blocks away
+        Vec3 lowEye = new Vec3(0.0, 64.45, -1.35);
+        Vec3 upLook = new Vec3(0.0, 0.42, 1.35).normalize();
+        assertTrue(CompanionSync.isPeekingUnderSkirt(lowEye, upLook, -22.0F, rabbitPos, 1.78F, false));
+
+        // Normal standing player looking eye-to-eye should NEVER trigger peeking
+        Vec3 standingEye = new Vec3(0.0, 65.62, -1.5);
+        Vec3 levelLook = new Vec3(0.0, -0.1, 1.5).normalize();
+        assertFalse(CompanionSync.isPeekingUnderSkirt(standingEye, levelLook, 5.0F, rabbitPos, 1.78F, false));
+
+        // Low eye looking away should NOT trigger peeking
+        Vec3 awayLook = new Vec3(0.0, 0.5, -1.0).normalize();
+        assertFalse(CompanionSync.isPeekingUnderSkirt(lowEye, awayLook, -26.0F, rabbitPos, 1.78F, false));
     }
 
     @Test

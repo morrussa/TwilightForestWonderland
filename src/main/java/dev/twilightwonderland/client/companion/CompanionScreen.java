@@ -401,6 +401,23 @@ public final class CompanionScreen extends AbstractContainerScreen<CompanionMenu
     }
 
     @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0 && menu.companion() != null
+                && isInsideModelPreview(mouseX, mouseY)
+                && (Minecraft.getInstance().player == null
+                || Minecraft.getInstance().player.containerMenu.getCarried().isEmpty())) {
+            CompanionNetwork.sendAction(menu.entityId(), CompanionNetwork.Action.PAT, 0);
+            return true;
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    private boolean isInsideModelPreview(double mouseX, double mouseY) {
+        return mouseX >= leftPos + 9 && mouseX <= leftPos + 81
+                && mouseY >= topPos + 19 && mouseY <= topPos + 87;
+    }
+
+    @Override
     protected void renderTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
         super.renderTooltip(graphics, mouseX, mouseY);
         Minecraft mc = Minecraft.getInstance();
@@ -408,6 +425,10 @@ public final class CompanionScreen extends AbstractContainerScreen<CompanionMenu
             Slot hovered = getSlotUnderMouse();
             if (hovered instanceof CompanionCurioSlot curioSlot && !hovered.hasItem()) {
                 graphics.renderTooltip(font, Component.literal(curioSlot.slotDisplayName()), mouseX, mouseY);
+            } else if (hovered == null && menu.companion() != null && isInsideModelPreview(mouseX, mouseY)) {
+                graphics.renderTooltip(font,
+                        Component.translatable("gui.twilight_wonderland.companion.tip.pat"),
+                        mouseX, mouseY);
             }
         }
     }

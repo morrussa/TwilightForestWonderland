@@ -322,6 +322,16 @@ public final class CompanionAI {
             applyCompanionBonusEffects(companion, target, server);
             server.playSound(null, companion.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME,
                     SoundSource.NEUTRAL, 0.45F, 1.35F);
+            if (!target.isAlive() && companion.canTriggerVictoryCheer()) {
+                ServerPlayer owner = companion.resolveOwner();
+                if (owner != null && companion.distanceToSqr(owner) <= 14.0 * 14.0) {
+                    companion.triggerHappy(36);
+                    String key = "dialogue.twilight_wonderland.companion.victory." + owner.getRandom().nextInt(2);
+                    CompanionSync.sendRabbitLine(owner, companion,
+                            net.minecraft.network.chat.Component.translatable(key)
+                                    .withStyle(net.minecraft.ChatFormatting.WHITE));
+                }
+            }
         }
         return hit;
     }
