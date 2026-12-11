@@ -77,10 +77,11 @@ public final class PocketWatchPresentation implements FirstPersonLayer {
     @Override
     public void prepare(FirstPersonFrame frame) {
         if (feedbackGesture != null && !feedbackGesture.isValid(frame.minecraft())) clearFeedback();
-        if (!frame.firstPerson() || !WonderlandClientConfig.customFirstPersonAnimationsEnabled()) {
+        if (!WonderlandClientConfig.customFirstPersonAnimationsEnabled()) {
             grips.clear();
             return;
         }
+        // Keep grips alive across third-person (F5) camera toggles so Time Stop ticking & lid state never reset!
         var player = frame.player();
         for (InteractionHand hand : InteractionHand.values()) {
             ItemStack stack = player.getItemInHand(hand);
@@ -98,11 +99,12 @@ public final class PocketWatchPresentation implements FirstPersonLayer {
 
     @Override
     public Set<FirstPersonChannel> channels(FirstPersonFrame frame) {
-        if (grips.isEmpty()) return Set.of();
+        if (!WonderlandClientConfig.customFirstPersonAnimationsEnabled()) return Set.of();
         for (Grip grip : grips.values()) {
             if (grip.motion().hasPendingCues()) return HANDS_AND_AUDIO;
         }
-        return HANDS;
+        // Always claim HANDS when custom FP animations are enabled so lowering an unequipped watch never flashes a 2D sprite
+        return frame.firstPerson() ? HANDS : Set.of();
     }
 
     @Override
@@ -174,9 +176,12 @@ public final class PocketWatchPresentation implements FirstPersonLayer {
 
     @Override
     public boolean hands(FirstPersonFrame frame, RenderHandEvent event) {
+        if (!frame.firstPerson() || !WonderlandClientConfig.customFirstPersonAnimationsEnabled()) return false;
+        if (!event.getItemStack().is(WonderlandItems.RABBIT_POCKET_WATCH.get())) return false;
         Grip grip = grips.get(event.getHand());
-        if (grip == null || !event.getItemStack().is(WonderlandItems.RABBIT_POCKET_WATCH.get())) return false;
-        PocketWatchMotion.Pose pose = grip.motion().sample(event.getPartialTick());
+        PocketWatchMotion.Pose pose = grip != null
+                ? grip.motion().sample(event.getPartialTick())
+                : new PocketWatchMotion.Pose(0.0F, 0.0F, restingSector().dialAngle(), 0.0F, 0.0F, 0.0F, 0.0F, PocketWatchMotion.Signal.IDLE);
         PocketWatchLocomotion.Pose sway = locomotion.sample(frame.player(), event.getPartialTick(), pose.lift());
         return PocketWatchHandRenderer.render(event, frame.player(), pose, sway);
     }

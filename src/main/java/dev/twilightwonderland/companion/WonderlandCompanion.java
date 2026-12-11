@@ -875,7 +875,7 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
             return state.setAndContinue(RawAnimation.begin().thenLoop("animation.rabbit_messenger.expr_neutral"));
         }));
         controllers.add(new AnimationController<>(this, "blink", 0, state ->
-                seated() && sleepyDoze()
+                (seated() && sleepyDoze()) || hugTicks() > 0
                         ? software.bernie.geckolib.core.object.PlayState.STOP
                         : state.setAndContinue(RawAnimation.begin().thenLoop("animation.rabbit_messenger.blink"))));
     }

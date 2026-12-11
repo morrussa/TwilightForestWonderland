@@ -112,9 +112,6 @@ public final class RabbitPlayerGeoRenderer {
                 bodyYaw = player.getBedOrientation().toYRot();
             }
             pose.mulPose(Axis.YP.rotationDegrees(180.0F - bodyYaw));
-            if (player.isCrouching()) {
-                pose.translate(0.0, -0.05, 0.0);
-            }
             pose.scale(0.76F, 0.76F, 0.76F);
 
             BodyRenderer renderer = bodyRenderer();
@@ -146,12 +143,16 @@ public final class RabbitPlayerGeoRenderer {
         pose.pushPose();
         try {
             float side = event.getArm() == HumanoidArm.RIGHT ? 1.0F : -1.0F;
-            // Align the extracted Geo arm (pivoted near shoulder y=26.69, x=+-3.42 in 1/16 units) with vanilla first-person arm space.
-            pose.translate(side * 0.22F, -1.08F, -0.02F);
-            pose.mulPose(Axis.YP.rotationDegrees(180.0F));
-            pose.mulPose(Axis.XP.rotationDegrees(-16.0F));
-            pose.mulPose(Axis.ZP.rotationDegrees(side * 6.0F));
-            pose.scale(0.76F, 0.76F, 0.76F);
+            // Match vanilla PlayerModel slim arm bounds exactly:
+            //   rightArm center x=-5.5/16, y=+0.5/16 (shoulder) .. +12.5/16 (wrist/hand tip), front=-Z
+            //   leftArm  center x=+5.5/16, y=+0.5/16 (shoulder) .. +12.5/16 (wrist/hand tip), front=-Z
+            // Our origin-normalized arm.geo.json runs straight down -Y (y=0..-12.0/16) with front=-Z.
+            // Rotating ZP(180) (det=+1, zero inverted winding) maps -Y -> +Y and keeps front=-Z while mirroring X
+            // (so ArmRenderer displays Geo LeftArm for RIGHT and Geo RightArm for LEFT, keeping thumb & cuff clasp anatomically exact).
+            // Because this aligns identically with vanilla ModelPart arm space, bare hand, Pocket Watch wrist, and
+            // Sedative Syringe / Tablets dual-hand rigs all render the real White Rabbit lace-cuffed arm seamlessly!
+            pose.translate(-side * 5.5F / 16.0F, 0.5F / 16.0F, 0.0F);
+            pose.mulPose(Axis.ZP.rotationDegrees(180.0F));
             RenderType renderType = RenderType.entityTranslucent(TEXTURE);
             VertexConsumer buffer = event.getMultiBufferSource().getBuffer(renderType);
             renderer.render(pose, armAnimatable, event.getMultiBufferSource(), renderType, buffer, event.getPackedLight());
@@ -227,7 +228,8 @@ public final class RabbitPlayerGeoRenderer {
                     return state.setAndContinue(RawAnimation.begin().thenLoop("animation.rabbit_messenger.jump"));
                 }
                 if (crouching) {
-                    return state.setAndContinue(RawAnimation.begin().thenLoop("animation.rabbit_messenger.sneak"));
+                    return state.setAndContinue(RawAnimation.begin().thenLoop(
+                            moving ? "animation.rabbit_messenger.sneak_walk" : "animation.rabbit_messenger.sneak"));
                 }
                 if (sprinting) {
                     return state.setAndContinue(RawAnimation.begin().thenLoop("animation.rabbit_messenger.run"));
@@ -282,6 +284,8 @@ public final class RabbitPlayerGeoRenderer {
                 public void setCustomAnimations(PlayerRabbitAnimatable animatable, long id,
                                                 AnimationState<PlayerRabbitAnimatable> state) {
                     super.setCustomAnimations(animatable, id, state);
+                    // Locomotion & expression animations drive AllHead; Head is dedicated to player look so
+                    // AllHead * Head compose cleanly without frame-to-frame accumulation on persistent GeoBones.
                     getBone("Head").ifPresent(head -> {
                         head.setRotX(-animatable.headPitch * Mth.DEG_TO_RAD);
                         head.setRotY(-animatable.netHeadYaw * Mth.DEG_TO_RAD);
@@ -318,11 +322,13 @@ public final class RabbitPlayerGeoRenderer {
                     if (stack.isEmpty()) return;
                     poseStack.pushPose();
                     if (RIGHT_HAND_BONE.equals(bone.getName())) {
-                        poseStack.mulPose(Axis.XP.rotationDegrees(-90.0F));
-                        poseStack.translate(0.0, 0.08, -0.04);
+                        poseStack.mulPose(Axis.XP.rotationDegrees(-82.0F));
+                        poseStack.mulPose(Axis.ZP.rotationDegrees(-8.0F));
+                        poseStack.translate(0.0, 0.06, -0.02);
                     } else if (LEFT_HAND_BONE.equals(bone.getName())) {
-                        poseStack.mulPose(Axis.XP.rotationDegrees(stack.getItem() instanceof ShieldItem ? -20.0F : -90.0F));
-                        poseStack.translate(0.0, 0.08, -0.04);
+                        poseStack.mulPose(Axis.XP.rotationDegrees(stack.getItem() instanceof ShieldItem ? -20.0F : -82.0F));
+                        poseStack.mulPose(Axis.ZP.rotationDegrees(8.0F));
+                        poseStack.translate(0.0, 0.06, -0.02);
                     }
                     super.renderStackForBone(poseStack, bone, stack, animatable, bufferSource,
                             partialTick, packedLight, packedOverlay);
@@ -381,14 +387,15 @@ public final class RabbitPlayerGeoRenderer {
                 public void setCustomAnimations(ArmAnimatable animatable, long id,
                                                 AnimationState<ArmAnimatable> state) {
                     super.setCustomAnimations(animatable, id, state);
-                    boolean showRight = animatable.activeArm == HumanoidArm.RIGHT;
+                    // ZP(180) in onRenderArm mirrors X with det=+1, so Geo LeftArm maps to vanilla RIGHT and Geo RightArm maps to vanilla LEFT.
+                    boolean showGeoRight = animatable.activeArm == HumanoidArm.LEFT;
                     getBone("RightArm").ifPresent(b -> {
-                        b.setHidden(!showRight);
-                        b.setChildrenHidden(!showRight);
+                        b.setHidden(!showGeoRight);
+                        b.setChildrenHidden(!showGeoRight);
                     });
                     getBone("LeftArm").ifPresent(b -> {
-                        b.setHidden(showRight);
-                        b.setChildrenHidden(showRight);
+                        b.setHidden(showGeoRight);
+                        b.setChildrenHidden(showGeoRight);
                     });
                 }
             });

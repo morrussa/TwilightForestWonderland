@@ -416,7 +416,7 @@ public final class CompanionVessel {
 
         boolean kiss = rec.covenantLevel() >= 3;
         int passTicks = kiss ? 51 : 35;
-        int durationTicks = kiss ? 87 : 71;
+        int durationTicks = kiss ? 101 : 85;
         target.startHugSequence(player, kiss, durationTicks);
 
         Vec3 rabbitPos = target.position();
@@ -434,13 +434,20 @@ public final class CompanionVessel {
 
         if (player.level() instanceof ServerLevel server) {
             if (kiss) {
+                // Black Souls-esque contrast: genuine warm crimson hearts rising alongside eldritch spores & ash
                 server.sendParticles(ParticleTypes.HEART,
                         target.getX(), target.getY() + 1.48, target.getZ(),
-                        2, 0.20, 0.16, 0.20, 0.01);
+                        3, 0.26, 0.18, 0.26, 0.012);
+                server.sendParticles(ParticleTypes.CRIMSON_SPORE,
+                        target.getX(), target.getY() + 1.38, target.getZ(),
+                        12, 0.28, 0.30, 0.28, 0.015);
+                server.sendParticles(ParticleTypes.REVERSE_PORTAL,
+                        target.getX(), target.getY() + 1.25, target.getZ(),
+                        8, 0.25, 0.32, 0.25, 0.02);
             }
             server.sendParticles(ParticleTypes.ASH,
                     target.getX(), target.getY() + 1.05, target.getZ(),
-                    10, 0.32, 0.45, 0.32, 0.01);
+                    14, 0.34, 0.48, 0.34, 0.012);
         }
         CompanionNetwork.sendStartHugCinematic(player, rabbitPos, kiss, durationTicks);
         return true;

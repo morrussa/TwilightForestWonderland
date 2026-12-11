@@ -67,41 +67,41 @@ public final class RabbitBodyAccessoriesModel {
                         .addBox(-0.5F, -4.6F, -0.85F, 1.0F, 2.0F, 1.0F, new CubeDeformation(-0.15F)),
                 PartPose.ZERO);
 
-        // Right-side folded rabbit ear (base + drooping flap + burgundy bow)
+        // Right-side folded rabbit ear (base + drooping flap + burgundy bow), offset cleanly outside hat layer (±4.5)
         PartDefinition folded = head.addOrReplaceChild("folded_ear_base",
                 CubeListBuilder.create()
                         .texOffs(16, 0)
-                        .addBox(-1.0F, -3.0F, -0.5F, 2.0F, 3.0F, 1.0F, CubeDeformation.NONE),
-                PartPose.offsetAndRotation(-2.2F, -7.8F, 0.2F, 0.06F, 0.16F, -0.22F));
+                        .addBox(-1.0F, -3.2F, -0.5F, 2.0F, 3.2F, 1.0F, CubeDeformation.NONE),
+                PartPose.offsetAndRotation(-2.75F, -8.2F, 0.35F, 0.08F, 0.14F, -0.34F));
         folded.addOrReplaceChild("folded_ear_flap",
                 CubeListBuilder.create()
                         .texOffs(26, 0)
-                        .addBox(-1.0F, 0.0F, -0.5F, 2.0F, 5.0F, 1.0F, CubeDeformation.NONE),
-                PartPose.offsetAndRotation(0.0F, -2.9F, -0.15F, -0.62F, 0.12F, -0.45F));
+                        .addBox(-1.0F, 0.0F, -0.5F, 2.0F, 5.2F, 1.0F, CubeDeformation.NONE),
+                PartPose.offsetAndRotation(-0.35F, -3.1F, -0.20F, -0.28F, 0.10F, -0.82F));
         head.addOrReplaceChild("folded_ear_bow",
                 CubeListBuilder.create()
                         .texOffs(38, 0)
-                        .addBox(-1.5F, -1.0F, -0.5F, 3.0F, 2.0F, 1.0F, new CubeDeformation(-0.1F)),
-                PartPose.offsetAndRotation(-3.0F, -8.3F, -1.2F, 0.12F, 0.35F, -0.25F));
+                        .addBox(-1.5F, -1.0F, -0.5F, 3.0F, 2.0F, 1.0F, new CubeDeformation(-0.08F)),
+                PartPose.offsetAndRotation(-3.65F, -8.6F, -0.95F, 0.12F, 0.32F, -0.28F));
 
         // Tiny gothic gold crown resting cleanly on top of the head
         head.addOrReplaceChild("gothic_crown",
                 CubeListBuilder.create()
                         .texOffs(0, 16)
-                        .addBox(-2.0F, -2.0F, -2.0F, 4.0F, 2.0F, 4.0F, new CubeDeformation(-0.2F)),
-                PartPose.offsetAndRotation(-0.1F, -8.2F, -0.3F, 0.05F, 0.0F, -0.04F));
+                        .addBox(-2.0F, -2.0F, -2.0F, 4.0F, 2.0F, 4.0F, new CubeDeformation(-0.18F)),
+                PartPose.offsetAndRotation(-0.1F, -8.35F, -0.3F, 0.05F, 0.0F, -0.04F));
 
-        // Side pocket-watch hair bow + mini dial on left temple
+        // Side pocket-watch hair bow + mini dial seated cleanly outside left temple hair (beyond ±4.5 hat cube)
         PartDefinition sideBow = head.addOrReplaceChild("side_hair_bow",
                 CubeListBuilder.create()
                         .texOffs(20, 16)
-                        .addBox(-1.5F, -1.0F, -0.5F, 3.0F, 2.0F, 1.0F, new CubeDeformation(-0.1F)),
-                PartPose.offsetAndRotation(3.4F, -7.5F, -3.4F, 0.10F, -0.42F, 0.18F));
+                        .addBox(-1.5F, -1.0F, -0.5F, 3.0F, 2.0F, 1.0F, new CubeDeformation(-0.05F)),
+                PartPose.offsetAndRotation(3.95F, -7.85F, -4.15F, 0.08F, -0.45F, 0.16F));
         sideBow.addOrReplaceChild("mini_head_watch",
                 CubeListBuilder.create()
                         .texOffs(32, 16)
-                        .addBox(-1.5F, -1.5F, -0.65F, 3.0F, 3.0F, 1.0F, new CubeDeformation(-0.35F)),
-                PartPose.offset(0.15F, 0.4F, -0.35F));
+                        .addBox(-1.5F, -1.5F, -0.65F, 3.0F, 3.0F, 1.0F, new CubeDeformation(-0.18F)),
+                PartPose.offset(0.18F, 0.55F, -0.42F));
 
         // ===== Body-anchored accessories (vanilla body spans x[-4,4], y[0,12], z[-2,2]) =====
         PartDefinition body = root.addOrReplaceChild("body_accessories", CubeListBuilder.create(), PartPose.ZERO);
@@ -129,12 +129,12 @@ public final class RabbitBodyAccessoriesModel {
                         .addBox(-1.5F, -1.5F, -0.5F, 3.0F, 3.0F, 3.0F, new CubeDeformation(-0.15F)),
                 PartPose.offset(0.0F, 10.2F, 2.5F));
 
-        // Hip pocket watch on left hip
+        // Hip pocket watch on left hip (nudged slightly forward/outward so it stays readable beside resting arm)
         body.addOrReplaceChild("hip_pocket_watch",
                 CubeListBuilder.create()
                         .texOffs(48, 32)
-                        .addBox(-1.5F, -1.5F, -0.5F, 3.0F, 3.0F, 1.0F, new CubeDeformation(-0.25F)),
-                PartPose.offsetAndRotation(3.7F, 10.8F, -1.7F, 0.08F, -0.55F, -0.10F));
+                        .addBox(-1.5F, -1.5F, -0.5F, 3.0F, 3.0F, 1.0F, new CubeDeformation(-0.18F)),
+                PartPose.offsetAndRotation(4.15F, 10.6F, -2.05F, 0.08F, -0.52F, -0.10F));
 
         return LayerDefinition.create(mesh, 64, 64);
     }
@@ -149,8 +149,8 @@ public final class RabbitBodyAccessoriesModel {
         uprightEar.xRot = -0.08F + walkBounce * 0.14F - velY * 0.42F + breath * 0.03F;
         uprightEar.zRot = 0.14F + Mth.sin(ageInTicks * 0.06F) * 0.04F;
 
-        foldedEarBase.xRot = 0.06F + walkBounce * 0.08F - velY * 0.25F;
-        foldedEarFlap.xRot = -0.62F + walkBounce * 0.18F - velY * 0.35F + breath * 0.03F;
+        foldedEarBase.xRot = 0.08F + walkBounce * 0.08F - velY * 0.25F;
+        foldedEarFlap.xRot = -0.28F + walkBounce * 0.18F - velY * 0.35F + breath * 0.03F;
 
         // Subtle tail wiggle & ribbon flutter
         rabbitTail.yRot = Mth.sin(ageInTicks * 0.12F) * 0.08F + walkBounce * 0.20F;

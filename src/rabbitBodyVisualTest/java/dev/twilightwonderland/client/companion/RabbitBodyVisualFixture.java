@@ -329,8 +329,8 @@ public final class RabbitBodyVisualFixture {
                 }
             }
             case S1_HUG_NORMAL_PLAY -> {
-                // Hug duration is 71 ticks (~3.55s); record through 95 ticks (~4.75s) to also capture cinematic release!
-                if (age >= 95) {
+                // Hug duration is 85 ticks (~4.25s); record through 106 ticks (~5.3s) to capture full 152° glance-back & hand reveal!
+                if (age >= 106) {
                     advance(Stage.S2_COMPAT_ALEX_FP);
                 }
             }
@@ -407,8 +407,8 @@ public final class RabbitBodyVisualFixture {
                 }
             }
             case S3_KISS_HIGH_CAL_PLAY -> {
-                // Kiss duration is 87 ticks (~4.35s); record through 110 ticks (~5.5s) to capture end release!
-                if (age >= 110) {
+                // Kiss duration is 101 ticks (~5.05s); record through 122 ticks (~6.1s) to capture full retinal fold, glance-back & hand reveal!
+                if (age >= 122) {
                     WonderlandClientConfig.RABBIT_BODY_RENDER_MODE.set(WonderlandClientConfig.RabbitBodyRenderMode.FULL_MODEL);
                     player.getInventory().selected = 0;
                     advance(Stage.S4_FULL_MODEL_FP_ARM);

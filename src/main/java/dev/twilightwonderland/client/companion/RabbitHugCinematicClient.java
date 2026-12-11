@@ -12,6 +12,7 @@ import dev.twilightwonderland.client.firstperson.FirstPersonFrame;
 import dev.twilightwonderland.client.firstperson.FirstPersonLayer;
 import dev.twilightwonderland.client.guillotine.GuillotinePostEffect;
 import dev.twilightwonderland.companion.PocketWatchSounds;
+import dev.twilightwonderland.companion.WonderlandCompanion;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -37,11 +38,11 @@ import java.util.EnumSet;
 import java.util.Set;
 
 /**
- * First-person sensory cinematic for embracing the White Rabbit:
- * warm, breath-close intimacy (and Lv.3 kiss) -> heartbeat syncing into cold brass clockwork ->
- * curved eyelids & optical double-vision -> sudden hollow non-Euclidean stumble through her ->
- * silent glance back at empty air and down at your newly pale lace-sleeved hands.
- * Deliberately wordless: zero tutorial text, zero narration.
+ * First-person eldritch sensory cinematic for embracing/kissing the White Rabbit Stopped at 00:00:
+ * macro breath-close intimacy -> arterial capillary bleed & trembling phantom 00:00 clockface ->
+ * 100% opaque abyssal fold with blazing crimson-gold 00:00 retinal afterimage & radial fracture rays ->
+ * violent vertigo dolly-zoom stumble through empty air -> 152° whip-back glance at empty space ->
+ * silent realization looking down at your newly pale lace-sleeved rabbit hands.
  */
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID, value = Dist.CLIENT)
 public final class RabbitHugCinematicClient implements FirstPersonLayer {
@@ -86,6 +87,13 @@ public final class RabbitHugCinematicClient implements FirstPersonLayer {
         return INSTANCE.active;
     }
 
+    /** Hides the companion entity once the opaque abyssal fold begins so hollow mesh NEVER clips the camera. */
+    public static boolean shouldHideCompanion(WonderlandCompanion companion) {
+        if (!INSTANCE.active || companion == null) return false;
+        float t = INSTANCE.elapsedTicks / 20.0F;
+        return RabbitHugTimeline.sample(t, INSTANCE.kiss).hideCompanion();
+    }
+
     public static void start(Vec3 rabbitPos, boolean kiss, int durationTicks) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
@@ -98,7 +106,8 @@ public final class RabbitHugCinematicClient implements FirstPersonLayer {
         mc.options.setCameraType(CameraType.FIRST_PERSON);
 
         Vec3 eye = player.getEyePosition(1.0F);
-        Vec3 rabbitEye = rabbitPos.add(0.0, 1.38, 0.0);
+        // Aim directly at her face/eyes (y + 1.46) rather than neck/collar!
+        Vec3 rabbitEye = rabbitPos.add(0.0, 1.46, 0.0);
         Vec3 dir = rabbitEye.subtract(eye);
         double horiz = Math.max(0.001, Math.hypot(dir.x, dir.z));
         float yawToRabbit = (float) (Mth.atan2(dir.z, dir.x) * Mth.RAD_TO_DEG) - 90.0F;
@@ -106,14 +115,14 @@ public final class RabbitHugCinematicClient implements FirstPersonLayer {
 
         INSTANCE.active = true;
         INSTANCE.kiss = kiss;
-        INSTANCE.durationTicks = Math.max(40, durationTicks);
+        INSTANCE.durationTicks = Math.max(50, durationTicks);
         INSTANCE.elapsedTicks = 0;
         INSTANCE.startEye = eye;
         INSTANCE.rabbitCenter = rabbitEye;
         INSTANCE.startYaw = player.getYRot();
         INSTANCE.startPitch = player.getXRot();
         INSTANCE.targetYaw = yawToRabbit;
-        INSTANCE.targetPitch = Mth.clamp(pitchToRabbit, -45.0F, 45.0F);
+        INSTANCE.targetPitch = Mth.clamp(pitchToRabbit, -32.0F, 24.0F);
         INSTANCE.playedFirstBeat = false;
         INSTANCE.playedSyncTick = false;
         INSTANCE.playedKissBreath = false;
@@ -161,7 +170,7 @@ public final class RabbitHugCinematicClient implements FirstPersonLayer {
     public void tick(FirstPersonFrame frame) {
         if (!active) return;
         elapsedTicks++;
-        if (elapsedTicks >= durationTicks || elapsedTicks > 160) {
+        if (elapsedTicks >= durationTicks || elapsedTicks > 180) {
             finishAndRestore();
             return;
         }
@@ -182,65 +191,67 @@ public final class RabbitHugCinematicClient implements FirstPersonLayer {
         var lockSound = PocketWatchSounds.LOCK.isPresent() ? PocketWatchSounds.LOCK.get() : SoundEvents.AMETHYST_BLOCK_RESONATE;
         var closeSound = PocketWatchSounds.CLOSE.isPresent() ? PocketWatchSounds.CLOSE.get() : SoundEvents.IRON_TRAPDOOR_CLOSE;
 
-        // Beat 1: Warm close breath & heartbeat subtly accompanied by a slow brass tick inside her chest
+        // Beat 1: Warm close breath & heartbeat syncing into slow brass clockwork
         if (!playedFirstBeat && t >= 0.35F) {
             playedFirstBeat = true;
-            player.playSound(SoundEvents.WARDEN_HEARTBEAT, 0.56F, 0.90F);
-            player.playSound(SoundEvents.PLAYER_BREATH, 0.38F, 1.08F);
+            player.playSound(SoundEvents.WARDEN_HEARTBEAT, 0.62F, 0.88F);
+            player.playSound(SoundEvents.PLAYER_BREATH, 0.42F, 1.06F);
         }
-        if (!playedSyncTick && t >= 0.90F) {
+        if (!playedSyncTick && t >= 0.88F) {
             playedSyncTick = true;
-            player.playSound(SoundEvents.WARDEN_HEARTBEAT, 0.64F, 0.82F);
-            player.playSound(tickSound, 0.44F, 0.62F);
+            player.playSound(SoundEvents.WARDEN_HEARTBEAT, 0.72F, 0.80F);
+            player.playSound(tickSound, 0.52F, 0.60F);
         }
 
-        // Beat 2 (Lv.3 Kiss): Intimate close breath, then heartbeat fractures into hollow eldritch resonance
+        // Beat 2 (Lv.3 Kiss): Intimate close breath -> deep eldritch sub-bass resonance & fractured chimes
         if (kiss && !playedKissBreath && t >= 1.28F) {
             playedKissBreath = true;
-            player.playSound(SoundEvents.PLAYER_BREATH, 0.50F, 1.24F);
-            player.playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.34F, 1.32F);
+            player.playSound(SoundEvents.PLAYER_BREATH, 0.55F, 1.20F);
+            player.playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.42F, 1.28F);
         }
-        if (kiss && !playedKissDissonance && t >= 1.88F) {
+        if (kiss && !playedKissDissonance && t >= 1.85F) {
             playedKissDissonance = true;
-            player.playSound(SoundEvents.WARDEN_HEARTBEAT, 0.72F, 0.64F);
-            player.playSound(tickSound, 0.52F, 0.52F);
-            player.playSound(SoundEvents.SCULK_VEIN_STEP, 0.42F, 0.58F);
+            player.playSound(SoundEvents.WARDEN_HEARTBEAT, 0.78F, 0.62F);
+            player.playSound(tickSound, 0.56F, 0.50F);
+            player.playSound(SoundEvents.SCULK_SHRIEKER_SHRIEK, 0.12F, 0.48F);
         }
 
-        // Beat 3: Non-Euclidean hollow pass-through -> stumbling footsteps -> 00:00 watch case snapping shut
-        if (!playedPhaseSlip && t >= passAt - 0.06F) {
+        // Beat 3: 00:00 Abyssal Fold — heavy brass lock + sub-bass bell + crisp glass fracture + stumbling footsteps
+        if (!playedPhaseSlip && t >= passAt - 0.08F) {
             playedPhaseSlip = true;
-            player.playSound(lockSound, 0.82F, 0.58F);
-            player.playSound(SoundEvents.BEACON_DEACTIVATE, 0.46F, 0.46F);
-            player.playSound(SoundEvents.ENDERMAN_STARE, 0.24F, 0.54F);
+            player.playSound(lockSound, 0.95F, 0.52F);
+            player.playSound(SoundEvents.BEACON_DEACTIVATE, 0.62F, 0.42F);
+            player.playSound(SoundEvents.GLASS_BREAK, 0.40F, 0.56F);
+            player.playSound(SoundEvents.ENDERMAN_STARE, 0.30F, 0.48F);
         }
-        if (!playedStumbleStep1 && t >= passAt + 0.14F) {
+        if (!playedStumbleStep1 && t >= passAt + 0.16F) {
             playedStumbleStep1 = true;
-            player.playSound(SoundEvents.STONE_STEP, 0.66F, 0.88F);
+            player.playSound(SoundEvents.STONE_STEP, 0.72F, 0.84F);
         }
-        if (!playedStumbleStep2 && t >= passAt + 0.32F) {
+        if (!playedStumbleStep2 && t >= passAt + 0.36F) {
             playedStumbleStep2 = true;
-            player.playSound(SoundEvents.STONE_STEP, 0.52F, 0.76F);
+            player.playSound(SoundEvents.STONE_STEP, 0.58F, 0.72F);
         }
-        if (!playedCaseLatch && t >= passAt + 0.58F) {
+        if (!playedCaseLatch && t >= passAt + 0.62F) {
             playedCaseLatch = true;
-            player.playSound(closeSound, 0.68F, 0.78F);
+            player.playSound(closeSound, 0.76F, 0.72F);
         }
 
-        // Beat 4: One quiet, impossibly close heartbeat + tick coming from inside your own chest
-        if (!playedInnerPulse && t >= passAt + 1.15F) {
+        // Beat 4: Quiet, impossibly close heartbeat + brass tick from inside your own newly-rabbit chest
+        if (!playedInnerPulse && t >= passAt + 1.72F) {
             playedInnerPulse = true;
-            player.playSound(SoundEvents.WARDEN_HEARTBEAT, 0.48F, 0.78F);
-            player.playSound(tickSound, 0.32F, 0.74F);
+            player.playSound(SoundEvents.WARDEN_HEARTBEAT, 0.56F, 0.76F);
+            player.playSound(tickSound, 0.38F, 0.72F);
         }
     }
 
     @Override
     public boolean hands(FirstPersonFrame frame, RenderHandEvent event) {
-        // Hide hands during the embrace and pass-through; let the new pale lace-sleeved hands rise into view as you look down!
+        // Hide hands during embrace, abyssal fold, and the 152° empty-air glance-back;
+        // reveal the newly pale lace-sleeved rabbit hands right as your gaze drops down!
         float passAt = kiss ? RabbitHugTimeline.KISS_PASS_THROUGH_SEC : RabbitHugTimeline.HUG_PASS_THROUGH_SEC;
         float t = (elapsedTicks + event.getPartialTick()) / 20.0F;
-        return active && t < passAt + 0.85F;
+        return active && t < passAt + 1.42F;
     }
 
     @Override
@@ -248,7 +259,7 @@ public final class RabbitHugCinematicClient implements FirstPersonLayer {
         if (!active) return;
         float t = (elapsedTicks + (float) event.getPartialTick()) / 20.0F;
         RabbitHugTimeline.Pose pose = RabbitHugTimeline.sample(t, kiss);
-        float lookBlend = RabbitHugTimeline.smoothstep(0.0F, 0.60F, t);
+        float lookBlend = RabbitHugTimeline.smoothstep(0.0F, 0.55F, t);
         float yawDelta = Mth.wrapDegrees(targetYaw - startYaw);
         event.setYaw(startYaw + yawDelta * lookBlend + pose.yawOffsetDeg());
         float basePitch = Mth.lerp(lookBlend, startPitch, targetPitch);
@@ -273,7 +284,7 @@ public final class RabbitHugCinematicClient implements FirstPersonLayer {
         float t = (elapsedTicks + frame.partialTick()) / 20.0F;
         RabbitHugTimeline.Pose pose = RabbitHugTimeline.sample(t, kiss);
 
-        // 0. Real GPU double-vision & chromatic defocus (safe config-gated fallback if shaders disallow)
+        // 0. Real GPU Gaussian lens defocus, double-vision & radial chromatic aberration
         boolean gpuPost = false;
         if (pose.blurStrength() > 0.01F && pose.blackoutAlpha() < 0.98F) {
             gpuPost = GuillotinePostEffect.apply(mc, pose.blurStrength(), t, false, frame.partialTick());
@@ -285,46 +296,75 @@ public final class RabbitHugCinematicClient implements FirstPersonLayer {
         RenderSystem.depthMask(false);
         RenderSystem.disableCull();
         try {
-            // 1. Intimate rose-wine peripheral glow (softens into abyssal cold when GPU post is unavailable)
+            Matrix4f mat = gui.pose().last().pose();
+
+            // 1. Intimate rose-wine peripheral glow shifting into eldritch arterial crimson-indigo pressure
             if (pose.warmAlpha() > 0.01F && pose.blackoutAlpha() < 0.98F) {
-                int a = Mth.clamp(Math.round(pose.warmAlpha() * 175.0F), 0, 175);
-                int band = Math.max(28, height / 3);
-                int color = kiss ? 0x9C3554 : 0x5A3A6E;
+                int a = Mth.clamp(Math.round(pose.warmAlpha() * 200.0F), 0, 200);
+                int band = Math.max(36, height / 2 - height / 10);
+                int color = kiss ? 0xA8183C : 0x562468;
                 gui.fillGradient(0, 0, width, band, (a << 24) | color, color);
                 gui.fillGradient(0, height - band, width, height, color, (a << 24) | color);
+                if (kiss) {
+                    int tintA = Mth.clamp(Math.round(pose.warmAlpha() * 48.0F), 0, 56);
+                    gui.fill(0, 0, width, height, (tintA << 24) | 0x3A0818);
+                }
             }
 
             if (!gpuPost && pose.blurStrength() > 0.05F && pose.blackoutAlpha() < 0.98F) {
-                int haze = Mth.clamp(Math.round(pose.blurStrength() * 72.0F), 0, 96);
-                gui.fill(0, 0, width, height, (haze << 24) | 0x100B1C);
+                int haze = Mth.clamp(Math.round(pose.blurStrength() * 76.0F), 0, 108);
+                gui.fill(0, 0, width, height, (haze << 24) | 0x10081A);
             }
 
-            // 2. Creeping capillary vein vignette (intimate pulse turning uncanny)
+            // 2. Creeping capillary vein vignette pulsing with heartbeat
             if (pose.veinAlpha() > 0.01F && pose.blackoutAlpha() < 0.98F) {
                 gui.flush();
                 RenderSystem.enableBlend();
                 RenderSystem.defaultBlendFunc();
-                RenderSystem.setShaderColor(1.0F, 0.88F, 0.94F, Mth.clamp(pose.veinAlpha(), 0.0F, 0.85F));
+                float veinBoost = Mth.clamp(pose.veinAlpha() * (0.85F + 0.25F * pose.pulseShock()), 0.0F, 0.94F);
+                RenderSystem.setShaderColor(1.0F, kiss ? 0.65F : 0.80F, kiss ? 0.78F : 0.92F, veinBoost);
                 gui.blit(VEIN_VIGNETTE, 0, 0, 0, 0, width, height, width, height);
                 RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
             }
 
             gui.flush();
 
-            // 3. Soft curved eyelids (tender half-shut during embrace/kiss, momentary flutter shut on pass-through)
-            if (pose.eyelidClose() > 0.01F && pose.blackoutAlpha() < 0.98F) {
+            // 3. Soft feathered eldritch heartbeat shockwave (only once atmosphere darkens — never a harsh daylight UI circle!)
+            if (pose.pulseShock() > 0.04F && (pose.warmAlpha() > 0.20F || pose.veinAlpha() > 0.20F) && pose.blackoutAlpha() < 0.92F) {
+                float mood = Mth.clamp(Math.max(pose.warmAlpha(), pose.veinAlpha()) * 1.35F, 0.0F, 1.0F);
+                drawEldritchPulseHalo(mat, width, height, t, pose.pulseShock() * mood, kiss);
+            }
+
+            // 4. Phantom 00:00 gothic clockface halo bleeding over vision during embrace/kiss buildup
+            if (pose.clockAlpha() > 0.02F && pose.blackoutAlpha() < 0.85F) {
+                drawZeroHourClockOverlay(mat, width, height, t,
+                        pose.clockAlpha() * (1.0F - pose.blackoutAlpha() * 0.6F),
+                        pose.clockSnapZero(), false, kiss);
+            }
+
+            // 5. Curved eyelids (tender half-shut -> slams 100% closed during abyssal fold!)
+            if (pose.eyelidClose() > 0.01F && pose.blackoutAlpha() < 0.99F) {
+                drawCurvedEyelids(mat, width, height, pose.eyelidClose());
+            }
+
+            // 6. 100% OPAQUE abyssal indigo-black fold hiding the spatial overlap (ZERO hollow mesh clipping!)
+            if (pose.blackoutAlpha() > 0.01F) {
+                int ba = Mth.clamp(Math.round(pose.blackoutAlpha() * 255.0F), 0, 255);
+                gui.fill(0, 0, width, height, (ba << 24) | 0x05020A);
+                gui.flush();
+            }
+
+            // 7. HIGH-IMPACT RETINAL AFTERIMAGE BURNED INTO THE DARKNESS AT 00:00!
+            //    Re-enable alpha blending after gui.flush() (RenderType.gui() resets blend state) so the
+            //    radial crimson glow & fracture rays feather smoothly into the pitch-black abyss!
+            if (pose.fractureAlpha() > 0.02F) {
                 RenderSystem.enableBlend();
                 RenderSystem.defaultBlendFunc();
                 RenderSystem.disableDepthTest();
                 RenderSystem.depthMask(false);
                 RenderSystem.disableCull();
-                drawCurvedEyelids(gui.pose().last().pose(), width, height, pose.eyelidClose());
-            }
-
-            // 4. Brief abyssal indigo-black fold at the exact instant of spatial overlap
-            if (pose.blackoutAlpha() > 0.01F) {
-                int ba = Mth.clamp(Math.round(pose.blackoutAlpha() * 255.0F), 0, 255);
-                gui.fill(0, 0, width, height, (ba << 24) | 0x05030A);
+                drawRetinalFractureAndZeroClock(mat, width, height, t,
+                        pose.fractureAlpha(), pose.clockSnapZero(), pose.blackoutAlpha(), kiss);
             }
             gui.flush();
         } finally {
@@ -336,12 +376,164 @@ public final class RabbitHugCinematicClient implements FirstPersonLayer {
         }
     }
 
+    private static void drawEldritchPulseHalo(Matrix4f pose, int width, int height, float t, float shock, boolean kiss) {
+        // Multi-band feathered radial gloom shockwave (soft atmospheric bleed, zero harsh vector ring)
+        float cx = width * 0.5F;
+        float cy = height * 0.5F;
+        float maxR = (float) Math.hypot(cx, cy);
+        float innerR = maxR * Mth.lerp(shock, 0.72F, 0.44F);
+        int r = kiss ? 128 : 64;
+        int g = kiss ? 12 : 18;
+        int b = kiss ? 34 : 88;
+        int outerA = Mth.clamp(Math.round(shock * (kiss ? 135.0F : 95.0F)), 0, 145);
+        drawFeatheredVignetteRing(pose, cx, cy, innerR, maxR * 1.06F, 64, r, g, b, 0, outerA);
+    }
+
+    private static void drawFeatheredVignetteRing(Matrix4f pose, float cx, float cy, float innerR, float outerR, int segs,
+                                                  int r, int g, int b, int innerA, int outerA) {
+        if (outerA <= 1 && innerA <= 1) return;
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        BufferBuilder buf = Tesselator.getInstance().getBuilder();
+        buf.begin(VertexFormat.Mode.TRIANGLE_STRIP, DefaultVertexFormat.POSITION_COLOR);
+        for (int i = 0; i <= segs; i++) {
+            float ang = (i / (float) segs) * Mth.TWO_PI;
+            float cos = Mth.cos(ang);
+            float sin = Mth.sin(ang);
+            buf.vertex(pose, cx + cos * innerR, cy + sin * innerR, 0.0F).color(r, g, b, innerA).endVertex();
+            buf.vertex(pose, cx + cos * outerR, cy + sin * outerR, 0.0F).color(r, g, b, outerA).endVertex();
+        }
+        BufferUploader.drawWithShader(buf.end());
+    }
+
+    private static void drawZeroHourClockOverlay(Matrix4f pose, int width, int height, float t,
+                                                 float alpha, float snapZero, boolean afterimage, boolean kiss) {
+        float cx = width * 0.5F;
+        float cy = height * 0.5F;
+        float minDim = Math.min(width, height);
+        // Subtle antique halo during kiss buildup; bold, commanding gilded-brass & arterial-crimson 00:00 dial in the fold!
+        float radius = minDim * (afterimage ? 0.35F : 0.38F);
+
+        int brassR = afterimage ? 236 : 208;
+        int brassG = afterimage ? 202 : 178;
+        int brassB = afterimage ? 130 : 124;
+        int bloodR = afterimage ? 216 : (kiss ? 176 : 132);
+        int bloodG = afterimage ? 36 : (kiss ? 34 : 58);
+        int bloodB = afterimage ? 72 : (kiss ? 62 : 122);
+
+        int ringA = Mth.clamp(Math.round(alpha * (afterimage ? 235.0F : 76.0F)), 0, 245);
+        int subA = Mth.clamp(Math.round(alpha * (afterimage ? 165.0F : 50.0F)), 0, 200);
+
+        float thick = Math.max(1.2F, minDim * (afterimage ? 0.0082F : 0.0034F));
+        drawRing(pose, cx, cy, radius - thick, radius + thick, 72, brassR, brassG, brassB, ringA);
+        drawRing(pose, cx, cy, radius * 0.90F - thick * 0.6F, radius * 0.90F + thick * 0.6F, 64, bloodR, bloodG, bloodB, subA);
+
+        for (int i = 0; i < 12; i++) {
+            float ang = -Mth.HALF_PI + (i / 12.0F) * Mth.TWO_PI;
+            boolean zeroMark = (i == 0);
+            boolean cardinal = (i % 3 == 0);
+            float inner = radius * (zeroMark ? 0.68F : (cardinal ? 0.78F : 0.85F));
+            float outer = radius * (zeroMark ? 1.07F : 0.98F);
+            float w = zeroMark ? thick * 1.85F : (cardinal ? thick * 1.20F : thick * 0.70F);
+            int tr = zeroMark ? 255 : brassR;
+            int tg = zeroMark ? 232 : brassG;
+            int tb = zeroMark ? 172 : brassB;
+            drawOrientedBar(pose, cx, cy, ang, inner, outer, w, tr, tg, tb, ringA);
+        }
+
+        float jitter = (1.0F - snapZero) * (0.36F * Mth.sin(t * 22.0F) + 0.18F * Mth.cos(t * 36.0F));
+        float minuteAng = -Mth.HALF_PI + (1.0F - snapZero) * (-0.32F + jitter);
+        float hourAng = -Mth.HALF_PI + (1.0F - snapZero) * (0.14F - jitter * 0.35F);
+
+        drawOrientedBar(pose, cx, cy, minuteAng, -radius * 0.08F, radius * 0.78F, thick * 1.18F, brassR, brassG, brassB, ringA);
+        drawOrientedBar(pose, cx, cy, hourAng, -radius * 0.06F, radius * 0.54F, thick * 1.60F, bloodR, bloodG, bloodB, ringA);
+
+        drawRing(pose, cx, cy, 0.0F, Math.max(2.6F, thick * 2.1F), 20, bloodR, bloodG, bloodB, ringA);
+    }
+
+    private static void drawRetinalFractureAndZeroClock(Matrix4f pose, int width, int height, float t,
+                                                        float fracture, float snapZero, float blackout, boolean kiss) {
+        float cx = width * 0.5F;
+        float cy = height * 0.5F;
+        float minDim = Math.min(width, height);
+        float maxR = (float) Math.hypot(cx, cy);
+
+        // 0. Silky blended arterial-crimson radial bloom behind the 00:00 fold
+        if (blackout > 0.25F) {
+            int bloomA = Mth.clamp(Math.round(fracture * blackout * (kiss ? 108.0F : 80.0F)), 0, 120);
+            drawFeatheredVignetteRing(pose, cx, cy, 0.0F, minDim * 0.56F, 48, 138, 14, 34, bloomA, 0);
+        }
+
+        // 1. Forceful full-screen radial fracture rays shooting across the darkness from 00:00 (visceral pass-through punch!)
+        int rayCount = kiss ? 18 : 14;
+        int rayA = Mth.clamp(Math.round(fracture * (115.0F + blackout * 115.0F)), 0, 230);
+        for (int i = 0; i < rayCount; i++) {
+            float baseAng = (i / (float) rayCount) * Mth.TWO_PI + 0.19F * Mth.sin(i * 3.7F);
+            float inner = minDim * (0.12F + 0.06F * (i % 3));
+            float outer = maxR * (0.55F + 0.45F * ((i * 7) % 5) / 4.0F) * (0.68F + 0.32F * fracture);
+            float w = (i % 4 == 0 ? 2.1F : 1.05F);
+            boolean red = (i % 3 == 0);
+            drawOrientedBar(pose, cx, cy, baseAng, inner, outer, w,
+                    red ? 218 : 244, red ? 32 : 220, red ? 68 : 168,
+                    Mth.clamp(Math.round(rayA * (red ? 0.82F : 0.62F)), 0, 230));
+        }
+
+        // 2. Bold gilded-brass & crimson 00:00 clockface locked onto the darkness
+        drawZeroHourClockOverlay(pose, width, height, t, Mth.clamp(fracture * (0.75F + blackout * 0.45F), 0.0F, 1.0F),
+                snapZero, true, kiss);
+
+        // 3. Contracting arterial-crimson pupil ring + silky inner glow at exact 00:00 snap
+        float pupilR = minDim * Mth.lerp(snapZero, 0.24F, 0.055F);
+        int pupilA = Mth.clamp(Math.round(fracture * blackout * 195.0F), 0, 215);
+        if (pupilA > 4) {
+            drawFeatheredVignetteRing(pose, cx, cy, pupilR * 0.65F, pupilR * 1.9F, 48, 200, 20, 54, pupilA, 0);
+            drawRing(pose, cx, cy, pupilR, pupilR + Math.max(2.6F, minDim * 0.015F), 48, 242, 68, 98, pupilA);
+        }
+    }
+
+    private static void drawRing(Matrix4f pose, float cx, float cy, float innerR, float outerR, int segs,
+                                 int r, int g, int b, int a) {
+        if (a <= 1 || outerR <= innerR) return;
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        BufferBuilder buf = Tesselator.getInstance().getBuilder();
+        buf.begin(VertexFormat.Mode.TRIANGLE_STRIP, DefaultVertexFormat.POSITION_COLOR);
+        for (int i = 0; i <= segs; i++) {
+            float ang = (i / (float) segs) * Mth.TWO_PI;
+            float cos = Mth.cos(ang);
+            float sin = Mth.sin(ang);
+            buf.vertex(pose, cx + cos * innerR, cy + sin * innerR, 0.0F).color(r, g, b, a).endVertex();
+            buf.vertex(pose, cx + cos * outerR, cy + sin * outerR, 0.0F).color(r, g, b, a).endVertex();
+        }
+        BufferUploader.drawWithShader(buf.end());
+    }
+
+    private static void drawOrientedBar(Matrix4f pose, float cx, float cy, float ang,
+                                        float r0, float r1, float halfWidth,
+                                        int r, int g, int b, int a) {
+        if (a <= 1) return;
+        float dx = Mth.cos(ang);
+        float dy = Mth.sin(ang);
+        float px = -dy * halfWidth;
+        float py = dx * halfWidth;
+        float x0 = cx + dx * r0;
+        float y0 = cy + dy * r0;
+        float x1 = cx + dx * r1;
+        float y1 = cy + dy * r1;
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        BufferBuilder buf = Tesselator.getInstance().getBuilder();
+        buf.begin(VertexFormat.Mode.TRIANGLE_STRIP, DefaultVertexFormat.POSITION_COLOR);
+        buf.vertex(pose, x0 - px, y0 - py, 0.0F).color(r, g, b, a).endVertex();
+        buf.vertex(pose, x0 + px, y0 + py, 0.0F).color(r, g, b, a).endVertex();
+        buf.vertex(pose, x1 - px, y1 - py, 0.0F).color(r, g, b, a).endVertex();
+        buf.vertex(pose, x1 + px, y1 + py, 0.0F).color(r, g, b, a).endVertex();
+        BufferUploader.drawWithShader(buf.end());
+    }
+
     private static void drawCurvedEyelids(Matrix4f pose, int width, int height, float close) {
         close = Mth.clamp(close, 0.0F, 1.0F);
         float halfH = height * 0.5F;
         int segments = 64;
         float feather = Math.max(16.0F, height * (0.16F * (1.0F - close * 0.55F)));
-        float arch = height * 0.11F * (1.0F - close * 0.80F);
+        float arch = height * 0.11F * (1.0F - close * 0.85F);
 
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
         Tesselator tess = Tesselator.getInstance();
@@ -353,8 +545,8 @@ public final class RabbitHugCinematicClient implements FirstPersonLayer {
             float x = u * width;
             float nx = u * 2.0F - 1.0F;
             float y = Mth.clamp(close * (halfH + 4.0F) + nx * nx * arch, 0.0F, height);
-            buf.vertex(pose, x, 0.0F, 0.0F).color(5, 3, 10, 255).endVertex();
-            buf.vertex(pose, x, y, 0.0F).color(5, 3, 10, 255).endVertex();
+            buf.vertex(pose, x, 0.0F, 0.0F).color(5, 2, 10, 255).endVertex();
+            buf.vertex(pose, x, y, 0.0F).color(5, 2, 10, 255).endVertex();
         }
         BufferUploader.drawWithShader(buf.end());
 
@@ -364,8 +556,8 @@ public final class RabbitHugCinematicClient implements FirstPersonLayer {
             float x = u * width;
             float nx = u * 2.0F - 1.0F;
             float y = Mth.clamp(height - (close * (halfH + 4.0F) + nx * nx * arch), 0.0F, height);
-            buf.vertex(pose, x, y, 0.0F).color(5, 3, 10, 255).endVertex();
-            buf.vertex(pose, x, height, 0.0F).color(5, 3, 10, 255).endVertex();
+            buf.vertex(pose, x, y, 0.0F).color(5, 2, 10, 255).endVertex();
+            buf.vertex(pose, x, height, 0.0F).color(5, 2, 10, 255).endVertex();
         }
         BufferUploader.drawWithShader(buf.end());
 
@@ -377,8 +569,8 @@ public final class RabbitHugCinematicClient implements FirstPersonLayer {
                 float nx = u * 2.0F - 1.0F;
                 float y0 = Mth.clamp(close * (halfH + 4.0F) + nx * nx * arch, 0.0F, height);
                 float y1 = Math.min(height, y0 + feather);
-                buf.vertex(pose, x, y0, 0.0F).color(5, 3, 10, 235).endVertex();
-                buf.vertex(pose, x, y1, 0.0F).color(5, 3, 10, 0).endVertex();
+                buf.vertex(pose, x, y0, 0.0F).color(5, 2, 10, 235).endVertex();
+                buf.vertex(pose, x, y1, 0.0F).color(5, 2, 10, 0).endVertex();
             }
             BufferUploader.drawWithShader(buf.end());
 
@@ -389,8 +581,8 @@ public final class RabbitHugCinematicClient implements FirstPersonLayer {
                 float nx = u * 2.0F - 1.0F;
                 float y1 = Mth.clamp(height - (close * (halfH + 4.0F) + nx * nx * arch), 0.0F, height);
                 float y0 = Math.max(0.0F, y1 - feather);
-                buf.vertex(pose, x, y0, 0.0F).color(5, 3, 10, 0).endVertex();
-                buf.vertex(pose, x, y1, 0.0F).color(5, 3, 10, 235).endVertex();
+                buf.vertex(pose, x, y0, 0.0F).color(5, 2, 10, 0).endVertex();
+                buf.vertex(pose, x, y1, 0.0F).color(5, 2, 10, 235).endVertex();
             }
             BufferUploader.drawWithShader(buf.end());
         }
@@ -430,7 +622,6 @@ public final class RabbitHugCinematicClient implements FirstPersonLayer {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onRenderGuiPre(RenderGuiEvent.Pre event) {
-        // Hide HUD cleanly during the embrace & stumble so nothing breaks immersion
         if (INSTANCE.active) {
             event.setCanceled(true);
         }

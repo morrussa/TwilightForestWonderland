@@ -27,7 +27,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.entity.PartEntity;
 import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.living.LivingHurtEvent;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingKnockBackEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
@@ -278,23 +278,32 @@ public final class TimeStopSystem {
                     target.push(clamped.x, Math.min(0.55, Math.max(0.18, clamped.y)), clamped.z);
                     target.hurtMarked = true;
                 }
+                level.sendParticles(ParticleTypes.SWEEP_ATTACK,
+                        target.getX(), target.getY() + target.getBbHeight() * 0.55, target.getZ(),
+                        Math.min(4, 1 + entry.hitCount / 2), 0.3, 0.25, 0.3, 0.0);
                 level.sendParticles(ParticleTypes.CRIT,
                         target.getX(), target.getY() + target.getBbHeight() * 0.55, target.getZ(),
-                        Math.min(28, 6 + entry.hitCount * 3), 0.35, 0.4, 0.35, 0.14);
+                        Math.min(36, 10 + entry.hitCount * 4), 0.42, 0.45, 0.42, 0.18);
+                level.sendParticles(ParticleTypes.END_ROD,
+                        target.getX(), target.getY() + target.getBbHeight() * 0.55, target.getZ(),
+                        Math.min(20, 6 + entry.hitCount * 2), 0.35, 0.4, 0.35, 0.10);
                 level.sendParticles(ParticleTypes.REVERSE_PORTAL,
                         target.getX(), target.getY() + target.getBbHeight() * 0.5, target.getZ(),
-                        12, 0.3, 0.35, 0.3, 0.06);
+                        16, 0.35, 0.4, 0.35, 0.08);
                 level.playSound(null, target.blockPosition(), SoundEvents.GLASS_BREAK,
-                        SoundSource.PLAYERS, 0.75F, 1.35F);
+                        SoundSource.PLAYERS, 0.85F, 1.32F);
             }
         } finally {
             RELEASING_DAMAGE.set(Boolean.FALSE);
         }
     }
 
-    /** Intercepts hits on frozen entities and banks them for simultaneous detonation when time resumes. */
+    /**
+     * Intercepts attacks on frozen entities BEFORE LivingEntity.hurt sets hurtTime=10 or broadcasts
+     * ClientboundHurtAnimationPacket, so frozen mobs never get stuck solid-red while banking deferred damage!
+     */
     @SubscribeEvent(priority = EventPriority.HIGH)
-    public static void onLivingHurt(LivingHurtEvent event) {
+    public static void onLivingAttack(LivingAttackEvent event) {
         if (RELEASING_DAMAGE.get() || event.isCanceled() || event.getAmount() <= 0.0F) return;
         LivingEntity target = event.getEntity();
         if (target.level().isClientSide() || !(target.level() instanceof ServerLevel level)) return;
@@ -308,7 +317,7 @@ public final class TimeStopSystem {
             Vec3 away = target.position().subtract(attacker.position());
             Vec3 horiz = new Vec3(away.x, 0.0, away.z);
             if (horiz.lengthSqr() > 1e-4) {
-                kb = horiz.normalize().scale(0.35).add(0.0, 0.08, 0.0);
+                kb = horiz.normalize().scale(0.38).add(0.0, 0.10, 0.0);
             }
         }
 
@@ -316,17 +325,19 @@ public final class TimeStopSystem {
                 id -> new DeferredDamage(level.dimension(), id));
         entry.add(event.getAmount(), attackerId, kb, level.getGameTime());
 
-        // Cancel immediate HP reduction & i-frames; play crisp frozen-impact cue instead!
-        event.setAmount(0.0F);
+        // Cancel before hurtTime / red flash / knockback ever trigger; spawn crisp frozen-impact sparks instead!
         event.setCanceled(true);
         target.invulnerableTime = 0;
 
         level.sendParticles(ParticleTypes.END_ROD,
                 target.getX(), target.getY() + target.getBbHeight() * 0.55, target.getZ(),
-                4, 0.25, 0.3, 0.25, 0.02);
-        float pitch = Math.min(1.9F, 1.05F + entry.hitCount * 0.09F);
+                6, 0.28, 0.32, 0.28, 0.03);
+        level.sendParticles(ParticleTypes.CRIT,
+                target.getX(), target.getY() + target.getBbHeight() * 0.55, target.getZ(),
+                5, 0.25, 0.30, 0.25, 0.04);
+        float pitch = Math.min(1.9F, 1.05F + entry.hitCount * 0.10F);
         level.playSound(null, target.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME,
-                SoundSource.PLAYERS, 0.65F, pitch);
+                SoundSource.PLAYERS, 0.68F, pitch);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
