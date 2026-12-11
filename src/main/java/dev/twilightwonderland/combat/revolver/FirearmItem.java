@@ -1,6 +1,7 @@
 package dev.twilightwonderland.combat.revolver;
 
 import com.google.common.collect.Multimap;
+import dev.twilightwonderland.combat.revolver.menu.GunAttachmentNetwork;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
@@ -32,7 +33,9 @@ import net.minecraftforge.client.extensions.common.IClientItemExtensions;
 import net.minecraftforge.entity.PartEntity;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -253,7 +256,7 @@ public abstract class FirearmItem extends WeaponItem {
             server.playSound(null, player, RevolverSounds.OPEN.get(), SoundSource.PLAYERS, 0.57F, 1.0F);
         }
         if (elapsed == RevolverTiming.ejectorPressTick()) {
-            server.playSound(null, player, RevolverSounds.DRY.get(), SoundSource.PLAYERS, 0.30F, 1.42F);
+            server.playSound(null, player, RevolverSounds.EJECT.get(), SoundSource.PLAYERS, 0.56F, 1.0F);
         }
 
         int seated = reload.getInt(SEATED_ROUNDS);
@@ -274,7 +277,7 @@ public abstract class FirearmItem extends WeaponItem {
         cylinder.seat(cartridge);
         cylinder.write(stack.getOrCreateTag());
         reload.putInt(SEATED_ROUNDS, seated + 1);
-        server.playSound(null, player, RevolverSounds.SEAT.get(), SoundSource.PLAYERS, 0.42F, 1.0F);
+        server.playSound(null, player, RevolverSounds.SEAT.get(), SoundSource.PLAYERS, 0.44F, 0.95F + seated * 0.025F);
     }
 
     @Override
@@ -335,20 +338,22 @@ public abstract class FirearmItem extends WeaponItem {
         Vec3 forward = player.getLookAngle();
         FirearmProfile.ShotPattern pattern = tuning.pattern(cartridge);
         double muzzleDistance = self ? 0.0D : 0.85D;
+        List<GunAttachmentNetwork.VisualRay> visualRays = List.of();
         if (self) {
             if (pattern.samples() > 0 && !player.getAbilities().invulnerable
                     && player.hurt(damageSource(level, player, true), pattern.damage())) {
                 RevolverFeedback.hitSelf(level, player, eye, forward, cartridge);
             }
         } else if (pattern.samples() > 0) {
-            muzzleDistance = Math.min(muzzleDistance, fireForward(level, player, cartridge, pattern, spread, eye, forward));
+            visualRays = new java.util.ArrayList<>(pattern.samples());
+            muzzleDistance = Math.min(muzzleDistance, fireForward(level, player, cartridge, pattern, spread, eye, forward, visualRays));
         }
-        RevolverFeedback.discharge(level, player, hand, eye, forward, muzzleDistance, profile.report().get(), cartridge);
+        RevolverFeedback.discharge(level, player, hand, eye, forward, muzzleDistance, profile.report().get(), cartridge, visualRays);
         return true;
     }
 
     private double fireForward(ServerLevel level, Player player, Cartridge cartridge, FirearmProfile.ShotPattern pattern,
-                               float spread, Vec3 eye, Vec3 forward) {
+                               float spread, Vec3 eye, Vec3 forward, List<GunAttachmentNetwork.VisualRay> visualRays) {
         Vec3 aim = sampleDirection(level, forward, spread);
         Map<Entity, EntityImpact> targets = new LinkedHashMap<>();
         Map<BlockPos, BlockHitResult> blocks = new LinkedHashMap<>();
@@ -357,7 +362,11 @@ public abstract class FirearmItem extends WeaponItem {
             Vec3 direction = i == 0 ? aim : sampleDirection(level, aim, pattern.additionalSpread());
             Trace trace = trace(level, player, eye, direction, pattern.range());
             if (i == 0) clearDistance = eye.distanceTo(trace.end());
-            if (cartridge == Cartridge.TRACER) RevolverFeedback.tracer(level, eye, trace.end());
+            visualRays.add(new GunAttachmentNetwork.VisualRay(
+                    trace.end(),
+                    trace.block() != null ? trace.block().getBlockPos() : null,
+                    trace.block() != null ? trace.block().getDirection() : null,
+                    trace.target() != null));
             if (trace.target() != null) {
                 Entity target = trace.target();
                 Entity recipient = target instanceof PartEntity<?> part ? part.getParent() : target;

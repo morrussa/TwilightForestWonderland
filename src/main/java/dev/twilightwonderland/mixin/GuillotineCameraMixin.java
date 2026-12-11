@@ -1,5 +1,6 @@
 package dev.twilightwonderland.mixin;
 
+import dev.twilightwonderland.client.companion.RabbitHugCinematicClient;
 import dev.twilightwonderland.client.guillotine.GuillotineCinematicClient;
 import net.minecraft.client.Camera;
 import net.minecraft.world.entity.Entity;
@@ -23,8 +24,12 @@ public abstract class GuillotineCameraMixin {
     private void twilightWonderland$guillotineCameraPos(
             BlockGetter level, Entity entity, boolean detached, boolean thirdPersonReverse,
             float partialTick, CallbackInfo ci) {
-        if (!detached && GuillotineCinematicClient.isControllingCamera()) {
-            this.setPosition(GuillotineCinematicClient.computeCameraWorldPos(partialTick));
+        if (!detached) {
+            if (GuillotineCinematicClient.isControllingCamera()) {
+                this.setPosition(GuillotineCinematicClient.computeCameraWorldPos(partialTick));
+            } else if (RabbitHugCinematicClient.isControllingCamera()) {
+                this.setPosition(RabbitHugCinematicClient.computeCameraWorldPos(partialTick));
+            }
         }
     }
 }

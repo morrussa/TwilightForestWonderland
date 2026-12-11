@@ -40,6 +40,12 @@ public final class WonderlandConfig {
     public static final ForgeConfigSpec.DoubleValue HALLUCINATION_INTENSITY;
     public static final ForgeConfigSpec.IntValue MUSHROOM_SCALE_DURATION;
     public static final ForgeConfigSpec.IntValue MUSHROOM_SCALE_COOLDOWN;
+    public static final ForgeConfigSpec.BooleanValue TIME_STOP_ENABLED;
+    public static final ForgeConfigSpec.DoubleValue TIME_STOP_RADIUS;
+    public static final ForgeConfigSpec.IntValue TIME_STOP_DURATION_TICKS;
+    public static final ForgeConfigSpec.IntValue TIME_STOP_COOLDOWN_TICKS;
+    public static final ForgeConfigSpec.BooleanValue TIME_STOP_FREEZE_BLOCK_ENTITIES;
+    public static final ForgeConfigSpec.ConfigValue<java.util.List<? extends String>> TIME_STOP_EXEMPT_ENTITIES;
     public static final ForgeConfigSpec.BooleanValue NARRATIVE_BIOME_WHISPERS;
     public static final ForgeConfigSpec.BooleanValue NARRATIVE_ARCHIVE_LOOT;
     public static final ForgeConfigSpec.BooleanValue TWILIGHT_FOREST_ARMOR_BONUSES;
@@ -135,6 +141,26 @@ public final class WonderlandConfig {
                 .defineInRange("mushroomScaleDurationTicks", 600, 100, 6000);
         MUSHROOM_SCALE_COOLDOWN = builder.comment("双色蘑菇坠变大/变小结束后的基础冷却时间（tick，默认 900 = 45 秒；二档延长 33%）。")
                 .defineInRange("mushroomScaleCooldownTicks", 900, 40, 12000);
+        builder.pop();
+        builder.push("timeStop");
+        TIME_STOP_ENABLED = builder.comment(
+                        "允许玩家在白兔躯壳中使用「白兔怀表」展开球形时间暂停（优先保证原版与暮色森林稳定）。",
+                        "Allow using the Rabbit Pocket Watch to stop time inside a sphere while inhabiting the White Rabbit's body.")
+                .define("enabled", true);
+        TIME_STOP_RADIUS = builder.comment("球形时间暂停的半径（方块，默认 14.0）。")
+                .defineInRange("radius", 14.0D, 4.0D, 32.0D);
+        TIME_STOP_DURATION_TICKS = builder.comment("球形时间暂停的持续时间（tick，默认 140 = 7 秒）。")
+                .defineInRange("durationTicks", 140, 20, 600);
+        TIME_STOP_COOLDOWN_TICKS = builder.comment("球形时间暂停结束后的冷却时间（tick，默认 360 = 18 秒）。")
+                .defineInRange("cooldownTicks", 360, 40, 6000);
+        TIME_STOP_FREEZE_BLOCK_ENTITIES = builder.comment(
+                        "是否尝试冻结球域内的方块实体 tick（默认 false；在多模组环境下关闭可避免第三方机器/管道异常）。",
+                        "Freeze block-entity ticks inside the sphere (default false for maximum multi-mod safety).")
+                .define("freezeBlockEntities", false);
+        TIME_STOP_EXEMPT_ENTITIES = builder.comment(
+                        "不受球形时间暂停影响的实体注册名列表（例如特殊第三方 Boss 或自定义演出实体）。",
+                        "Entity type IDs exempt from spherical time stop (e.g. 'modid:entity_id').")
+                .defineListAllowEmpty("exemptEntities", java.util.List.of(), o -> o instanceof String);
         builder.pop();
         builder.push("hallucinations");
         HALLUCINATIONS_ENABLED = builder.comment(

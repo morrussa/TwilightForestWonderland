@@ -41,6 +41,11 @@ public final class CompanionCommands {
                             if (!SevenCursesWatch.isEquipped(player) && CompanionVessel.active(player) == null) return 0;
                             return CompanionSync.performCalibration(player) ? 1 : 0;
                         }))
+                        .then(Commands.literal("hug").executes(ctx -> {
+                            ServerPlayer player = ctx.getSource().getPlayerOrException();
+                            if (!SevenCursesWatch.isEquipped(player) && !player.getAbilities().instabuild) return 0;
+                            return CompanionVessel.startHugEmbrace(player, CompanionVessel.active(player)) ? 1 : 0;
+                        }))
                         .then(Commands.literal("summon").executes(ctx -> {
                             ServerPlayer player = ctx.getSource().getPlayerOrException();
                             if (!SevenCursesWatch.isEquipped(player)) return 0;
@@ -57,7 +62,16 @@ public final class CompanionCommands {
                             CompanionVessel.cycleTask(player, null);
                             return 1;
                         }))
-                        .then(Commands.literal("status").executes(ctx -> status(ctx.getSource().getPlayerOrException()))))
+                        .then(Commands.literal("status").executes(ctx -> status(ctx.getSource().getPlayerOrException())))
+                        .then(Commands.literal("body")
+                                .then(Commands.literal("on").executes(ctx -> {
+                                    CompanionVessel.setRabbitBodyDirectly(ctx.getSource().getPlayerOrException(), true);
+                                    return 1;
+                                }))
+                                .then(Commands.literal("off").executes(ctx -> {
+                                    CompanionVessel.setRabbitBodyDirectly(ctx.getSource().getPlayerOrException(), false);
+                                    return 1;
+                                }))))
                 // Admin / testing commands (permission 2)
                 .then(Commands.literal("companion").requires(source -> source.hasPermission(2))
                         .then(Commands.literal("summon").executes(ctx -> {
@@ -72,6 +86,15 @@ public final class CompanionCommands {
                             return 1;
                         }))
                         .then(Commands.literal("status").executes(ctx -> status(ctx.getSource().getPlayerOrException())))
+                        .then(Commands.literal("body")
+                                .then(Commands.literal("on").executes(ctx -> {
+                                    CompanionVessel.setRabbitBodyDirectly(ctx.getSource().getPlayerOrException(), true);
+                                    return 1;
+                                }))
+                                .then(Commands.literal("off").executes(ctx -> {
+                                    CompanionVessel.setRabbitBodyDirectly(ctx.getSource().getPlayerOrException(), false);
+                                    return 1;
+                                })))
                         .then(Commands.literal("bond")
                                 .then(Commands.argument("value", IntegerArgumentType.integer(0, CompanionRecord.MAX_BOND))
                                         .executes(ctx -> {

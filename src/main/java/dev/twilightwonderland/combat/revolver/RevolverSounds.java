@@ -15,6 +15,10 @@ public final class RevolverSounds {
     public static final RegistryObject<SoundEvent> OPEN = sound("revolver.open");
     public static final RegistryObject<SoundEvent> SEAT = sound("revolver.seat");
     public static final RegistryObject<SoundEvent> CLOSE = sound("revolver.close");
+    public static final RegistryObject<SoundEvent> SPIN = sound("revolver.spin");
+    public static final RegistryObject<SoundEvent> EJECT = sound("revolver.eject");
+    public static final RegistryObject<SoundEvent> COCK = sound("revolver.cock");
+    public static final RegistryObject<SoundEvent> WHEEL_TICK = sound("revolver.wheel_tick");
     public static final RegistryObject<SoundEvent> HIT_BLOCK = sound("revolver.hit_block");
     public static final RegistryObject<SoundEvent> HIT_ENTITY = sound("revolver.hit_entity");
 

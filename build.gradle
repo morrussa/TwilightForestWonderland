@@ -175,6 +175,26 @@ if (providers.gradleProperty('revolverVisualTest').isPresent()) {
     }
 }
 
+// Isolated, opt-in combined Pocket Watch + Revolver video + audio event showcase recorder.
+if (providers.gradleProperty('showcaseRecord').isPresent()) {
+    sourceSets.main.java.srcDir('src/showcaseVisualTest/java')
+    minecraft.runs.named('client') {
+        workingDir = layout.projectDirectory.dir('build/verification/showcase-record')
+        systemProperty 'wonderland.showcaseRecord', 'true'
+        args '--width', '1280', '--height', '720'
+    }
+}
+
+// Isolated, opt-in visual capture for Rabbit Hug/Kiss cinematic, Alex & Full-Model embodiment, and Spherical Time Stop.
+if (providers.gradleProperty('rabbitBodyVisualTest').isPresent()) {
+    sourceSets.main.java.srcDir('src/rabbitBodyVisualTest/java')
+    minecraft.runs.named('client') {
+        workingDir = layout.projectDirectory.dir('build/verification/rabbit-body-visual')
+        systemProperty 'wonderland.rabbitBodyVisualTest', 'true'
+        args '--width', '1280', '--height', '720'
+    }
+}
+
 // A missing property will result in an error. Properties are expanded using ${} Groovy notation.
 // When "copyIdeResources" is enabled, this will also run before the game launches in IDE environments.
 // See https://docs.gradle.org/current/dsl/org.gradle.language.jvm.tasks.ProcessResources.html

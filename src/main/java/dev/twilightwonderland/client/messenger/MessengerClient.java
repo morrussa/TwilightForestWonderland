@@ -3,12 +3,15 @@ package dev.twilightwonderland.client.messenger;
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.client.companion.CompanionRenderer;
 import dev.twilightwonderland.client.companion.CompanionScreen;
+import dev.twilightwonderland.client.companion.RabbitBodyAccessoriesModel;
+import dev.twilightwonderland.client.companion.RabbitBodyCompatAccessoriesLayer;
 import dev.twilightwonderland.companion.CompanionEntities;
 import dev.twilightwonderland.companion.CompanionMenus;
 import dev.twilightwonderland.item.RabbitCharmItem;
 import dev.twilightwonderland.item.WonderlandItems;
 import dev.twilightwonderland.messenger.MessengerEntities;
 import net.minecraft.client.gui.screens.MenuScreens;
+import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.api.distmarker.Dist;
@@ -23,6 +26,20 @@ public final class MessengerClient {
     public static void renderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(MessengerEntities.RABBIT.get(), MessengerRenderer::new);
         event.registerEntityRenderer(CompanionEntities.ALICE_COMPANION.get(), CompanionRenderer::new);
+    }
+
+    @SubscribeEvent
+    public static void layerDefinitions(EntityRenderersEvent.RegisterLayerDefinitions event) {
+        event.registerLayerDefinition(RabbitBodyAccessoriesModel.LAYER_LOCATION, RabbitBodyAccessoriesModel::createLayer);
+    }
+
+    @SubscribeEvent
+    public static void addPlayerLayers(EntityRenderersEvent.AddLayers event) {
+        for (String skin : event.getSkins()) {
+            if (event.getSkin(skin) instanceof PlayerRenderer playerRenderer) {
+                playerRenderer.addLayer(new RabbitBodyCompatAccessoriesLayer(playerRenderer, event.getEntityModels()));
+            }
+        }
     }
 
     @SubscribeEvent

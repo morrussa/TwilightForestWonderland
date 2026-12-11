@@ -12,6 +12,7 @@ final class RevolverDraw {
     // The old item can spend several ticks lowering before Forge hands us the incoming mesh.
     static final class Playback {
         private double firstShown = Double.NaN;
+        private boolean spinSignaled;
 
         Offset shown(double now, boolean currentStack) {
             if (Double.isNaN(firstShown)) {
@@ -21,8 +22,15 @@ final class RevolverDraw {
             return sample((float) (now - firstShown));
         }
 
+        boolean consumeSpinStarted() {
+            if (Double.isNaN(firstShown) || spinSignaled) return false;
+            spinSignaled = true;
+            return true;
+        }
+
         void reset() {
             firstShown = Double.NaN;
+            spinSignaled = false;
         }
     }
 

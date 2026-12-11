@@ -4,22 +4,24 @@ import dev.twilightwonderland.combat.revolver.Cartridge;
 import net.minecraft.util.Mth;
 
 /**
- * Large-caliber recoil as multi-stage damped impulse responses:
- * a sharp bore-axis punch and barrel torque roll on ignition, a controlled muzzle climb
- * with deliberate heavy downward settle, brief metallic frame shudder, and a crisp cylinder-gap blast.
+ * Large-caliber hand-cannon recoil as multi-stage damped impulse responses:
+ * a violent bore-axis punch and rifled-barrel torque twist on ignition, high muzzle climb
+ * with deliberate heavy downward settle, metallic frame shudder, screen blast concussion,
+ * and crisp muzzle/port/cylinder-gap gas bursts.
  */
 final class RevolverRecoil {
     /** Age in ticks after which every channel is treated as settled. */
-    static final float SETTLE_TICKS = 16.0F;
+    static final float SETTLE_TICKS = 20.0F;
     static final float DRY_TICKS = 4.5F;
-    private static final float FLASH_TICKS = 2.6F;
-    private static final float GAP_FLASH_TICKS = 1.65F;
+    private static final float FLASH_TICKS = 1.9F;
+    private static final float GAP_FLASH_TICKS = 1.45F;
+    private static final float CONCUSSION_TICKS = 3.6F;
 
     record Profile(float recoil, float flash, float gapFlash, float fov, int r, int g, int b) {
-        static final Profile STANDARD = new Profile(1.00F, 1.00F, 1.00F, 1.00F, 255, 236, 196);
-        static final Profile SCATTER = new Profile(1.22F, 1.28F, 1.35F, 1.25F, 255, 210, 146);
-        static final Profile TRACER = new Profile(1.04F, 1.10F, 1.05F, 1.05F, 255, 228, 128);
-        static final Profile BLANK = new Profile(0.30F, 0.55F, 0.30F, 0.25F, 255, 206, 158);
+        static final Profile STANDARD = new Profile(1.00F, 1.00F, 1.00F, 1.00F, 255, 232, 186);
+        static final Profile SCATTER = new Profile(1.26F, 1.32F, 1.40F, 1.28F, 255, 198, 132);
+        static final Profile TRACER = new Profile(1.06F, 1.14F, 1.08F, 1.08F, 255, 224, 118);
+        static final Profile BLANK = new Profile(0.30F, 0.58F, 0.30F, 0.25F, 255, 206, 158);
 
         static Profile of(Cartridge cartridge) {
             if (cartridge == null) return STANDARD;
@@ -54,8 +56,12 @@ final class RevolverRecoil {
     }
 
     /** Camera punch is slower and heavier than the gun so the horizon settles after the muzzle does. */
-    record Camera(float pitch, float yaw, float roll, float fov) {
-        static final Camera REST = new Camera(0.0F, 0.0F, 0.0F, 0.0F);
+    record Camera(float pitch, float yaw, float roll, float fov, float concussion) {
+        static final Camera REST = new Camera(0.0F, 0.0F, 0.0F, 0.0F, 0.0F);
+
+        Camera(float pitch, float yaw, float roll, float fov) {
+            this(pitch, yaw, roll, fov, 0.0F);
+        }
 
         boolean moving() {
             return pitch != 0.0F || yaw != 0.0F || roll != 0.0F || fov != 0.0F;
@@ -64,7 +70,8 @@ final class RevolverRecoil {
         Camera add(Camera other) {
             if (other == REST) return this;
             if (this == REST) return other;
-            return new Camera(pitch + other.pitch, yaw + other.yaw, roll + other.roll, fov + other.fov);
+            return new Camera(pitch + other.pitch, yaw + other.yaw, roll + other.roll,
+                    fov + other.fov, Math.min(1.5F, concussion + other.concussion));
         }
     }
 
@@ -77,21 +84,21 @@ final class RevolverRecoil {
         float scaled = strength * profile.recoil();
         if (!(age >= 0.0F) || !(age < SETTLE_TICKS) || !(scaled > 0.0F)) return State.REST;
         // Brief high-frequency metallic frame vibration right after ignition.
-        float shudder = age < 2.6F
-                ? (float) (Math.exp(-1.55F * age) * Math.sin(9.2F * age)) * scaled
+        float shudder = age < 3.0F
+                ? (float) (Math.exp(-1.35F * age) * Math.sin(9.6F * age)) * scaled
                 : 0.0F;
         return new State(
-                // Controlled climb (~30 deg) with a weighty, lower-frequency downward counter-settle.
-                30.5F * scaled * impulse(age, 0.38F, 1.32F) + 0.9F * shudder,
-                // Fast bore-axis punch straight back into the palm before the barrel finishes climbing.
-                0.145F * scaled * impulse(age, 0.50F, 2.15F),
-                0.072F * scaled * impulse(age, 0.46F, 1.35F) + 0.004F * shudder,
+                // Fierce hand-cannon climb (~41 deg) with heavy, deliberate downward recovery.
+                41.5F * scaled * impulse(age, 0.34F, 1.04F) + 1.25F * shudder,
+                // Heavy bore-axis punch straight back into the palms.
+                0.185F * scaled * impulse(age, 0.44F, 1.55F),
+                0.095F * scaled * impulse(age, 0.42F, 1.15F) + 0.005F * shudder,
                 // Heavy rifled-barrel torque twist.
-                13.5F * scaled * impulse(age, 0.40F, 1.85F) + 1.4F * shudder,
-                -4.8F * scaled * impulse(age, 0.48F, 1.65F),
-                0.026F * scaled * impulse(age, 0.52F, 2.05F),
-                // Firing wrist flexes into the kick and recovers behind the frame.
-                -15.0F * scaled * impulse(age, 0.44F, 1.50F),
+                17.5F * scaled * impulse(age, 0.36F, 1.58F) + 1.8F * shudder,
+                -6.2F * scaled * impulse(age, 0.44F, 1.48F),
+                0.032F * scaled * impulse(age, 0.48F, 1.75F),
+                // Firing wrist flexes deeply into the kick and recovers behind the heavy frame.
+                -20.0F * scaled * impulse(age, 0.40F, 1.32F),
                 flash(age) * profile.flash(),
                 gapFlash(age) * profile.gapFlash(),
                 profile);
@@ -115,21 +122,25 @@ final class RevolverRecoil {
         Profile profile = Profile.of(cartridge);
         float scaled = strength * profile.recoil();
         if (!(age >= 0.0F) || !(age < SETTLE_TICKS) || !(scaled > 0.0F)) return Camera.REST;
-        // Keep vertical view deflection tight, but deliver concussive weight via roll and brief FOV pressure.
+        float blast = age < CONCUSSION_TICKS
+                ? Mth.clamp(strength * profile.flash() * (1.0F - age / CONCUSSION_TICKS) * (1.0F - age / CONCUSSION_TICKS), 0.0F, 1.35F)
+                : 0.0F;
+        // Heavy percussive camera roll, FOV pressure wave, and brief blast-wave screen concussion.
         return new Camera(
-                1.55F * scaled * impulse(age, 0.52F, 1.12F),
-                0.42F * scaled * impulse(age, 0.58F, 1.05F),
-                1.25F * scaled * impulse(age, 0.46F, 1.45F),
-                2.25F * strength * profile.fov() * impulse(age, 0.58F, 1.85F));
+                2.25F * scaled * impulse(age, 0.46F, 0.96F),
+                0.62F * scaled * impulse(age, 0.54F, 0.95F),
+                2.15F * scaled * impulse(age, 0.42F, 1.32F),
+                3.15F * strength * profile.fov() * impulse(age, 0.50F, 1.68F),
+                blast);
     }
 
     static float flash(float age) {
         if (!(age >= 0.0F) || !(age < FLASH_TICKS)) return 0.0F;
         float t = age / FLASH_TICKS;
-        return (1.0F - t) * (1.0F - t) * (1.0F - 0.6F * t);
+        return (1.0F - t) * (1.0F - t) * (1.0F - 0.5F * t);
     }
 
-    /** High-pressure gas burst escaping the cylinder-to-barrel gap on ignition. */
+    /** High-pressure gas burst escaping the cylinder-to-barrel gap and barrel ports on ignition. */
     static float gapFlash(float age) {
         if (!(age >= 0.0F) || !(age < GAP_FLASH_TICKS)) return 0.0F;
         float t = age / GAP_FLASH_TICKS;

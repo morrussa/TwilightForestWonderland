@@ -61,21 +61,24 @@ public class SedativeItem extends Item {
         CriteriaTriggers.CONSUME_ITEM.trigger(player, stack);
         player.awardStat(Stats.ITEM_USED.get(this));
         CompanionVessel.SedationResult result = CompanionVessel.applySedativeSuppression(player, injection);
-        boolean suppressed = result != CompanionVessel.SedationResult.CALM_USE;
+        boolean revertedBody = injection && CompanionVessel.revertFromRabbitBody(player, true);
+        boolean suppressed = result != CompanionVessel.SedationResult.CALM_USE || revertedBody;
         PlayerSen.set(player, PlayerSen.get(player) + (injection && !suppressed ? 15 : 10));
         if (injection && !player.isCreative() && !player.isInvulnerable()) {
             applyNonLethalSting(player, suppressed ? 2.0F : 1.0F);
         }
         AliceArmorEffects.onWonderlandConsumableUsed(player);
         CompanionRecord rec = CompanionVessel.record(player);
-        if (rec.rewinding()) {
-            int seconds = (rec.rewindTicks() + 19) / 20;
-            player.displayClientMessage(Component.translatable("message.twilight_wonderland.medicine_suppressed",
-                    "%02d:%02d".formatted(seconds / 60, seconds % 60)), true);
-        } else if (rec.sedated()) {
-            int seconds = (rec.sedationTicks() + 19) / 20;
-            player.displayClientMessage(Component.translatable("message.twilight_wonderland.medicine_hallucination_suppressed",
-                    "%02d:%02d".formatted(seconds / 60, seconds % 60)), true);
+        if (!revertedBody) {
+            if (rec.rewinding()) {
+                int seconds = (rec.rewindTicks() + 19) / 20;
+                player.displayClientMessage(Component.translatable("message.twilight_wonderland.medicine_suppressed",
+                        "%02d:%02d".formatted(seconds / 60, seconds % 60)), true);
+            } else if (rec.sedated()) {
+                int seconds = (rec.sedationTicks() + 19) / 20;
+                player.displayClientMessage(Component.translatable("message.twilight_wonderland.medicine_hallucination_suppressed",
+                        "%02d:%02d".formatted(seconds / 60, seconds % 60)), true);
+            }
         }
         MedicineNetwork.finished(player, suppressed, injection);
         player.getCooldowns().addCooldown(WonderlandItems.SEDATIVE_SYRINGE.get(), 60);

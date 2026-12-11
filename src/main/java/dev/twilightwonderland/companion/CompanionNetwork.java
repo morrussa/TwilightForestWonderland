@@ -2,6 +2,8 @@ package dev.twilightwonderland.companion;
 
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.client.companion.ClientCompanionState;
+import dev.twilightwonderland.client.companion.ClientRabbitBodyState;
+import dev.twilightwonderland.client.companion.RabbitHugCinematicClient;
 import dev.twilightwonderland.client.companion.RabbitSpeechBubbles;
 import dev.twilightwonderland.messenger.RabbitMessenger;
 import net.minecraft.network.FriendlyByteBuf;
@@ -27,7 +29,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 public final class CompanionNetwork {
-    private static final String VERSION = "8";
+    private static final String VERSION = "9";
     private static final int DEFAULT_RABBIT_SPEECH_TICKS = 100;
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(TwilightWonderland.MOD_ID, "companion"),
@@ -42,11 +44,12 @@ public final class CompanionNetwork {
         TALK,
         LORE,
         CALIBRATE,
-        PAT
+        PAT,
+        HUG
     }
 
     public enum WatchCommand {
-        TOGGLE_MANIFEST, FOLLOW, GUARD, GUIDE, STAY, FOCUS, REGROUP, CLEAR_FOCUS
+        TOGGLE_MANIFEST, FOLLOW, GUARD, GUIDE, STAY, FOCUS, REGROUP, CLEAR_FOCUS, TIME_STOP
     }
 
     public static void register() {
@@ -63,8 +66,12 @@ public final class CompanionNetwork {
                 SyncWatchStatePacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(id++, RabbitSpeechPacket.class, RabbitSpeechPacket::encode, RabbitSpeechPacket::decode,
                 RabbitSpeechPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
-        CHANNEL.registerMessage(id, WatchCommandResultPacket.class, WatchCommandResultPacket::encode,
+        CHANNEL.registerMessage(id++, WatchCommandResultPacket.class, WatchCommandResultPacket::encode,
                 WatchCommandResultPacket::decode, WatchCommandResultPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(id++, SyncRabbitBodyPacket.class, SyncRabbitBodyPacket::encode,
+                SyncRabbitBodyPacket::decode, SyncRabbitBodyPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(id, StartHugCinematicPacket.class, StartHugCinematicPacket::encode,
+                StartHugCinematicPacket::decode, StartHugCinematicPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 
     public static void sendWatchCommand(WatchCommand command, InteractionHand hand, long requestId) {
@@ -101,6 +108,26 @@ public final class CompanionNetwork {
 
     static void syncWatchState(ServerPlayer player, SyncWatchStatePacket state) {
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), state);
+    }
+
+    public static void broadcastRabbitBody(ServerPlayer player, boolean embodied) {
+        if (player instanceof FakePlayer) return;
+        CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> player),
+                new SyncRabbitBodyPacket(player.getUUID(), embodied));
+    }
+
+    public static void sendRabbitBodyTo(ServerPlayer recipient, UUID subjectId, boolean embodied) {
+        if (recipient instanceof FakePlayer || recipient.connection == null
+                || !recipient.connection.connection.isConnected()) return;
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> recipient),
+                new SyncRabbitBodyPacket(subjectId, embodied));
+    }
+
+    public static void sendStartHugCinematic(ServerPlayer player, Vec3 rabbitPos, boolean kiss, int durationTicks) {
+        if (player instanceof FakePlayer || player.connection == null
+                || !player.connection.connection.isConnected()) return;
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
+                new StartHugCinematicPacket(rabbitPos.x, rabbitPos.y, rabbitPos.z, kiss, durationTicks));
     }
 
     public static boolean sendRabbitSpeech(ServerPlayer player, @Nullable Entity speaker, Component text) {
@@ -190,6 +217,7 @@ public final class CompanionNetwork {
                     case LORE -> CompanionSync.askWonderlandLore(player);
                     case CALIBRATE -> CompanionSync.performCalibration(player);
                     case PAT -> companion.triggerPat(player);
+                    case HUG -> CompanionVessel.startHugEmbrace(player, companion);
                 }
             });
             ctx.setPacketHandled(true);
@@ -269,7 +297,7 @@ public final class CompanionNetwork {
     public record FocusState(int targetId, UUID targetUuid, Component targetName) {}
 
     record SyncWatchStatePacket(boolean equipped, boolean unlocked, boolean manifested, boolean rewinding,
-                                ResourceLocation taskId, @Nullable FocusState focus) {
+                                boolean embodied, ResourceLocation taskId, @Nullable FocusState focus) {
         boolean canCraft() {
             return equipped || unlocked;
         }
@@ -279,6 +307,7 @@ public final class CompanionNetwork {
             buf.writeBoolean(msg.unlocked);
             buf.writeBoolean(msg.manifested);
             buf.writeBoolean(msg.rewinding);
+            buf.writeBoolean(msg.embodied);
             buf.writeResourceLocation(msg.taskId);
             buf.writeNullable(msg.focus, (out, focus) -> {
                 out.writeVarInt(focus.targetId());
@@ -289,7 +318,7 @@ public final class CompanionNetwork {
 
         static SyncWatchStatePacket decode(FriendlyByteBuf buf) {
             return new SyncWatchStatePacket(buf.readBoolean(), buf.readBoolean(), buf.readBoolean(),
-                    buf.readBoolean(), buf.readResourceLocation(),
+                    buf.readBoolean(), buf.readBoolean(), buf.readResourceLocation(),
                     buf.readNullable(in -> new FocusState(in.readVarInt(), in.readUUID(), in.readComponent())));
         }
 
@@ -297,7 +326,47 @@ public final class CompanionNetwork {
             NetworkEvent.Context ctx = ctxSupplier.get();
             ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
                     () -> () -> ClientCompanionState.setWatchState(msg.equipped, msg.unlocked, msg.manifested,
-                            msg.rewinding, msg.taskId, msg.focus)));
+                            msg.rewinding, msg.embodied, msg.taskId, msg.focus)));
+            ctx.setPacketHandled(true);
+        }
+    }
+
+    record SyncRabbitBodyPacket(UUID playerId, boolean embodied) {
+        static void encode(SyncRabbitBodyPacket msg, FriendlyByteBuf buf) {
+            buf.writeUUID(msg.playerId);
+            buf.writeBoolean(msg.embodied);
+        }
+
+        static SyncRabbitBodyPacket decode(FriendlyByteBuf buf) {
+            return new SyncRabbitBodyPacket(buf.readUUID(), buf.readBoolean());
+        }
+
+        static void handle(SyncRabbitBodyPacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
+            NetworkEvent.Context ctx = ctxSupplier.get();
+            ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                    () -> () -> ClientRabbitBodyState.setEmbodied(msg.playerId, msg.embodied)));
+            ctx.setPacketHandled(true);
+        }
+    }
+
+    record StartHugCinematicPacket(double x, double y, double z, boolean kiss, int durationTicks) {
+        static void encode(StartHugCinematicPacket msg, FriendlyByteBuf buf) {
+            buf.writeDouble(msg.x);
+            buf.writeDouble(msg.y);
+            buf.writeDouble(msg.z);
+            buf.writeBoolean(msg.kiss);
+            buf.writeVarInt(msg.durationTicks);
+        }
+
+        static StartHugCinematicPacket decode(FriendlyByteBuf buf) {
+            return new StartHugCinematicPacket(buf.readDouble(), buf.readDouble(), buf.readDouble(),
+                    buf.readBoolean(), buf.readVarInt());
+        }
+
+        static void handle(StartHugCinematicPacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
+            NetworkEvent.Context ctx = ctxSupplier.get();
+            ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                    () -> () -> RabbitHugCinematicClient.start(new Vec3(msg.x, msg.y, msg.z), msg.kiss, msg.durationTicks)));
             ctx.setPacketHandled(true);
         }
     }

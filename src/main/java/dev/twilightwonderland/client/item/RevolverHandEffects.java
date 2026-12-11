@@ -30,6 +30,10 @@ import org.joml.Vector3f;
 final class RevolverHandEffects {
     private static final ResourceLocation FLASH = ResourceLocation.fromNamespaceAndPath(TwilightWonderland.MOD_ID,
             "textures/effects/revolver_flash.png");
+    private static final ResourceLocation SHOCKWAVE = ResourceLocation.fromNamespaceAndPath(TwilightWonderland.MOD_ID,
+            "textures/effects/revolver_shockwave.png");
+    private static final ResourceLocation SMOKE_WISP = ResourceLocation.fromNamespaceAndPath(TwilightWonderland.MOD_ID,
+            "textures/effects/revolver_smoke_wisp.png");
 
     static Parts parts(ItemStack stack) {
         var models = Minecraft.getInstance().getModelManager();
@@ -66,32 +70,40 @@ final class RevolverHandEffects {
         var rig = new RevolverViewRig(frame, side, fit, draw, sample.recoil(), sample.drum(),
                 melee, sample.locomotion(), time, inward);
 
+        float flashPower = Math.max(sample.recoil().flash(), sample.recoil().gapFlash());
+        int lit = flashLight(event.getPackedLight(), flashPower);
+
         pose.pushPose();
         try {
             transform(pose, rig.body);
-            draw(renderer, stack, event, parts.body);
+            draw(renderer, stack, event, parts.body, lit);
             drawPivoted(renderer, stack, event, parts.hammer,
-                    RevolverMechanism.HAMMER_PIVOT_X, RevolverMechanism.HAMMER_PIVOT_Y, sample.mechanism().hammerDegrees());
+                    RevolverMechanism.HAMMER_PIVOT_X, RevolverMechanism.HAMMER_PIVOT_Y, sample.mechanism().hammerDegrees(), lit);
             drawPivoted(renderer, stack, event, parts.trigger,
-                    RevolverMechanism.TRIGGER_PIVOT_X, RevolverMechanism.TRIGGER_PIVOT_Y, sample.mechanism().triggerDegrees());
-            if (frame.open() > 0.001F) drawYoke(renderer, stack, event, parts.yoke, frame.open());
+                    RevolverMechanism.TRIGGER_PIVOT_X, RevolverMechanism.TRIGGER_PIVOT_Y, sample.mechanism().triggerDegrees(), lit);
+            if (frame.open() > 0.001F) drawYoke(renderer, stack, event, parts.yoke, frame.open(), lit);
             float shotRoll = FirearmItem.shotSequence(stack) * 67.0F;
             flash(event, sample.recoil().flash(), sample.recoil().profile(), shotRoll, inward);
+            portFlash(event, sample.recoil().flash(), sample.recoil().profile(), shotRoll, inward);
             gapFlash(event, sample.recoil().gapFlash(), sample.recoil().profile(), shotRoll, inward);
+            float smokeAge = FirearmItem.shotAge(stack, player.level().getGameTime(), event.getPartialTick());
+            if (!frame.using() && smokeAge >= 1.2F && smokeAge < 34.0F) {
+                barrelSmoke(event, smokeAge, time, inward, event.getPackedLight());
+            }
         } finally {
             pose.popPose();
         }
         pose.pushPose();
         try {
             transform(pose, rig.cylinder);
-            draw(renderer, stack, event, parts.cylinder);
+            draw(renderer, stack, event, parts.cylinder, lit);
             for (int slot = 0; slot < RevolverItem.CAPACITY; slot++) {
                 Cartridge type = frame.seatedType(slot, sample.chambers().chamber(slot), sample.loading());
                 var p = sample.drum().socket(slot, frame.first());
                 if (type != null) {
                     pose.pushPose();
                     pose.translate(p.x(), p.y(), p.z());
-                    drawRound(renderer, event, parts, type);
+                    drawRound(renderer, event, parts, type, lit);
                     pose.popPose();
                 } else if (slot != frame.carriedSlot()) {
                     // Show spent brass casings sliding flush out of empty chambers, then spilling down under view-space gravity.
@@ -99,7 +111,7 @@ final class RevolverHandEffects {
                     if (eject.visible() && eject.viewDropY() == 0.0F) {
                         pose.pushPose();
                         pose.translate(p.x() + eject.slideX(), p.y(), p.z());
-                        drawRound(renderer, event, parts, Cartridge.BLANK);
+                        drawRound(renderer, event, parts, Cartridge.BLANK, lit);
                         pose.popPose();
                     }
                 }
@@ -121,7 +133,7 @@ final class RevolverHandEffects {
                 try {
                     transform(pose, new Matrix4f(rig.carrier).setTranslation(pos));
                     pose.mulPose(Axis.ZP.rotationDegrees(eject.tumbleDegrees()));
-                    drawRound(renderer, event, parts, Cartridge.BLANK);
+                    drawRound(renderer, event, parts, Cartridge.BLANK, lit);
                 } finally {
                     pose.popPose();
                 }
@@ -131,7 +143,7 @@ final class RevolverHandEffects {
         try {
             transform(pose, rig.carrier);
             pose.translate(-RevolverReloadMotion.ROD_TRAVEL * frame.press(), 0, 0);
-            draw(renderer, stack, event, parts.rod);
+            draw(renderer, stack, event, parts.rod, lit);
         } finally {
             pose.popPose();
         }
@@ -149,7 +161,7 @@ final class RevolverHandEffects {
                     transform(pose, new Matrix4f(rig.carrier).setTranslation(roundPos));
                     pose.mulPose(Axis.YP.rotationDegrees(-25.0F * gesture.tilt()));
                     pose.mulPose(Axis.ZP.rotationDegrees(20.0F * gesture.tilt()));
-                    drawRound(renderer, event, parts, sample.loading());
+                    drawRound(renderer, event, parts, sample.loading(), lit);
                 } finally {
                     pose.popPose();
                 }
@@ -158,15 +170,15 @@ final class RevolverHandEffects {
         float drawCatch = (1.0F - draw.brace()) * 14.0F * Mth.sin(Mth.PI * draw.brace());
         float firingTwist = frame.pose().grip() + sample.recoil().wrist()
                 + sample.locomotion().wrist() + melee.wrist() + drawCatch;
-        wrist(event, player, sample.arm(), rig.grip(), fit, firingTwist, false, 0.0F);
+        wrist(event, player, sample.arm(), rig.grip(), fit, firingTwist, false, 0.0F, lit);
         if (support && (spareEmpty || gesture.presence() > 0.001F)) {
             float supportTwist = gesture.wristRoll() + sample.recoil().wrist() * 0.35F * (1.0F - gesture.presence());
-            wrist(event, player, sample.arm().getOpposite(), target, fit, supportTwist, true, gesture.presence());
+            wrist(event, player, sample.arm().getOpposite(), target, fit, supportTwist, true, gesture.presence(), lit);
         }
     }
 
     private static void wrist(RenderHandEvent event, LocalPlayer player, HumanoidArm arm, Vector3f palm,
-                              float fit, float twist, boolean support, float reach) {
+                              float fit, float twist, boolean support, float reach, int light) {
         float side = arm == HumanoidArm.RIGHT ? 1.0F : -1.0F;
         Vector3f axis = new Vector3f(palm)
                 .sub(side * (support ? RevolverViewRig.SUPPORT_ELBOW_X : RevolverViewRig.ELBOW_X) * fit,
@@ -190,10 +202,18 @@ final class RevolverHandEffects {
             pose.translate(palm.x, palm.y, palm.z);
             pose.mulPose(turn);
             pose.scale(width, 1.0F, width);
-            FirstPersonItemRenderer.wrist(pose, event, player, arm);
+            FirstPersonItemRenderer.wrist(pose, event.getMultiBufferSource(), light, player, arm);
         } finally {
             pose.popPose();
         }
+    }
+
+    private static int flashLight(int worldLight, float flash) {
+        if (flash <= 0.02F) return worldLight;
+        float t = Mth.clamp(flash * 0.92F, 0.0F, 1.0F);
+        int block = Math.round(Mth.lerp(t, LightTexture.block(worldLight), 15.0F));
+        int sky = Math.round(Mth.lerp(t, LightTexture.sky(worldLight), 15.0F));
+        return LightTexture.pack(block, sky);
     }
 
     private static void transform(PoseStack pose, Matrix4f transform) {
@@ -202,7 +222,7 @@ final class RevolverHandEffects {
     }
 
     private static void drawPivoted(ItemRenderer renderer, ItemStack stack, RenderHandEvent event, BakedModel model,
-                                    float pivotX, float pivotY, float degrees) {
+                                    float pivotX, float pivotY, float degrees, int light) {
         PoseStack pose = event.getPoseStack();
         pose.pushPose();
         try {
@@ -211,13 +231,14 @@ final class RevolverHandEffects {
                 pose.mulPose(Axis.ZP.rotationDegrees(degrees));
                 pose.translate(-pivotX, -pivotY, 0.0F);
             }
-            draw(renderer, stack, event, model);
+            draw(renderer, stack, event, model, light);
         } finally {
             pose.popPose();
         }
     }
 
-    private static void drawYoke(ItemRenderer renderer, ItemStack stack, RenderHandEvent event, BakedModel yoke, float open) {
+    private static void drawYoke(ItemRenderer renderer, ItemStack stack, RenderHandEvent event, BakedModel yoke,
+                                 float open, int light) {
         PoseStack pose = event.getPoseStack();
         pose.pushPose();
         float pivotY = (8.21F - 8.0F) / 16.0F;
@@ -225,11 +246,11 @@ final class RevolverHandEffects {
         pose.translate(0.0F, pivotY, pivotZ);
         pose.mulPose(Axis.XP.rotationDegrees(90.0F * (1.0F - open)));
         pose.translate(0.0F, -pivotY, -pivotZ);
-        draw(renderer, stack, event, yoke);
+        draw(renderer, stack, event, yoke, light);
         pose.popPose();
     }
 
-    private static void draw(ItemRenderer renderer, ItemStack stack, RenderHandEvent event, BakedModel model) {
+    private static void draw(ItemRenderer renderer, ItemStack stack, RenderHandEvent event, BakedModel model, int light) {
         PoseStack pose = event.getPoseStack();
         pose.pushPose();
         try {
@@ -237,45 +258,94 @@ final class RevolverHandEffects {
             pose.translate(-0.5F, -0.5F, -0.5F);
             var vertices = ItemRenderer.getFoilBufferDirect(event.getMultiBufferSource(),
                     RenderType.entityCutoutNoCull(TextureAtlas.LOCATION_BLOCKS), true, stack.hasFoil());
-            renderer.renderModelLists(model, stack, event.getPackedLight(), OverlayTexture.NO_OVERLAY, pose, vertices);
+            renderer.renderModelLists(model, stack, light, OverlayTexture.NO_OVERLAY, pose, vertices);
         } finally {
             pose.popPose();
         }
     }
 
-    private static void drawRound(ItemRenderer renderer, RenderHandEvent event, Parts parts, Cartridge type) {
+    private static void drawRound(ItemRenderer renderer, RenderHandEvent event, Parts parts, Cartridge type, int light) {
         var models = Minecraft.getInstance().getModelManager();
         BakedModel model = type == Cartridge.STANDARD ? parts.round : models.getModel(RevolverModels.round(type));
-        draw(renderer, RevolverModels.icon(type), event, model == models.getMissingModel() ? parts.round : model);
+        draw(renderer, RevolverModels.icon(type), event, model == models.getMissingModel() ? parts.round : model, light);
     }
 
+    /** Additive incandescent muzzle plasma star + forward lance + expanding supersonic shockwave ring. */
     private static void flash(RenderHandEvent event, float flash, RevolverRecoil.Profile profile, float roll, float inward) {
         if (flash <= 0.0F) return;
         PoseStack pose = event.getPoseStack();
         pose.pushPose();
-        pose.translate((17.665F - 8.0F) / 16.0F, (9.665F - 8.0F) / 16.0F, 0.0F);
+        pose.translate((17.75F - 8.0F) / 16.0F, (9.665F - 8.0F) / 16.0F, 0.0F);
         float intensity = Mth.clamp(flash, 0.0F, 1.35F);
-        // The star opens fast and holds while it fades, so the first frames read as a high-pressure blast, not a puff.
-        float size = Mth.lerp(1.0F - Mth.clamp(intensity, 0.0F, 1.0F), 0.44F, 0.30F)
-                * (0.86F + 0.16F * profile.flash()) * (1.0F - 0.55F * inward);
-        int alpha = Mth.clamp(Mth.ceil(255.0F * Mth.sqrt(Math.min(1.0F, intensity))), 0, 255);
-        int r = profile.r(), g = profile.g(), b = profile.b();
-        var vertices = event.getMultiBufferSource().getBuffer(RenderType.entityTranslucentEmissive(FLASH));
+        float norm = Mth.clamp(intensity, 0.0F, 1.0F);
+        float size = Mth.lerp(1.0F - norm, 0.42F, 0.28F)
+                * (0.90F + 0.18F * profile.flash()) * (1.0F - 0.55F * inward);
+        // Scale RGB cleanly for additive RenderType.eyes so brightness fades smoothly to zero without murky brown fringe.
+        float glow = Mth.sqrt(norm);
+        int r = Mth.clamp(Math.round(profile.r() * glow), 0, 255);
+        int g = Mth.clamp(Math.round(profile.g() * glow), 0, 255);
+        int b = Mth.clamp(Math.round(profile.b() * glow), 0, 255);
+        var vertices = event.getMultiBufferSource().getBuffer(RenderType.eyes(FLASH));
         for (int i = 0; i < 3; i++) {
             pose.pushPose();
             pose.mulPose(Axis.XP.rotationDegrees(roll + i * 60.0F));
-            front(vertices, pose.last(), size, size * 0.48F, alpha, r, g, b);
+            front(vertices, pose.last(), size, size * 0.34F, 255, r, g, b);
             pose.popPose();
         }
+        // Elongated high-pressure forward muzzle spear
         for (int i = 0; i < 2; i++) {
             pose.pushPose();
             pose.mulPose(Axis.XP.rotationDegrees(roll + i * 90.0F));
-            side(vertices, pose.last(), size * 0.82F, alpha, r, g, b);
+            side(vertices, pose.last(), size * 0.78F, 2.75F, 255, r, g, b);
             pose.popPose();
         }
-        // Keep the outer glow anchored right at the muzzle crown instead of pushing it far forward.
-        front(vertices, pose.last(), size * 1.95F, size * 0.22F, Mth.ceil(alpha * 0.34F), r, g, b);
+
+        // Expanding radial supersonic muzzle shockwave ring
+        float expand = 1.0F - norm;
+        float ringSize = size * Mth.lerp(expand, 0.85F, 2.35F);
+        float ringGlow = norm * 0.78F;
+        if (ringGlow > 0.04F) {
+            var ringBuf = event.getMultiBufferSource().getBuffer(RenderType.eyes(SHOCKWAVE));
+            int rr = Mth.clamp(Math.round(profile.r() * ringGlow), 0, 255);
+            int rg = Mth.clamp(Math.round(profile.g() * ringGlow), 0, 255);
+            int rb = Mth.clamp(Math.round(profile.b() * ringGlow), 0, 255);
+            pose.pushPose();
+            pose.mulPose(Axis.XP.rotationDegrees(-roll * 0.6F));
+            front(ringBuf, pose.last(), ringSize, size * Mth.lerp(expand, 0.14F, 0.42F), 255, rr, rg, rb);
+            pose.popPose();
+        }
         pose.popPose();
+    }
+
+    /** Twin V-shaped compensator flame plumes blasting up out of the ported top barrel rib. */
+    private static void portFlash(RenderHandEvent event, float flash, RevolverRecoil.Profile profile, float roll, float inward) {
+        if (flash <= 0.08F) return;
+        PoseStack pose = event.getPoseStack();
+        float intensity = Mth.clamp(flash, 0.0F, 1.35F);
+        float glow = Mth.sqrt(Mth.clamp(intensity, 0.0F, 1.0F)) * 0.92F;
+        float size = (0.13F + 0.08F * intensity) * (1.0F - 0.50F * inward);
+        int r = Mth.clamp(Math.round(profile.r() * glow), 0, 255);
+        int g = Mth.clamp(Math.round(profile.g() * glow), 0, 255);
+        int b = Mth.clamp(Math.round(profile.b() * glow), 0, 255);
+        var vertices = event.getMultiBufferSource().getBuffer(RenderType.eyes(FLASH));
+        // Two ported vents along the heavy top rib (body.json x = 15.6 and 13.7, y = 12.15)
+        float[] portX = {(15.6F - 8.0F) / 16.0F, (13.7F - 8.0F) / 16.0F};
+        float portY = (12.05F - 8.0F) / 16.0F;
+        for (int p = 0; p < portX.length; p++) {
+            float portScale = p == 0 ? 1.0F : 0.78F;
+            for (float dir : new float[]{-1.0F, 1.0F}) {
+                pose.pushPose();
+                pose.translate(portX[p], portY, dir * 0.03F);
+                // Angle forward-upward in a crisp compensator V-pattern
+                pose.mulPose(Axis.ZP.rotationDegrees(72.0F));
+                pose.mulPose(Axis.YP.rotationDegrees(dir * 32.0F));
+                pose.mulPose(Axis.XP.rotationDegrees(roll * 0.35F));
+                side(vertices, pose.last(), size * 0.42F * portScale, 2.6F, 255, r, g, b);
+                pose.mulPose(Axis.XP.rotationDegrees(90.0F));
+                side(vertices, pose.last(), size * 0.36F * portScale, 2.4F, 255, r, g, b);
+                pose.popPose();
+            }
+        }
     }
 
     /** Crisp sideways gas burst escaping the cylinder-to-barrel gap — signature of a heavy-caliber revolver. */
@@ -285,37 +355,110 @@ final class RevolverHandEffects {
         pose.pushPose();
         pose.translate((8.45F - 8.0F) / 16.0F, RevolverReloadMotion.DRUM_Y, 0.0F);
         float intensity = Mth.clamp(gap, 0.0F, 1.4F);
-        float size = (0.14F + 0.09F * intensity) * (1.0F - 0.35F * inward);
-        int alpha = Mth.clamp(Mth.ceil(220.0F * Mth.sqrt(Math.min(1.0F, intensity))), 0, 255);
-        int r = profile.r(), g = profile.g(), b = profile.b();
-        var vertices = event.getMultiBufferSource().getBuffer(RenderType.entityTranslucentEmissive(FLASH));
+        float size = (0.16F + 0.10F * intensity) * (1.0F - 0.35F * inward);
+        float glow = Mth.sqrt(Mth.clamp(intensity, 0.0F, 1.0F)) * 0.90F;
+        int r = Mth.clamp(Math.round(profile.r() * glow), 0, 255);
+        int g = Mth.clamp(Math.round(profile.g() * glow), 0, 255);
+        int b = Mth.clamp(Math.round(profile.b() * glow), 0, 255);
+        var vertices = event.getMultiBufferSource().getBuffer(RenderType.eyes(FLASH));
         // Two thin lateral flame fans shooting left (+Z) and right (-Z) out of the forcing-cone seam.
         for (float dir : new float[]{-1.0F, 1.0F}) {
             pose.pushPose();
             pose.mulPose(Axis.YP.rotationDegrees(dir * 90.0F));
             pose.mulPose(Axis.XP.rotationDegrees(roll * 0.5F));
-            side(vertices, pose.last(), size * 0.52F, alpha, r, g, b);
+            side(vertices, pose.last(), size * 0.56F, 2.6F, 255, r, g, b);
             pose.mulPose(Axis.XP.rotationDegrees(90.0F));
-            side(vertices, pose.last(), size * 0.44F, Mth.ceil(alpha * 0.72F), r, g, b);
+            side(vertices, pose.last(), size * 0.46F, 2.3F, 255, r, g, b);
             pose.popPose();
         }
         pose.popPose();
     }
 
+    /** Delicate translucent cordite smoke ribbons curling lazily from the hot muzzle crown and cylinder gap. */
+    private static void barrelSmoke(RenderHandEvent event, float age, float time, float inward, int packedLight) {
+        if (inward > 0.35F) return;
+        float t = (age - 1.2F) / 32.8F;
+        if (t <= 0.0F || t >= 1.0F) return;
+        float fadeIn = Mth.clamp(t / 0.14F, 0.0F, 1.0F);
+        float fadeOut = (1.0F - t) * (1.0F - t);
+        float baseAlpha = fadeIn * fadeOut * (1.0F - inward * 2.0F);
+        if (baseAlpha <= 0.015F) return;
+
+        PoseStack pose = event.getPoseStack();
+        var vertices = event.getMultiBufferSource().getBuffer(RenderType.entityTranslucent(SMOKE_WISP));
+        float rise = t * 0.24F;
+        float sway = Mth.sin(time * 0.22F + age * 0.18F) * 0.032F * t;
+
+        // Primary muzzle crown wisp (two crossed soft vertical ribbons so it has volume without blockiness)
+        pose.pushPose();
+        pose.translate((17.35F - 8.0F) / 16.0F, (10.35F - 8.0F) / 16.0F + rise * 0.45F, sway);
+        float w = 0.095F + t * 0.12F;
+        float h = 0.22F + t * 0.28F;
+        int alpha = Mth.clamp(Math.round(baseAlpha * 115.0F), 0, 255);
+        for (float yaw : new float[]{0.0F, 90.0F}) {
+            pose.pushPose();
+            pose.mulPose(Axis.YP.rotationDegrees(yaw));
+            smokeRibbon(vertices, pose.last(), w, h, alpha, packedLight);
+            pose.popPose();
+        }
+        pose.popPose();
+
+        // Subtle secondary wisp escaping the forcing-cone gap
+        int gapAlpha = Mth.clamp(Math.round(baseAlpha * 70.0F), 0, 255);
+        if (gapAlpha > 4) {
+            pose.pushPose();
+            pose.translate((8.55F - 8.0F) / 16.0F, (11.2F - 8.0F) / 16.0F + rise * 0.30F, -sway * 0.7F);
+            pose.mulPose(Axis.YP.rotationDegrees(25.0F));
+            smokeRibbon(vertices, pose.last(), w * 0.72F, h * 0.65F, gapAlpha, packedLight);
+            pose.popPose();
+        }
+    }
+
+    private static void smokeRibbon(VertexConsumer vertices, PoseStack.Pose pose, float halfW, float height,
+                                    int alpha, int light) {
+        putLit(vertices, pose, -halfW, 0.0F, 0.0F, 0.0F, 1.0F, alpha, 218, 224, 232, light, 0.0F, 1.0F);
+        putLit(vertices, pose, halfW, 0.0F, 0.0F, 1.0F, 1.0F, alpha, 218, 224, 232, light, 0.0F, 1.0F);
+        putLit(vertices, pose, halfW, height, 0.0F, 1.0F, 0.0F, alpha, 218, 224, 232, light, 0.0F, 1.0F);
+        putLit(vertices, pose, -halfW, height, 0.0F, 0.0F, 0.0F, alpha, 218, 224, 232, light, 0.0F, 1.0F);
+
+        putLit(vertices, pose, -halfW, height, 0.0F, 0.0F, 0.0F, alpha, 218, 224, 232, light, 0.0F, -1.0F);
+        putLit(vertices, pose, halfW, height, 0.0F, 1.0F, 0.0F, alpha, 218, 224, 232, light, 0.0F, -1.0F);
+        putLit(vertices, pose, halfW, 0.0F, 0.0F, 1.0F, 1.0F, alpha, 218, 224, 232, light, 0.0F, -1.0F);
+        putLit(vertices, pose, -halfW, 0.0F, 0.0F, 0.0F, 1.0F, alpha, 218, 224, 232, light, 0.0F, -1.0F);
+    }
+
+    private static void putLit(VertexConsumer vertices, PoseStack.Pose pose, float x, float y, float z, float u, float v,
+                               int alpha, int r, int g, int b, int light, float nx, float nz) {
+        vertices.vertex(pose.pose(), x, y, z).color(r, g, b, alpha).uv(u, v)
+                .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(pose.normal(), nx, 0.0F, nz).endVertex();
+    }
+
     private static void front(VertexConsumer vertices, PoseStack.Pose pose, float size, float x,
                               int alpha, int r, int g, int b) {
+        // Double-sided quad so additive RenderType.eyes stays visible on both right and mirrored left hands.
         put(vertices, pose, x, -size, -size, 0.0F, 1.0F, alpha, r, g, b, 1.0F, 0.0F);
         put(vertices, pose, x, -size, size, 1.0F, 1.0F, alpha, r, g, b, 1.0F, 0.0F);
         put(vertices, pose, x, size, size, 1.0F, 0.0F, alpha, r, g, b, 1.0F, 0.0F);
         put(vertices, pose, x, size, -size, 0.0F, 0.0F, alpha, r, g, b, 1.0F, 0.0F);
+
+        put(vertices, pose, x, size, -size, 0.0F, 0.0F, alpha, r, g, b, -1.0F, 0.0F);
+        put(vertices, pose, x, size, size, 1.0F, 0.0F, alpha, r, g, b, -1.0F, 0.0F);
+        put(vertices, pose, x, -size, size, 1.0F, 1.0F, alpha, r, g, b, -1.0F, 0.0F);
+        put(vertices, pose, x, -size, -size, 0.0F, 1.0F, alpha, r, g, b, -1.0F, 0.0F);
     }
 
-    private static void side(VertexConsumer vertices, PoseStack.Pose pose, float size,
+    private static void side(VertexConsumer vertices, PoseStack.Pose pose, float size, float lengthFactor,
                              int alpha, int r, int g, int b) {
+        float len = size * lengthFactor;
         put(vertices, pose, 0.0F, -size, 0.0F, 0.0F, 1.0F, alpha, r, g, b, 0.0F, 1.0F);
-        put(vertices, pose, size * 2.4F, -size, 0.0F, 1.0F, 1.0F, alpha, r, g, b, 0.0F, 1.0F);
-        put(vertices, pose, size * 2.4F, size, 0.0F, 1.0F, 0.0F, alpha, r, g, b, 0.0F, 1.0F);
+        put(vertices, pose, len, -size, 0.0F, 1.0F, 1.0F, alpha, r, g, b, 0.0F, 1.0F);
+        put(vertices, pose, len, size, 0.0F, 1.0F, 0.0F, alpha, r, g, b, 0.0F, 1.0F);
         put(vertices, pose, 0.0F, size, 0.0F, 0.0F, 0.0F, alpha, r, g, b, 0.0F, 1.0F);
+
+        put(vertices, pose, 0.0F, size, 0.0F, 0.0F, 0.0F, alpha, r, g, b, 0.0F, -1.0F);
+        put(vertices, pose, len, size, 0.0F, 1.0F, 0.0F, alpha, r, g, b, 0.0F, -1.0F);
+        put(vertices, pose, len, -size, 0.0F, 1.0F, 1.0F, alpha, r, g, b, 0.0F, -1.0F);
+        put(vertices, pose, 0.0F, -size, 0.0F, 0.0F, 1.0F, alpha, r, g, b, 0.0F, -1.0F);
     }
 
     private static void put(VertexConsumer vertices, PoseStack.Pose pose, float x, float y, float z, float u, float v,

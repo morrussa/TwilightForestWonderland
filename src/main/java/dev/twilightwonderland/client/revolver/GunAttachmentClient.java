@@ -8,6 +8,7 @@ import dev.twilightwonderland.client.revolver.RevolverInputState.Phase;
 import dev.twilightwonderland.combat.revolver.Cartridge;
 import dev.twilightwonderland.combat.revolver.FirearmItem;
 import dev.twilightwonderland.combat.revolver.GunAttachments;
+import dev.twilightwonderland.combat.revolver.RevolverSounds;
 import dev.twilightwonderland.combat.revolver.menu.GunAttachmentMenus;
 import dev.twilightwonderland.combat.revolver.menu.GunAttachmentNetwork;
 import net.minecraft.client.KeyMapping;
@@ -144,8 +145,12 @@ public final class GunAttachmentClient {
         Minecraft mc = Minecraft.getInstance();
         validate(mc);
         double delta = event.getScrollDelta();
-        if (INPUT.scroll(delta, CARTRIDGES.size() + 1)) event.setCanceled(true);
-        else if (INPUT.active() && delta != 0) stop(mc, Feedback.NONE);
+        if (INPUT.scroll(delta, CARTRIDGES.size() + 1)) {
+            if (mc.player != null && RevolverSounds.WHEEL_TICK.isPresent()) {
+                mc.player.playSound(RevolverSounds.WHEEL_TICK.get(), 0.42F, 1.04F);
+            }
+            event.setCanceled(true);
+        } else if (INPUT.active() && delta != 0) stop(mc, Feedback.NONE);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
@@ -196,6 +201,9 @@ public final class GunAttachmentClient {
             } else {
                 int current = CARTRIDGES.indexOf(FirearmItem.selectedCartridge(gun.stack));
                 INPUT.openWheel(Math.max(0, current), ticks + WHEEL_TIMEOUT);
+                if (RevolverSounds.WHEEL_TICK.isPresent()) {
+                    mc.player.playSound(RevolverSounds.WHEEL_TICK.get(), 0.40F, 0.92F);
+                }
                 request = ++nextRequest;
                 GunAttachmentNetwork.sendWheelStart(request, gun.slot);
             }

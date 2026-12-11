@@ -78,6 +78,25 @@ public final class CompanionVessel {
     private static final Map<UUID, WonderlandCompanion> ACTIVE = new HashMap<>();
     private static final Map<ServerPlayer, CompanionRecord> CACHE = new IdentityHashMap<>();
     private static final Map<ServerPlayer, CompanionNetwork.SyncWatchStatePacket> WATCH_STATES = new IdentityHashMap<>();
+    private static final Map<UUID, PendingHug> PENDING_HUGS = new HashMap<>();
+
+    private static final class PendingHug {
+        final UUID companionId;
+        final Vec3 rabbitPos;
+        final Vec3 stumblePos;
+        final float targetYaw;
+        final boolean kiss;
+        int ticksRemaining;
+
+        PendingHug(UUID companionId, Vec3 rabbitPos, Vec3 stumblePos, float targetYaw, boolean kiss, int passThroughTicks) {
+            this.companionId = companionId;
+            this.rabbitPos = rabbitPos;
+            this.stumblePos = stumblePos;
+            this.targetYaw = targetYaw;
+            this.kiss = kiss;
+            this.ticksRemaining = passThroughTicks;
+        }
+    }
 
     public enum SedationResult {
         SHORTENED_AND_SEDATED,
@@ -125,7 +144,7 @@ public final class CompanionVessel {
         var focus = target == null ? null : new CompanionNetwork.FocusState(target.getId(), target.getUUID(), target.getDisplayName());
         var state = new CompanionNetwork.SyncWatchStatePacket(equipped,
                 rec.hasUnlockedPocketWatch(WonderlandConfig.COMPANION_TELEPORT_WATCH_BOND.get()),
-                rec.manifested(), rec.rewinding(), rec.taskId(), focus);
+                rec.manifested(), rec.rewinding(), rec.embodiedAsRabbit(), rec.taskId(), focus);
         var previous = WATCH_STATES.put(player, state);
         if (state.equals(previous)) return;
         CompanionNetwork.syncWatchState(player, state);
@@ -188,6 +207,13 @@ public final class CompanionVessel {
 
         SevenCursesWatch.refreshProgressMask(player);
         CompanionRecord rec = record(player);
+        if (rec.embodiedAsRabbit()) {
+            // Wordless uncanny refusal: only a hollow brass tick, no explanatory text.
+            var tickSound = PocketWatchSounds.TICK.isPresent()
+                    ? PocketWatchSounds.TICK.get() : SoundEvents.UI_BUTTON_CLICK.value();
+            player.playNotifySound(tickSound, SoundSource.PLAYERS, 0.45F, 0.62F);
+            return null;
+        }
         if (rec.rewinding() && !player.getAbilities().instabuild) {
             int totalSec = Math.max(1, (rec.rewindTicks() + 19) / 20);
             String clock = "%02d:%02d".formatted(totalSec / 60, totalSec % 60);
@@ -358,7 +384,150 @@ public final class CompanionVessel {
                 yield true;
             }
             case FOCUS, CLEAR_FOCUS, REGROUP -> CompanionOrders.issue(player, command, preview);
+            case TIME_STOP -> handleTimeStopWatchCommand(player);
         };
+    }
+
+    private static boolean handleTimeStopWatchCommand(ServerPlayer player) {
+        if (!record(player).embodiedAsRabbit()) return false;
+        return dev.twilightwonderland.timestop.TimeStopSystem.toggle(player);
+    }
+
+    public static boolean isEmbodiedAsRabbit(ServerPlayer player) {
+        return record(player).embodiedAsRabbit();
+    }
+
+    /**
+     * Initiates the White Rabbit Hug (or Lv.3 High-Calibration Kiss) -> Stumble-Pass-Through ->
+     * Rabbit Body embodiment sequence.
+     */
+    public static boolean startHugEmbrace(ServerPlayer player, @Nullable WonderlandCompanion companion) {
+        if (player == null || !player.isAlive() || player.isSpectator()) return false;
+        if (!SevenCursesWatch.isEquipped(player) && !player.getAbilities().instabuild) return false;
+        CompanionRecord rec = record(player);
+        if (rec.embodiedAsRabbit() || rec.rewinding() || PENDING_HUGS.containsKey(player.getUUID())) return false;
+        WonderlandCompanion target = companion != null ? companion : active(player);
+        if (target == null || !target.isAlive() || !target.belongsTo(player)
+                || target.level() != player.serverLevel() || target.distanceToSqr(player) > 36.0) {
+            player.displayClientMessage(Component.translatable("message.twilight_wonderland.companion_order.absent")
+                    .withStyle(ChatFormatting.GRAY), true);
+            return false;
+        }
+
+        boolean kiss = rec.covenantLevel() >= 3;
+        int passTicks = kiss ? 51 : 35;
+        int durationTicks = kiss ? 87 : 71;
+        target.startHugSequence(player, kiss, durationTicks);
+
+        Vec3 rabbitPos = target.position();
+        Vec3 dir = rabbitPos.subtract(player.position());
+        Vec3 horiz = new Vec3(dir.x, 0.0, dir.z);
+        float yaw = horiz.lengthSqr() > 1e-4
+                ? (float) (Math.atan2(horiz.z, horiz.x) * (180.0 / Math.PI)) - 90.0F
+                : player.getYRot();
+        Vec3 stepThrough = horiz.lengthSqr() > 1e-4
+                ? rabbitPos.add(horiz.normalize().scale(0.42))
+                : rabbitPos;
+        Vec3 safeDest = validateSpot(player.serverLevel(), stepThrough).orElse(rabbitPos);
+
+        PENDING_HUGS.put(player.getUUID(), new PendingHug(target.getUUID(), rabbitPos, safeDest, yaw, kiss, passTicks));
+
+        if (player.level() instanceof ServerLevel server) {
+            if (kiss) {
+                server.sendParticles(ParticleTypes.HEART,
+                        target.getX(), target.getY() + 1.48, target.getZ(),
+                        2, 0.20, 0.16, 0.20, 0.01);
+            }
+            server.sendParticles(ParticleTypes.ASH,
+                    target.getX(), target.getY() + 1.05, target.getZ(),
+                    10, 0.32, 0.45, 0.32, 0.01);
+        }
+        CompanionNetwork.sendStartHugCinematic(player, rabbitPos, kiss, durationTicks);
+        return true;
+    }
+
+    private static void completeHugEmbodiment(ServerPlayer player, PendingHug hug) {
+        CompanionRecord rec = record(player);
+        WonderlandCompanion companion = active(player);
+        if (companion != null) {
+            rec.setHealth(companion.getHealth());
+            rec.setTaskId(companion.currentTask().id());
+            companion.saveEquipmentToRecord(rec);
+            companion.saveCuriosToRecord(rec);
+            ACTIVE.remove(player.getUUID(), companion);
+            companion.discard();
+        }
+        rec.setManifested(false);
+        rec.setEmbodiedAsRabbit(true);
+
+        // Place player smoothly where the White Rabbit stood as they stumble through her silhouette
+        if (player.isAlive() && !player.isSpectator()) {
+            player.teleportTo(player.serverLevel(), hug.stumblePos.x, hug.stumblePos.y, hug.stumblePos.z,
+                    hug.targetYaw, 14.0F);
+            player.setDeltaMovement(Vec3.ZERO);
+            player.hurtMarked = true;
+        }
+        commitChanges(player);
+        CompanionNetwork.broadcastRabbitBody(player, true);
+
+        if (player.level() instanceof ServerLevel server) {
+            server.sendParticles(ParticleTypes.REVERSE_PORTAL,
+                    hug.rabbitPos.x, hug.rabbitPos.y + 0.95, hug.rabbitPos.z,
+                    26, 0.32, 0.52, 0.32, 0.04);
+            server.sendParticles(ParticleTypes.SQUID_INK,
+                    hug.rabbitPos.x, hug.rabbitPos.y + 0.85, hug.rabbitPos.z,
+                    8, 0.24, 0.35, 0.24, 0.015);
+            server.sendParticles(ParticleTypes.ASH,
+                    hug.stumblePos.x, hug.stumblePos.y + 1.0, hug.stumblePos.z,
+                    14, 0.35, 0.45, 0.35, 0.015);
+        }
+    }
+
+    /** Direct admin/script toggle into or out of the White Rabbit's body. */
+    public static void setRabbitBodyDirectly(ServerPlayer player, boolean embodied) {
+        CompanionRecord rec = record(player);
+        PENDING_HUGS.remove(player.getUUID());
+        if (embodied) {
+            WonderlandCompanion active = active(player);
+            if (active != null) {
+                rec.setHealth(active.getHealth());
+                rec.setTaskId(active.currentTask().id());
+                active.saveEquipmentToRecord(rec);
+                active.saveCuriosToRecord(rec);
+                ACTIVE.remove(player.getUUID(), active);
+                active.discard();
+            }
+            rec.setManifested(false);
+            rec.setEmbodiedAsRabbit(true);
+            commitChanges(player);
+            CompanionNetwork.broadcastRabbitBody(player, true);
+        } else {
+            revertFromRabbitBody(player, false);
+        }
+    }
+
+    /** Reverts the player back to their original body (triggered by injecting the Sedative Syringe). */
+    public static boolean revertFromRabbitBody(ServerPlayer player, boolean fromSyringe) {
+        CompanionRecord rec = record(player);
+        if (!rec.embodiedAsRabbit()) return false;
+        PENDING_HUGS.remove(player.getUUID());
+        dev.twilightwonderland.timestop.TimeStopSystem.endForOwner(player);
+        rec.setEmbodiedAsRabbit(false);
+        commitChanges(player);
+        CompanionNetwork.broadcastRabbitBody(player, false);
+
+        if (player.level() instanceof ServerLevel server) {
+            server.sendParticles(ParticleTypes.ASH,
+                    player.getX(), player.getY() + 1.0, player.getZ(),
+                    16, 0.35, 0.55, 0.35, 0.02);
+            server.sendParticles(ParticleTypes.POOF,
+                    player.getX(), player.getY() + 0.9, player.getZ(),
+                    10, 0.28, 0.42, 0.28, 0.015);
+        }
+        if (fromSyringe) {
+            player.playNotifySound(SoundEvents.PLAYER_BREATH, SoundSource.PLAYERS, 0.55F, 0.84F);
+        }
+        return true;
     }
 
     static void onContractEquipmentChanged(ServerPlayer player) {
@@ -568,6 +737,7 @@ public final class CompanionVessel {
                 || mirror.getInt("RewindTicks") != rec.rewindTicks()
                 || mirror.getInt("SedationTicks") != rec.sedationTicks()
                 || mirror.getBoolean("Manifested") != rec.manifested()
+                || mirror.getBoolean("Embodied") != rec.embodiedAsRabbit()
                 || mirror.getInt("ProgMask") != rec.progressMask()
                 || mirror.getInt("Bond") != rec.bond()
                 || mirror.getInt("ArchiveMask") != rec.archiveMask();
@@ -578,6 +748,7 @@ public final class CompanionVessel {
         mirror.putInt("RewindTicks", rec.rewindTicks());
         mirror.putInt("SedationTicks", rec.sedationTicks());
         mirror.putBoolean("Manifested", rec.manifested());
+        mirror.putBoolean("Embodied", rec.embodiedAsRabbit());
         mirror.putInt("ProgMask", rec.progressMask());
         mirror.putInt("Bond", rec.bond());
         mirror.putInt("ArchiveMask", rec.archiveMask());
@@ -713,6 +884,19 @@ public final class CompanionVessel {
         CompanionRecord rec = record(player);
         rec.tickAuxiliary();
 
+        PendingHug hug = PENDING_HUGS.get(player.getUUID());
+        if (hug != null) {
+            if (!player.isAlive() || player.isSpectator()) {
+                PENDING_HUGS.remove(player.getUUID());
+            } else {
+                hug.ticksRemaining--;
+                if (hug.ticksRemaining <= 0) {
+                    PENDING_HUGS.remove(player.getUUID());
+                    completeHugEmbodiment(player, hug);
+                }
+            }
+        }
+
         if (rec.rewinding()) {
             boolean cleanBeforeFinish = rec.rewindSurvivedClean();
             if (rec.tickRewind()) {
@@ -750,7 +934,8 @@ public final class CompanionVessel {
         WonderlandCompanion companion = active(player);
         if (companion != null && companion.level() != player.serverLevel()) {
             handleLevelMismatch(player, rec, companion);
-        } else if (companion == null && rec.manifested() && !rec.rewinding() && player.isAlive() && !player.isSpectator()) {
+        } else if (companion == null && rec.manifested() && !rec.embodiedAsRabbit()
+                && !rec.rewinding() && player.isAlive() && !player.isSpectator()) {
             findSafeSpotNear(player).ifPresent(spot -> spawnAt(player, rec, spot));
             publishWatchState(player, rec);
         }
@@ -823,6 +1008,7 @@ public final class CompanionVessel {
     public static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         // Timers keep changing even when the rabbit is absent or the watch is rewinding.
+        PENDING_HUGS.remove(player.getUUID());
         writeSnapshot(player);
         WonderlandCompanion companion = ACTIVE.remove(player.getUUID());
         if (companion != null && companion.isAlive()) {
@@ -836,6 +1022,7 @@ public final class CompanionVessel {
         if (event.getEntity() instanceof ServerPlayer player) {
             WATCH_STATES.remove(player);
             onContractEquipmentChanged(player);
+            CompanionNetwork.broadcastRabbitBody(player, record(player).embodiedAsRabbit());
         }
     }
 
@@ -843,7 +1030,25 @@ public final class CompanionVessel {
     public static void respawn(PlayerEvent.PlayerRespawnEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             WATCH_STATES.remove(player);
-            publishWatchState(player, record(player));
+            CompanionRecord rec = record(player);
+            publishWatchState(player, rec);
+            CompanionNetwork.broadcastRabbitBody(player, rec.embodiedAsRabbit());
+        }
+    }
+
+    @SubscribeEvent
+    public static void changedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            PENDING_HUGS.remove(player.getUUID());
+            CompanionNetwork.broadcastRabbitBody(player, record(player).embodiedAsRabbit());
+        }
+    }
+
+    @SubscribeEvent
+    public static void startTracking(PlayerEvent.StartTracking event) {
+        if (event.getEntity() instanceof ServerPlayer tracker
+                && event.getTarget() instanceof ServerPlayer target) {
+            CompanionNetwork.sendRabbitBodyTo(tracker, target.getUUID(), record(target).embodiedAsRabbit());
         }
     }
 
@@ -875,6 +1080,7 @@ public final class CompanionVessel {
         ACTIVE.clear();
         CACHE.clear();
         WATCH_STATES.clear();
+        PENDING_HUGS.clear();
     }
 
     private CompanionVessel() {}

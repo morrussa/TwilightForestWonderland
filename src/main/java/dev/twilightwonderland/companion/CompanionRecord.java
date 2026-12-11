@@ -50,6 +50,7 @@ public final class CompanionRecord {
     private boolean rewindSurvivedClean;
     private int syncBoostTicks;
     private boolean manifested;
+    private boolean embodiedAsRabbit;
     private int progressMask;
     private int bond;
     private int archiveMask;
@@ -289,6 +290,14 @@ public final class CompanionRecord {
         this.manifested = manifested;
     }
 
+    public boolean embodiedAsRabbit() {
+        return embodiedAsRabbit;
+    }
+
+    public void setEmbodiedAsRabbit(boolean embodied) {
+        this.embodiedAsRabbit = embodied;
+    }
+
     public int progressMask() {
         return progressMask;
     }
@@ -418,6 +427,7 @@ public final class CompanionRecord {
         tag.putBoolean("RewindClean", rewindSurvivedClean);
         tag.putInt("SyncBoostTicks", syncBoostTicks);
         tag.putBoolean("Manifested", manifested);
+        tag.putBoolean("EmbodiedAsRabbit", embodiedAsRabbit);
         tag.putInt("ProgressMask", progressMask);
         tag.putInt("Bond", bond);
         tag.putInt("ArchiveMask", archiveMask);
@@ -490,6 +500,7 @@ public final class CompanionRecord {
         record.rewindSurvivedClean = tag.getBoolean("RewindClean");
         record.syncBoostTicks = Math.max(0, tag.getInt("SyncBoostTicks"));
         record.manifested = tag.getBoolean("Manifested");
+        record.embodiedAsRabbit = tag.getBoolean("EmbodiedAsRabbit");
         record.progressMask = tag.getInt("ProgressMask") & 0x3F;
         record.setBond(tag.getInt("Bond"));
         record.archiveMask = tag.getInt("ArchiveMask") & WonderlandArchiveBooks.ALL_FOLIOS_MASK;

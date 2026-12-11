@@ -35,6 +35,7 @@ final class RevolverViewRig {
     final float side, fit;
     private final float brace;
     private final float inward;
+    private final float supportJolt;
 
     RevolverViewRig(RevolverReloadMotion.Frame frame, float side, float fit, RevolverDraw.Offset draw,
                     RevolverRecoil.State recoil, RevolverDrum drum, float chop, float time, float inward) {
@@ -50,6 +51,7 @@ final class RevolverViewRig {
         this.fit = fit;
         this.brace = draw.brace();
         this.inward = inward;
+        this.supportJolt = Mth.clamp(recoil.back() / 0.16F, 0.0F, 1.25F);
         var key = frame.pose();
         float breathScale = loco.breathScale();
         float breathe = Mth.sin(time * BREATHE_RATE) * breathScale;
@@ -98,6 +100,10 @@ final class RevolverViewRig {
         // Drop the support hand clear during the draw spin and when turning the barrel inward toward the camera.
         float hold = brace * (1.0F - Mth.clamp(inward * 1.6F, 0.0F, 1.0F));
         if (empty && hold < 1.0F) idle = new Vector3f(-0.30F * side * fit, -0.85F, -0.58F).lerp(idle, hold);
+        // Support palm briefly jolts outward/downward as it absorbs the heavy-caliber blast before clamping back.
+        if (empty && supportJolt > 0.01F && hand.presence() < 0.01F) {
+            idle = new Vector3f(idle).add(-0.024F * side * fit * supportJolt, -0.028F * supportJolt, 0.018F * supportJolt);
+        }
         Vector3f home = new Vector3f(-0.09F * side * fit, -0.455F, -0.74F);
         var point = hand.point();
         Vector3f socket = carrier.transformPosition(point.x(), point.y(), point.z(), new Vector3f());

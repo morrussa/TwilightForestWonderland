@@ -208,9 +208,10 @@ class CompanionSystemTest {
 
             var focus = new CompanionNetwork.FocusState(318, preview, Component.translatable("entity.minecraft.zombie"));
             for (var state : List.of(
-                    new CompanionNetwork.SyncWatchStatePacket(true, false, true, false, CompanionTasks.GUARD_ID, focus),
-                    new CompanionNetwork.SyncWatchStatePacket(true, false, true, false, CompanionTasks.GUARD_ID, null),
-                    new CompanionNetwork.SyncWatchStatePacket(false, true, false, true, CompanionTasks.STAY_ID, null))) {
+                    new CompanionNetwork.SyncWatchStatePacket(true, false, true, false, false, CompanionTasks.GUARD_ID, focus),
+                    new CompanionNetwork.SyncWatchStatePacket(true, false, true, false, false, CompanionTasks.GUARD_ID, null),
+                    new CompanionNetwork.SyncWatchStatePacket(true, true, false, false, true, CompanionTasks.IDLE_ID, null),
+                    new CompanionNetwork.SyncWatchStatePacket(false, true, false, true, false, CompanionTasks.STAY_ID, null))) {
                 CompanionNetwork.SyncWatchStatePacket.encode(state, buf);
                 assertEquals(state, CompanionNetwork.SyncWatchStatePacket.decode(buf));
                 assertEquals(0, buf.readableBytes());

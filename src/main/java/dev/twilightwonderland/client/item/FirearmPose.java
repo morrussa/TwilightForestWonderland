@@ -131,7 +131,11 @@ public final class FirearmPose {
         HandMotion motion = hand == InteractionHand.MAIN_HAND ? MAIN : OFF;
         boolean current = shown == player.getItemInHand(hand);
         if (!motion.matches(shown, slot(player, hand))) return current ? RevolverDraw.sample(0) : RevolverDraw.Offset.REST;
-        return motion.draw.shown(ticks + (double) partialTick, current);
+        var offset = motion.draw.shown(ticks + (double) partialTick, current);
+        if (ticks > 2 && motion.draw.consumeSpinStarted()) {
+            RevolverReloadPresentation.INSTANCE.onDrawSpin();
+        }
+        return offset;
     }
 
     static void reset() {

@@ -41,9 +41,11 @@
     "TransientCraftingContainerAccessor",
     "CraftingMenuAccessor",
     "InventoryMenuAccessor",
-    "WonderlandBoatSinkingMixin"
+    "WonderlandBoatSinkingMixin",
+    "TimeStopServerLevelMixin",
+    "TimeStopLevelBlockTickMixin"
   ],
-  "client": ["IsolationClientRespawnMixin", "GuillotineCameraMixin", "PostChainAccessor", "FirearmHandPoseMixin"],
+  "client": ["IsolationClientRespawnMixin", "GuillotineCameraMixin", "PostChainAccessor", "FirearmHandPoseMixin", "RabbitBodyPlayerSkinMixin", "TimeStopClientLevelMixin", "TimeStopEntityRenderMixin"],
   "injectors": {
     "defaultRequire": 1
   }

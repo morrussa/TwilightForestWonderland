@@ -3,10 +3,12 @@ package dev.twilightwonderland.combat.revolver.menu;
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.combat.revolver.Cartridge;
 import dev.twilightwonderland.combat.revolver.FirearmItem;
+import dev.twilightwonderland.combat.revolver.RevolverSounds;
 import dev.twilightwonderland.combat.revolver.menu.GunAttachmentNetwork.Status;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
@@ -45,9 +47,11 @@ public final class RevolverControlServer {
         if (choice == null) {
             reject(player, request);
         } else if (self) {
+            choice.binding().level.playSound(null, player, RevolverSounds.COCK.get(), SoundSource.PLAYERS, 0.58F, 0.92F);
             GunAttachmentNetwork.sendStatus(player, request, Status.PREPARED, choice.token());
         } else if (FirearmItem.selectedCartridge(choice.binding().stack) != cartridge) {
             FirearmItem.selectCartridge(choice.binding().stack, cartridge);
+            choice.binding().level.playSound(null, player, RevolverSounds.COCK.get(), SoundSource.PLAYERS, 0.44F, 1.14F);
             player.getInventory().setChanged();
             player.inventoryMenu.broadcastChanges();
         }

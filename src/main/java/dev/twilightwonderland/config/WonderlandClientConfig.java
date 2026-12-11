@@ -6,12 +6,20 @@ import net.minecraftforge.common.ForgeConfigSpec;
  * Client-only configuration for visual / animation compatibility toggles.
  */
 public final class WonderlandClientConfig {
+    public enum RabbitBodyRenderMode {
+        COMPAT_ALEX,
+        FULL_MODEL
+    }
+
     public static final ForgeConfigSpec SPEC;
     public static final ForgeConfigSpec.BooleanValue CUSTOM_FIRST_PERSON_ITEM_ANIMATIONS;
     public static final ForgeConfigSpec.BooleanValue MEDICINE_SCREEN_EFFECTS;
     public static final ForgeConfigSpec.BooleanValue CINEMATIC_POST_PROCESSING;
     public static final ForgeConfigSpec.DoubleValue CINEMATIC_BLUR_INTENSITY;
     public static final ForgeConfigSpec.BooleanValue AMBIENT_ITEM_LORE;
+    public static final ForgeConfigSpec.EnumValue<RabbitBodyRenderMode> RABBIT_BODY_RENDER_MODE;
+    public static final ForgeConfigSpec.BooleanValue RABBIT_BODY_COMPAT_ACCESSORIES;
+    public static final ForgeConfigSpec.BooleanValue RABBIT_BODY_FIRST_PERSON_HAND;
     public static final ForgeConfigSpec.BooleanValue HALLUCINATION_VISUALS;
     public static final ForgeConfigSpec.BooleanValue HALLUCINATION_ENTITY_DESYNC;
     public static final ForgeConfigSpec.BooleanValue HALLUCINATION_GROUND_DECALS;
@@ -49,6 +57,22 @@ public final class WonderlandClientConfig {
         builder.push("text");
         AMBIENT_ITEM_LORE = builder.comment("Show extra story text on Twilight Forest items without holding Shift.")
                 .define("alwaysShowItemLore", false);
+        builder.pop();
+        builder.push("rabbitBody");
+        RABBIT_BODY_RENDER_MODE = builder.comment(
+                        "玩家进入白兔躯壳后的外观渲染模式：",
+                        "COMPAT_ALEX（默认）：原版 Alex 细臂白兔皮肤 + 轻量外部兔耳/小皇冠/怀表发饰/兔尾，对盔甲/光影/动作模组兼容性最高。",
+                        "FULL_MODEL：OpenYSM 风格完整白兔 Geo 模型与第一人称手臂（实验性，如与第三方玩家模型模组冲突请切回 COMPAT_ALEX）。",
+                        "Rendering mode while inhabiting the White Rabbit's body: COMPAT_ALEX (default, maximum mod compatibility) or FULL_MODEL (YSM-style full Geo model).")
+                .defineEnum("renderMode", RabbitBodyRenderMode.COMPAT_ALEX);
+        RABBIT_BODY_COMPAT_ACCESSORIES = builder.comment(
+                        "兼容模式下是否显示附加在原版 Alex 模型上的外部兔子零件（立耳/折耳、小皇冠、怀表发饰、后腰蝴蝶结与兔尾）。",
+                        "Show external rabbit accessories (ears, crown, watch bow, bustle bow & tail) in COMPAT_ALEX mode.")
+                .define("compatAccessories", true);
+        RABBIT_BODY_FIRST_PERSON_HAND = builder.comment(
+                        "进入白兔躯壳后是否在第一人称视角使用白兔手臂外观。",
+                        "Use White Rabbit arms in first-person view while inhabiting the White Rabbit's body.")
+                .define("firstPersonHand", true);
         builder.pop();
         builder.push("hallucinations");
         HALLUCINATION_VISUALS = builder.comment(
@@ -110,6 +134,30 @@ public final class WonderlandClientConfig {
 
     public static boolean alwaysShowItemLore() {
         return SPEC.isLoaded() && AMBIENT_ITEM_LORE.get();
+    }
+
+    public static RabbitBodyRenderMode rabbitBodyRenderMode() {
+        try {
+            return SPEC.isLoaded() ? RABBIT_BODY_RENDER_MODE.get() : RabbitBodyRenderMode.COMPAT_ALEX;
+        } catch (RuntimeException ignored) {
+            return RabbitBodyRenderMode.COMPAT_ALEX;
+        }
+    }
+
+    public static boolean rabbitBodyCompatAccessoriesEnabled() {
+        try {
+            return !SPEC.isLoaded() || RABBIT_BODY_COMPAT_ACCESSORIES.get();
+        } catch (RuntimeException ignored) {
+            return true;
+        }
+    }
+
+    public static boolean rabbitBodyFirstPersonHandEnabled() {
+        try {
+            return !SPEC.isLoaded() || RABBIT_BODY_FIRST_PERSON_HAND.get();
+        } catch (RuntimeException ignored) {
+            return true;
+        }
     }
 
     public static boolean hallucinationVisualsEnabled() {

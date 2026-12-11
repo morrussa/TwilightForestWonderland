@@ -302,7 +302,20 @@ public final class CompanionSync {
                                     Component.translatable("dialogue.twilight_wonderland.companion.choice_calibrate_hover.lv" + tier))));
         }
 
-        player.sendSystemMessage(Component.literal("  ").append(loreBtn).append(Component.literal("    ")).append(calBtn));
+        Component hugBtn = null;
+        if (companion != null && !rec.embodiedAsRabbit() && companion.distanceToSqr(player) <= 36.0) {
+            hugBtn = Component.translatable("dialogue.twilight_wonderland.companion.choice_hug")
+                    .withStyle(Style.EMPTY
+                            .withColor(ChatFormatting.LIGHT_PURPLE)
+                            .withUnderlined(true)
+                            .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/wonderland watch hug")));
+        }
+
+        var row = Component.literal("  ").append(loreBtn).append(Component.literal("    ")).append(calBtn);
+        if (hugBtn != null) {
+            row = row.append(Component.literal("    ")).append(hugBtn);
+        }
+        player.sendSystemMessage(row);
         tryDeliverLateCalibrationHint(player);
     }
 

@@ -32,9 +32,13 @@ public final class FirstPersonItemRenderer {
     }
 
     public static void part(PoseStack pose, RenderHandEvent event, ItemStack stack, ResourceLocation id) {
+        part(pose, event, stack, id, event.getPackedLight());
+    }
+
+    public static void part(PoseStack pose, RenderHandEvent event, ItemStack stack, ResourceLocation id, int light) {
         Minecraft mc = Minecraft.getInstance();
         mc.getItemRenderer().render(stack, ItemDisplayContext.NONE, false, pose, event.getMultiBufferSource(),
-                event.getPackedLight(), OverlayTexture.NO_OVERLAY, mc.getModelManager().getModel(id));
+                light, OverlayTexture.NO_OVERLAY, mc.getModelManager().getModel(id));
     }
 
     private FirstPersonItemRenderer() {}

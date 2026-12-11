@@ -110,12 +110,21 @@ public final class CompanionScreen extends AbstractContainerScreen<CompanionMenu
                 .build());
 
         addRenderableWidget(Button.builder(
-                        Component.translatable("gui.twilight_wonderland.companion.btn.recall"),
+                        Component.translatable("gui.twilight_wonderland.companion.btn.hug"),
+                        btn -> {
+                            CompanionNetwork.sendAction(menu.entityId(), CompanionNetwork.Action.HUG, 0);
+                            onClose();
+                        })
+                .bounds(lx + 8, ty + 202, 36, 16)
+                .build());
+
+        addRenderableWidget(Button.builder(
+                        Component.translatable("gui.twilight_wonderland.companion.btn.recall_short"),
                         btn -> {
                             CompanionNetwork.sendAction(menu.entityId(), CompanionNetwork.Action.RECALL, 0);
                             onClose();
                         })
-                .bounds(lx + 8, ty + 202, 74, 16)
+                .bounds(lx + 46, ty + 202, 36, 16)
                 .tooltip(Tooltip.create(Component.translatable("gui.twilight_wonderland.companion.tip.recall")))
                 .build());
 

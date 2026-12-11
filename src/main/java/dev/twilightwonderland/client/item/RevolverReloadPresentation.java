@@ -6,6 +6,7 @@ import dev.twilightwonderland.client.firstperson.FirstPersonLayer;
 import dev.twilightwonderland.client.revolver.GunAttachmentClient;
 import dev.twilightwonderland.combat.revolver.Cartridge;
 import dev.twilightwonderland.combat.revolver.RevolverItem;
+import dev.twilightwonderland.combat.revolver.RevolverSounds;
 import dev.twilightwonderland.config.WonderlandClientConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -29,9 +30,14 @@ public final class RevolverReloadPresentation implements FirstPersonLayer {
     private RevolverRecoil.Camera kick = RevolverRecoil.Camera.REST;
     private RevolverSelfEffects.Sample selfSample = RevolverSelfEffects.Sample.REST;
     private float selfInward;
+    private boolean pendingDrawSpin;
 
     void onSelfShot(Cartridge cartridge, float side) {
         selfEffects.trigger(cartridge, side);
+    }
+
+    void onDrawSpin() {
+        pendingDrawSpin = true;
     }
 
     public void begin(LocalPlayer player, ItemStack mainStack, ItemStack offStack, float partialTick) {
@@ -79,22 +85,29 @@ public final class RevolverReloadPresentation implements FirstPersonLayer {
 
     @Override
     public void audioTick(FirstPersonFrame frame, boolean ownsAudio) {
+        if (pendingDrawSpin) {
+            pendingDrawSpin = false;
+            if (ownsAudio && RevolverSounds.SPIN.isPresent()) {
+                frame.player().playSound(RevolverSounds.SPIN.get(), 0.52F, 1.0F);
+            }
+        }
         float inward = GunAttachmentClient.selfPose(frame.player(), InteractionHand.MAIN_HAND, 0.0F);
         selfEffects.audioTick(frame.player(), inward, ownsAudio);
     }
 
     @Override
     public Set<FirstPersonChannel> channels(FirstPersonFrame frame) {
-        boolean wantAudio = selfEffects.wantsAudio(selfInward);
+        boolean wantAudio = pendingDrawSpin || selfEffects.wantsAudio(selfInward);
+        boolean hasBlast = kick.concussion() > 0.01F;
         if (active == null && !kick.moving() && !selfSample.hasCamera() && !selfSample.hasFov()
-                && !selfSample.hasOverlay() && !wantAudio) {
+                && !selfSample.hasOverlay() && !hasBlast && !wantAudio) {
             return Set.of();
         }
         var claimed = EnumSet.noneOf(FirstPersonChannel.class);
         if (active != null) claimed.add(FirstPersonChannel.HANDS);
         if (kick.moving() || selfSample.hasCamera()) claimed.add(FirstPersonChannel.CAMERA);
         if (Math.abs(kick.fov()) > 0.001F || selfSample.hasFov()) claimed.add(FirstPersonChannel.FOV);
-        if (selfSample.hasOverlay()) claimed.add(FirstPersonChannel.OVERLAY);
+        if (selfSample.hasOverlay() || hasBlast) claimed.add(FirstPersonChannel.OVERLAY);
         if (wantAudio) claimed.add(FirstPersonChannel.AUDIO);
         return claimed;
     }
@@ -119,10 +132,30 @@ public final class RevolverReloadPresentation implements FirstPersonLayer {
 
     @Override
     public void overlay(FirstPersonFrame frame, GuiGraphics gui) {
-        if (!selfSample.hasOverlay() || !frame.firstPerson()) return;
+        if (!frame.firstPerson()) return;
         var window = frame.minecraft().getWindow();
+        int width = window.getGuiScaledWidth();
+        int height = window.getGuiScaledHeight();
+        if (kick.concussion() > 0.01F) {
+            renderBlastConcussion(gui, width, height, kick.concussion());
+        }
+        if (!selfSample.hasOverlay()) return;
         float time = frame.player().level().getGameTime() % 256 + frame.partialTick();
-        RevolverSelfEffects.renderOverlay(gui, window.getGuiScaledWidth(), window.getGuiScaledHeight(), selfSample, time);
+        RevolverSelfEffects.renderOverlay(gui, width, height, selfSample, time);
+    }
+
+    private static void renderBlastConcussion(GuiGraphics gui, int width, int height, float blast) {
+        float t = Math.min(1.0F, blast);
+        // Subtle warm incandescent muzzle-light bounce across the viewport + brief peripheral blast pressure vignette.
+        int washA = Math.min(34, Math.round(t * 26.0F));
+        if (washA > 1) gui.fill(0, 0, width, height, (washA << 24) | 0xFFD998);
+        int rimA = Math.min(52, Math.round(t * 46.0F));
+        if (rimA > 2) {
+            int band = Math.max(16, Math.round(height * 0.22F));
+            int rim = (rimA << 24) | 0x241208;
+            gui.fillGradient(0, 0, width, band, rim, 0x00241208);
+            gui.fillGradient(0, height - band, width, height, 0x00241208, rim);
+        }
     }
 
     @Override
@@ -158,6 +191,7 @@ public final class RevolverReloadPresentation implements FirstPersonLayer {
         kick = RevolverRecoil.Camera.REST;
         selfSample = RevolverSelfEffects.Sample.REST;
         selfInward = 0.0F;
+        pendingDrawSpin = false;
         selfEffects.reset();
         FirearmPose.reset();
     }

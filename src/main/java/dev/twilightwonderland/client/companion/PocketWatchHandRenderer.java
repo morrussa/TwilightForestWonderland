@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
@@ -14,7 +15,8 @@ import static dev.twilightwonderland.client.firstperson.FirstPersonItemRenderer.
 import static dev.twilightwonderland.client.firstperson.FirstPersonItemRenderer.wrist;
 
 final class PocketWatchHandRenderer {
-    static boolean render(RenderHandEvent event, LocalPlayer player, PocketWatchMotion.Pose watch) {
+    static boolean render(RenderHandEvent event, LocalPlayer player, PocketWatchMotion.Pose watch,
+                          PocketWatchLocomotion.Pose sway) {
         Minecraft mc = Minecraft.getInstance();
         if (!(mc.getEntityRenderDispatcher().getRenderer(player) instanceof PlayerRenderer)
                 || !PocketWatchModels.available(mc.getModelManager(), watch.signal())) return false;
@@ -22,47 +24,63 @@ final class PocketWatchHandRenderer {
         HumanoidArm arm = event.getHand() == InteractionHand.MAIN_HAND ? player.getMainArm() : player.getMainArm().getOpposite();
         float side = arm == HumanoidArm.RIGHT ? 1.0F : -1.0F;
         float lift = watch.lift();
+        float project = watch.project();
         float swing = Mth.sin(Mth.sqrt(event.getSwingProgress()) * Mth.PI);
         float aspect = (float) mc.getWindow().getWidth() / Math.max(1, mc.getWindow().getHeight());
         float fit = Mth.clamp(aspect * 9.0F / 16.0F, 0.55F, 1.0F);
-        // The lid opens to the left for either arm, so a left-hand grip needs more room from the edge.
-        float gripX = arm == HumanoidArm.RIGHT ? 0.47F : 0.36F;
-        float depth = -0.80F - (arm == HumanoidArm.LEFT ? 0.10F * lift : 0.0F);
+
+        // The lid opens to the left for either arm; angle the left hand slightly inward so it stays readable without shrinking far back.
+        float gripX = arm == HumanoidArm.RIGHT ? 0.47F : 0.39F;
+        float openYaw = arm == HumanoidArm.RIGHT ? -10.0F : -15.0F;
+        float depth = Mth.lerp(lift, -0.82F, arm == HumanoidArm.RIGHT ? -0.77F : -0.84F)
+                - project * 0.055F + sway.z();
         PoseStack pose = event.getPoseStack();
         var stack = event.getItemStack();
 
         pose.pushPose();
         try {
-            pose.translate(side * (Mth.lerp(lift, 0.51F, gripX) - swing * 0.09F) * fit,
-                    Mth.lerp(lift, -0.34F, -0.17F) - event.getEquipProgress() * 0.52F + swing * 0.06F, depth);
-            pose.mulPose(Axis.YP.rotationDegrees(side * Mth.lerp(lift, -28.0F, -10.0F)));
-            pose.mulPose(Axis.XP.rotationDegrees(Mth.lerp(lift, 19.0F, 7.0F) + watch.rock()));
-            pose.mulPose(Axis.ZP.rotationDegrees(side * Mth.lerp(lift, 12.0F, 4.0F)));
+            float posX = side * (Mth.lerp(lift, 0.51F, gripX) + project * 0.032F - swing * 0.09F) * fit + sway.x() * fit;
+            float posY = Mth.lerp(lift, -0.34F, -0.17F) - project * 0.032F
+                    - event.getEquipProgress() * 0.52F + swing * 0.06F + sway.y();
+            pose.translate(posX, posY, depth);
+
+            float yaw = side * (Mth.lerp(lift, -28.0F, openYaw) - project * 6.5F + swing * 14.0F)
+                    + watch.rollKick() * 0.35F + sway.yaw();
+            float pitch = Mth.lerp(lift, 19.0F, 7.0F) - project * 9.5F
+                    + watch.pitchKick() - swing * 22.0F + sway.pitch();
+            float roll = side * (Mth.lerp(lift, 12.0F, 4.0F) - swing * 16.0F)
+                    + watch.rollKick() + sway.roll();
+            pose.mulPose(Axis.YP.rotationDegrees(yaw));
+            pose.mulPose(Axis.XP.rotationDegrees(pitch));
+            pose.mulPose(Axis.ZP.rotationDegrees(roll));
 
             pose.pushPose();
-            pose.translate(side * 0.038F * fit, -0.14F * fit, -0.015F);
-            pose.mulPose(Axis.ZP.rotationDegrees(-side * 22.0F));
-            pose.mulPose(Axis.XP.rotationDegrees(-20.0F));
+            // Scale the wrist consistently with fit so narrow viewports never clip the forearm into the shrunken watch.
+            pose.translate(side * 0.038F * fit, -0.14F * fit, -0.015F * fit);
+            pose.mulPose(Axis.ZP.rotationDegrees(-side * Mth.lerp(lift, 22.0F, 17.0F)));
+            pose.mulPose(Axis.XP.rotationDegrees(Mth.lerp(lift, -20.0F, -14.0F)));
+            pose.scale(fit, fit, fit);
             wrist(pose, event, player, arm);
             pose.popPose();
 
-            float scale = Mth.lerp(lift, 0.38F, 0.39F) * fit;
+            float scale = Mth.lerp(lift, 0.38F, 0.40F) * fit;
             pose.scale(scale, scale, scale);
             part(pose, event, stack, PocketWatchModels.BODY);
-            part(pose, event, stack, PocketWatchModels.jewel(watch.signal()));
+            part(pose, event, stack, PocketWatchModels.jewel(watch.signal()),
+                    jewelLight(event.getPackedLight(), watch.glow()));
 
             pose.pushPose();
-            // Blockbench pivot (8, 8, 10); ItemRenderer centers the baked part at (8, 8, 8).
-            pose.translate(0.0F, 0.0F, 2.0F / 16);
+            // Needle pivots at model center (8, 8); ItemRenderer centers baked parts at (8, 8, 8).
             pose.mulPose(Axis.ZN.rotationDegrees(watch.needle()));
-            pose.translate(0.0F, 0.0F, -2.0F / 16);
             part(pose, event, stack, PocketWatchModels.NEEDLE);
             pose.popPose();
 
             pose.pushPose();
             // Keep the vertical hinge fixed as the lid swings toward the viewer and to the left.
+            float flutterWeight = Mth.clamp((watch.lid() - 6.0F) / 30.0F, 0.0F, 1.0F);
+            float lidAngle = Mth.clamp(watch.lid() + sway.lidFlutter() * flutterWeight, 0.0F, 162.0F);
             pose.translate(-5.75F / 16, 0.0F, 2.5F / 16);
-            pose.mulPose(Axis.YN.rotationDegrees(watch.lid()));
+            pose.mulPose(Axis.YN.rotationDegrees(lidAngle));
             pose.translate(5.75F / 16, 0.0F, -2.5F / 16);
             part(pose, event, stack, PocketWatchModels.LID);
             pose.popPose();
@@ -70,6 +88,14 @@ final class PocketWatchHandRenderer {
             pose.popPose();
         }
         return true;
+    }
+
+    private static int jewelLight(int worldLight, float glow) {
+        if (glow <= 0.01F) return worldLight;
+        float t = Mth.clamp(glow, 0.0F, 1.0F);
+        int block = Math.round(Mth.lerp(t, LightTexture.block(worldLight), 15.0F));
+        int sky = Math.round(Mth.lerp(t, LightTexture.sky(worldLight), 15.0F));
+        return LightTexture.pack(block, sky);
     }
 
     private PocketWatchHandRenderer() {}

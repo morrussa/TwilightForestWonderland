@@ -1,9 +1,19 @@
 {
-  "revolver.fire": {"sounds": ["twilight_wonderland:revolver/fire"], "subtitle": "subtitles.twilight_wonderland.revolver.fire"},
+  "revolver.fire": {"sounds": ["twilight_wonderland:revolver/fire", "twilight_wonderland:revolver/fire_2", "twilight_wonderland:revolver/fire_3"], "subtitle": "subtitles.twilight_wonderland.revolver.fire"},
   "revolver.dry": {"sounds": ["twilight_wonderland:revolver/dry"], "subtitle": "subtitles.twilight_wonderland.revolver.dry"},
   "revolver.open": {"sounds": ["twilight_wonderland:revolver/open"], "subtitle": "subtitles.twilight_wonderland.revolver.open"},
   "revolver.seat": {"sounds": ["twilight_wonderland:revolver/seat"], "subtitle": "subtitles.twilight_wonderland.revolver.seat"},
   "revolver.close": {"sounds": ["twilight_wonderland:revolver/close"], "subtitle": "subtitles.twilight_wonderland.revolver.close"},
+  "revolver.spin": {"sounds": ["twilight_wonderland:revolver/spin"], "subtitle": "subtitles.twilight_wonderland.revolver.spin"},
+  "revolver.eject": {"sounds": ["twilight_wonderland:revolver/eject"], "subtitle": "subtitles.twilight_wonderland.revolver.eject"},
+  "revolver.cock": {"sounds": ["twilight_wonderland:revolver/cock"], "subtitle": "subtitles.twilight_wonderland.revolver.cock"},
+  "revolver.wheel_tick": {"sounds": ["twilight_wonderland:revolver/wheel_tick"], "subtitle": "subtitles.twilight_wonderland.revolver.wheel_tick"},
   "revolver.hit_block": {"sounds": ["twilight_wonderland:revolver/hit_block"], "subtitle": "subtitles.twilight_wonderland.revolver.hit_block"},
-  "revolver.hit_entity": {"sounds": ["twilight_wonderland:revolver/hit_entity"], "subtitle": "subtitles.twilight_wonderland.revolver.hit_entity"}
+  "revolver.hit_entity": {"sounds": ["twilight_wonderland:revolver/hit_entity"], "subtitle": "subtitles.twilight_wonderland.revolver.hit_entity"},
+  "pocket_watch.open": {"sounds": ["twilight_wonderland:pocket_watch/open"], "subtitle": "subtitles.twilight_wonderland.pocket_watch.open"},
+  "pocket_watch.close": {"sounds": ["twilight_wonderland:pocket_watch/close"], "subtitle": "subtitles.twilight_wonderland.pocket_watch.close"},
+  "pocket_watch.tick": {"sounds": ["twilight_wonderland:pocket_watch/tick"], "subtitle": "subtitles.twilight_wonderland.pocket_watch.tick"},
+  "pocket_watch.lock": {"sounds": ["twilight_wonderland:pocket_watch/lock"], "subtitle": "subtitles.twilight_wonderland.pocket_watch.lock"},
+  "pocket_watch.confirm": {"sounds": ["twilight_wonderland:pocket_watch/confirm"], "subtitle": "subtitles.twilight_wonderland.pocket_watch.confirm"},
+  "pocket_watch.reject": {"sounds": ["twilight_wonderland:pocket_watch/reject"], "subtitle": "subtitles.twilight_wonderland.pocket_watch.reject"}
 }

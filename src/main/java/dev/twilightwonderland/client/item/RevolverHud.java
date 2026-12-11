@@ -94,13 +94,20 @@ public final class RevolverHud {
 
         GuiGraphics graphics = event.getGuiGraphics();
         int height = graphics.guiHeight();
-        double pixels = RevolverHudLayout.spreadPixels(gun.firearm().spreadDegrees(gun.stack(), player, event.getPartialTick()),
+        float partialTick = event.getPartialTick();
+        double pixels = RevolverHudLayout.spreadPixels(gun.firearm().spreadDegrees(gun.stack(), player, partialTick),
                 worldFov, minecraft.options.fov().get(), height);
-        var reticle = RevolverHudLayout.reticle(graphics.guiWidth(), height, pixels, attackIndicatorHeight(minecraft, player));
+        float shotAge = FirearmItem.shotAge(gun.stack(), player.level().getGameTime(), partialTick);
+        float shotBloom = shotAge >= 0.0F && shotAge < 10.0F
+                ? Math.max(0.0F, RevolverRecoil.impulse(shotAge, 0.50F, 1.05F)) : 0.0F;
+        float shotGlow = shotAge >= 0.0F && shotAge < 3.5F ? 1.0F - shotAge / 3.5F : 0.0F;
+        var reticle = RevolverHudLayout.reticle(graphics.guiWidth(), height, pixels + shotBloom * 7.5D,
+                attackIndicatorHeight(minecraft, player));
         if (reticle == null) return;
-        int alpha = Math.round(0xa6 * reticle.opacity());
+        int alpha = Math.min(255, Math.round((0xa6 + 0x45 * shotGlow) * reticle.opacity()));
         if (alpha == 0) return;
-        int ink = (alpha << 24) | 0xd6e1e9;
+        int rgb = FastColor.ARGB32.lerp(shotGlow, 0xffd6e1e9, 0xffffefc2) & 0x00ffffff;
+        int ink = (alpha << 24) | rgb;
         int shadow = (Math.round(0x64 * reticle.opacity()) << 24) | 0x101922;
         int x = reticle.centerX(), y = reticle.centerY(), radius = reticle.radius();
         int length = RevolverHudLayout.STROKE_LENGTH;
@@ -143,11 +150,11 @@ public final class RevolverHud {
 
         int left = panel.left(), top = panel.top(), right = left + panel.width(), padding = panel.padding();
         graphics.fill(left, top, right, top + panel.height(), PANEL);
+        float shotAge = FirearmItem.shotAge(stack, player.level().getGameTime(), event.getPartialTick());
         int roundsColor = loaded == 0 ? EMPTY : COUNTER;
         if (loaded == 0 && !reloading) {
-            float age = FirearmItem.shotAge(stack, player.level().getGameTime(), event.getPartialTick());
-            if (age >= 0.0F && age < EMPTY_FLASH_TICKS) {
-                roundsColor = FastColor.ARGB32.lerp(1.0F - age / EMPTY_FLASH_TICKS, EMPTY, 0xffffd0a2);
+            if (shotAge >= 0.0F && shotAge < EMPTY_FLASH_TICKS) {
+                roundsColor = FastColor.ARGB32.lerp(1.0F - shotAge / EMPTY_FLASH_TICKS, EMPTY, 0xffffd0a2);
             }
         }
         int stripLeft = left + padding;
@@ -156,7 +163,7 @@ public final class RevolverHud {
         int reserveLeft = right - padding - reserveWidth;
         drawIcon(graphics, selected, reserveLeft - RESERVE_ICON_SPACE, top + 3);
         drawScaled(graphics, font, reserve, reserveLeft, top + 5, RESERVE_SCALE, RESERVE);
-        renderChambers(graphics, stripLeft, top + RevolverHudLayout.CHAMBER_TOP, contentWidth, cylinder, capacity);
+        renderChambers(graphics, stripLeft, top + RevolverHudLayout.CHAMBER_TOP, contentWidth, cylinder, capacity, shotAge);
         if (reloading) {
             float progress = RevolverTiming.reloadProgress(player.getTicksUsingItem() + event.getPartialTick(), stack.getUseDuration());
             int barTop = top + RevolverHudLayout.RELOAD_BAR_TOP;
@@ -185,17 +192,24 @@ public final class RevolverHud {
         pose.popPose();
     }
 
-    private static void renderChambers(GuiGraphics graphics, int left, int top, int width, CylinderData cylinder, int capacity) {
+    private static void renderChambers(GuiGraphics graphics, int left, int top, int width,
+                                       CylinderData cylinder, int capacity, float shotAge) {
         int active = cylinder.index();
+        int spent = Math.floorMod(active - 1, capacity);
+        float ember = shotAge >= 0.0F && shotAge < 7.0F ? 1.0F - shotAge / 7.0F : 0.0F;
         int gap = RevolverHudLayout.CHAMBER_GAP;
         int bottom = top + RevolverHudLayout.CHAMBER_HEIGHT;
         for (int i = 0; i < capacity; i++) {
             int start = left + i * (width + gap) / capacity;
             int end = left + (i + 1) * (width + gap) / capacity - gap;
             Cartridge type = cylinder.chamber(i);
-            int border = i == active ? (type != null ? ACTIVE : EMPTY_EDGE) : EDGE;
+            boolean hotSpent = ember > 0.01F && i == spent && type == null;
+            int border = hotSpent ? FastColor.ARGB32.lerp(ember, EDGE, 0xffffc270)
+                    : i == active ? (type != null ? ACTIVE : EMPTY_EDGE) : EDGE;
+            int fill = hotSpent ? FastColor.ARGB32.lerp(ember * ember, RECESS, 0xffe88038)
+                    : type != null ? type.color() : RECESS;
             graphics.fill(start, top, end, bottom, border);
-            graphics.fill(start + 1, top + 1, end - 1, bottom - 1, type != null ? type.color() : RECESS);
+            graphics.fill(start + 1, top + 1, end - 1, bottom - 1, fill);
             if (i == active) graphics.fill(start + 1, top - 2, end - 1, top - 1, border);
         }
     }

@@ -91,6 +91,10 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
             SynchedEntityData.defineId(WonderlandCompanion.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> SLEEPY_DOZE =
             SynchedEntityData.defineId(WonderlandCompanion.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Integer> HUG_TICKS =
+            SynchedEntityData.defineId(WonderlandCompanion.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> HUG_KISS =
+            SynchedEntityData.defineId(WonderlandCompanion.class, EntityDataSerializers.BOOLEAN);
 
     private final AnimatableInstanceCache animationCache = GeckoLibUtil.createInstanceCache(this);
     private final CompanionTactics tactics = new CompanionTactics();
@@ -165,6 +169,8 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
         entityData.define(HAPPY_TICKS, 0);
         entityData.define(CURIOUS_BEG, false);
         entityData.define(SLEEPY_DOZE, false);
+        entityData.define(HUG_TICKS, 0);
+        entityData.define(HUG_KISS, false);
     }
 
     public void bind(ServerPlayer owner, CompanionRecord record) {
@@ -356,6 +362,30 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
         return entityData.get(SLEEPY_DOZE);
     }
 
+    public int hugTicks() {
+        return entityData.get(HUG_TICKS);
+    }
+
+    public boolean hugKiss() {
+        return entityData.get(HUG_KISS);
+    }
+
+    public void startHugSequence(ServerPlayer owner, boolean kiss, int durationTicks) {
+        wakeFromDoze();
+        stopCombat();
+        getNavigation().stop();
+        setDeltaMovement(Vec3.ZERO);
+        entityData.set(HUG_KISS, kiss);
+        entityData.set(HUG_TICKS, Math.max(20, durationTicks));
+        double dx = owner.getX() - getX();
+        double dz = owner.getZ() - getZ();
+        float yaw = (float) (Mth.atan2(dz, dx) * Mth.RAD_TO_DEG) - 90.0F;
+        setYRot(yaw);
+        setYBodyRot(yaw);
+        setYHeadRot(yaw);
+        getLookControl().setLookAt(owner, 90.0F, 90.0F);
+    }
+
     public void triggerHappy(int ticks) {
         entityData.set(HAPPY_TICKS, Math.max(happyTicks(), ticks));
         wakeFromDoze();
@@ -500,6 +530,17 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
         if (patTicks() > 0) entityData.set(PAT_TICKS, patTicks() - 1);
         if (peekShyTicks() > 0) entityData.set(PEEK_SHY_TICKS, peekShyTicks() - 1);
         if (happyTicks() > 0) entityData.set(HAPPY_TICKS, happyTicks() - 1);
+        if (hugTicks() > 0) {
+            entityData.set(HUG_TICKS, hugTicks() - 1);
+            getNavigation().stop();
+            setRunning(false);
+            setDeltaMovement(Vec3.ZERO);
+            ServerPlayer owner = resolveOwner();
+            if (owner != null) {
+                getLookControl().setLookAt(owner, 45.0F, 45.0F);
+            }
+            return;
+        }
         if (strikeCooldown > 0) strikeCooldown--;
         if (rangedCooldown > 0) rangedCooldown--;
         if (eatCooldown > 0) eatCooldown--;
@@ -779,6 +820,11 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         controllers.add(new AnimationController<>(this, "motion", 4, state -> {
+            if (hugTicks() > 0) {
+                return state.setAndContinue(RawAnimation.begin()
+                        .then(hugKiss() ? "animation.rabbit_messenger.kiss" : "animation.rabbit_messenger.hug",
+                                Animation.LoopType.HOLD_ON_LAST_FRAME));
+            }
             if (attackAnimTicks() > 0) {
                 return state.setAndContinue(RawAnimation.begin()
                         .then("animation.rabbit_messenger.attack", Animation.LoopType.HOLD_ON_LAST_FRAME));
@@ -814,6 +860,9 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
             return state.setAndContinue(RawAnimation.begin().thenLoop("animation.rabbit_messenger.idle"));
         }));
         controllers.add(new AnimationController<>(this, "expression", 2, state -> {
+            if (hugTicks() > 0) {
+                return state.setAndContinue(RawAnimation.begin().thenLoop("animation.rabbit_messenger.expr_blush"));
+            }
             if (peekShyTicks() > 0) {
                 return state.setAndContinue(RawAnimation.begin().thenLoop("animation.rabbit_messenger.expr_flustered"));
             }

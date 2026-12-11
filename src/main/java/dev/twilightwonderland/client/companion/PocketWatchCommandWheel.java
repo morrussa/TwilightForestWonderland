@@ -34,6 +34,7 @@ import net.minecraftforge.fml.common.Mod;
 import org.joml.Matrix4f;
 
 import javax.annotation.Nullable;
+import java.util.Arrays;
 import java.util.UUID;
 
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID, value = Dist.CLIENT)
@@ -44,8 +45,14 @@ public final class PocketWatchCommandWheel {
     private static final double STEP = Math.PI * 2.0 / SECTORS.length;
     @Nullable private static WatchGesture gesture;
     @Nullable private static UUID previewedTarget;
+    private static int previewedEntityId = -1;
     private static int selected = -1;
     private static boolean waitingForRelease;
+    private static long scrollEventId;
+    private static float wheelOpen;
+    private static float prevWheelOpen;
+    private static final float[] sectorHover = new float[SECTORS.length];
+    private static final float[] prevSectorHover = new float[SECTORS.length];
 
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void onInteraction(InputEvent.InteractionKeyMappingTriggered event) {
@@ -78,7 +85,17 @@ public final class PocketWatchCommandWheel {
         if (!useHeld) return;
         waitingForRelease = true;
         if (!ClientCompanionState.isContractEquipped()) {
+            PocketWatchPresentation.INSTANCE.rattleLocked(hand);
             feedback(player, Component.translatable("message.twilight_wonderland.pocket_watch_no_bond"));
+            return;
+        }
+
+        // While inhabiting the White Rabbit's body, the pocket watch switches from companion commands to Spherical Time Stop!
+        if (ClientCompanionState.isEmbodiedAsRabbit()) {
+            close();
+            PocketWatchPresentation presentation = PocketWatchPresentation.INSTANCE;
+            WatchGesture instant = new WatchGesture(player, mc.level, hand, stack, player.getInventory().selected);
+            CompanionNetwork.sendWatchCommand(WatchCommand.TIME_STOP, hand, presentation.submit(instant, Sector.TOGGLE));
             return;
         }
 
@@ -104,6 +121,7 @@ public final class PocketWatchCommandWheel {
         presentation.clearFeedback();
         gesture = new WatchGesture(player, mc.level, hand, stack, player.getInventory().selected);
         selected = -1;
+        clearPreviewTarget();
     }
 
     @SubscribeEvent
@@ -112,6 +130,18 @@ public final class PocketWatchCommandWheel {
         Minecraft mc = Minecraft.getInstance();
         boolean useHeld = mc.options.keyUse.isDown();
         if (!useHeld) waitingForRelease = false;
+
+        prevWheelOpen = wheelOpen;
+        System.arraycopy(sectorHover, 0, prevSectorHover, 0, SECTORS.length);
+        boolean showing = showsWheel(mc);
+        wheelOpen = showing ? Mth.lerp(0.46F, wheelOpen, 1.0F) : Mth.lerp(0.55F, wheelOpen, 0.0F);
+        if (wheelOpen < 0.01F && !showing) wheelOpen = 0.0F;
+        for (int i = 0; i < SECTORS.length; i++) {
+            float target = showing && i == selected ? 1.0F : 0.0F;
+            sectorHover[i] = Mth.lerp(0.42F, sectorHover[i], target);
+            if (Math.abs(sectorHover[i] - target) < 0.01F) sectorHover[i] = target;
+        }
+
         if (gesture == null) return;
         if (!gesture.isValid(mc)) {
             close();
@@ -121,7 +151,10 @@ public final class PocketWatchCommandWheel {
             if (unavailable(Sector.DEPLOY, mc.player) != null) close();
             return;
         }
-        if (useHeld) return;
+        if (useHeld) {
+            updateFocusPreview(mc);
+            return;
+        }
         if (selected < 0) {
             close();
             return;
@@ -135,6 +168,7 @@ public final class PocketWatchCommandWheel {
             presentation.finish(gesture, sector, Phase.REJECTED);
         } else if (sector == Sector.DEPLOY) {
             selected = -1;
+            clearPreviewTarget();
             PocketWatchDragHandler.beginDrag(mc.player);
             return;
         } else if (sector == Sector.FOCUS) {
@@ -162,9 +196,38 @@ public final class PocketWatchCommandWheel {
             boolean forward = event.getScrollDelta() > 0;
             selected = selected < 0 ? (forward ? 0 : SECTORS.length - 1)
                     : Math.floorMod(selected + (forward ? 1 : -1), SECTORS.length);
-            previewedTarget = null;
+            scrollEventId++;
+            updateFocusPreview(mc);
         }
         event.setCanceled(true);
+    }
+
+    private static void updateFocusPreview(Minecraft mc) {
+        if (selected >= 0 && SECTORS[selected] == Sector.FOCUS && mc.player != null
+                && unavailable(Sector.FOCUS, mc.player) == null) {
+            LivingEntity aimed = CompanionOrders.aimedTarget(mc.player);
+            if (aimed != null && aimed.isAlive()) {
+                previewedTarget = aimed.getUUID();
+                previewedEntityId = aimed.getId();
+                return;
+            }
+        }
+        clearPreviewTarget();
+    }
+
+    private static void clearPreviewTarget() {
+        previewedTarget = null;
+        previewedEntityId = -1;
+    }
+
+    @Nullable
+    private static LivingEntity resolvePreviewEntity(Minecraft mc) {
+        if (previewedTarget == null || previewedEntityId < 0 || mc.level == null) return null;
+        if (mc.level.getEntity(previewedEntityId) instanceof LivingEntity living
+                && living.isAlive() && previewedTarget.equals(living.getUUID())) {
+            return living;
+        }
+        return null;
     }
 
     public static boolean showsWheel(Minecraft mc) {
@@ -179,19 +242,19 @@ public final class PocketWatchCommandWheel {
     static Preview preview(Minecraft mc) {
         if (isPreviewingDeploy(mc)) {
             boolean ready = unavailable(Sector.DEPLOY, mc.player) == null && PocketWatchDragHandler.hasValidTarget();
-            return new Preview(gesture.hand(), Sector.DEPLOY, ready ? Phase.READY : Phase.BLOCKED);
+            return new Preview(gesture.hand(), Sector.DEPLOY, ready ? Phase.READY : Phase.BLOCKED, true, scrollEventId);
         }
         if (!showsWheel(mc)) return null;
-        if (selected < 0) return new Preview(gesture.hand(), null, Phase.SELECTING);
+        if (selected < 0) return new Preview(gesture.hand(), null, Phase.SELECTING, false, scrollEventId);
         Sector sector = SECTORS[selected];
         Phase phase;
         if (unavailable(sector, mc.player) != null) phase = Phase.BLOCKED;
         else if (sector == Sector.FOCUS) phase = previewedTarget == null ? Phase.AIMING : Phase.READY;
         else phase = Phase.SELECTING;
-        return new Preview(gesture.hand(), sector, phase);
+        return new Preview(gesture.hand(), sector, phase, false, scrollEventId);
     }
 
-    record Preview(InteractionHand hand, @Nullable Sector sector, Phase phase) {}
+    record Preview(InteractionHand hand, @Nullable Sector sector, Phase phase, boolean deploying, long eventId) {}
 
     static boolean isPreviewingFocus(Minecraft mc) {
         return showsWheel(mc) && selected >= 0 && SECTORS[selected] == Sector.FOCUS && ClientCompanionState.isManifested();
@@ -207,16 +270,26 @@ public final class PocketWatchCommandWheel {
             return;
         }
 
+        float partialTick = event.getPartialTick();
+        PocketWatchMotion.Pose watchPose = PocketWatchPresentation.INSTANCE.samplePose(gesture.hand(), partialTick);
+        float open = Mth.clamp(Mth.lerp(partialTick, prevWheelOpen, wheelOpen), 0.0F, 1.0F);
+        if (watchPose != null) {
+            // Unify HUD wheel expansion with the 3D watch lift so both open as one gesture.
+            open = Mth.clamp(Math.max(open, watchPose.lift()), 0.0F, 1.0F);
+        }
+        float ease = 1.0F - (1.0F - open) * (1.0F - open) * (1.0F - open);
+        float alpha = Mth.clamp(ease * 1.15F, 0.05F, 1.0F);
+        float wheelScale = Mth.lerp(ease, 0.84F, 1.0F);
+
         Sector sector = selected < 0 ? null : SECTORS[selected];
         Component detail = sector == null ? null : unavailable(sector, mc.player);
-        LivingEntity preview = sector == Sector.FOCUS && detail == null ? CompanionOrders.aimedTarget(mc.player) : null;
-        if (preview != null && !preview.isAlive()) preview = null;
+        LivingEntity preview = sector == Sector.FOCUS && detail == null ? resolvePreviewEntity(mc) : null;
 
         graphics.pose().pushPose();
         graphics.pose().translate(0.0, 0.0, 500.0); // Keep the dial and labels above fading chat.
         int x = graphics.guiWidth() / 2;
         int y = graphics.guiHeight() / 2;
-        float outer = Mth.clamp(Math.min(graphics.guiWidth(), graphics.guiHeight()) * 0.245F, 32F, 70F);
+        float outer = Mth.clamp(Math.min(graphics.guiWidth(), graphics.guiHeight()) * 0.245F, 32F, 70F) * wheelScale;
         float inner = outer * 0.36F;
         Matrix4f pose = graphics.pose().last().pose();
         VertexConsumer dial = graphics.bufferSource().getBuffer(RenderType.gui());
@@ -224,37 +297,48 @@ public final class PocketWatchCommandWheel {
             Sector entry = SECTORS[i];
             boolean enabled = unavailable(entry, mc.player) == null;
             boolean current = entry.task != null && entry.task.equals(ClientCompanionState.currentTask());
+            float hover = Mth.lerp(partialTick, prevSectorHover[i], sectorHover[i]);
+            float pop = hover * 3.0F * wheelScale;
             double center = STEP * i - Math.PI / 2.0;
             double start = center - STEP / 2.0 + 0.035;
             double end = center + STEP / 2.0 - 0.035;
-            int base = i == selected && enabled ? 0xF1E4BE7C : enabled ? 0xE0252026 : 0xC31C1920;
-            int rim = current ? 0xFFFFD088 : i == selected ? 0xFFEAC284 : 0xD4775C51;
-            arc(dial, pose, x, y, inner, outer, start, end, base);
-            arc(dial, pose, x, y, outer - (current ? 3F : 1F), outer, start, end, rim);
+            int base = scaleAlpha(i == selected && enabled ? 0xF1E4BE7C : enabled ? 0xE0252026 : 0xC31C1920, alpha);
+            int rim = scaleAlpha(current ? 0xFFFFD088 : i == selected ? 0xFFEAC284 : 0xD4775C51, alpha);
+            arc(dial, pose, x, y, inner, outer + pop, start, end, base);
+            arc(dial, pose, x, y, outer + pop - (current ? 3F : i == selected ? 2F : 1F), outer + pop, start, end, rim);
         }
+
+        // Mirror the 3D watch needle inside the wheel hub so the 2D HUD and 3D watch stay visually linked.
+        float dialAngleDeg = watchPose != null ? watchPose.needle()
+                : (sector != null ? sector.dialAngle() : 0.0F);
+        drawHubPointer(dial, pose, x, y, inner * 0.86F, Math.toRadians(dialAngleDeg) - Math.PI / 2.0,
+                scaleAlpha(selected >= 0 ? 0xFFF3D598 : 0xBBA68F72, alpha));
+
         graphics.flush();
         FocusTargetOverlay.render(graphics, mc, preview, focus);
         float labelRadius = (inner + outer) / 2F;
         float labelWidth = 2.0F * labelRadius * (float) Math.sin(STEP / 2.0);
+        int textAlpha = Math.max(8, Math.round(alpha * 255.0F)) << 24;
         for (int i = 0; i < SECTORS.length; i++) {
             Sector entry = SECTORS[i];
+            float hover = Mth.lerp(partialTick, prevSectorHover[i], sectorHover[i]);
             double angle = STEP * i - Math.PI / 2.0;
-            int labelX = x + (int) Math.round(Math.cos(angle) * labelRadius);
-            int labelY = y + (int) Math.round(Math.sin(angle) * labelRadius);
+            float r = labelRadius + hover * 1.6F * wheelScale;
+            int labelX = x + (int) Math.round(Math.cos(angle) * r);
+            int labelY = y + (int) Math.round(Math.sin(angle) * r);
             boolean enabled = unavailable(entry, mc.player) == null;
-            int color = !enabled ? 0xA99BA6 : i == selected ? 0x251915 : 0xFFF1D3;
+            int rgb = !enabled ? 0xA99BA6 : i == selected ? 0x251915 : 0xFFF1D3;
             Component label = entry.label();
             int width = mc.font.width(label);
-            float scale = Math.min(1.0F, labelWidth / Math.max(1, width));
+            float scale = Math.min(1.0F, labelWidth / Math.max(1, width)) * (1.0F + hover * 0.05F);
             graphics.pose().pushPose();
             graphics.pose().translate(labelX, labelY, 0);
             graphics.pose().scale(scale, scale, 1F);
-            graphics.drawString(mc.font, label, -width / 2, -mc.font.lineHeight / 2, color, i != selected);
+            graphics.drawString(mc.font, label, -width / 2, -mc.font.lineHeight / 2, textAlpha | rgb, i != selected);
             graphics.pose().popPose();
         }
         int detailColor = 0xF6B291;
         if (sector == Sector.FOCUS) {
-            previewedTarget = preview == null ? null : preview.getUUID();
             if (preview != null) {
                 detail = Component.translatable(HUD + "focus_preview", preview.getDisplayName());
                 detailColor = 0xFFF1D3;
@@ -265,15 +349,49 @@ public final class PocketWatchCommandWheel {
             detail = Component.translatable(HUD + "clear_focus_hint");
             detailColor = 0xFFF1D3;
         }
-        int detailY = y + Mth.ceil(outer) + 6;
+        int detailY = y + Mth.ceil(outer) + 8;
         if (detail != null) {
-            drawDetail(graphics, mc, detail, x, detailY, detailColor);
+            drawDetail(graphics, mc, detail, x, detailY, textAlpha | detailColor);
             detailY += mc.font.lineHeight + 2;
         }
         if (focus != null) {
-            drawDetail(graphics, mc, Component.translatable(HUD + "focus_active", focus.targetName()), x, detailY, 0xE7C1FF);
+            drawDetail(graphics, mc, Component.translatable(HUD + "focus_active", focus.targetName()), x, detailY, textAlpha | 0xE7C1FF);
         }
         graphics.pose().popPose();
+    }
+
+    private static void drawHubPointer(VertexConsumer vertices, Matrix4f pose, int cx, int cy,
+                                       float length, double angle, int color) {
+        float cos = (float) Math.cos(angle);
+        float sin = (float) Math.sin(angle);
+        float px = -sin;
+        float py = cos;
+        float baseW = Math.max(1.2F, length * 0.14F);
+        float tail = length * 0.22F;
+        // Tapered diamond pointer from hub tail to tip
+        quad(vertices, pose,
+                cx - cos * tail, cy - sin * tail,
+                cx + px * baseW, cy + py * baseW,
+                cx + cos * length, cy + sin * length,
+                cx - px * baseW, cy - py * baseW,
+                color);
+    }
+
+    private static void quad(VertexConsumer vertices, Matrix4f pose,
+                             float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, int color) {
+        int r = (color >> 16) & 255;
+        int g = (color >> 8) & 255;
+        int b = color & 255;
+        int a = color >>> 24;
+        vertices.vertex(pose, x0, y0, 0).color(r, g, b, a).endVertex();
+        vertices.vertex(pose, x1, y1, 0).color(r, g, b, a).endVertex();
+        vertices.vertex(pose, x2, y2, 0).color(r, g, b, a).endVertex();
+        vertices.vertex(pose, x3, y3, 0).color(r, g, b, a).endVertex();
+    }
+
+    private static int scaleAlpha(int argb, float factor) {
+        int a = Mth.clamp(Math.round(((argb >>> 24) & 255) * factor), 0, 255);
+        return (a << 24) | (argb & 0x00FFFFFF);
     }
 
     private static void drawDetail(GuiGraphics graphics, Minecraft mc, Component detail, int x, int y, int color) {
@@ -288,9 +406,10 @@ public final class PocketWatchCommandWheel {
 
     private static void arc(VertexConsumer vertices, Matrix4f pose, int x, int y, float inner, float outer,
                             double start, double end, int color) {
-        for (int i = 0; i < 8; i++) {
-            double a = Mth.lerp(i / 8.0, start, end);
-            double b = Mth.lerp((i + 1) / 8.0, start, end);
+        int steps = 12;
+        for (int i = 0; i < steps; i++) {
+            double a = Mth.lerp(i / (double) steps, start, end);
+            double b = Mth.lerp((i + 1) / (double) steps, start, end);
             point(vertices, pose, x, y, inner, a, color);
             point(vertices, pose, x, y, inner, b, color);
             point(vertices, pose, x, y, outer, b, color);
@@ -331,12 +450,13 @@ public final class PocketWatchCommandWheel {
     private static boolean canInteract(Minecraft mc) {
         return mc.player != null && mc.player.isAlive() && !mc.player.isSpectator() && !mc.player.isUsingItem()
                 && mc.level != null && mc.screen == null && mc.getOverlay() == null && !mc.options.hideGui
-                && mc.isWindowActive() && mc.mouseHandler.isMouseGrabbed() && !GuillotineCinematicClient.isLockingInput();
+                && mc.isWindowActive() && mc.mouseHandler.isMouseGrabbed()
+                && !GuillotineCinematicClient.isLockingInput() && !RabbitHugCinematicClient.isLockingInput();
     }
 
     private static void close() {
         gesture = null;
-        previewedTarget = null;
+        clearPreviewTarget();
         selected = -1;
         PocketWatchDragHandler.reset();
     }
@@ -344,6 +464,9 @@ public final class PocketWatchCommandWheel {
     static void reset() {
         close();
         waitingForRelease = false;
+        wheelOpen = prevWheelOpen = 0.0F;
+        Arrays.fill(sectorHover, 0.0F);
+        Arrays.fill(prevSectorHover, 0.0F);
     }
 
     record WatchGesture(LocalPlayer player, ClientLevel level, InteractionHand hand, ItemStack stack, int slot) {

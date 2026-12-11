@@ -52,7 +52,7 @@ class RevolverRecoilTest {
     void flashFadesOutIndependentlyOfCylinderTravel() {
         assertEquals(1.0F, RevolverRecoil.flash(0.0F), EPSILON);
         assertTrue(RevolverRecoil.flash(1.0F) > 0.0F && RevolverRecoil.flash(1.0F) < 1.0F);
-        assertEquals(0.0F, RevolverRecoil.flash(2.6F), EPSILON);
+        assertEquals(0.0F, RevolverRecoil.flash(1.9F), EPSILON);
     }
 
     @Test
@@ -67,8 +67,9 @@ class RevolverRecoilTest {
             peak = Math.max(peak, cam.pitch());
             fovPeak = Math.max(fovPeak, cam.fov());
         }
-        assertTrue(peak > 1.0F && peak < 2.5F, "the view punch must stay small next to the muzzle climb");
-        assertTrue(fovPeak > 1.0F && fovPeak < 3.5F, "the concussive FOV punch must be felt without distorting aim");
+        assertTrue(peak > 1.5F && peak < 3.0F, "the view punch must stay controlled next to the muzzle climb");
+        assertTrue(fovPeak > 1.5F && fovPeak < 4.0F, "the concussive FOV punch must be felt without distorting aim");
+        assertTrue(RevolverRecoil.camera(0.4F, 1.0F).concussion() > 0.5F, "large-caliber blast must trigger screen concussion");
     }
 
     @Test
@@ -80,7 +81,7 @@ class RevolverRecoilTest {
         assertTrue(scatter.flash() > standard.flash() && standard.flash() > blank.flash());
         assertTrue(scatter.gapFlash() > standard.gapFlash() && standard.gapFlash() > blank.gapFlash());
         assertEquals(1.0F, RevolverRecoil.gapFlash(0.0F), EPSILON);
-        assertEquals(0.0F, RevolverRecoil.gapFlash(1.65F), EPSILON);
+        assertEquals(0.0F, RevolverRecoil.gapFlash(1.45F), EPSILON);
 
         var dry = RevolverRecoil.dryFire(1.2F);
         assertTrue(dry.moving());

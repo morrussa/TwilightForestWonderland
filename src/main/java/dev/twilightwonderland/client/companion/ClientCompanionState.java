@@ -40,6 +40,10 @@ public final class ClientCompanionState {
         return watch.rewinding();
     }
 
+    public static boolean isEmbodiedAsRabbit() {
+        return watch.embodied() || ClientRabbitBodyState.isLocalPlayerEmbodied();
+    }
+
     static ResourceLocation currentTask() {
         return watch.taskId();
     }
@@ -50,10 +54,13 @@ public final class ClientCompanionState {
     }
 
     public static void setWatchState(boolean equipped, boolean unlocked, boolean manifested, boolean rewinding,
-                                     ResourceLocation taskId, @Nullable FocusState activeFocus) {
-        watch = new WatchState(equipped, unlocked, manifested, rewinding, taskId);
+                                     boolean embodied, ResourceLocation taskId, @Nullable FocusState activeFocus) {
+        watch = new WatchState(equipped, unlocked, manifested, rewinding, embodied, taskId);
         Minecraft mc = Minecraft.getInstance();
-        focus = equipped && manifested && !rewinding && activeFocus != null && mc.level != null && mc.player != null
+        if (mc.player != null) {
+            ClientRabbitBodyState.setEmbodied(mc.player.getUUID(), embodied);
+        }
+        focus = equipped && manifested && !rewinding && !embodied && activeFocus != null && mc.level != null && mc.player != null
                 ? new ScopedFocus(mc.level, mc.player, activeFocus) : null;
     }
 
@@ -82,8 +89,8 @@ public final class ClientCompanionState {
     }
 
     private record WatchState(boolean equipped, boolean unlocked, boolean manifested, boolean rewinding,
-                              ResourceLocation taskId) {
-        private static final WatchState EMPTY = new WatchState(false, false, false, false, CompanionTasks.IDLE_ID);
+                              boolean embodied, ResourceLocation taskId) {
+        private static final WatchState EMPTY = new WatchState(false, false, false, false, false, CompanionTasks.IDLE_ID);
     }
 
     private ClientCompanionState() {}
