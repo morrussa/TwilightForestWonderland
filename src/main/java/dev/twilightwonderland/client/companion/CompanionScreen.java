@@ -128,44 +128,36 @@ public final class CompanionScreen extends AbstractContainerScreen<CompanionMenu
                 .tooltip(Tooltip.create(Component.translatable("gui.twilight_wonderland.companion.tip.recall")))
                 .build());
 
-        // Top-right quick Dialogue & Calibration buttons next to equipment strip
+        // Top-right quick Dialogue button next to equipment strip — transitions seamlessly to live 3D RabbitDialogueScreen
         addRenderableWidget(Button.builder(
                         Component.translatable("gui.twilight_wonderland.companion.btn.talk"),
-                        btn -> {
-                            CompanionNetwork.sendAction(menu.entityId(), CompanionNetwork.Action.TALK, 0);
-                            onClose();
-                        })
+                        btn -> CompanionNetwork.sendDialogueRequest(CompanionNetwork.DialogueAction.OPEN))
                 .bounds(lx + 206, ty + 19, 44, 16)
                 .tooltip(Tooltip.create(Component.translatable("gui.twilight_wonderland.companion.tip.talk")))
                 .build());
 
         // Tab-specific controls
         if (menu.tab() == CompanionMenu.TAB_BACKPACK) {
-            // Direct 4-strategy pill row + 2-style toggle row right below the 27 backpack slots!
-            CompanionTargetStrategy[] strategies = CompanionTargetStrategy.values();
-            for (int i = 0; i < strategies.length; i++) {
-                CompanionTargetStrategy s = strategies[i];
-                int bx = lx + 89 + i * 41;
-                addRenderableWidget(Button.builder(
-                                Component.translatable(s.translationKey()),
-                                btn -> CompanionNetwork.sendAction(menu.entityId(), CompanionNetwork.Action.SET_STRATEGY, s.ordinal()))
-                        .bounds(bx, ty + 104, 39, 15)
-                        .tooltip(Tooltip.create(Component.translatable(s.descriptionKey())))
-                        .build());
-            }
+            // Clean non-combat care bar below the 27 backpack slots (no duplicate combat strategy clutter!)
             addRenderableWidget(Button.builder(
-                            Component.translatable(CompanionCombatStyle.MELEE.translationKey()),
-                            btn -> CompanionNetwork.sendAction(menu.entityId(), CompanionNetwork.Action.SET_COMBAT_STYLE,
-                                    CompanionCombatStyle.MELEE.ordinal()))
-                    .bounds(lx + 89, ty + 122, 79, 15)
-                    .tooltip(Tooltip.create(Component.translatable(CompanionCombatStyle.MELEE.descriptionKey())))
+                            Component.translatable("gui.twilight_wonderland.dialogue.act.pat"),
+                            btn -> CompanionNetwork.sendAction(menu.entityId(), CompanionNetwork.Action.PAT, 0))
+                    .bounds(lx + 89, ty + 119, 50, 16)
+                    .tooltip(Tooltip.create(Component.translatable("gui.twilight_wonderland.dialogue.act.pat.tip")))
                     .build());
             addRenderableWidget(Button.builder(
-                            Component.translatable(CompanionCombatStyle.RANGED.translationKey()),
-                            btn -> CompanionNetwork.sendAction(menu.entityId(), CompanionNetwork.Action.SET_COMBAT_STYLE,
-                                    CompanionCombatStyle.RANGED.ordinal()))
-                    .bounds(lx + 171, ty + 122, 79, 15)
-                    .tooltip(Tooltip.create(Component.translatable(CompanionCombatStyle.RANGED.descriptionKey())))
+                            Component.translatable(companion.seated()
+                                    ? "gui.twilight_wonderland.dialogue.act.follow"
+                                    : "gui.twilight_wonderland.dialogue.act.sit"),
+                            btn -> CompanionNetwork.sendDialogueRequest(CompanionNetwork.DialogueAction.TOGGLE_SIT))
+                    .bounds(lx + 143, ty + 119, 52, 16)
+                    .tooltip(Tooltip.create(Component.translatable("gui.twilight_wonderland.dialogue.act.sit.tip")))
+                    .build());
+            addRenderableWidget(Button.builder(
+                            Component.translatable("gui.twilight_wonderland.companion.btn.talk"),
+                            btn -> CompanionNetwork.sendDialogueRequest(CompanionNetwork.DialogueAction.OPEN))
+                    .bounds(lx + 199, ty + 119, 51, 16)
+                    .tooltip(Tooltip.create(Component.translatable("gui.twilight_wonderland.companion.tip.talk")))
                     .build());
         } else if (menu.tab() == CompanionMenu.TAB_CURIOS) {
             if (menu.totalCuriosPages() > 1) {
@@ -214,14 +206,10 @@ public final class CompanionScreen extends AbstractContainerScreen<CompanionMenu
                     .build());
 
             addRenderableWidget(Button.builder(
-                            Component.translatable("gui.twilight_wonderland.companion.btn.lore"),
-                            btn -> CompanionNetwork.sendAction(menu.entityId(), CompanionNetwork.Action.LORE, 0))
-                    .bounds(lx + 90, ty + 121, 79, 16)
-                    .build());
-            addRenderableWidget(Button.builder(
-                            Component.translatable("gui.twilight_wonderland.companion.btn.calibrate"),
-                            btn -> CompanionNetwork.sendAction(menu.entityId(), CompanionNetwork.Action.CALIBRATE, 0))
-                    .bounds(lx + 171, ty + 121, 79, 16)
+                            Component.translatable("gui.twilight_wonderland.companion.btn.open_dialogue"),
+                            btn -> CompanionNetwork.sendDialogueRequest(CompanionNetwork.DialogueAction.OPEN))
+                    .bounds(lx + 90, ty + 121, 160, 16)
+                    .tooltip(Tooltip.create(Component.translatable("gui.twilight_wonderland.companion.tip.talk")))
                     .build());
         }
     }
@@ -268,6 +256,10 @@ public final class CompanionScreen extends AbstractContainerScreen<CompanionMenu
                     btn.setMessage(Component.translatable(companion.pickupEnabled()
                             ? "gui.twilight_wonderland.companion.btn.pickup_on"
                             : "gui.twilight_wonderland.companion.btn.pickup_off"));
+                } else if (relX == 143 && relY == 119) {
+                    btn.setMessage(Component.translatable(companion.seated()
+                            ? "gui.twilight_wonderland.dialogue.act.follow"
+                            : "gui.twilight_wonderland.dialogue.act.sit"));
                 }
             }
         }
@@ -289,12 +281,7 @@ public final class CompanionScreen extends AbstractContainerScreen<CompanionMenu
         int lx = leftPos;
         int ty = topPos;
 
-        if (menu.tab() == CompanionMenu.TAB_BACKPACK) {
-            int sx = lx + 89 + curStrat.ordinal() * 41;
-            drawHighlightOutline(graphics, sx, ty + 104, 39, 15, 0xFF000000 | curStrat.accentColor());
-            int cx = curStyle == CompanionCombatStyle.MELEE ? lx + 89 : lx + 171;
-            drawHighlightOutline(graphics, cx, ty + 122, 79, 15, 0xFF000000 | curStyle.accentColor());
-        } else if (menu.tab() == CompanionMenu.TAB_TACTICS) {
+        if (menu.tab() == CompanionMenu.TAB_TACTICS) {
             int col = curStrat.ordinal() % 2;
             int row = curStrat.ordinal() / 2;
             drawHighlightOutline(graphics, lx + 90 + col * 81, ty + 48 + row * 18, 79, 16, 0xFF000000 | curStrat.accentColor());
@@ -359,9 +346,11 @@ public final class CompanionScreen extends AbstractContainerScreen<CompanionMenu
             drawSlotBox(graphics, lx + slot.x - 1, ty + slot.y - 1);
         }
 
-        // Tactics tab info card background
+        // Tactics or Backpack subtle info card background
         if (menu.tab() == CompanionMenu.TAB_TACTICS) {
             graphics.fill(lx + 89, ty + 106, lx + 250, ty + 119, 0xFF171323);
+        } else if (menu.tab() == CompanionMenu.TAB_BACKPACK) {
+            graphics.fill(lx + 89, ty + 103, lx + 250, ty + 115, 0xFF171323);
         }
     }
 
@@ -387,7 +376,14 @@ public final class CompanionScreen extends AbstractContainerScreen<CompanionMenu
                     90, 23, COL_TEXT_MUTED, false);
         }
 
-        if (menu.tab() == CompanionMenu.TAB_CURIOS) {
+        if (menu.tab() == CompanionMenu.TAB_BACKPACK) {
+            Component info = Component.translatable("gui.twilight_wonderland.companion.bag_summary",
+                    companion.syncedArchiveCount(),
+                    dev.twilightwonderland.narrative.WonderlandArchiveBooks.Folio.values().length,
+                    Component.translatable(companion.targetStrategy().translationKey()),
+                    Component.translatable(companion.combatStyle().translationKey()));
+            graphics.drawString(font, info, 92, 105, COL_TEXT_MUTED, false);
+        } else if (menu.tab() == CompanionMenu.TAB_CURIOS) {
             if (menu.totalCuriosSlots() == 0) {
                 graphics.drawCenteredString(font,
                         Component.translatable("gui.twilight_wonderland.companion.curios_empty"),

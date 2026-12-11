@@ -43,25 +43,11 @@ public final class CompanionTasks {
         public void tick(WonderlandCompanion companion, ServerPlayer owner) {
             // Defend owner/self reactively if attacked, otherwise follow owner or anchor
             CompanionAI.tickCombatTask(companion, owner, false, true);
-            if (companion.tickCount % 600 == 200 && !companion.tactics().isRegrouping(companion, owner)
+            if (companion.tickCount % 640 == 220 && !companion.tactics().isRegrouping(companion, owner)
                     && companion.getTarget() == null
-                    && companion.distanceToSqr(owner) <= 8 * 8) {
-                boolean lowSen = PlayerSen.get(owner) <= WonderlandConfig.LOW_SEN_THRESHOLD.get();
-                boolean deepBond = CompanionVessel.record(owner).covenantLevel() >= 3
-                        && owner.getRandom().nextBoolean();
+                    && companion.distanceToSqr(owner) <= 9 * 9) {
                 companion.gestureTalk(45);
-                String murmurKey;
-                if (deepBond) {
-                    murmurKey = lowSen
-                            ? "dialogue.twilight_wonderland.companion.murmur_covenant3_low"
-                            : "dialogue.twilight_wonderland.companion.murmur_covenant3_high";
-                } else {
-                    murmurKey = lowSen
-                            ? "dialogue.twilight_wonderland.companion.murmur_low"
-                            : "dialogue.twilight_wonderland.companion.murmur_high";
-                }
-                CompanionNetwork.sendRabbitSpeech(owner, companion, Component.translatable(murmurKey)
-                        .withStyle(deepBond ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.GRAY));
+                CompanionNetwork.sendRabbitSpeech(owner, companion, CompanionDialogue.pickAmbientMurmur(owner, companion));
             }
         }
     });
@@ -87,6 +73,12 @@ public final class CompanionTasks {
             trySweepItems(companion, owner, 10);
             if (companion.tickCount % 40 == 0 && WonderlandConfig.COMPANION_ISOLATION_WARNINGS.get()) {
                 checkIsolationHazard(companion, owner);
+            }
+            if (companion.tickCount % 760 == 380 && !companion.tactics().isRegrouping(companion, owner)
+                    && companion.getTarget() == null
+                    && companion.distanceToSqr(owner) <= 9 * 9) {
+                companion.gestureTalk(40);
+                CompanionNetwork.sendRabbitSpeech(owner, companion, CompanionDialogue.pickAmbientMurmur(owner, companion));
             }
         }
     });

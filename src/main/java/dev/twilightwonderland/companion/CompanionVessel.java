@@ -15,6 +15,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
@@ -79,6 +80,7 @@ public final class CompanionVessel {
     private static final Map<ServerPlayer, CompanionRecord> CACHE = new IdentityHashMap<>();
     private static final Map<ServerPlayer, CompanionNetwork.SyncWatchStatePacket> WATCH_STATES = new IdentityHashMap<>();
     private static final Map<UUID, PendingHug> PENDING_HUGS = new HashMap<>();
+    private static final Map<UUID, ResourceLocation> LAST_ACTIVE_TASK = new HashMap<>();
 
     private static final class PendingHug {
         final UUID companionId;
@@ -172,6 +174,8 @@ public final class CompanionVessel {
     public static void forgetRecord(ServerPlayer player) {
         CACHE.remove(player);
         WATCH_STATES.remove(player);
+        LAST_ACTIVE_TASK.remove(player.getUUID());
+        CompanionDialogue.clearHistory(player.getUUID());
     }
 
     @Nullable
@@ -290,6 +294,11 @@ public final class CompanionVessel {
 
     public static CompanionTask setTask(ServerPlayer player, CompanionTask task, @Nullable ItemStack charm) {
         CompanionRecord rec = record(player);
+        if (!task.seated()) {
+            LAST_ACTIVE_TASK.put(player.getUUID(), task.id());
+        } else if (!CompanionTasks.byId(rec.taskId()).seated()) {
+            LAST_ACTIVE_TASK.put(player.getUUID(), rec.taskId());
+        }
         rec.setTaskId(task.id());
         WonderlandCompanion companion = active(player);
         if (companion != null) {
@@ -303,6 +312,36 @@ public final class CompanionVessel {
                 "message.twilight_wonderland.companion_task_changed",
                 Component.translatable(task.translationKey())).withStyle(ChatFormatting.LIGHT_PURPLE), true);
         return task;
+    }
+
+    /**
+     * TouhouLittleMaid-style quick Sit / Follow toggle (Shift + Right-Click or dialogue action).
+     * Remembers her previous non-seated task (Follow / Guard / Guide) when standing back up.
+     *
+     * @return true if she is now seated, false if she stood back up.
+     */
+    public static boolean toggleSitFollow(ServerPlayer player, WonderlandCompanion companion, boolean emitBubble) {
+        boolean willSit = !companion.seated();
+        CompanionTask targetTask;
+        if (willSit) {
+            if (!companion.currentTask().seated()) {
+                LAST_ACTIVE_TASK.put(player.getUUID(), companion.currentTask().id());
+            }
+            targetTask = CompanionTasks.STAY;
+        } else {
+            ResourceLocation resumeId = LAST_ACTIVE_TASK.getOrDefault(player.getUUID(), CompanionTasks.IDLE_ID);
+            CompanionTask candidate = CompanionTasks.byId(resumeId);
+            targetTask = candidate.seated() ? CompanionTasks.IDLE : candidate;
+        }
+        setTask(player, targetTask, null);
+        companion.wakeFromDoze();
+        if (emitBubble) {
+            CompanionSync.sendRabbitLine(player, companion, Component.translatable(willSit
+                    ? "dialogue.twilight_wonderland.companion.sit_toggle.sit"
+                    : "dialogue.twilight_wonderland.companion.sit_toggle.follow")
+                    .withStyle(ChatFormatting.WHITE));
+        }
+        return willSit;
     }
 
     public static void setTargetStrategy(ServerPlayer player, CompanionTargetStrategy strategy) {

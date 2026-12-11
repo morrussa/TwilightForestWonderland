@@ -1086,6 +1086,57 @@ public final class CompanionGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void nonCombatInteractionsSitFollowFlowerPatAndDialogueActionsWork(GameTestHelper helper) {
+        BlockPos center = preparePlatform(helper);
+        ServerLevel level = helper.getLevel();
+        CompanionTestPlayer owner = createPlayer(level, center);
+        owner.setGameMode(GameType.SURVIVAL);
+        helper.assertTrue(SevenCursesWatch.tryForceEquip(owner, new ItemStack(WonderlandItems.RABBIT_CHARM.get())),
+                "Watch equips cleanly");
+
+        WonderlandCompanion companion = CompanionVessel.manifest(owner, Vec3.atBottomCenterOf(center.offset(1, 0, 0)));
+        helper.assertTrue(companion != null, "Companion manifests cleanly");
+
+        // 1. Shift + Right-Click toggles Sit/Follow while remembering her prior active duty (GUARD)
+        CompanionVessel.setTask(owner, CompanionTasks.GUARD, null);
+        owner.setShiftKeyDown(true);
+        owner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        companion.interact(owner, InteractionHand.MAIN_HAND);
+        helper.assertTrue(companion.isAlive() && companion.seated() && CompanionVessel.active(owner) == companion,
+                "Shift+Right-Click must seat the companion instead of despawning her");
+        companion.interact(owner, InteractionHand.MAIN_HAND);
+        helper.assertTrue(!companion.seated() && companion.currentTask() == CompanionTasks.GUARD,
+                "Second Shift+Right-Click must stand her back up into her remembered GUARD duty");
+        owner.setShiftKeyDown(false);
+
+        // 2. Right-clicking with a flower pats her directly without needing to punch her
+        owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.POPPY));
+        companion.interact(owner, InteractionHand.MAIN_HAND);
+        helper.assertTrue(companion.patTicks() > 0, "Right-clicking with a flower must trigger pat reaction");
+
+        // 3. One-click treat feeding via dialogue action finds snacks in inventory even when hands are empty
+        owner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        owner.getInventory().setItem(10, new ItemStack(Items.COOKIE, 2));
+        int bondBefore = CompanionVessel.record(owner).bond();
+        CompanionSync.handleDialogueRequest(owner, CompanionNetwork.DialogueAction.FEED_TREAT);
+        helper.assertTrue(owner.getInventory().getItem(10).getCount() == 1
+                        && CompanionVessel.record(owner).bond() > bondBefore
+                        && companion.happyTicks() > 0,
+                "Dialogue FEED_TREAT must pull a treat from inventory, heal/boost bond, and trigger happy animation");
+
+        // 4. Dialogue topics keep her focused & speaking without crashing or duplicating chat
+        CompanionSync.handleDialogueRequest(owner, CompanionNetwork.DialogueAction.SMALL_TALK);
+        CompanionSync.handleDialogueRequest(owner, CompanionNetwork.DialogueAction.ASK_ALICE);
+        CompanionSync.handleDialogueRequest(owner, CompanionNetwork.DialogueAction.TOGGLE_SIT);
+        helper.assertTrue(companion.seated(), "Dialogue TOGGLE_SIT must seat the companion");
+
+        CompanionVessel.recall(owner, true);
+        MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(owner));
+        clearPlatform(level, center);
+        helper.succeed();
+    }
+
     private static void tickPlayerState(CompanionTestPlayer player, int ticks) {
         for (int i = 0; i < ticks; i++) {
             player.tickCount++;

@@ -6,6 +6,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.companion.WonderlandCompanion;
 import dev.twilightwonderland.messenger.RabbitMessenger;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -14,6 +15,7 @@ import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.TextColor;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -41,11 +43,9 @@ import java.util.UUID;
 
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID, value = Dist.CLIENT)
 public final class RabbitSpeechBubbles {
-    private static final int WRAP_WIDTH = 144;
+    private static final int WRAP_WIDTH = 148;
     private static final int QUEUE_SIZE = 4;
     private static final double RANGE_SQR = 20 * 20;
-    private static final int BORDER = 0xFF6E6367;
-    private static final int PAPER = 0xFFFAF7ED;
     private static final MultiBufferSource.BufferSource BUFFERS = MultiBufferSource.immediate(new BufferBuilder(512));
     private static final Map<UUID, Speech> SPEECH = new HashMap<>();
     private static final Deque<Receipt> PENDING_RECEIPTS = new ArrayDeque<>();
@@ -77,7 +77,7 @@ public final class RabbitSpeechBubbles {
         discardExpired(queue, now);
         if (queue.size() >= QUEUE_SIZE) queue.removeLast();
         long start = queue.isEmpty() ? speech.resumeAt(now) : queue.getLast().expiresAt();
-        queue.addLast(makeBubble(mc.font, plainText, start + duration));
+        queue.addLast(makeBubble(mc.font, text, start, start + duration));
     }
 
     @SubscribeEvent
@@ -137,7 +137,7 @@ public final class RabbitSpeechBubbles {
                         && visibleForReceipt(event, level, player, speaker, speaker.getPosition(event.getPartialTick()), camera)) {
                     Speech speech = SPEECH.computeIfAbsent(receipt.entityUuid(), unused -> new Speech(receipt.entityId()));
                     speech.entityId = receipt.entityId();
-                    speech.showReceipt(makeBubble(mc.font, receipt.text().getString(), now + receipt.duration()), now);
+                    speech.showReceipt(makeBubble(mc.font, receipt.text(), now, now + receipt.duration()), now);
                 } else {
                     player.displayClientMessage(receipt.text(), true);
                 }
@@ -145,26 +145,35 @@ public final class RabbitSpeechBubbles {
         } else {
             fallbackPending(player);
         }
-        if (mc.options.hideGui) return;
+        if (mc.options.hideGui || mc.screen instanceof RabbitDialogueScreen) return;
 
+        float partialTick = event.getPartialTick();
         for (var entry : SPEECH.entrySet()) {
             Speech speech = entry.getValue();
             Entity speaker = level.getEntity(speech.entityId);
             Bubble receipt = speech.receipt;
             Bubble bubble = receipt != null && receipt.expiresAt() > now ? receipt : speech.queue.peekFirst();
             if (bubble == null || bubble.expiresAt() <= now || !validSpeaker(speaker, entry.getKey(), player)) continue;
-            Vec3 position = speaker.getPosition(event.getPartialTick());
+            Vec3 position = speaker.getPosition(partialTick);
             double distance = camera.distanceToSqr(position);
             if (distance > RANGE_SQR || (bubble == receipt
                     && (!canShowReceipt || !visibleForReceipt(event, level, player, speaker, position, camera)))) continue;
 
+            float age = Math.max(0.0F, (now - bubble.startsAt()) + partialTick);
+            float remaining = Math.max(0.0F, (bubble.expiresAt() - now) - partialTick);
+            float pop = age < 5.0F ? Mth.lerp(easeOutBack(age / 5.0F), 0.72F, 1.0F) : 1.0F;
+            float fade = remaining < 10.0F ? Mth.clamp(remaining / 10.0F, 0.05F, 1.0F) : 1.0F;
+            float floatRise = remaining < 10.0F ? (1.0F - fade) * 0.08F : 0.0F;
+
             PoseStack pose = event.getPoseStack();
             pose.pushPose();
-            pose.translate(position.x - camera.x, position.y - camera.y + speaker.getNameTagOffsetY(), position.z - camera.z);
+            pose.translate(position.x - camera.x,
+                    position.y - camera.y + speaker.getNameTagOffsetY() + 0.04 + floatRise,
+                    position.z - camera.z);
             pose.mulPose(mc.getEntityRenderDispatcher().cameraOrientation());
-            float scale = bubbleScale(distance);
+            float scale = bubbleScale(distance) * pop;
             pose.scale(-scale, -scale, scale);
-            drawBubble(mc.font, pose, bubble);
+            drawBubble(mc.font, pose, bubble, fade);
             pose.popPose();
         }
         BUFFERS.endBatch();
@@ -209,31 +218,67 @@ public final class RabbitSpeechBubbles {
         while (!PENDING_RECEIPTS.isEmpty()) player.displayClientMessage(PENDING_RECEIPTS.removeFirst().text(), true);
     }
 
-    private static Bubble makeBubble(Font font, String plainText, long expiresAt) {
+    private static Bubble makeBubble(Font font, Component text, long startsAt, long expiresAt) {
+        String plainText = text.getString();
+        Tone tone = toneFor(text);
         List<FormattedCharSequence> lines = font.split(Component.literal(plainText), WRAP_WIDTH);
         int width = lines.stream().mapToInt(font::width).max().orElse(0);
-        return new Bubble(lines, width, expiresAt);
+        return new Bubble(lines, width, startsAt, expiresAt, tone);
     }
 
-    private static void drawBubble(Font font, PoseStack pose, Bubble bubble) {
-        int half = (bubble.width() + 13) / 2;
+    private static Tone toneFor(Component text) {
+        TextColor color = text.getStyle().getColor();
+        if (color != null) {
+            int rgb = color.getValue();
+            if (rgb == ChatFormatting.DARK_PURPLE.getColor() || rgb == ChatFormatting.DARK_RED.getColor()) {
+                return Tone.UNCANNY;
+            }
+            if (rgb == ChatFormatting.LIGHT_PURPLE.getColor()) {
+                return Tone.AFFECTION;
+            }
+            if (rgb == ChatFormatting.AQUA.getColor() || rgb == ChatFormatting.GOLD.getColor()) {
+                return Tone.CLOCKWORK;
+            }
+        }
+        return Tone.PARCHMENT;
+    }
+
+    private static float easeOutBack(float t) {
+        float c1 = 1.70158F;
+        float c3 = c1 + 1.0F;
+        float x = Mth.clamp(t, 0.0F, 1.0F) - 1.0F;
+        return 1.0F + c3 * x * x * x + c1 * x * x;
+    }
+
+    private static int applyAlpha(int argb, float fade) {
+        int a = Mth.clamp(Math.round(((argb >>> 24) & 255) * fade), 10, 255);
+        return (a << 24) | (argb & 0x00FFFFFF);
+    }
+
+    private static void drawBubble(Font font, PoseStack pose, Bubble bubble, float fade) {
+        Tone tone = bubble.tone();
+        int border = applyAlpha(tone.border, fade);
+        int fill = applyAlpha(tone.fill, fade);
+        int textColor = applyAlpha(tone.text, fade);
+
+        int half = (bubble.width() + 14) / 2;
         int bottom = -5;
-        int top = bottom - bubble.lines().size() * font.lineHeight - 7;
+        int top = bottom - bubble.lines().size() * font.lineHeight - 8;
         VertexConsumer panel = BUFFERS.getBuffer(RenderType.textBackground());
         Matrix4f matrix = pose.last().pose();
-        roundedPanel(panel, matrix, -half, top, half, bottom, 0.0F, BORDER);
-        roundedPanel(panel, matrix, -half + 1, top + 1, half - 1, bottom - 1, -0.2F, PAPER);
-        rectangle(panel, matrix, -3, bottom - 1, 3, bottom + 1, -0.05F, BORDER);
-        rectangle(panel, matrix, -2, bottom + 1, 2, bottom + 3, -0.05F, BORDER);
-        rectangle(panel, matrix, -1, bottom + 3, 1, bottom + 4, -0.05F, BORDER);
-        rectangle(panel, matrix, -2, bottom - 2, 2, bottom + 1, -0.2F, PAPER);
-        rectangle(panel, matrix, -1, bottom + 1, 1, bottom + 2, -0.2F, PAPER);
+        roundedPanel(panel, matrix, -half, top, half, bottom, 0.0F, border);
+        roundedPanel(panel, matrix, -half + 1, top + 1, half - 1, bottom - 1, -0.2F, fill);
+        rectangle(panel, matrix, -3, bottom - 1, 3, bottom + 1, -0.05F, border);
+        rectangle(panel, matrix, -2, bottom + 1, 2, bottom + 3, -0.05F, border);
+        rectangle(panel, matrix, -1, bottom + 3, 1, bottom + 4, -0.05F, border);
+        rectangle(panel, matrix, -2, bottom - 2, 2, bottom + 1, -0.2F, fill);
+        rectangle(panel, matrix, -1, bottom + 1, 1, bottom + 2, -0.2F, fill);
         BUFFERS.endBatch(RenderType.textBackground());
 
         pose.translate(0.0F, 0.0F, -0.4F);
         int y = top + 4;
         for (FormattedCharSequence line : bubble.lines()) {
-            font.drawInBatch(line, -half + 6, y, 0xFF211E21, false, pose.last().pose(), BUFFERS,
+            font.drawInBatch(line, -half + 7, y, textColor, tone.dropShadow, pose.last().pose(), BUFFERS,
                     Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
             y += font.lineHeight;
         }
@@ -292,14 +337,33 @@ public final class RabbitSpeechBubbles {
             long delay = bubble.expiresAt() - resumeAt(now);
             for (int remaining = queue.size(); remaining > 0; --remaining) {
                 Bubble line = queue.removeFirst();
-                queue.addLast(new Bubble(line.lines(), line.width(), line.expiresAt() + delay));
+                queue.addLast(new Bubble(line.lines(), line.width(), line.startsAt() + delay, line.expiresAt() + delay, line.tone()));
             }
             receipt = bubble;
         }
     }
 
+    private enum Tone {
+        PARCHMENT(0xFF7D6B5D, 0xF8FAF7ED, 0xFF221D22, false),
+        AFFECTION(0xFFC98BA8, 0xF8FFF5F9, 0xFF2C1B27, false),
+        UNCANNY(0xFF9C72D8, 0xEE1A1428, 0xFFF0E4FF, true),
+        CLOCKWORK(0xFFE0BC74, 0xEE1F1A28, 0xFFFFF1D3, true);
+
+        final int border;
+        final int fill;
+        final int text;
+        final boolean dropShadow;
+
+        Tone(int border, int fill, int text, boolean dropShadow) {
+            this.border = border;
+            this.fill = fill;
+            this.text = text;
+            this.dropShadow = dropShadow;
+        }
+    }
+
     private record Receipt(int entityId, UUID entityUuid, Component text, int duration) {}
-    private record Bubble(List<FormattedCharSequence> lines, int width, long expiresAt) {}
+    private record Bubble(List<FormattedCharSequence> lines, int width, long startsAt, long expiresAt, Tone tone) {}
 
     private RabbitSpeechBubbles() {}
 }

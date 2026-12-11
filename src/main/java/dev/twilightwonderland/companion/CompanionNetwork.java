@@ -3,6 +3,7 @@ package dev.twilightwonderland.companion;
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.client.companion.ClientCompanionState;
 import dev.twilightwonderland.client.companion.ClientRabbitBodyState;
+import dev.twilightwonderland.client.companion.RabbitDialogueScreen;
 import dev.twilightwonderland.client.companion.RabbitHugCinematicClient;
 import dev.twilightwonderland.client.companion.RabbitSpeechBubbles;
 import dev.twilightwonderland.messenger.RabbitMessenger;
@@ -29,7 +30,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 public final class CompanionNetwork {
-    private static final String VERSION = "9";
+    private static final String VERSION = "10";
     private static final int DEFAULT_RABBIT_SPEECH_TICKS = 100;
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(TwilightWonderland.MOD_ID, "companion"),
@@ -52,6 +53,20 @@ public final class CompanionNetwork {
         TOGGLE_MANIFEST, FOLLOW, GUARD, GUIDE, STAY, FOCUS, REGROUP, CLEAR_FOCUS, TIME_STOP
     }
 
+    public enum DialogueAction {
+        OPEN,
+        ASK_PLACE,
+        SMALL_TALK,
+        ASK_ALICE,
+        CALIBRATE,
+        PAT,
+        FEED_TREAT,
+        TOGGLE_SIT,
+        OPEN_BAG,
+        TOGGLE_MANIFEST,
+        HUG
+    }
+
     public static void register() {
         int id = 0;
         CHANNEL.registerMessage(id++, WatchCommandPacket.class, WatchCommandPacket::encode, WatchCommandPacket::decode,
@@ -70,8 +85,12 @@ public final class CompanionNetwork {
                 WatchCommandResultPacket::decode, WatchCommandResultPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(id++, SyncRabbitBodyPacket.class, SyncRabbitBodyPacket::encode,
                 SyncRabbitBodyPacket::decode, SyncRabbitBodyPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
-        CHANNEL.registerMessage(id, StartHugCinematicPacket.class, StartHugCinematicPacket::encode,
+        CHANNEL.registerMessage(id++, StartHugCinematicPacket.class, StartHugCinematicPacket::encode,
                 StartHugCinematicPacket::decode, StartHugCinematicPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(id++, DialogueRequestPacket.class, DialogueRequestPacket::encode,
+                DialogueRequestPacket::decode, DialogueRequestPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(id, OpenDialoguePacket.class, OpenDialoguePacket::encode,
+                OpenDialoguePacket::decode, OpenDialoguePacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 
     public static void sendWatchCommand(WatchCommand command, InteractionHand hand, long requestId) {
@@ -95,6 +114,17 @@ public final class CompanionNetwork {
     public static void sendTeleport(Vec3 target, long requestId) {
         requireRequestId(requestId);
         CHANNEL.sendToServer(new TeleportCompanionPacket(target.x, target.y, target.z, requestId));
+    }
+
+    public static void sendDialogueRequest(DialogueAction action) {
+        CHANNEL.sendToServer(new DialogueRequestPacket(action));
+    }
+
+    public static boolean sendOpenDialogue(ServerPlayer player, OpenDialoguePacket packet) {
+        if (player instanceof FakePlayer || player.connection == null
+                || !player.connection.connection.isConnected()) return false;
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
+        return true;
     }
 
     private static void requireRequestId(long requestId) {
@@ -389,6 +419,93 @@ public final class CompanionNetwork {
             ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
                     () -> () -> RabbitSpeechBubbles.add(msg.entityId, msg.entityUuid, msg.text,
                             msg.durationTicks, msg.actionBarFallback)));
+            ctx.setPacketHandled(true);
+        }
+    }
+
+    public record DialogueRequestPacket(DialogueAction action) {
+        static void encode(DialogueRequestPacket msg, FriendlyByteBuf buf) {
+            buf.writeEnum(msg.action);
+        }
+
+        static DialogueRequestPacket decode(FriendlyByteBuf buf) {
+            return new DialogueRequestPacket(buf.readEnum(DialogueAction.class));
+        }
+
+        static void handle(DialogueRequestPacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
+            NetworkEvent.Context ctx = ctxSupplier.get();
+            ctx.enqueueWork(() -> {
+                ServerPlayer player = ctx.getSender();
+                if (player == null) return;
+                CompanionSync.handleDialogueRequest(player, msg.action);
+            });
+            ctx.setPacketHandled(true);
+        }
+    }
+
+    public record OpenDialoguePacket(
+            int entityId,
+            boolean manifested,
+            boolean seated,
+            boolean canHug,
+            boolean canSummon,
+            int bond,
+            int archiveCount,
+            int sen,
+            int lowSenThreshold,
+            int calibrateCooldownSec,
+            float companionHealth,
+            float companionMaxHealth,
+            String taskKey,
+            Component treatName,
+            Component speech,
+            byte moodOrdinal,
+            boolean openIfClosed) {
+        public static void encode(OpenDialoguePacket msg, FriendlyByteBuf buf) {
+            buf.writeVarInt(msg.entityId);
+            buf.writeBoolean(msg.manifested);
+            buf.writeBoolean(msg.seated);
+            buf.writeBoolean(msg.canHug);
+            buf.writeBoolean(msg.canSummon);
+            buf.writeVarInt(msg.bond);
+            buf.writeVarInt(msg.archiveCount);
+            buf.writeVarInt(msg.sen);
+            buf.writeVarInt(msg.lowSenThreshold);
+            buf.writeVarInt(msg.calibrateCooldownSec);
+            buf.writeFloat(msg.companionHealth);
+            buf.writeFloat(msg.companionMaxHealth);
+            buf.writeUtf(msg.taskKey, 128);
+            buf.writeComponent(msg.treatName);
+            buf.writeComponent(msg.speech);
+            buf.writeByte(msg.moodOrdinal);
+            buf.writeBoolean(msg.openIfClosed);
+        }
+
+        public static OpenDialoguePacket decode(FriendlyByteBuf buf) {
+            return new OpenDialoguePacket(
+                    buf.readVarInt(),
+                    buf.readBoolean(),
+                    buf.readBoolean(),
+                    buf.readBoolean(),
+                    buf.readBoolean(),
+                    buf.readVarInt(),
+                    buf.readVarInt(),
+                    buf.readVarInt(),
+                    buf.readVarInt(),
+                    buf.readVarInt(),
+                    buf.readFloat(),
+                    buf.readFloat(),
+                    buf.readUtf(128),
+                    buf.readComponent(),
+                    buf.readComponent(),
+                    buf.readByte(),
+                    buf.readBoolean());
+        }
+
+        static void handle(OpenDialoguePacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
+            NetworkEvent.Context ctx = ctxSupplier.get();
+            ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                    () -> () -> RabbitDialogueScreen.receiveState(msg)));
             ctx.setPacketHandled(true);
         }
     }

@@ -113,6 +113,7 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
     private int seatedIdleTicks;
     private int sleepyWhisperCooldown;
     private int victoryCheerCooldown;
+    private int dialogueFocusTicks;
     private boolean rewound;
     @Nullable
     private Vec3 anchorPos;
@@ -402,8 +403,22 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
         return true;
     }
 
+    public void enterDialogueFocus(ServerPlayer owner, int ticks) {
+        wakeFromDoze();
+        dialogueFocusTicks = Math.max(dialogueFocusTicks, Math.max(20, ticks));
+        if (getTarget() == null) {
+            getNavigation().stop();
+            setRunning(false);
+        }
+        getLookControl().setLookAt(owner, 45.0F, 45.0F);
+    }
+
     public static boolean isGentlePatItem(ItemStack stack) {
         return stack.isEmpty() || stack.is(Items.FEATHER) || stack.is(ItemTags.FLOWERS);
+    }
+
+    public static boolean isRightClickPatItem(ItemStack stack) {
+        return !stack.isEmpty() && (stack.is(Items.FEATHER) || stack.is(ItemTags.FLOWERS));
     }
 
     public void triggerPat(ServerPlayer owner) {
@@ -411,6 +426,10 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
     }
 
     public void triggerPat(ServerPlayer owner, ItemStack patItem) {
+        triggerPatForDialogue(owner, patItem, true);
+    }
+
+    public CompanionDialogue.Reply triggerPatForDialogue(ServerPlayer owner, ItemStack patItem, boolean emitBubble) {
         long now = owner.serverLevel().getGameTime();
         boolean wasDozing = sleepyDoze();
         wakeFromDoze();
@@ -444,21 +463,32 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
         }
 
         String key;
+        CompanionDialogue.Mood mood;
         if (wasDozing) {
             key = "dialogue.twilight_wonderland.companion.wake_fake_sleep";
+            mood = CompanionDialogue.Mood.FLUSTERED;
         } else if (!patItem.isEmpty() && patItem.is(ItemTags.FLOWERS)) {
             key = "dialogue.twilight_wonderland.companion.pat.flower";
+            mood = CompanionDialogue.Mood.BLUSH;
         } else if (patStreak >= 3) {
             key = "dialogue.twilight_wonderland.companion.pat.flustered";
+            mood = CompanionDialogue.Mood.FLUSTERED;
         } else if (rec.covenantLevel() >= 2) {
             key = "dialogue.twilight_wonderland.companion.pat.high_" + (owner.getRandom().nextInt(2));
+            mood = CompanionDialogue.Mood.BLUSH;
         } else {
             key = "dialogue.twilight_wonderland.companion.pat.low_" + (owner.getRandom().nextInt(2));
+            mood = CompanionDialogue.Mood.HAPPY;
         }
-        CompanionSync.sendRabbitLine(owner, this, Component.translatable(key).withStyle(ChatFormatting.WHITE));
+        Component line = Component.translatable(key).withStyle(
+                mood == CompanionDialogue.Mood.BLUSH ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.WHITE);
+        if (emitBubble) {
+            CompanionSync.sendRabbitLine(owner, this, line);
+        }
         if (newTier > 0) {
             CompanionSync.announceCalibrationRankUp(owner, this, newTier);
         }
+        return new CompanionDialogue.Reply(line, mood);
     }
 
     public int strikeCooldown() { return strikeCooldown; }
@@ -549,6 +579,7 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
         if (begWhisperCooldown > 0) begWhisperCooldown--;
         if (sleepyWhisperCooldown > 0) sleepyWhisperCooldown--;
         if (victoryCheerCooldown > 0) victoryCheerCooldown--;
+        if (dialogueFocusTicks > 0) dialogueFocusTicks--;
         if (anchorTicks > 0) {
             anchorTicks--;
             if (anchorTicks == 0) anchorPos = null;
@@ -584,7 +615,13 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
             CompanionOrders.activeFocus(this, owner);
         }
         CompanionAI.tickAuxiliarySurvival(this, owner);
-        currentTask().tick(this, owner);
+        if (dialogueFocusTicks > 0 && getTarget() == null && distanceToSqr(owner) <= 10.0 * 10.0) {
+            getNavigation().stop();
+            setRunning(false);
+            getLookControl().setLookAt(owner, 40.0F, 40.0F);
+        } else {
+            currentTask().tick(this, owner);
+        }
         tickCuteInteractions(owner);
     }
 
@@ -671,7 +708,8 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
 
         ItemStack held = player.getItemInHand(hand);
         if (player.isShiftKeyDown()) {
-            CompanionVessel.recall(serverPlayer, false);
+            // TouhouLittleMaid & vanilla companion muscle memory: Shift + Right-Click toggles Sit / Follow.
+            CompanionVessel.toggleSitFollow(serverPlayer, this, true);
             return InteractionResult.CONSUME;
         }
         if (held.is(WonderlandItems.RABBIT_CHARM.get())) {
@@ -683,18 +721,23 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
             CompanionSync.presentFolio(serverPlayer, this, folio.get());
             return InteractionResult.CONSUME;
         }
-        boolean holdingMemoryItem = held.is(Items.CLOCK)
-                || (held.is(Items.WRITTEN_BOOK) && held.hasTag() && held.getTag().getBoolean(MessengerBook.MARKER));
-        if (holdingMemoryItem) {
-            CompanionSync.openDialogueMenu(serverPlayer, this);
-            return InteractionResult.CONSUME;
-        }
         if (CompanionSync.isCareItem(held)) {
             CompanionSync.feedCareItem(serverPlayer, this, held);
             return InteractionResult.CONSUME;
         }
+        if (isRightClickPatItem(held)) {
+            triggerPat(serverPlayer, held);
+            return InteractionResult.CONSUME;
+        }
+        boolean holdingMemoryItem = held.is(Items.CLOCK)
+                || (held.is(Items.WRITTEN_BOOK) && held.hasTag() && held.getTag().getBoolean(MessengerBook.MARKER));
+        if (held.isEmpty() || holdingMemoryItem) {
+            // Empty hand or memory item: open live 3D visual-novel dialogue & interaction overlay!
+            CompanionSync.openDialogueMenu(serverPlayer, this);
+            return InteractionResult.CONSUME;
+        }
 
-        // Default right-click: open TouhouLittleMaid-style Companion GUI (equipment, backpack, curios, AI strategy)
+        // Holding gear, armor, curios, or loot: open her Equipment / Backpack / Curios GUI directly!
         wakeFromDoze();
         gestureTalk(30);
         CompanionMenus.openCompanionScreen(serverPlayer, this, CompanionMenu.defaultTab(), 0);
