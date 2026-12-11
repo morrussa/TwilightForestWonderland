@@ -39,7 +39,7 @@ class RevolverViewRigTest {
         for (float side : new float[]{-1.0F, 1.0F}) {
             var frame = RevolverReloadMotion.idle(0, 6, -side);
             for (int t = 0; t < 128; t++) {
-                var rig = new RevolverViewRig(frame, side, 1, RevolverDraw.Offset.REST, RevolverRecoil.State.REST, 0, t);
+                var rig = new RevolverViewRig(frame, side, 1, RevolverDraw.Offset.REST, RevolverRecoil.State.REST, RevolverDrum.REST, 0, t, 0);
                 for (Vector3f point : List.of(model(17.665F, 9.665F), model(16.85F, 12.73F), model(3.9F, 12.76F))) {
                     float y = screenY(rig.body.transformPosition(point));
                     assertTrue(y > 0.53F, () -> "gun crosses the crosshair line at y=" + y);
@@ -94,13 +94,31 @@ class RevolverViewRigTest {
         }
     }
 
+    @Test
+    void inwardActionTurnsTheMeshBackWithoutCrossingTheNearPlane() {
+        for (float side : new float[]{-1, 1}) {
+            var frame = RevolverReloadMotion.idle(0, 6, -side);
+            for (int i = 0; i <= 20; i++) {
+                var rig = new RevolverViewRig(frame, side, 1, RevolverDraw.Offset.REST, RevolverRecoil.State.REST, RevolverDrum.REST, 0, 0, i / 20.0F);
+                var tip = rig.body.transformPosition(model(17.665F, 9.665F));
+                assertTrue(tip.z < -0.35F);
+                assertInFrame(tip, i);
+                if (i == 20) {
+                    assertTrue(tip.z > rig.grip().z + 0.5F);
+                    assertTrue(screenY(rig.support(frame.support(), true)) > 1.0F,
+                            "support hand must drop clear off screen instead of crossing the grip during self-aim");
+                }
+            }
+        }
+    }
+
     private static RevolverViewRig rig(RevolverReloadMotion.Frame frame, float side) {
         return rig(frame, side, RevolverDraw.Offset.REST, RevolverRecoil.State.REST);
     }
 
     private static RevolverViewRig rig(RevolverReloadMotion.Frame frame, float side, RevolverDraw.Offset draw,
                                        RevolverRecoil.State recoil) {
-        return new RevolverViewRig(frame, side, 1.0F, draw, recoil, 0.0F, 0.0F);
+        return new RevolverViewRig(frame, side, 1.0F, draw, recoil, RevolverDrum.REST, 0.0F, 0.0F, 0.0F);
     }
 
     private static Vector3f model(float x, float y) {

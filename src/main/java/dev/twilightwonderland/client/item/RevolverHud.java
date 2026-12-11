@@ -2,6 +2,9 @@ package dev.twilightwonderland.client.item;
 
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.client.companion.PocketWatchCommandWheel;
+import dev.twilightwonderland.client.revolver.GunAttachmentClient;
+import dev.twilightwonderland.combat.revolver.Cartridge;
+import dev.twilightwonderland.combat.revolver.CylinderData;
 import dev.twilightwonderland.combat.revolver.FirearmItem;
 import dev.twilightwonderland.combat.revolver.RevolverItem;
 import dev.twilightwonderland.combat.revolver.RevolverTiming;
@@ -19,7 +22,6 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RenderGuiEvent;
 import net.minecraftforge.client.event.RenderGuiOverlayEvent;
@@ -38,7 +40,6 @@ public final class RevolverHud {
     private static final int PANEL = 0xd9181d24;
     private static final int EDGE = 0xff586773;
     private static final int RECESS = 0xff2b353e;
-    private static final int STEEL = 0xff8ea3af;
     private static final int ACTIVE = 0xffcad8dd;
     private static final int COUNTER = 0xfff0f5f7;
     private static final int RESERVE = 0xff9faeb7;
@@ -50,7 +51,6 @@ public final class RevolverHud {
     private static final float RESERVE_ICON_SCALE = 0.625F;
     private static final int RESERVE_ICON_SPACE = 11;
     private static final int HEADER_GAP = 5;
-    private static final ItemStack RESERVE_ICON = new ItemStack(Items.IRON_NUGGET);
     private static double worldFov = Double.NaN;
 
     @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
@@ -90,7 +90,7 @@ public final class RevolverHud {
         if (minecraft.options.renderDebug && !player.isReducedDebugInfo() && !minecraft.options.reducedDebugInfo().get()) return;
         HeldFirearm gun = selectedGun(player);
         if (gun == null || !RevolverHudLayout.showsSpread(gun.firearm().loaded(gun.stack()), gun.reloading(),
-                PocketWatchCommandWheel.showsWheel(minecraft))) return;
+                PocketWatchCommandWheel.showsWheel(minecraft) || GunAttachmentClient.controlsOpen())) return;
 
         GuiGraphics graphics = event.getGuiGraphics();
         int height = graphics.guiHeight();
@@ -123,11 +123,15 @@ public final class RevolverHud {
         GuiGraphics graphics = event.getGuiGraphics();
         Font font = minecraft.font;
         int capacity = firearm.profile().capacity();
-        int loaded = firearm.loaded(stack);
+        var cylinder = firearm.cylinder(stack);
+        int active = cylinder.index();
+        Cartridge next = cylinder.chamber(active);
+        Cartridge selected = FirearmItem.selectedCartridge(stack);
+        int loaded = cylinder.loaded();
         String rounds = Integer.toString(loaded);
-        String reserve = player.getAbilities().instabuild ? "∞" : Integer.toString(firearm.reserveAmmo(player));
+        String reserve = player.getAbilities().instabuild ? "∞" : Integer.toString(firearm.reserveAmmo(player, selected));
         int reserveWidth = Mth.ceil(font.width(reserve) * RESERVE_SCALE);
-        int headerWidth = Mth.ceil(font.width(rounds) * COUNT_SCALE) + HEADER_GAP + RESERVE_ICON_SPACE + reserveWidth;
+        int headerWidth = Mth.ceil(font.width(rounds) * COUNT_SCALE) + 2 * RESERVE_ICON_SPACE + HEADER_GAP + reserveWidth;
         int contentWidth = RevolverHudLayout.contentWidth(headerWidth, capacity);
         int vitals = minecraft.gui instanceof ForgeGui gui ? Math.max(gui.leftHeight, gui.rightHeight) : 59;
         var hotbar = RevolverHudLayout.hotbar(player.getMainArm() == HumanoidArm.RIGHT, !player.getOffhandItem().isEmpty(),
@@ -148,9 +152,11 @@ public final class RevolverHud {
         }
         int stripLeft = left + padding;
         drawScaled(graphics, font, rounds, stripLeft, top + 2, COUNT_SCALE, roundsColor);
-        renderReserve(graphics, font, reserve, right - padding - reserveWidth, top);
-        renderChambers(graphics, stripLeft, top + RevolverHudLayout.CHAMBER_TOP, contentWidth,
-                capacity, loaded, firearm.cylinderIndex(stack));
+        if (next != null) drawIcon(graphics, next, stripLeft + Mth.ceil(font.width(rounds) * COUNT_SCALE) + 1, top + 3);
+        int reserveLeft = right - padding - reserveWidth;
+        drawIcon(graphics, selected, reserveLeft - RESERVE_ICON_SPACE, top + 3);
+        drawScaled(graphics, font, reserve, reserveLeft, top + 5, RESERVE_SCALE, RESERVE);
+        renderChambers(graphics, stripLeft, top + RevolverHudLayout.CHAMBER_TOP, contentWidth, cylinder, capacity);
         if (reloading) {
             float progress = RevolverTiming.reloadProgress(player.getTicksUsingItem() + event.getPartialTick(), stack.getUseDuration());
             int barTop = top + RevolverHudLayout.RELOAD_BAR_TOP;
@@ -161,14 +167,13 @@ public final class RevolverHud {
         }
     }
 
-    private static void renderReserve(GuiGraphics graphics, Font font, String reserve, int textLeft, int top) {
+    private static void drawIcon(GuiGraphics graphics, Cartridge type, int left, int top) {
         var pose = graphics.pose();
         pose.pushPose();
-        pose.translate(textLeft - RESERVE_ICON_SPACE, top + 3, 0);
+        pose.translate(left, top, 0);
         pose.scale(RESERVE_ICON_SCALE, RESERVE_ICON_SCALE, 1.0F);
-        graphics.renderItem(RESERVE_ICON, 0, 0);
+        graphics.renderItem(RevolverModels.icon(type), 0, 0);
         pose.popPose();
-        drawScaled(graphics, font, reserve, textLeft, top + 5, RESERVE_SCALE, RESERVE);
     }
 
     private static void drawScaled(GuiGraphics graphics, Font font, String text, int left, int top, float scale, int color) {
@@ -180,16 +185,18 @@ public final class RevolverHud {
         pose.popPose();
     }
 
-    private static void renderChambers(GuiGraphics graphics, int left, int top, int width, int capacity, int loaded, int active) {
+    private static void renderChambers(GuiGraphics graphics, int left, int top, int width, CylinderData cylinder, int capacity) {
+        int active = cylinder.index();
         int gap = RevolverHudLayout.CHAMBER_GAP;
         int bottom = top + RevolverHudLayout.CHAMBER_HEIGHT;
         for (int i = 0; i < capacity; i++) {
             int start = left + i * (width + gap) / capacity;
             int end = left + (i + 1) * (width + gap) / capacity - gap;
-            boolean occupied = RevolverHudLayout.chamberLoaded(i, active, capacity, loaded);
-            int border = i == active ? (occupied ? ACTIVE : EMPTY_EDGE) : (occupied ? STEEL : EDGE);
+            Cartridge type = cylinder.chamber(i);
+            int border = i == active ? (type != null ? ACTIVE : EMPTY_EDGE) : EDGE;
             graphics.fill(start, top, end, bottom, border);
-            if (!occupied) graphics.fill(start + 1, top + 1, end - 1, bottom - 1, RECESS);
+            graphics.fill(start + 1, top + 1, end - 1, bottom - 1, type != null ? type.color() : RECESS);
+            if (i == active) graphics.fill(start + 1, top - 2, end - 1, top - 1, border);
         }
     }
 

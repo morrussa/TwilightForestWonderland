@@ -1,8 +1,10 @@
 package dev.twilightwonderland.client.item;
 
+import dev.twilightwonderland.combat.revolver.Cartridge;
 import dev.twilightwonderland.combat.revolver.RevolverItem;
 import dev.twilightwonderland.combat.revolver.RevolverTiming;
 import net.minecraft.util.Mth;
+import org.jetbrains.annotations.Nullable;
 
 final class RevolverReloadMotion {
     private static final int SLOTS = RevolverItem.CAPACITY;
@@ -59,6 +61,11 @@ final class RevolverReloadMotion {
         return new Point(SLOT_REAR, DRUM_Y + radius * Mth.cos(angle), radius * Mth.sin(angle));
     }
 
+    // Keep the next shot at the top even when the server renumbers the slots on reload completion.
+    static Point socket(int absoluteSlot, int first) {
+        return slot(Math.floorMod(first - absoluteSlot, SLOTS));
+    }
+
     static boolean occupied(int slot, int first, int loaded) {
         return Math.floorMod(slot - first, SLOTS) < loaded;
     }
@@ -89,7 +96,7 @@ final class RevolverReloadMotion {
             // Only the wrist and cylinder respond to each seat; the grip root stays at WORK.
             float seat = pulse(phase, LINE_UP, SEAT, RECOVER);
             pose = WORK.withDetails(WORK.grip + 1.5F * seat, WORK.drum - 1.25F * seat);
-            support = target >= 0 ? gesture(slot(target), phase) : READY;
+            support = target >= 0 ? gesture(socket(target, first), phase) : READY;
         } else {
             pose = track(CLOSE, closing);
             float attach = ease(closing, 0.02F, 0.22F) * (1.0F - ease(closing, 0.53F, 0.75F));
@@ -220,6 +227,12 @@ final class RevolverReloadMotion {
 
         boolean seated(int slot) {
             return slot != carriedSlot && occupied(slot, first, seated);
+        }
+
+        @Nullable Cartridge seatedType(int slot, @Nullable Cartridge confirmed, Cartridge loading) {
+            if (!seated(slot)) return null;
+            // Only an active insertion may preview a round before its inventory update arrives.
+            return confirmed != null || !using ? confirmed : loading;
         }
 
         private Frame towards(Frame other, float elapsed, int ticks) {

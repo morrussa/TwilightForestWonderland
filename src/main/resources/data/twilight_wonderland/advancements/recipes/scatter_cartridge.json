@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_material": { "trigger": "minecraft:inventory_changed", "conditions": { "items": [ { "items": [ "minecraft:sand" ] } ] } },
+    "has_the_recipe": { "trigger": "minecraft:recipe_unlocked", "conditions": { "recipe": "twilight_wonderland:scatter_cartridge" } }
+  },
+  "requirements": [ [ "has_material", "has_the_recipe" ] ],
+  "rewards": { "recipes": [ "twilight_wonderland:scatter_cartridge" ] }
+}

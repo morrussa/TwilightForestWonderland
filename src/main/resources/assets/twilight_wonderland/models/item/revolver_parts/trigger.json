@@ -1,0 +1,19 @@
+{
+  "gui_light": "side",
+  "textures": {"0": "twilight_wonderland:item/revolver", "particle": "#0"},
+  "elements": [
+    {
+      "from": [5.83, 6.98, 7.87],
+      "to": [6.13, 8.56, 8.13],
+      "faces": {
+        "north": {"uv": [9.99, 0.01, 8.01, 1.99], "texture": "#0"},
+        "east": {"uv": [9.99, 0.01, 8.01, 1.99], "texture": "#0"},
+        "south": {"uv": [8.01, 0.01, 9.99, 1.99], "texture": "#0"},
+        "west": {"uv": [8.01, 0.01, 9.99, 1.99], "texture": "#0"},
+        "up": {"uv": [8.01, 0.01, 9.99, 1.99], "texture": "#0"},
+        "down": {"uv": [8.01, 0.01, 9.99, 1.99], "texture": "#0"}
+      },
+      "rotation": {"angle": 22.5, "axis": "z", "origin": [6.02, 8.1, 8]}
+    }
+  ]
+}

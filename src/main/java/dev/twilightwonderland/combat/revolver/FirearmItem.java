@@ -1,6 +1,8 @@
 package dev.twilightwonderland.combat.revolver;
 
 import com.google.common.collect.Multimap;
+import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -13,7 +15,6 @@ import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -23,20 +24,31 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.client.extensions.common.IClientItemExtensions;
+import net.minecraftforge.entity.PartEntity;
+import org.jetbrains.annotations.Nullable;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 public abstract class FirearmItem extends WeaponItem {
-    private static final String CHAMBERS = "Chambers";
-    private static final String CYLINDER = "CylinderIndex";
     private static final String FIRED = "ShotSequence";
     private static final String LAST_SHOT = "LastShotTick";
+    private static final String LAST_SHOT_CARTRIDGE = "LastShotCartridge";
+    private static final String LAST_SHOT_SELF = "LastShotSelf";
+    private static final String DRY_FIRED = "DrySequence";
+    private static final String LAST_DRY = "LastDryTick";
     private static final String RELOAD = "ReloadSession";
     private static final String PLANNED_ROUNDS = "PlannedRounds";
     private static final String SEATED_ROUNDS = "SeatedRounds";
+    private static final String RELOAD_CARTRIDGE = "Cartridge";
+    private static final float ENTITY_HIT_MARGIN = 0.3F;
 
     private final FirearmProfile profile;
 
@@ -57,12 +69,31 @@ public abstract class FirearmItem extends WeaponItem {
         return tuning;
     }
 
+    public static Cartridge selectedCartridge(ItemStack stack) {
+        return stack.getItem() instanceof FirearmItem ? CylinderData.selected(stack.getTag()) : Cartridge.STANDARD;
+    }
+
+    public static void selectCartridge(ItemStack stack, Cartridge cartridge) {
+        if (stack.getItem() instanceof FirearmItem && selectedCartridge(stack) != cartridge) {
+            CylinderData.select(stack.getOrCreateTag(), cartridge);
+        }
+    }
+
+    public @Nullable Cartridge chamber(ItemStack stack, int absoluteSlot) {
+        return stack.is(this) ? cylinder(stack).chamber(absoluteSlot) : null;
+    }
+
     public int loaded(ItemStack stack) {
-        return Mth.clamp(stored(stack, CHAMBERS), 0, profile.capacity());
+        return cylinder(stack).loaded();
     }
 
     public int cylinderIndex(ItemStack stack) {
-        return Math.floorMod(stored(stack, CYLINDER), profile.capacity());
+        return CylinderData.index(stack.getTag(), profile.capacity());
+    }
+
+    /** Reads a detached snapshot that can be reused for all chamber lookups in a render pass. */
+    public CylinderData cylinder(ItemStack stack) {
+        return CylinderData.read(stack.getTag(), profile.capacity());
     }
 
     public int reloadCommitted(ItemStack stack) {
@@ -71,7 +102,33 @@ public abstract class FirearmItem extends WeaponItem {
     }
 
     public static int shotSequence(ItemStack stack) {
-        return stored(stack, FIRED);
+        var tag = stack.getTag();
+        return tag == null ? 0 : tag.getInt(FIRED);
+    }
+
+    public static Cartridge lastShotCartridge(ItemStack stack) {
+        var tag = stack.getTag();
+        if (tag == null || !tag.contains(LAST_SHOT_CARTRIDGE, Tag.TAG_BYTE)) return Cartridge.STANDARD;
+        Cartridge type = Cartridge.fromCode(tag.getByte(LAST_SHOT_CARTRIDGE));
+        return type == null ? Cartridge.STANDARD : type;
+    }
+
+    public static boolean lastShotSelf(ItemStack stack) {
+        var tag = stack.getTag();
+        return tag != null && tag.getBoolean(LAST_SHOT_SELF);
+    }
+
+    public static int drySequence(ItemStack stack) {
+        var tag = stack.getTag();
+        return tag == null ? 0 : tag.getInt(DRY_FIRED);
+    }
+
+    public static float dryAge(ItemStack stack, long gameTime, float partialTick) {
+        var tag = stack.getTag();
+        if (tag == null || !tag.contains(LAST_DRY, Tag.TAG_LONG)) return Float.POSITIVE_INFINITY;
+        long age = gameTime - tag.getLong(LAST_DRY);
+        if (age < -1 || age >= 10) return Float.POSITIVE_INFINITY;
+        return Math.max(0.0F, age + partialTick);
     }
 
     public static float shotAge(ItemStack stack, long gameTime, float partialTick) {
@@ -88,14 +145,18 @@ public abstract class FirearmItem extends WeaponItem {
     }
 
     public int reserveAmmo(Player player) {
-        return player.getInventory().countItem(profile.ammunition());
+        return reserveAmmo(player, Cartridge.STANDARD);
+    }
+
+    public int reserveAmmo(Player player, Cartridge cartridge) {
+        return player.getInventory().countItem(cartridge.item());
     }
 
     @Override
     public boolean shouldCauseReequipAnimation(ItemStack oldStack, ItemStack newStack, boolean slotChanged) {
         if (slotChanged || oldStack.getItem() != newStack.getItem() || oldStack.getCount() != newStack.getCount()) return true;
         if (ItemStack.isSameItemSameTags(oldStack, newStack)) return false;
-        // A shot or reload updates NBT, but does not replace the visible item in the player's hand.
+        // A shot, reload, or cartridge selection does not replace the visible item in the player's hand.
         return !Objects.equals(equippedTags(oldStack), equippedTags(newStack));
     }
 
@@ -103,16 +164,15 @@ public abstract class FirearmItem extends WeaponItem {
         CompoundTag original = stack.getTag();
         if (original == null) return null;
         CompoundTag visible = original.copy();
-        visible.remove(CHAMBERS);
-        visible.remove(CYLINDER);
+        CylinderData.stripDynamicTags(visible);
         visible.remove(FIRED);
         visible.remove(LAST_SHOT);
+        visible.remove(LAST_SHOT_CARTRIDGE);
+        visible.remove(LAST_SHOT_SELF);
+        visible.remove(DRY_FIRED);
+        visible.remove(LAST_DRY);
         visible.remove(RELOAD);
         return visible.isEmpty() ? null : visible;
-    }
-
-    private static int stored(ItemStack stack, String key) {
-        return stack.hasTag() ? stack.getTag().getInt(key) : 0;
     }
 
     @Override
@@ -125,45 +185,44 @@ public abstract class FirearmItem extends WeaponItem {
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
-        if (player.isShiftKeyDown()) {
-            if (player.isUsingItem()) return InteractionResultHolder.fail(stack);
-            int missing = profile.capacity() - loaded(stack);
-            int rounds = player.getAbilities().instabuild ? missing : Math.min(missing, reserveAmmo(player));
-            if (rounds == 0) {
-                stack.removeTagKey(RELOAD);
-                return InteractionResultHolder.fail(stack);
-            }
-
-            // Predict on the client too: vanilla snapshots getUseDuration when use starts, before slot sync.
-            CompoundTag reload = new CompoundTag();
-            reload.putInt(PLANNED_ROUNDS, rounds);
-            stack.addTagElement(RELOAD, reload);
-            player.startUsingItem(hand);
-            if (player.getUseItem() != stack) {
-                stack.removeTagKey(RELOAD);
-                return InteractionResultHolder.fail(stack);
-            }
-            return InteractionResultHolder.consume(stack);
-        }
-        if (level instanceof ServerLevel server) {
-            int count = loaded(stack);
-            if (count == 0) {
-                player.getCooldowns().addCooldown(this, 8);
-                server.playSound(null, player, RevolverSounds.DRY.get(), SoundSource.PLAYERS, 0.62F, 1.0F);
-            } else {
-                FirearmProfile.Tuning shot = tuning(stack);
-                float spread = spreadDegrees(stack, player, 0.0F);
-                var data = stack.getOrCreateTag();
-                data.putInt(CHAMBERS, count - 1);
-                data.putInt(CYLINDER, (cylinderIndex(stack) + 1) % profile.capacity());
-                data.putInt(FIRED, shotSequence(stack) + 1);
-                data.putLong(LAST_SHOT, server.getGameTime());
-                player.getCooldowns().addCooldown(this, shot.cycleTicks());
-                fire(server, player, hand, shot, spread);
-                player.awardStat(Stats.ITEM_USED.get(this));
-            }
-        }
+        if (!canUse(level, player, stack)) return InteractionResultHolder.pass(stack);
+        if (player.isUsingItem()) return InteractionResultHolder.fail(stack);
+        if (player.isShiftKeyDown()) return beginReload(player, hand, stack);
+        if (level instanceof ServerLevel server) discharge(server, player, hand, stack, false);
         // The first-person kick is driven by the server-confirmed shot, not a melee swing.
+        return InteractionResultHolder.consume(stack);
+    }
+
+    /** Returns true for a chambered shot (including a blank), not for a dry click or rejected input. */
+    public boolean fireAtSelf(ServerLevel level, Player player, InteractionHand hand) {
+        ItemStack stack = player.getItemInHand(hand);
+        return canUse(level, player, stack) && !player.isUsingItem() && discharge(level, player, hand, stack, true);
+    }
+
+    private boolean canUse(Level level, Player player, ItemStack stack) {
+        return player.level() == level && stack.is(this) && player.isAlive() && !player.isSpectator()
+                && !player.isSleeping() && !player.getCooldowns().isOnCooldown(this);
+    }
+
+    private InteractionResultHolder<ItemStack> beginReload(Player player, InteractionHand hand, ItemStack stack) {
+        Cartridge cartridge = selectedCartridge(stack);
+        int missing = profile.capacity() - loaded(stack);
+        int rounds = player.getAbilities().instabuild ? missing : Math.min(missing, reserveAmmo(player, cartridge));
+        if (rounds == 0) {
+            stack.removeTagKey(RELOAD);
+            return InteractionResultHolder.fail(stack);
+        }
+
+        // Predict on the client too: vanilla snapshots getUseDuration when use starts, before slot sync.
+        CompoundTag reload = new CompoundTag();
+        reload.putInt(PLANNED_ROUNDS, rounds);
+        reload.putString(RELOAD_CARTRIDGE, cartridge.id());
+        stack.addTagElement(RELOAD, reload);
+        player.startUsingItem(hand);
+        if (player.getUseItem() != stack) {
+            stack.removeTagKey(RELOAD);
+            return InteractionResultHolder.fail(stack);
+        }
         return InteractionResultHolder.consume(stack);
     }
 
@@ -173,7 +232,7 @@ public abstract class FirearmItem extends WeaponItem {
         return RevolverTiming.reloadDuration(planned > 0 ? planned : profile.capacity());
     }
 
-    private int plannedRounds(CompoundTag reload) {
+    private int plannedRounds(@Nullable CompoundTag reload) {
         return reload == null ? 0 : Mth.clamp(reload.getInt(PLANNED_ROUNDS), 0, profile.capacity());
     }
 
@@ -182,7 +241,7 @@ public abstract class FirearmItem extends WeaponItem {
         if (!(level instanceof ServerLevel server) || !(user instanceof Player player)) return;
         CompoundTag reload = stack.getTagElement(RELOAD);
         int planned = plannedRounds(reload);
-        if (planned == 0) {
+        if (planned == 0 || !player.isAlive() || player.isSpectator()) {
             user.stopUsingItem();
             return;
         }
@@ -193,18 +252,27 @@ public abstract class FirearmItem extends WeaponItem {
         if (elapsed == RevolverTiming.cylinderOpenedTick()) {
             server.playSound(null, player, RevolverSounds.OPEN.get(), SoundSource.PLAYERS, 0.57F, 1.0F);
         }
+        if (elapsed == RevolverTiming.ejectorPressTick()) {
+            server.playSound(null, player, RevolverSounds.DRY.get(), SoundSource.PLAYERS, 0.30F, 1.42F);
+        }
 
         int seated = reload.getInt(SEATED_ROUNDS);
         if (seated == planned && elapsed == RevolverTiming.cylinderClosedTick(duration)) {
             server.playSound(null, player, RevolverSounds.CLOSE.get(), SoundSource.PLAYERS, 0.65F, 1.0F);
         }
         if (seated < 0 || seated >= planned || elapsed != RevolverTiming.insertionSeatTick(seated)) return;
-        int count = loaded(stack);
-        if (count == profile.capacity() || (!player.getAbilities().instabuild && !takeRound(player))) {
+
+        Cartridge cartridge = reload.contains(RELOAD_CARTRIDGE)
+                ? Cartridge.fromId(reload.getString(RELOAD_CARTRIDGE)) : Cartridge.STANDARD;
+        CylinderData cylinder = cylinder(stack);
+        // Keep the original plan. A changed selection or missing reserve cancels, never substituting another round.
+        if (cartridge == null || cartridge != selectedCartridge(stack) || cylinder.loaded() == profile.capacity()
+                || (!player.getAbilities().instabuild && !takeRound(player, cartridge))) {
             user.stopUsingItem();
             return;
         }
-        stack.getOrCreateTag().putInt(CHAMBERS, count + 1);
+        cylinder.seat(cartridge);
+        cylinder.write(stack.getOrCreateTag());
         reload.putInt(SEATED_ROUNDS, seated + 1);
         server.playSound(null, player, RevolverSounds.SEAT.get(), SoundSource.PLAYERS, 0.42F, 1.0F);
     }
@@ -215,8 +283,10 @@ public abstract class FirearmItem extends WeaponItem {
         int planned = plannedRounds(reload);
         stack.removeTagKey(RELOAD);
         if (level instanceof ServerLevel && user instanceof Player
-                && planned > 0 && reload.getInt(SEATED_ROUNDS) == planned) {
-            stack.getOrCreateTag().putInt(CYLINDER, 0);
+                && planned > 0 && reload.getInt(SEATED_ROUNDS) == planned && cylinderIndex(stack) != 0) {
+            CylinderData cylinder = cylinder(stack);
+            cylinder.resetIndex();
+            cylinder.write(stack.getOrCreateTag());
         }
         return stack;
     }
@@ -226,43 +296,134 @@ public abstract class FirearmItem extends WeaponItem {
         stack.removeTagKey(RELOAD);
     }
 
-    private boolean takeRound(Player player) {
+    private boolean takeRound(Player player, Cartridge cartridge) {
+        var item = cartridge.item();
         var inventory = player.getInventory();
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
-            if (inventory.getItem(slot).is(profile.ammunition()) && !inventory.removeItem(slot, 1).isEmpty()) {
+            if (inventory.getItem(slot).is(item) && !inventory.removeItem(slot, 1).isEmpty()) {
+                inventory.setChanged();
                 return true;
             }
         }
         return false;
     }
 
-    private void fire(ServerLevel level, Player player, InteractionHand hand, FirearmProfile.Tuning shot, float spread) {
+    private boolean discharge(ServerLevel level, Player player, InteractionHand hand, ItemStack stack, boolean self) {
+        CylinderData cylinder = cylinder(stack);
+        Cartridge cartridge = cylinder.takeNext();
+        if (cartridge == null) {
+            CompoundTag data = stack.getOrCreateTag();
+            data.putInt(DRY_FIRED, drySequence(stack) + 1);
+            data.putLong(LAST_DRY, level.getGameTime());
+            player.getCooldowns().addCooldown(this, 8);
+            level.playSound(null, player, RevolverSounds.DRY.get(), SoundSource.PLAYERS, 0.62F, 1.0F);
+            return false;
+        }
+
+        FirearmProfile.Tuning tuning = tuning(stack);
+        float spread = self ? 0.0F : spreadDegrees(stack, player, 0.0F);
+        CompoundTag data = stack.getOrCreateTag();
+        cylinder.write(data);
+        data.putInt(FIRED, shotSequence(stack) + 1);
+        data.putLong(LAST_SHOT, level.getGameTime());
+        data.putByte(LAST_SHOT_CARTRIDGE, cartridge.code());
+        data.putBoolean(LAST_SHOT_SELF, self);
+        player.getCooldowns().addCooldown(this, tuning.cycleTicks());
+        player.awardStat(Stats.ITEM_USED.get(this));
+
         Vec3 eye = player.getEyePosition();
         Vec3 forward = player.getLookAngle();
-        Vec3 aim = spread > 0.0F ? RevolverTiming.sampleDirection(forward, spread,
-                level.getRandom().nextDouble(), level.getRandom().nextDouble()) : forward;
-        var block = level.clip(new ClipContext(eye, eye.add(aim.scale(shot.range())),
+        FirearmProfile.ShotPattern pattern = tuning.pattern(cartridge);
+        double muzzleDistance = self ? 0.0D : 0.85D;
+        if (self) {
+            if (pattern.samples() > 0 && !player.getAbilities().invulnerable
+                    && player.hurt(damageSource(level, player, true), pattern.damage())) {
+                RevolverFeedback.hitSelf(level, player, eye, forward, cartridge);
+            }
+        } else if (pattern.samples() > 0) {
+            muzzleDistance = Math.min(muzzleDistance, fireForward(level, player, cartridge, pattern, spread, eye, forward));
+        }
+        RevolverFeedback.discharge(level, player, hand, eye, forward, muzzleDistance, profile.report().get(), cartridge);
+        return true;
+    }
+
+    private double fireForward(ServerLevel level, Player player, Cartridge cartridge, FirearmProfile.ShotPattern pattern,
+                               float spread, Vec3 eye, Vec3 forward) {
+        Vec3 aim = sampleDirection(level, forward, spread);
+        Map<Entity, EntityImpact> targets = new LinkedHashMap<>();
+        Map<BlockPos, BlockHitResult> blocks = new LinkedHashMap<>();
+        double clearDistance = pattern.range();
+        for (int i = 0; i < pattern.samples(); i++) {
+            Vec3 direction = i == 0 ? aim : sampleDirection(level, aim, pattern.additionalSpread());
+            Trace trace = trace(level, player, eye, direction, pattern.range());
+            if (i == 0) clearDistance = eye.distanceTo(trace.end());
+            if (cartridge == Cartridge.TRACER) RevolverFeedback.tracer(level, eye, trace.end());
+            if (trace.target() != null) {
+                Entity target = trace.target();
+                Entity recipient = target instanceof PartEntity<?> part ? part.getParent() : target;
+                targets.merge(recipient, new EntityImpact(target, trace.end(), 1), (first, next) -> first.addSample());
+            } else if (trace.block() != null) {
+                blocks.putIfAbsent(trace.block().getBlockPos(), trace.block());
+            }
+        }
+
+        if (!targets.isEmpty()) {
+            DamageSource damage = damageSource(level, player, false);
+            targets.forEach((recipient, impact) -> {
+                if ((!(recipient instanceof Player other) || player.canHarmPlayer(other))
+                        && impact.target().hurt(damage, pattern.damageForHits(impact.samples()))) {
+                    RevolverFeedback.hitEntity(level, player, impact.point());
+                }
+            });
+        }
+        for (BlockHitResult block : blocks.values()) RevolverFeedback.hitBlock(level, player, block);
+        return clearDistance;
+    }
+
+    private static Vec3 sampleDirection(ServerLevel level, Vec3 aim, float spread) {
+        return spread > 0.0F ? RevolverTiming.sampleDirection(aim, spread,
+                level.getRandom().nextDouble(), level.getRandom().nextDouble()) : aim;
+    }
+
+    private static Trace trace(ServerLevel level, Player player, Vec3 eye, Vec3 aim, double range) {
+        BlockHitResult block = level.clip(new ClipContext(eye, eye.add(aim.scale(range)),
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
         Vec3 end = block.getLocation();
         EntityHitResult hit = ProjectileUtil.getEntityHitResult(level, player, eye, end,
-                new AABB(eye, end).inflate(1.0), entity -> entity.isPickable() && !entity.isSpectator());
-        boolean damaged = false;
-        if (hit != null) {
-            Entity target = hit.getEntity();
-            if (!(target instanceof Player other) || player.canHarmPlayer(other)) {
-                damaged = target.hurt(new DamageSource(level.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE)
-                        .getHolderOrThrow(profile.damageType()), player), shot.damage());
-            }
-            end = hit.getLocation();
+                new AABB(eye, end).inflate(1.0), entity -> entity.isPickable() && !entity.isSpectator(), ENTITY_HIT_MARGIN);
+        if (hit == null) return new Trace(end, block.getType() == HitResult.Type.BLOCK ? block : null, null);
+
+        // This ProjectileUtil overload chooses the nearest hitbox but reports the entity's origin, not contact.
+        Entity target = hit.getEntity();
+        Vec3 contact = target.getBoundingBox().inflate(ENTITY_HIT_MARGIN).clip(eye, end).orElse(end);
+        return new Trace(contact, null, target);
+    }
+
+    private DamageSource damageSource(ServerLevel level, Player player, boolean self) {
+        var type = level.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(profile.damageType());
+        // Retain the display name for death messages without treating self damage as PvP.
+        return self ? new DamageSource(type, player, null) : new DamageSource(type, player);
+    }
+
+    private record Trace(Vec3 end, @Nullable BlockHitResult block, @Nullable Entity target) {}
+
+    private record EntityImpact(Entity target, Vec3 point, int samples) {
+        EntityImpact addSample() {
+            return new EntityImpact(target, point, samples + 1);
         }
-        level.playSound(null, player, profile.report().get(), SoundSource.PLAYERS, 0.91F, 1.0F);
-        HumanoidArm arm = hand == InteractionHand.MAIN_HAND ? player.getMainArm() : player.getMainArm().getOpposite();
-        double side = arm == HumanoidArm.RIGHT ? 0.24 : -0.24;
-        Vec3 lateral = new Vec3(-forward.z, 0.0, forward.x).normalize().scale(side);
-        Vec3 muzzle = eye.add(forward.scale(Math.min(0.85, eye.distanceTo(end)))).add(lateral).add(0.0, -0.17, 0.0);
-        RevolverFeedback.queueSmoke(level, muzzle);
-        if (damaged) RevolverFeedback.hitEntity(level, player, end);
-        else if (hit == null && block.getType() == HitResult.Type.BLOCK) RevolverFeedback.hitBlock(level, player, block);
+    }
+
+    @Override
+    public void initializeClient(Consumer<IClientItemExtensions> consumer) {
+        consumer.accept(new IClientItemExtensions() {
+            @Override
+            public HumanoidModel.ArmPose getArmPose(LivingEntity entity, InteractionHand hand, ItemStack stack) {
+                if (!stack.isEmpty() && entity.isUsingItem() && entity.getUsedItemHand() == hand) {
+                    return HumanoidModel.ArmPose.CROSSBOW_CHARGE;
+                }
+                return HumanoidModel.ArmPose.BOW_AND_ARROW;
+            }
+        });
     }
 
     @Override

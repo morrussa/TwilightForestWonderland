@@ -25,9 +25,29 @@ class RevolverPartsTest {
                 assertEquals(1, copies(whole, piece.getAsJsonObject(), name.endsWith("_open")), name);
             }
         }
-        for (String name : new String[]{"body", "tied_body", "cylinder", "open_yoke"}) {
+        for (String name : new String[]{"body", "tied_body", "cylinder", "open_yoke", "hammer", "trigger"}) {
             JsonArray fixed = model("revolver_parts/" + name).getAsJsonArray("elements");
             for (var piece : rod) assertEquals(0, copies(fixed, piece.getAsJsonObject(), false), name);
+        }
+    }
+
+    @Test
+    void hammerAndTriggerAreExportedOncePerWholeModelAndExcludedFromBodies() throws IOException {
+        for (String part : new String[]{"hammer", "trigger"}) {
+            JsonArray pieces = model("revolver_parts/" + part).getAsJsonArray("elements");
+            assertFalse(pieces.isEmpty(), part);
+            for (String wholeName : new String[]{"revolver", "revolver_open", "revolver_tied", "revolver_tied_open"}) {
+                JsonArray whole = model(wholeName).getAsJsonObject("base").getAsJsonArray("elements");
+                for (var piece : pieces) {
+                    assertEquals(1, copies(whole, piece.getAsJsonObject(), false), part + " in " + wholeName);
+                }
+            }
+            for (String other : new String[]{"body", "tied_body", "cylinder", "open_yoke", "ejector_rod"}) {
+                JsonArray mesh = model("revolver_parts/" + other).getAsJsonArray("elements");
+                for (var piece : pieces) {
+                    assertEquals(0, copies(mesh, piece.getAsJsonObject(), false), part + " in " + other);
+                }
+            }
         }
     }
 

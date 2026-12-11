@@ -95,6 +95,11 @@ public final class RevolverTiming {
         return Mth.ceil(OPEN_TICKS * CYLINDER_OPEN_END);
     }
 
+    /** Whole use tick when the ejector rod stroke engages during the opening phase. */
+    public static int ejectorPressTick() {
+        return Mth.ceil(OPEN_TICKS * 0.62F);
+    }
+
     /** First whole use tick at or beyond the catch; the hand can still be returning to rest. */
     public static int cylinderClosedTick(int duration) {
         return closingStartTick(duration) + Mth.ceil(CLOSE_TICKS * CYLINDER_CLOSE_END);

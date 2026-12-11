@@ -262,7 +262,9 @@ if (providers.gradleProperty('nagaDuelTests').isPresent()) {
 // Integration tests are only compiled for an explicitly requested GameTest run.
 if (providers.gradleProperty('enableGameTests').isPresent()) {
     def gameTestDirectory = providers.gradleProperty('gameTestDir').orElse('run-gametest').get()
-    sourceSets.main.java.srcDir(providers.gradleProperty('nagaDuelTests').isPresent() ? 'src/nagaDuelGameTest/java'
+    def revolverOnly = providers.gradleProperty('revolverGameTests').isPresent()
+    sourceSets.main.java.srcDir(revolverOnly ? 'src/gameTest/java'
+            : providers.gradleProperty('nagaDuelTests').isPresent() ? 'src/nagaDuelGameTest/java'
             : providers.gradleProperty('nagaPressureTests').isPresent() ? 'src/nagaPressureGameTest/java'
             : providers.gradleProperty('nagaTerrainTests').isPresent() ? 'src/nagaTerrainGameTest/java'
             : providers.gradleProperty('isolationRecoveryTests').isPresent() ? 'src/isolationRecoveryGameTest/java'
@@ -270,6 +272,14 @@ if (providers.gradleProperty('enableGameTests').isPresent()) {
             : providers.gradleProperty('messengerGameTests').isPresent() ? 'src/messengerGameTest/java'
             : providers.gradleProperty('senGameTests').isPresent() ? 'src/senGameTest/java'
             : providers.gradleProperty('nagaGameTests').isPresent() ? 'src/nagaRebuildGameTest/java' : 'src/gameTest/java')
+    if (revolverOnly) {
+        def gameTestRoot = file('src/gameTest/java').toPath()
+        def revolverSource = gameTestRoot.resolve('dev/twilightwonderland/RevolverGameTests.java')
+        sourceSets.main.java.exclude { entry ->
+            def path = entry.file.toPath()
+            !entry.directory && path.startsWith(gameTestRoot) && path != revolverSource
+        }
+    }
     minecraft.runs.named('gameTestServer') {
         workingDir = layout.projectDirectory.dir(gameTestDirectory)
         if (providers.gradleProperty('isolationRecoveryTests').isPresent()) {

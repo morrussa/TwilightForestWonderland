@@ -1,48 +1,122 @@
 package dev.twilightwonderland.combat.revolver.menu;
 
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.client.revolver.GunAttachmentClient;
+import dev.twilightwonderland.combat.revolver.Cartridge;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.network.NetworkDirection;
 import net.minecraftforge.network.NetworkEvent;
 import net.minecraftforge.network.NetworkRegistry;
+import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
-import java.util.Optional;
+import java.util.UUID;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 public final class GunAttachmentNetwork {
-    private static final String VERSION = "1";
+    private static final String VERSION = "2";
+    private static final int MAX_CHOICE_ID = 16;
+    static final String SELF = "self";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             ResourceLocation.fromNamespaceAndPath(TwilightWonderland.MOD_ID, "gun_attachments"),
             () -> VERSION, VERSION::equals, VERSION::equals);
 
+    public enum Status { PREPARED, FIRED, REJECTED }
+
     public static void register() {
-        CHANNEL.registerMessage(0, OpenPacket.class, OpenPacket::encode, OpenPacket::decode, OpenPacket::handle,
-                Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        serverPacket(0, OpenPacket.class, (packet, buf) -> buf.writeVarInt(packet.slot),
+                buf -> new OpenPacket(buf.readVarInt()), (player, packet) -> {
+                    RevolverControlServer.revoke(player);
+                    GunAttachmentMenus.open(player, packet.slot);
+                });
+        serverPacket(1, WheelStartPacket.class, (packet, buf) -> {
+            buf.writeLong(packet.request);
+            buf.writeVarInt(packet.slot);
+        }, buf -> new WheelStartPacket(buf.readLong(), buf.readVarInt()),
+                (player, packet) -> RevolverControlServer.begin(player, packet.request, packet.slot));
+        serverPacket(2, ChoicePacket.class, (packet, buf) -> {
+            buf.writeLong(packet.request);
+            buf.writeUtf(packet.choice, MAX_CHOICE_ID);
+        }, buf -> new ChoicePacket(buf.readLong(), buf.readUtf(MAX_CHOICE_ID)),
+                (player, packet) -> RevolverControlServer.choose(player, packet.request, packet.choice));
+        serverPacket(3, ConfirmPacket.class, (packet, buf) -> {
+            buf.writeLong(packet.request);
+            buf.writeUUID(packet.token);
+        }, buf -> new ConfirmPacket(buf.readLong(), buf.readUUID()),
+                (player, packet) -> RevolverControlServer.confirm(player, packet.request, packet.token));
+        serverPacket(4, CancelPacket.class, (packet, buf) -> buf.writeLong(packet.request),
+                buf -> new CancelPacket(buf.readLong()), (player, packet) -> RevolverControlServer.cancel(player, packet.request));
+        CHANNEL.messageBuilder(StatusPacket.class, 5, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(StatusPacket::encode).decoder(StatusPacket::decode).consumerMainThread(StatusPacket::handle).add();
+    }
+
+    private static <T> void serverPacket(int id, Class<T> type, BiConsumer<T, FriendlyByteBuf> encode,
+                                         Function<FriendlyByteBuf, T> decode, BiConsumer<ServerPlayer, T> handle) {
+        CHANNEL.messageBuilder(type, id, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(encode).decoder(decode).consumerMainThread((packet, supplier) -> {
+                    ServerPlayer player = supplier.get().getSender();
+                    if (player != null) handle.accept(player, packet);
+                }).add();
     }
 
     public static void sendOpenRequest(int selectedHotbarIndex) {
         CHANNEL.sendToServer(new OpenPacket(selectedHotbarIndex));
     }
 
-    private record OpenPacket(int hotbarSlot) {
-        static void encode(OpenPacket packet, FriendlyByteBuf buf) {
-            buf.writeVarInt(packet.hotbarSlot);
+    public static void sendWheelStart(long request, int slot) {
+        CHANNEL.sendToServer(new WheelStartPacket(request, slot));
+    }
+
+    public static void sendCartridgeChoice(long request, Cartridge cartridge) {
+        CHANNEL.sendToServer(new ChoicePacket(request, cartridge.id()));
+    }
+
+    public static void sendPrepareSelf(long request) {
+        CHANNEL.sendToServer(new ChoicePacket(request, SELF));
+    }
+
+    public static void sendSelfConfirmation(long request, UUID token) {
+        CHANNEL.sendToServer(new ConfirmPacket(request, token));
+    }
+
+    public static void sendCancel(long request) {
+        CHANNEL.sendToServer(new CancelPacket(request));
+    }
+
+    static void sendStatus(ServerPlayer player, long request, Status status, UUID token) {
+        if (player.connection != null && player.connection.connection.isConnected()) {
+            CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new StatusPacket(request, status, token));
+        }
+    }
+
+    private record OpenPacket(int slot) {}
+    private record WheelStartPacket(long request, int slot) {}
+    private record ChoicePacket(long request, String choice) {}
+    private record ConfirmPacket(long request, UUID token) {}
+    private record CancelPacket(long request) {}
+
+    private record StatusPacket(long request, Status status, UUID token) {
+        static void encode(StatusPacket packet, FriendlyByteBuf buf) {
+            buf.writeLong(packet.request);
+            buf.writeEnum(packet.status);
+            if (packet.status == Status.PREPARED) buf.writeUUID(packet.token);
         }
 
-        static OpenPacket decode(FriendlyByteBuf buf) {
-            return new OpenPacket(buf.readVarInt());
+        static StatusPacket decode(FriendlyByteBuf buf) {
+            long request = buf.readLong();
+            Status status = buf.readEnum(Status.class);
+            return new StatusPacket(request, status, status == Status.PREPARED ? buf.readUUID() : null);
         }
 
-        static void handle(OpenPacket packet, Supplier<NetworkEvent.Context> contextSupplier) {
-            NetworkEvent.Context context = contextSupplier.get();
-            context.enqueueWork(() -> {
-                ServerPlayer player = context.getSender();
-                if (player != null) GunAttachmentMenus.open(player, packet.hotbarSlot);
-            });
-            context.setPacketHandled(true);
+        static void handle(StatusPacket packet, Supplier<NetworkEvent.Context> ignored) {
+            DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                    () -> () -> GunAttachmentClient.receiveStatus(packet.request, packet.status, packet.token));
         }
     }
 

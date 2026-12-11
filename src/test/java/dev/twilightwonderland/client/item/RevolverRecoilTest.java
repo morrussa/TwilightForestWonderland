@@ -1,5 +1,6 @@
 package dev.twilightwonderland.client.item;
 
+import dev.twilightwonderland.combat.revolver.Cartridge;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -48,10 +49,7 @@ class RevolverRecoilTest {
     }
 
     @Test
-    void drumLagsOneChamberAndTheFlashFadesOut() {
-        assertEquals(-60.0F, RevolverRecoil.drum(0.0F), EPSILON);
-        assertEquals(0.0F, RevolverRecoil.drum(2.5F), EPSILON);
-        assertEquals(0.0F, RevolverRecoil.drum(-1.0F), EPSILON);
+    void flashFadesOutIndependentlyOfCylinderTravel() {
         assertEquals(1.0F, RevolverRecoil.flash(0.0F), EPSILON);
         assertTrue(RevolverRecoil.flash(1.0F) > 0.0F && RevolverRecoil.flash(1.0F) < 1.0F);
         assertEquals(0.0F, RevolverRecoil.flash(2.6F), EPSILON);
@@ -63,7 +61,38 @@ class RevolverRecoilTest {
         assertEquals(RevolverRecoil.Camera.REST, RevolverRecoil.camera(RevolverRecoil.SETTLE_TICKS, 1.0F));
         assertFalse(RevolverRecoil.camera(0.0F, 1.0F).moving());
         float peak = 0.0F;
-        for (float t = 0.0F; t < 6.0F; t += 0.01F) peak = Math.max(peak, RevolverRecoil.camera(t, 1.0F).pitch());
-        assertTrue(peak > 1.0F && peak < 2.5F, "the view punch must stay small next to the 34 degree muzzle climb");
+        float fovPeak = 0.0F;
+        for (float t = 0.0F; t < 6.0F; t += 0.01F) {
+            var cam = RevolverRecoil.camera(t, 1.0F);
+            peak = Math.max(peak, cam.pitch());
+            fovPeak = Math.max(fovPeak, cam.fov());
+        }
+        assertTrue(peak > 1.0F && peak < 2.5F, "the view punch must stay small next to the muzzle climb");
+        assertTrue(fovPeak > 1.0F && fovPeak < 3.5F, "the concussive FOV punch must be felt without distorting aim");
+    }
+
+    @Test
+    void cartridgesDifferentiateHeavyBlastAndDryFireProducesCrispSnapWithoutFlash() {
+        var standard = RevolverRecoil.sample(0.8F, 1.0F, Cartridge.STANDARD);
+        var scatter = RevolverRecoil.sample(0.8F, 1.0F, Cartridge.SCATTER);
+        var blank = RevolverRecoil.sample(0.8F, 1.0F, Cartridge.BLANK);
+        assertTrue(scatter.back() > standard.back() && standard.back() > blank.back() * 2.5F);
+        assertTrue(scatter.flash() > standard.flash() && standard.flash() > blank.flash());
+        assertTrue(scatter.gapFlash() > standard.gapFlash() && standard.gapFlash() > blank.gapFlash());
+        assertEquals(1.0F, RevolverRecoil.gapFlash(0.0F), EPSILON);
+        assertEquals(0.0F, RevolverRecoil.gapFlash(1.65F), EPSILON);
+
+        var dry = RevolverRecoil.dryFire(1.2F);
+        assertTrue(dry.moving());
+        assertTrue(dry.pitch() < 0.0F, "heavy hammer drop must nudge the muzzle slightly downward");
+        assertEquals(0.0F, dry.flash(), EPSILON);
+        assertEquals(0.0F, dry.gapFlash(), EPSILON);
+        assertEquals(RevolverRecoil.State.REST, RevolverRecoil.dryFire(RevolverRecoil.DRY_TICKS));
+
+        var left = RevolverRecoil.camera(0.8F, 1.0F, Cartridge.STANDARD);
+        var right = RevolverRecoil.camera(1.5F, 1.0F, Cartridge.SCATTER);
+        var combined = left.add(right);
+        assertEquals(left.pitch() + right.pitch(), combined.pitch(), EPSILON);
+        assertEquals(left.fov() + right.fov(), combined.fov(), EPSILON);
     }
 }

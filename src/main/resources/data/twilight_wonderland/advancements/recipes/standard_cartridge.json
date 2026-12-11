@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_material": { "trigger": "minecraft:inventory_changed", "conditions": { "items": [ { "items": [ "minecraft:iron_nugget" ] } ] } },
+    "has_the_recipe": { "trigger": "minecraft:recipe_unlocked", "conditions": { "recipe": "twilight_wonderland:standard_cartridge" } }
+  },
+  "requirements": [ [ "has_material", "has_the_recipe" ] ],
+  "rewards": { "recipes": [ "twilight_wonderland:standard_cartridge" ] }
+}

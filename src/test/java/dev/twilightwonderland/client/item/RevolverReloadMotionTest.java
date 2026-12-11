@@ -1,10 +1,12 @@
 package dev.twilightwonderland.client.item;
 
+import dev.twilightwonderland.combat.revolver.Cartridge;
 import dev.twilightwonderland.combat.revolver.RevolverTiming;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RevolverReloadMotionTest {
@@ -30,10 +32,37 @@ class RevolverReloadMotionTest {
             assertTrue(seated.seated(target));
             assertEquals(1.0F, before.support().contact(), EPSILON);
             assertEquals(1.0F, seated.support().contact(), EPSILON);
-            assertEquals(RevolverReloadMotion.slot(target), seated.support().point());
+            assertEquals(RevolverReloadMotion.socket(target, first), seated.support().point());
             assertPoint(before.support().point(), seated.support().point());
         }
         assertEquals(-1, RevolverReloadMotion.workingSlot(-1, first, 2, 0));
+    }
+
+    @Test
+    void mixedRoundsStaySeatedThroughClosingAndIndexReset() {
+        int first = 4;
+        int duration = RevolverTiming.reloadDuration(1);
+        int target = RevolverReloadMotion.workingSlot(0, first, 2, 0);
+        int seat = RevolverTiming.insertionSeatTick(0);
+        var held = RevolverReloadMotion.keyframe(seat - 0.01F, duration, first, 3, 1, -1.0F);
+        assertEquals(target, held.carriedSlot());
+        assertNull(held.seatedType(target, Cartridge.SCATTER, Cartridge.SCATTER));
+        for (float t = seat; t <= duration; t += 0.25F) {
+            var f = RevolverReloadMotion.keyframe(t, duration, first, 3, 1, -1.0F);
+            assertEquals(-1, f.carriedSlot());
+            assertEquals(Cartridge.BLANK, f.seatedType(4, Cartridge.BLANK, Cartridge.SCATTER));
+            assertEquals(Cartridge.TRACER, f.seatedType(5, Cartridge.TRACER, Cartridge.SCATTER));
+            assertEquals(Cartridge.SCATTER, f.seatedType(target, null, Cartridge.SCATTER));
+            assertNull(f.seatedType(1, null, Cartridge.SCATTER));
+        }
+        var idle = RevolverReloadMotion.idle(0, 3, -1.0F);
+        Cartridge[] rounds = {Cartridge.BLANK, Cartridge.TRACER, Cartridge.SCATTER};
+        for (int i = 0; i < rounds.length; i++) {
+            assertEquals(rounds[i], idle.seatedType(i, rounds[i], Cartridge.STANDARD));
+            assertEquals(RevolverReloadMotion.socket((first + i) % 6, first), RevolverReloadMotion.socket(i, idle.first()));
+        }
+        assertNull(idle.seatedType(3, null, Cartridge.STANDARD));
+        assertNull(idle.seatedType(2, null, Cartridge.STANDARD));
     }
 
     @Test

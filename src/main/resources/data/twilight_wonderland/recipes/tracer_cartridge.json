@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "group": "twilight_wonderland:cartridges",
+  "ingredients": [
+    { "item": "twilightforest:torchberries" },
+    { "item": "minecraft:gunpowder" },
+    { "item": "minecraft:copper_ingot" }
+  ],
+  "result": { "item": "twilight_wonderland:tracer_cartridge", "count": 6 }
+}

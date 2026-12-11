@@ -2,6 +2,7 @@ package dev.twilightwonderland;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.logging.LogUtils;
+import dev.twilightwonderland.combat.revolver.Cartridge;
 import dev.twilightwonderland.combat.revolver.FirearmItem;
 import dev.twilightwonderland.combat.revolver.GunAttachmentSlot;
 import dev.twilightwonderland.combat.revolver.GunAttachments;
@@ -65,7 +66,8 @@ public final class RevolverVisualFixture {
         LEFT_MAIN(InteractionHand.MAIN_HAND, HumanoidArm.LEFT, 3, RevolverItem.CAPACITY, true),
         DRAW(InteractionHand.MAIN_HAND, HumanoidArm.RIGHT, RevolverItem.CAPACITY, RevolverItem.CAPACITY, false),
         LAST_ROUND(InteractionHand.OFF_HAND, HumanoidArm.RIGHT, 1, 0, true),
-        IDLE_FIRE(InteractionHand.MAIN_HAND, HumanoidArm.RIGHT, RevolverItem.CAPACITY, RevolverItem.CAPACITY - 1, false);
+        IDLE_FIRE(InteractionHand.MAIN_HAND, HumanoidArm.RIGHT, RevolverItem.CAPACITY, RevolverItem.CAPACITY - 1, false),
+        CARTRIDGE_CONTROLS(InteractionHand.MAIN_HAND, HumanoidArm.RIGHT, 0, 0, false);
 
         final InteractionHand hand;
         final HumanoidArm handedness;
@@ -86,7 +88,7 @@ public final class RevolverVisualFixture {
         }
 
         boolean reload() {
-            return this != DRAW && !fires();
+            return this != DRAW && this != CARTRIDGE_CONTROLS && !fires();
         }
 
         int reloadDuration() {
@@ -167,10 +169,16 @@ public final class RevolverVisualFixture {
         if (!ENABLED || event.phase != TickEvent.Phase.END || player == null
                 || player.isRemoved() || player.server != event.getServer()) return;
         Scene next = requested;
+        if (next == Scene.CARTRIDGE_CONTROLS) {
+            RevolverControlsFixture.serverTick(player, ready != next);
+            ready = next;
+            return;
+        }
         var inventory = player.getInventory();
         if (ready != next) {
             ItemStack gun = new ItemStack(WonderlandItems.REVOLVER.get());
             if (next.start > 0) {
+                // Keep prefilled legacy scenes on the existing old-gun migration path.
                 gun.getOrCreateTag().putInt("Chambers", next.start);
                 gun.getOrCreateTag().putInt("CylinderIndex", 4);
             }
@@ -179,7 +187,7 @@ public final class RevolverVisualFixture {
             }
             inventory.clearContent();
             inventory.selected = 0;
-            inventory.setItem(RESERVE_SLOT, new ItemStack(Items.IRON_NUGGET, AMMO));
+            inventory.setItem(RESERVE_SLOT, new ItemStack(Cartridge.STANDARD.item(), AMMO));
             player.setItemInHand(next.hand, gun);
             if (next == Scene.IDLE_FIRE) player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.TORCH));
             ready = next;
@@ -203,13 +211,18 @@ public final class RevolverVisualFixture {
         LocalPlayer player = mc.player;
         ServerState state = serverState;
         Scene scene = requested;
-        if (player == null || mc.level == null || mc.gameMode == null || mc.screen != null || mc.getOverlay() != null
-                || mc.getSingleplayerServer() != fixtureServer || state == null || state.scene != scene) return;
+        if (player == null || mc.level == null || mc.gameMode == null || mc.getOverlay() != null
+                || mc.getSingleplayerServer() != fixtureServer) return;
+        if (scene != Scene.CARTRIDGE_CONTROLS && (mc.screen != null || state == null || state.scene != scene)) return;
         player.setYRot(0.0F);
         player.setXRot(2.0F);
         player.yRotO = 0.0F;
         player.xRotO = 2.0F;
         mc.options.mainHand().set(scene.handedness);
+        if (scene == Scene.CARTRIDGE_CONTROLS) {
+            if (RevolverControlsFixture.clientTick(mc, player)) finishRun(mc);
+            return;
+        }
         mc.options.keyShift.setDown(scene.reload());
         if (scene == Scene.DRAW) {
             drawTick(mc, player, state, scene);
@@ -257,7 +270,7 @@ public final class RevolverVisualFixture {
         if (!player.isUsingItem() && !state.using && (scene != Scene.LEFT_INTERRUPT || released)
                 && state.loaded == scene.end && loaded == scene.end && state.reserve == expectedReserve && reserve == expectedReserve
                 && state.shots == expectedShots && shots == expectedShots) {
-            finishCapture(mc, scene, state);
+            finishCapture(scene, state);
         } else if (age > minAge + 45) {
             throw new IllegalStateException("Unexpected revolver outcome: " + state + ", client rounds=" + loaded
                     + ", reserve=" + reserve + ", shots=" + shots + ", released=" + released);
@@ -282,7 +295,7 @@ public final class RevolverVisualFixture {
         age++;
         if (age < 20 || !player.getMainHandItem().is(WonderlandItems.REVOLVER.get())
                 || RevolverItem.chambers(player.getMainHandItem()) != scene.end || state.loaded != scene.end) return;
-        finishCapture(mc, scene, state);
+        finishCapture(scene, state);
     }
 
     private static void startWorld(Minecraft mc) {
@@ -316,14 +329,22 @@ public final class RevolverVisualFixture {
     }
 
     private static void beginCapture(Minecraft mc, Scene scene) {
+        beginCapture(mc, scene.name().toLowerCase(Locale.ROOT));
+    }
+
+    static void beginCapture(Minecraft mc, String folder) {
         mc.gui.getChat().clearMessages(true);
         mc.getToasts().clear();
         try {
-            output = Files.createDirectory(captureRoot.resolve(scene.name().toLowerCase(Locale.ROOT)));
+            output = Files.createDirectory(captureRoot.resolve(folder));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
         recordingStart = nextFrame = System.nanoTime();
+    }
+
+    static long captureMillis() {
+        return millis(System.nanoTime() - recordingStart);
     }
 
     private static void beginInput(Minecraft mc, LocalPlayer player, Scene scene) {
@@ -338,27 +359,33 @@ public final class RevolverVisualFixture {
         }
     }
 
-    private static void finishCapture(Minecraft mc, Scene scene, ServerState state) {
-        if (frames == 0) throw new IllegalStateException("No framebuffer captures for " + scene);
-        totalFrames += frames;
+    private static void finishCapture(Scene scene, ServerState state) {
+        int captured = frames;
+        endCapture(scene.name());
         LOGGER.info("REVOLVER_VISUAL verified {} {} -> {}, reserve {}, shots {}, {} frames in {} ms", scene,
-                scene.start, state.loaded, state.reserve, state.shots, frames, millis(System.nanoTime() - recordingStart));
+                scene.start, state.loaded, state.reserve, state.shots, captured, captureMillis());
+        recordingStart = inputTime = nextFrame = 0;
+        age = stable = 0;
+        shotSyncAge = -1;
+        released = false;
+        requested = Scene.values()[scene.ordinal() + 1];
+    }
+
+    static void endCapture(String folder) {
+        if (frames == 0) throw new IllegalStateException("No framebuffer captures for " + folder);
+        totalFrames += frames;
         output = null;
-        if (scene == Scene.IDLE_FIRE) {
-            done = true;
-            CompletableFuture.allOf(WRITES.toArray(CompletableFuture[]::new)).join();
-            PNG.shutdown();
-            LOGGER.info("REVOLVER_VISUAL complete: {} real framebuffer captures in {}", totalFrames, captureRoot);
-            mc.options.keyUse.setDown(false);
-            mc.options.keyShift.setDown(false);
-            mc.stop();
-        } else {
-            recordingStart = inputTime = nextFrame = 0;
-            age = stable = frames = 0;
-            shotSyncAge = -1;
-            released = false;
-            requested = Scene.values()[scene.ordinal() + 1];
-        }
+        frames = 0;
+    }
+
+    private static void finishRun(Minecraft mc) {
+        done = true;
+        CompletableFuture.allOf(WRITES.toArray(CompletableFuture[]::new)).join();
+        PNG.shutdown();
+        LOGGER.info("REVOLVER_VISUAL complete: {} real framebuffer captures in {}", totalFrames, captureRoot);
+        mc.options.keyUse.setDown(false);
+        mc.options.keyShift.setDown(false);
+        mc.stop();
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -366,7 +393,8 @@ public final class RevolverVisualFixture {
         if (!ENABLED || done || output == null || event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
-        if (player == null || mc.screen != null || mc.getOverlay() != null) return;
+        if (player == null || mc.getOverlay() != null || (mc.screen != null
+                && (requested != Scene.CARTRIDGE_CONTROLS || !RevolverControlsFixture.attachmentScreen(mc)))) return;
         long now = System.nanoTime();
         if (now < nextFrame) return;
         nextFrame = Math.max(nextFrame + FRAME_STEP, now + FRAME_STEP / 2);
@@ -375,6 +403,7 @@ public final class RevolverVisualFixture {
         int loaded = RevolverItem.chambers(player.getItemInHand(requested.hand));
         Path target = output.resolve(String.format(Locale.ROOT, "%04d_%05dms_t%02d_r%d.png", frames++, timestamp, use, loaded));
         NativeImage image = Screenshot.takeScreenshot(mc.getMainRenderTarget());
+        if (requested == Scene.CARTRIDGE_CONTROLS) RevolverControlsFixture.frameCaptured(mc, player, event.renderTickTime);
         WRITES.add(CompletableFuture.runAsync(() -> {
             try (image) {
                 image.writeToFile(target);

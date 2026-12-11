@@ -22,7 +22,18 @@ Wonderland has a much larger lake with a navigable lighthouse at its center. To 
 
 Craft a **paper boat** from one sheet of paper. Regular wooden boats sink in Wonderland's water; boats in the original Twilight Forest and the Overworld are unaffected.
 
-The **revolver** uses ironwood in its recipe. Right-click to fire, or sneak and hold right-click to load up to six iron nuggets. Use **V** while holding it in your main hand to fit or remove a **scalpel**, or tie one on by crafting the revolver with a scalpel and string. Fitting uses one piece of string. The revolver keeps its loaded rounds; the scalpel is also a light melee weapon on its own.
+The **revolver** uses ironwood in its recipe. Use to fire; sneak and hold use to load the selected type, one cartridge at a time. Release after any insertion and select another type to mix the six chambers. The highlighted chamber fires next. Rounds already present in older saves count as standard cartridges.
+
+Each shapeless recipe makes six cartridges from one gunpowder, one copper ingot and the ingredient below:
+
+| Cartridge | Extra ingredient | In-game effect |
+| --- | --- | --- |
+| Standard | Iron nugget | Single shot |
+| Tracer | Torchberries | A luminous trail to the impact |
+| Scatter | Sand | Short-range spread |
+| Blank | None | Report and flash, no damage |
+
+With the revolver in the main hand, tap the gun controls key (default **V**) for attachments, or hold it and scroll to select a cartridge or action. Release to select. The inward-facing action only readies the pose: press use separately to fire the next chamber, or cancel with the controls key or by switching slots. No additional key binding is needed. Fit a **scalpel** in the attachments screen for one string, or craft the gun with a scalpel and string. Both preserve the loaded cartridges and their order.
 
 ## Requirements
 

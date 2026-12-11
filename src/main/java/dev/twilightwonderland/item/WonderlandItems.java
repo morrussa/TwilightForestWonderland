@@ -41,6 +41,10 @@ public final class WonderlandItems {
     public static final RegistryObject<Item> ALICE_DREAM_CHARM = ITEMS.register("alice_dream_charm",
             AliceDreamCharmItem::new);
     public static final RegistryObject<Item> REVOLVER = ITEMS.register("revolver", RevolverItem::new);
+    public static final RegistryObject<Item> STANDARD_CARTRIDGE = ITEMS.register("standard_cartridge", () -> new Item(new Item.Properties()));
+    public static final RegistryObject<Item> TRACER_CARTRIDGE = ITEMS.register("tracer_cartridge", () -> new Item(new Item.Properties()));
+    public static final RegistryObject<Item> SCATTER_CARTRIDGE = ITEMS.register("scatter_cartridge", () -> new Item(new Item.Properties()));
+    public static final RegistryObject<Item> BLANK_CARTRIDGE = ITEMS.register("blank_cartridge", () -> new Item(new Item.Properties()));
     public static final RegistryObject<Item> SCALPEL = ITEMS.register("scalpel", ScalpelItem::new);
     public static final RegistryObject<Item> PAPER_BOAT = ITEMS.register("paper_boat", PaperBoatItem::new);
 
@@ -52,6 +56,10 @@ public final class WonderlandItems {
                         output.accept(RABBIT_CHARM.get());
                         output.accept(RABBIT_POCKET_WATCH.get());
                         output.accept(REVOLVER.get());
+                        output.accept(STANDARD_CARTRIDGE.get());
+                        output.accept(TRACER_CARTRIDGE.get());
+                        output.accept(SCATTER_CARTRIDGE.get());
+                        output.accept(BLANK_CARTRIDGE.get());
                         output.accept(SCALPEL.get());
                         output.accept(PAPER_BOAT.get());
                         output.accept(DRINK_ME.get());
