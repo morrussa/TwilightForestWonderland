@@ -140,7 +140,7 @@ public final class PortalTravel {
         for (BlockPos origin : BlockPos.withinManhattan(arrived.blockPosition().below(),
                 RETURN_PORTAL_RADIUS, 0, RETURN_PORTAL_RADIUS)) {
             if (!level.hasChunkAt(origin)) continue;
-            if (new PortalShape(origin).hasUsablePortal(level)) return;
+            if (PortalShape.hasUsablePortal(level, origin)) return;
             if (firstSite == null && PortalShape.canPlaceReturn(level, origin, false)) {
                 // Leave the entire landing hitbox supported and outside the new portal surface.
                 AABB interior = new AABB(origin, origin.offset(PortalShape.WIDTH, 5, PortalShape.WIDTH));

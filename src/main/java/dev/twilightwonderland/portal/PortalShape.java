@@ -6,46 +6,130 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import twilightforest.TFConfig;
 import twilightforest.block.TFPortalBlock;
 import twilightforest.data.tags.BlockTagGenerator;
 
+import java.util.ArrayDeque;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Optional;
+import java.util.Set;
 
-public record PortalShape(BlockPos origin) {
-    public static final int WIDTH = 4;
+public final class PortalShape {
+    public static final int WIDTH = 2;
+    public static final int MIN_SIZE = 4;
+
+    private final BlockPos origin;
+    private final Set<BlockPos> cells;
+    private final AABB interiorBounds;
+    private final Vec3 particleCenter;
+    private final double particleSpreadX;
+    private final double particleSpreadZ;
+
+    public PortalShape(BlockPos origin) {
+        this(squareCells(origin, WIDTH));
+    }
+
+    public PortalShape(Set<BlockPos> cells) {
+        if (cells.isEmpty()) throw new IllegalArgumentException("Portal shape must contain at least one cell");
+        Set<BlockPos> copy = new LinkedHashSet<>(cells.size());
+        int minX = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE;
+        int minZ = Integer.MAX_VALUE;
+        int maxZ = Integer.MIN_VALUE;
+        int y = 0;
+        boolean first = true;
+        for (BlockPos pos : cells) {
+            BlockPos immutable = pos.immutable();
+            copy.add(immutable);
+            if (first) {
+                y = immutable.getY();
+                first = false;
+            }
+            if (immutable.getX() < minX) minX = immutable.getX();
+            if (immutable.getX() > maxX) maxX = immutable.getX();
+            if (immutable.getZ() < minZ) minZ = immutable.getZ();
+            if (immutable.getZ() > maxZ) maxZ = immutable.getZ();
+        }
+        this.cells = Set.copyOf(copy);
+        this.origin = new BlockPos(minX, y, minZ);
+        this.interiorBounds = new AABB(minX, y, minZ, maxX + 1, y + 1, maxZ + 1);
+        this.particleCenter = new Vec3((minX + maxX + 1) * 0.5, y + 0.9, (minZ + maxZ + 1) * 0.5);
+        this.particleSpreadX = Math.max(0.5, (maxX - minX + 1) * 0.375);
+        this.particleSpreadZ = Math.max(0.5, (maxZ - minZ + 1) * 0.375);
+    }
 
     public static Optional<PortalShape> find(Level level, BlockPos touched) {
-        for (int dx = 0; dx < WIDTH; dx++) {
-            for (int dz = 0; dz < WIDTH; dz++) {
-                PortalShape shape = new PortalShape(touched.offset(-dx, 0, -dz));
-                if (shape.validPool(level)) return Optional.of(shape);
-            }
-        }
-        return Optional.empty();
+        return find(level, touched, TFConfig.COMMON_CONFIG.maxPortalSize.get());
     }
 
-    public boolean contains(BlockPos pos) {
-        int dx = pos.getX() - origin.getX();
-        int dz = pos.getZ() - origin.getZ();
-        return pos.getY() == origin.getY() && dx >= 0 && dx < WIDTH && dz >= 0 && dz < WIDTH;
-    }
+    static Optional<PortalShape> find(Level level, BlockPos touched, int maxSize) {
+        if (maxSize < MIN_SIZE || !isInBounds(level, touched)) return Optional.empty();
+        BlockState poolState = level.getBlockState(touched);
+        if (!isPoolFluid(poolState) || !hasSturdyFloor(level, touched)) return Optional.empty();
 
-    public boolean validPool(Level level) {
-        if (!hasFootprint(level, origin)) return false;
-        for (int x = -1; x <= WIDTH; x++) {
-            for (int z = -1; z <= WIDTH; z++) {
-                BlockPos pos = origin.offset(x, 0, z);
-                BlockState state = level.getBlockState(pos);
-                if (isEdge(x, z)) {
-                    if (!state.is(BlockTagGenerator.PORTAL_EDGE)
-                            || !level.getBlockState(pos.above()).is(BlockTags.FLOWERS)) return false;
-                } else if (!state.is(Blocks.WATER) || !state.getFluidState().isSource()
-                        || !level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP)) {
-                    return false;
+        Set<BlockPos> foundCells = new LinkedHashSet<>();
+        Set<BlockPos> checkedEdges = new HashSet<>();
+        ArrayDeque<BlockPos> queue = new ArrayDeque<>();
+        BlockPos start = touched.immutable();
+        foundCells.add(start);
+        queue.add(start);
+
+        while (!queue.isEmpty()) {
+            BlockPos current = queue.poll();
+            for (Direction direction : Direction.Plane.HORIZONTAL) {
+                BlockPos next = current.relative(direction);
+                if (foundCells.contains(next) || checkedEdges.contains(next)) continue;
+                if (!isInBounds(level, next)) return Optional.empty();
+
+                BlockState state = level.getBlockState(next);
+                if (state == poolState && hasSturdyFloor(level, next)) {
+                    if (foundCells.size() >= maxSize) return Optional.empty();
+                    BlockPos immutable = next.immutable();
+                    foundCells.add(immutable);
+                    queue.add(immutable);
+                } else if (state.is(BlockTagGenerator.PORTAL_EDGE)
+                        && level.getBlockState(next.above()).is(BlockTagGenerator.PORTAL_DECO)) {
+                    checkedEdges.add(next.immutable());
+                } else {
+                    return Optional.empty();
                 }
             }
         }
-        return true;
+
+        if (foundCells.size() < MIN_SIZE) return Optional.empty();
+        return Optional.of(new PortalShape(foundCells));
+    }
+
+    public BlockPos origin() {
+        return origin;
+    }
+
+    public Set<BlockPos> cells() {
+        return cells;
+    }
+
+    public AABB interiorBounds() {
+        return interiorBounds;
+    }
+
+    public Vec3 particleCenter() {
+        return particleCenter;
+    }
+
+    public double particleSpreadX() {
+        return particleSpreadX;
+    }
+
+    public double particleSpreadZ() {
+        return particleSpreadZ;
+    }
+
+    public boolean contains(BlockPos pos) {
+        return cells.contains(pos);
     }
 
     public void open(Level level, PortalKind kind) {
@@ -53,22 +137,39 @@ public record PortalShape(BlockPos origin) {
     }
 
     public void fill(Level level, BlockState portal) {
-        for (int x = 0; x < WIDTH; x++) {
-            for (int z = 0; z < WIDTH; z++) level.setBlock(origin.offset(x, 0, z), portal, 2);
+        for (BlockPos pos : cells) {
+            level.setBlock(pos, portal, 2);
         }
-        for (int x = 0; x < WIDTH; x++) {
-            for (int z = 0; z < WIDTH; z++) level.updateNeighborsAt(origin.offset(x, 0, z), portal.getBlock());
+        for (BlockPos pos : cells) {
+            level.updateNeighborsAt(pos, portal.getBlock());
         }
     }
 
-    boolean hasUsablePortal(Level level) {
-        BlockState state = level.getBlockState(origin);
-        if (!(state.getBlock() instanceof WonderlandPortalBlock) || state.getValue(TFPortalBlock.DISALLOW_RETURN)
-                || !hasFootprint(level, origin)) return false;
-        for (BlockPos pos : BlockPos.betweenClosed(origin, origin.offset(WIDTH - 1, 0, WIDTH - 1))) {
-            if (level.getBlockState(pos) != state) return false;
+    static boolean hasUsablePortal(Level level, BlockPos pos) {
+        if (!isInBounds(level, pos)) return false;
+        BlockState state = level.getBlockState(pos);
+        if (!(state.getBlock() instanceof WonderlandPortalBlock) || state.getValue(TFPortalBlock.DISALLOW_RETURN)) {
+            return false;
         }
-        return true;
+        Set<BlockPos> visited = new HashSet<>();
+        ArrayDeque<BlockPos> queue = new ArrayDeque<>();
+        BlockPos start = pos.immutable();
+        visited.add(start);
+        queue.add(start);
+        while (!queue.isEmpty() && visited.size() < MIN_SIZE) {
+            BlockPos current = queue.poll();
+            for (Direction direction : Direction.Plane.HORIZONTAL) {
+                BlockPos next = current.relative(direction);
+                if (visited.contains(next) || !isInBounds(level, next)) continue;
+                if (level.getBlockState(next) == state) {
+                    BlockPos immutable = next.immutable();
+                    visited.add(immutable);
+                    queue.add(immutable);
+                    if (visited.size() >= MIN_SIZE) break;
+                }
+            }
+        }
+        return visited.size() >= MIN_SIZE;
     }
 
     public static boolean canPlaceReturn(Level level, BlockPos origin, boolean requireDirt) {
@@ -115,6 +216,34 @@ public record PortalShape(BlockPos origin) {
         }
         new PortalShape(origin).fill(level, kind.state().setValue(TFPortalBlock.DISALLOW_RETURN, locked));
         return origin;
+    }
+
+    private static Set<BlockPos> squareCells(BlockPos origin, int width) {
+        Set<BlockPos> square = new LinkedHashSet<>(width * width);
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < width; z++) {
+                square.add(origin.offset(x, 0, z).immutable());
+            }
+        }
+        return square;
+    }
+
+    private static boolean isPoolFluid(BlockState state) {
+        if (!state.is(BlockTagGenerator.PORTAL_POOL)) return false;
+        var fluid = state.getFluidState();
+        return fluid.isEmpty() || fluid.isSource();
+    }
+
+    private static boolean hasSturdyFloor(Level level, BlockPos pos) {
+        BlockPos floor = pos.below();
+        return level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP);
+    }
+
+    private static boolean isInBounds(Level level, BlockPos pos) {
+        return !level.isOutsideBuildHeight(pos.below())
+                && !level.isOutsideBuildHeight(pos.above())
+                && level.hasChunkAt(pos)
+                && level.getWorldBorder().isWithinBounds(pos);
     }
 
     private static boolean hasFootprint(Level level, BlockPos origin) {

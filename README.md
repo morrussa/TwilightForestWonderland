@@ -12,7 +12,7 @@ An addon mod for **Minecraft 1.20.1 / Forge**, built on top of **The Twilight Fo
 ## Entering the two dimensions
 
 - A diamond opens The Twilight Forest's original portal under its default settings. This portal and its return route are owned by The Twilight Forest.
-- In the Overworld, a live rabbit or raw rabbit in a flower-bordered 4×4 pool opens a Wonderland portal. Both variants lead to `twilight_wonderland:wonderland`. Ordinary Wonderland portal returns are disabled by default; the Final Castle guillotine is a separate way out.
+- In the Overworld, a live rabbit or raw rabbit in a Twilight Forest-style portal pool (2×2 or larger, up to Twilight Forest's `maxPortalSize`, surrounded by grass/dirt and flowers or other portal decorations) opens a Wonderland portal. Both variants lead to `twilight_wonderland:wonderland`. Ordinary Wonderland portal returns are disabled by default; the Final Castle guillotine is a separate way out.
 - The Naga overhaul applies globally by default, including in the original Twilight Forest. Set `enabled=false` in `config/twilight_wonderland-naga.properties` and restart to use the upstream Naga in both dimensions. Dedicated servers and their clients must use the same setting.
 - Wonderland's bonuses for Twilight Forest armor sets apply in all dimensions by default. To keep the original armor behavior, set `twilightForestSetBonuses = false` under `[armor]` in the world's `serverconfig/twilight_wonderland-server.toml` and restart. This does not change the Alice set.
 

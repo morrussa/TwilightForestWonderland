@@ -55,39 +55,90 @@ public final class RabbitPortalGameTests {
 
         Rabbit rabbit = new Rabbit(EntityType.RABBIT, level);
         rabbit.setPos(center(origin));
-        helper.assertTrue(PortalActivation.tryActivate(level, rabbit, null), "A live rabbit must open the flower pool");
+        helper.assertTrue(PortalActivation.tryActivate(level, rabbit, null), "A live rabbit must open the 2x2 pool");
         helper.assertTrue(rabbit.isAlive(), "The live rabbit must not be sacrificed");
-        for (BlockPos pos : BlockPos.betweenClosed(origin, origin.offset(3, 0, 3))) {
-            helper.assertTrue(level.getBlockState(pos).is(WonderlandBlocks.RABBIT_PORTAL.get()), "White portal must cover all 16 cells");
+        for (BlockPos pos : BlockPos.betweenClosed(origin, origin.offset(1, 0, 1))) {
+            helper.assertTrue(level.getBlockState(pos).is(WonderlandBlocks.RABBIT_PORTAL.get()), "White portal must cover all 4 cells");
         }
         pool(level, origin);
         ItemEntity meat = item(level, origin, Items.RABBIT);
-        helper.assertTrue(PortalActivation.tryActivate(level, meat, null), "Raw rabbit must open the flower pool");
+        helper.assertTrue(PortalActivation.tryActivate(level, meat, null), "Raw rabbit must open the 2x2 pool");
         helper.assertTrue(meat.getItem().getCount() == 2, "Exactly one raw rabbit must be consumed");
-        for (BlockPos pos : BlockPos.betweenClosed(origin, origin.offset(3, 0, 3))) {
-            helper.assertTrue(level.getBlockState(pos).is(WonderlandBlocks.BLOOD_PORTAL.get()), "Red portal must cover all 16 cells");
+        for (BlockPos pos : BlockPos.betweenClosed(origin, origin.offset(1, 0, 1))) {
+            helper.assertTrue(level.getBlockState(pos).is(WonderlandBlocks.BLOOD_PORTAL.get()), "Red portal must cover all 4 cells");
         }
         helper.succeed();
     }
 
     @GameTest(template = "empty", timeoutTicks = 100)
-    public static void poolRequiresSquareSourcesFloorAndCompleteFlowers(GameTestHelper helper) {
+    public static void poolMatchesTwilightForestShapeAndDecorationRules(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos origin = helper.absolutePos(new BlockPos(2, 2, 2));
-        PortalShape shape = new PortalShape(origin);
+
+        // Standard 2x2 pool without corner blocks or corner flowers must be valid, matching Twilight Forest.
         pool(level, origin);
-        helper.assertTrue(shape.validPool(level), "Complete 4x4 pool should be valid");
-        level.setBlock(origin.offset(-1, 1, -1), Blocks.AIR.defaultBlockState(), 2);
-        helper.assertTrue(!shape.validPool(level), "Missing corner flower must be rejected");
+        for (int dx : new int[]{-1, 2}) {
+            for (int dz : new int[]{-1, 2}) {
+                level.setBlock(origin.offset(dx, 0, dz), Blocks.AIR.defaultBlockState(), 2);
+                level.setBlock(origin.offset(dx, 1, dz), Blocks.AIR.defaultBlockState(), 2);
+            }
+        }
+        var standard = PortalShape.find(level, origin);
+        helper.assertTrue(standard.isPresent() && standard.get().cells().size() == 4,
+                "Standard 2x2 pool without corners must be valid");
+
+        // Non-flower Twilight Forest portal decorations (e.g. grass, mushroom) must also be accepted.
+        level.setBlock(origin.offset(-1, 1, 0), Blocks.GRASS.defaultBlockState(), 2);
+        level.setBlock(origin.offset(-1, 1, 1), Blocks.RED_MUSHROOM.defaultBlockState(), 2);
+        helper.assertTrue(PortalShape.find(level, origin).isPresent(),
+                "Twilight Forest portal decorations besides flowers must be accepted");
+
+        // Missing a cardinal edge decoration must be rejected.
+        level.setBlock(origin.offset(-1, 1, 0), Blocks.AIR.defaultBlockState(), 2);
+        helper.assertTrue(PortalShape.find(level, origin).isEmpty(),
+                "Missing cardinal edge decoration must be rejected");
+
+        // Flowing water must be rejected.
         pool(level, origin);
         level.setBlock(origin, Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL, 1), 2);
-        helper.assertTrue(!shape.validPool(level), "Flowing water must be rejected");
+        helper.assertTrue(PortalShape.find(level, origin).isEmpty(), "Flowing water must be rejected");
+
+        // Missing pool floor must be rejected.
         pool(level, origin);
         level.setBlock(origin.below(), Blocks.AIR.defaultBlockState(), 2);
-        helper.assertTrue(!shape.validPool(level), "A missing pool floor must be rejected");
+        helper.assertTrue(PortalShape.find(level, origin).isEmpty(), "A missing pool floor must be rejected");
+
+        // Pools smaller than 4 cells must be rejected.
         pool(level, origin);
-        level.setBlock(origin.offset(3, 0, 3), Blocks.GRASS_BLOCK.defaultBlockState(), 2);
-        helper.assertTrue(!shape.validPool(level), "Irregular water shapes must be rejected");
+        level.setBlock(origin.offset(1, 0, 1), Blocks.GRASS_BLOCK.defaultBlockState(), 2);
+        level.setBlock(origin.offset(1, 1, 1), Blocks.DANDELION.defaultBlockState(), 2);
+        helper.assertTrue(PortalShape.find(level, origin).isEmpty(), "Pools smaller than 4 cells must be rejected");
+
+        // Larger and irregular pools (e.g. 5-cell L-shape and 4x4) must also work and stay intact on open.
+        pool(level, origin);
+        // Extend the 2x2 pool by 1 cell to form a 5-cell L-shape.
+        BlockPos extra = origin.offset(2, 0, 0);
+        level.setBlock(extra.below(), Blocks.STONE.defaultBlockState(), 2);
+        level.setBlock(extra, Blocks.WATER.defaultBlockState(), 2);
+        level.setBlock(extra.above(), Blocks.AIR.defaultBlockState(), 2);
+        for (BlockPos edge : new BlockPos[]{extra.east(), extra.north(), extra.south()}) {
+            level.setBlock(edge.below(), Blocks.STONE.defaultBlockState(), 2);
+            level.setBlock(edge, Blocks.GRASS_BLOCK.defaultBlockState(), 2);
+            level.setBlock(edge.above(), Blocks.POPPY.defaultBlockState(), 2);
+        }
+        ItemEntity meat = item(level, origin, Items.RABBIT);
+        helper.assertTrue(PortalActivation.tryActivate(level, meat, null),
+                "Irregular 5-cell pools enclosed like Twilight Forest must open");
+        for (BlockPos cell : new BlockPos[]{origin, origin.east(), origin.south(), origin.east().south(), extra}) {
+            helper.assertTrue(level.getBlockState(cell).is(WonderlandBlocks.BLOOD_PORTAL.get()),
+                    "Every cell in the irregular pool must become a persistent portal block");
+        }
+
+        // Larger 4x4 pools must remain supported too.
+        squarePool(level, origin, 4);
+        var large = PortalShape.find(level, origin);
+        helper.assertTrue(large.isPresent() && large.get().cells().size() == 16,
+                "Larger 4x4 pools must remain supported");
         helper.succeed();
     }
 
@@ -233,7 +284,7 @@ public final class RabbitPortalGameTests {
     }
 
     private static Vec3 center(BlockPos origin) {
-        return new Vec3(origin.getX() + 1.5, origin.getY() + 0.2, origin.getZ() + 1.5);
+        return new Vec3(origin.getX() + 0.5, origin.getY() + 0.2, origin.getZ() + 0.5);
     }
 
     private static ItemEntity item(ServerLevel level, BlockPos origin, Item item) {
@@ -249,9 +300,13 @@ public final class RabbitPortalGameTests {
     }
 
     private static void pool(ServerLevel level, BlockPos origin) {
-        for (int x = -1; x <= 4; x++) for (int z = -1; z <= 4; z++) {
+        squarePool(level, origin, PortalShape.WIDTH);
+    }
+
+    private static void squarePool(ServerLevel level, BlockPos origin, int width) {
+        for (int x = -1; x <= width; x++) for (int z = -1; z <= width; z++) {
             BlockPos pos = origin.offset(x, 0, z);
-            boolean edge = x == -1 || z == -1 || x == 4 || z == 4;
+            boolean edge = x == -1 || z == -1 || x == width || z == width;
             level.setBlock(pos.below(), Blocks.STONE.defaultBlockState(), 2);
             level.setBlock(pos, (edge ? Blocks.GRASS_BLOCK : Blocks.WATER).defaultBlockState(), 2);
             level.setBlock(pos.above(), (edge ? Blocks.DANDELION : Blocks.AIR).defaultBlockState(), 2);

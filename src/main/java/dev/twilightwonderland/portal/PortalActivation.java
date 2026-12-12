@@ -12,6 +12,7 @@ import net.minecraft.world.entity.animal.Rabbit;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -66,9 +67,9 @@ public final class PortalActivation {
             item.getItem().shrink(1);
             if (item.getItem().isEmpty()) item.discard();
         }
-        BlockPos origin = shape.origin();
-        level.sendParticles(ParticleTypes.CLOUD, origin.getX() + 2, origin.getY() + 0.9, origin.getZ() + 2,
-                16, 1.5, 0.1, 1.5, 0.01);
+        Vec3 center = shape.particleCenter();
+        level.sendParticles(ParticleTypes.CLOUD, center.x, center.y, center.z,
+                16, shape.particleSpreadX(), 0.1, shape.particleSpreadZ(), 0.01);
         // The rabbit survives and the newly opened portal transports it on contact.
         return true;
     }
@@ -87,7 +88,7 @@ public final class PortalActivation {
         var stockOrigin = ResourceLocation.tryParse(stock.originDimension.get());
         if (!level.dimension().location().equals(stockOrigin) && !TFGenerationSettings.isTwilightPortalDestination(level)
                 && !stock.allowPortalsInOtherDimensions.get()) return false;
-        AABB interior = new AABB(shape.origin(), shape.origin().offset(PortalShape.WIDTH, 1, PortalShape.WIDTH));
+        AABB interior = shape.interiorBounds();
         float range = stock.adminOnlyPortals.get() ? 4.0F : 32.0F;
         for (ItemEntity item : level.getEntitiesOfClass(ItemEntity.class, interior,
                 offering -> offering.getItem().is(ItemTagGenerator.PORTAL_ACTIVATOR))) {
