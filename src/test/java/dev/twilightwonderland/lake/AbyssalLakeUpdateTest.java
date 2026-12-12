@@ -31,7 +31,7 @@ final class AbyssalLakeUpdateTest {
     void brineCartridgeAndPearlWeightMatchRevolverContracts() throws IOException {
         assertEquals("brine", Cartridge.BRINE.id());
         assertEquals(255, Cartridge.BRINE.color() >>> 24);
-        var base = new FirearmProfile.Tuning(7.0F, 32.0D, 14, 1.0F);
+        var base = new FirearmProfile.Tuning(20.0F, 32.0D, 14, 1.0F);
         assertEquals(36.0D, base.range() + 4.0D);
 
         // Verify brine_cartridge.png matches upright centered 16x16 symmetry (CartridgeResourcesTest invariant)

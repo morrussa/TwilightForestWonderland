@@ -391,8 +391,8 @@ public abstract class FirearmItem extends WeaponItem {
                     float amount = pattern.damageForHits(impact.samples());
                     // Brine-Salt Cartridges pierce armored Twilight Forest foes and resonate at Low SEN.
                     if (cartridge == Cartridge.BRINE && recipient instanceof LivingEntity living) {
-                        float armorPierce = Math.min(7.0F, living.getArmorValue() * 0.35F);
-                        amount += lowSen ? armorPierce * 1.30F + 2.0F : armorPierce;
+                        float armorPierce = Math.min(10.0F, living.getArmorValue() * 0.50F);
+                        amount += lowSen ? armorPierce * 1.30F + 4.0F : armorPierce;
                     }
                     // Abyssal Mercury Weight enables hydro-cavitation damage bonus underwater.
                     if (hasPearlWeight && (player.isInWater() || recipient.isInWater())) {

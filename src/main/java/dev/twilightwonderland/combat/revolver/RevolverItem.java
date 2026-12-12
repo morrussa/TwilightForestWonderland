@@ -15,8 +15,9 @@ import java.util.List;
 
 public final class RevolverItem extends FirearmItem {
     public static final int CAPACITY = 6;
+    public static final float BASE_DAMAGE = 20.0F;
     private static final FirearmProfile PROFILE = new FirearmProfile(CAPACITY,
-            new FirearmProfile.Tuning(7.0F, 32.0, 14, 1.0F), List.of(GunAttachmentSlot.UNDERBARREL),
+            new FirearmProfile.Tuning(BASE_DAMAGE, 32.0, 14, 1.0F), List.of(GunAttachmentSlot.UNDERBARREL),
             ResourceKey.create(Registries.DAMAGE_TYPE, ResourceLocation.fromNamespaceAndPath(TwilightWonderland.MOD_ID, "revolver")),
             RevolverSounds.FIRE);
 

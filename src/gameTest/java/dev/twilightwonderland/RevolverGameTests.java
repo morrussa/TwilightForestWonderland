@@ -51,7 +51,7 @@ public final class RevolverGameTests {
     private static final int FULL_RELOAD_TICKS = RevolverTiming.reloadDuration(RevolverItem.CAPACITY);
     private static final int FIRST_INSERTION_TICK = RevolverTiming.insertionSeatTick(0);
     private static final int SECOND_INSERTION_TICK = RevolverTiming.insertionSeatTick(1);
-    private static final float SHOT_DAMAGE = 7.0F;
+    private static final float SHOT_DAMAGE = RevolverItem.BASE_DAMAGE;
     private static final ResourceLocation TIE_SCALPEL = ResourceLocation.fromNamespaceAndPath(TwilightWonderland.MOD_ID, "tie_scalpel");
 
     private RevolverGameTests() {}
@@ -145,7 +145,7 @@ public final class RevolverGameTests {
                     helper.assertTrue(revolver.shouldCauseReequipAnimation(after, renamed, false),
                             "Non-combat tags must still be considered for re-equipping");
                     helper.assertTrue(health - target.getHealth() == SHOT_DAMAGE,
-                            "The server shot must deal 7 HP; dealt " + (health - target.getHealth()));
+                            "The server shot must deal " + SHOT_DAMAGE + " HP; dealt " + (health - target.getHealth()));
                     helper.assertTrue(chambers(player) == 1 && player.getCooldowns().isOnCooldown(revolver),
                             "A shot must spend one round and start the item cooldown");
                     helper.assertTrue(useMainHand(player) == InteractionResult.PASS && chambers(player) == 1,
@@ -241,6 +241,8 @@ public final class RevolverGameTests {
     @GameTest(template = "empty", timeoutTicks = 175)
     public static void blanksAndSelfShotsShareTheForwardCooldown(GameTestHelper helper) {
         ServerPlayer player = damageablePlayer(helper);
+        // Absorb half of a 20 HP self-shot so the shooter survives to verify the shared cooldown and follow-up shot.
+        player.setAbsorptionAmount(10.0F);
         var firearm = (FirearmItem) WonderlandItems.REVOLVER.get();
         ItemStack gun = new ItemStack(firearm);
         player.setItemInHand(InteractionHand.MAIN_HAND, gun);
