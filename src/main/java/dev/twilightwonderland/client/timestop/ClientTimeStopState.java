@@ -5,8 +5,10 @@ import dev.twilightwonderland.companion.WonderlandCompanion;
 import dev.twilightwonderland.timestop.TimeStopNetwork;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
@@ -46,6 +48,17 @@ public final class ClientTimeStopState {
 
         public boolean contains(Vec3 pos) {
             return pos.distanceToSqr(center) <= radiusSqr;
+        }
+
+        public boolean intersects(AABB box) {
+            if (box == null) return false;
+            double cx = Mth.clamp(center.x, box.minX, box.maxX);
+            double cy = Mth.clamp(center.y, box.minY, box.maxY);
+            double cz = Mth.clamp(center.z, box.minZ, box.maxZ);
+            double dx = cx - center.x;
+            double dy = cy - center.y;
+            double dz = cz - center.z;
+            return dx * dx + dy * dy + dz * dz <= radiusSqr;
         }
     }
 
@@ -94,9 +107,20 @@ public final class ClientTimeStopState {
         List<ClientZone> zones = activeZones();
         if (zones.isEmpty()) return false;
         Vec3 pos = subject.position();
+        AABB box = subject.getBoundingBox();
+        PartEntity<?>[] parts = subject.isMultipartEntity() ? subject.getParts() : null;
         for (ClientZone z : zones) {
-            if (z.remainingTicks > 0 && z.contains(pos)) {
+            if (z.remainingTicks <= 0) continue;
+            if (z.contains(pos) || z.intersects(box)) {
                 return true;
+            }
+            if (parts != null) {
+                for (PartEntity<?> part : parts) {
+                    if (part != null && part.getBbWidth() > 0.0F && part.getBbHeight() > 0.0F
+                            && (z.contains(part.position()) || z.intersects(part.getBoundingBox()))) {
+                        return true;
+                    }
+                }
             }
         }
         return false;

@@ -21,4 +21,11 @@ public abstract class TimeStopClientLevelMixin {
             ci.cancel();
         }
     }
+
+    @Inject(method = "tickPassenger", at = @At("HEAD"), cancellable = true)
+    private void twilightWonderland$freezeClientPassengerInTimeStop(Entity vehicle, Entity passenger, CallbackInfo ci) {
+        if (ClientTimeStopState.isEntityFrozen(passenger)) {
+            ci.cancel();
+        }
+    }
 }

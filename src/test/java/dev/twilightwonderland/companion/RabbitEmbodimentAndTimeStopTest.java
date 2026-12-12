@@ -86,6 +86,19 @@ class RabbitEmbodimentAndTimeStopTest {
     }
 
     @Test
+    void timeStopSphereIntersectsLargeEntityBoundingBoxesEvenWhenOriginIsOutside() {
+        TimeStopSphere sphere = new TimeStopSphere(UUID.randomUUID(), null, new Vec3(0, 80, 0), 14.0, 20);
+        // Giant boss centered at z=16 (outside radius 14), but bounding box reaches z=12.5 (inside radius 14)
+        var giantBox = new net.minecraft.world.phys.AABB(-3, 78, 12.5, 3, 86, 19.5);
+        assertFalse(sphere.contains(new Vec3(0, 80, 16)));
+        assertTrue(sphere.intersects(giantBox));
+
+        // Completely outside diagonally (closest point at (11, 80, 11) -> dist ~15.55 > 14)
+        var farBox = new net.minecraft.world.phys.AABB(11, 79, 11, 15, 83, 15);
+        assertFalse(sphere.intersects(farBox));
+    }
+
+    @Test
     void rabbitBodyTexturesArmGeoAndAnimationsArePackagedAndValid() throws Exception {
         try (InputStream skinIn = getClass().getResourceAsStream(
                 "/assets/twilight_wonderland/textures/entity/rabbit_body_alex.png")) {

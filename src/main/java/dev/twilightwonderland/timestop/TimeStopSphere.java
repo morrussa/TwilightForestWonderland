@@ -1,7 +1,9 @@
 package dev.twilightwonderland.timestop;
 
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.UUID;
@@ -65,6 +67,15 @@ public final class TimeStopSphere {
         double dy = y - center.y;
         double dz = z - center.z;
         return dx * dx + dy * dy + dz * dz <= radiusSqr;
+    }
+
+    /** True if any point of the given bounding box lies within this sphere. */
+    public boolean intersects(AABB box) {
+        if (box == null) return false;
+        double cx = Mth.clamp(center.x, box.minX, box.maxX);
+        double cy = Mth.clamp(center.y, box.minY, box.maxY);
+        double cz = Mth.clamp(center.z, box.minZ, box.maxZ);
+        return contains(cx, cy, cz);
     }
 
     /** Advances by 1 tick; returns true when the sphere has expired. */

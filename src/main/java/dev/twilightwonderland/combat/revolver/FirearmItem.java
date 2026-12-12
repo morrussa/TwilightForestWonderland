@@ -398,7 +398,10 @@ public abstract class FirearmItem extends WeaponItem {
                     if (hasPearlWeight && (player.isInWater() || recipient.isInWater())) {
                         amount *= dev.twilightwonderland.lake.DivingPearlWeightItem.UNDERWATER_DAMAGE_MULTIPLIER;
                     }
-                    if (impact.target().hurt(damage, amount)) {
+                    boolean hitLanded = dev.twilightwonderland.timestop.TimeStopSystem.tryBankFrozenHit(
+                            impact.target(), damage, amount)
+                            || impact.target().hurt(damage, amount);
+                    if (hitLanded) {
                         RevolverFeedback.hitEntity(level, player, impact.point());
                         if (cartridge == Cartridge.BRINE) {
                             level.sendParticles(net.minecraft.core.particles.ParticleTypes.GLOW,

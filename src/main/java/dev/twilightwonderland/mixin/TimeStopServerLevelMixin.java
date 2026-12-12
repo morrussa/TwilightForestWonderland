@@ -19,6 +19,15 @@ public abstract class TimeStopServerLevelMixin {
     @Inject(method = "tickNonPassenger", at = @At("HEAD"), cancellable = true)
     private void twilightWonderland$freezeEntityInTimeStop(Entity entity, CallbackInfo ci) {
         if (TimeStopSystem.isEntityFrozen(entity)) {
+            TimeStopSystem.recordFrozenAnchor(entity);
+            ci.cancel();
+        }
+    }
+
+    @Inject(method = "tickPassenger", at = @At("HEAD"), cancellable = true)
+    private void twilightWonderland$freezePassengerInTimeStop(Entity vehicle, Entity passenger, CallbackInfo ci) {
+        if (TimeStopSystem.isEntityFrozen(passenger)) {
+            TimeStopSystem.recordFrozenAnchor(passenger);
             ci.cancel();
         }
     }
