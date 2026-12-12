@@ -95,10 +95,16 @@ public final class PortalActivation {
                     22, sx, 0.12, sz, 0.015);
             level.sendParticles(ParticleTypes.CRIMSON_SPORE, center.x, center.y + 0.1, center.z,
                     20, sx, 0.16, sz, 0.01);
+            var heartbeat = dev.twilightwonderland.sound.WonderlandSounds.HEARTBEAT_CLOSE.isPresent()
+                    ? dev.twilightwonderland.sound.WonderlandSounds.HEARTBEAT_CLOSE.get()
+                    : SoundEvents.WARDEN_HEARTBEAT;
+            var squelch = dev.twilightwonderland.sound.WonderlandSounds.WET_SQUELCH.isPresent()
+                    ? dev.twilightwonderland.sound.WonderlandSounds.WET_SQUELCH.get()
+                    : SoundEvents.BUCKET_EMPTY_LAVA;
             level.playSound(null, center.x, center.y, center.z,
-                    SoundEvents.BUCKET_EMPTY_LAVA, SoundSource.BLOCKS, 0.90F, 0.55F);
+                    squelch, SoundSource.BLOCKS, 0.90F, 0.78F);
             level.playSound(null, center.x, center.y, center.z,
-                    SoundEvents.WARDEN_HEARTBEAT, SoundSource.BLOCKS, 0.85F, 0.72F);
+                    heartbeat, SoundSource.BLOCKS, 0.92F, 0.88F);
         }
         // The rabbit survives and the newly opened portal transports it on contact.
         return true;

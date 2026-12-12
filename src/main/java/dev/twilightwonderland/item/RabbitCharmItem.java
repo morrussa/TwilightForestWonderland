@@ -44,6 +44,9 @@ import java.util.UUID;
  * eldritch horror for 10 minutes whenever the manifested rabbit companion suffers fatal damage.
  */
 public final class RabbitCharmItem extends Item implements ICurioItem {
+    private static final java.util.Map<UUID, Long> LAST_UNEQUIP_REFUSAL = new java.util.WeakHashMap<>();
+    private static final long UNEQUIP_REFUSAL_COOLDOWN_TICKS = 100L;
+
     public RabbitCharmItem() {
         super(new Properties().stacksTo(1).rarity(Rarity.RARE).fireResistant());
     }
@@ -92,7 +95,47 @@ public final class RabbitCharmItem extends Item implements ICurioItem {
 
     @Override
     public boolean canUnequip(SlotContext slotContext, ItemStack stack) {
-        return slotContext.entity() instanceof Player player && player.isCreative();
+        if (slotContext.entity() instanceof Player player && player.isCreative()) {
+            return true;
+        }
+        if (slotContext.entity() instanceof ServerPlayer serverPlayer
+                && !(serverPlayer instanceof FakePlayer)
+                && serverPlayer.isAlive()
+                && !serverPlayer.isSpectator()) {
+            long now = serverPlayer.serverLevel().getGameTime();
+            long last = LAST_UNEQUIP_REFUSAL.getOrDefault(serverPlayer.getUUID(), -9999L);
+            if (now - last >= UNEQUIP_REFUSAL_COOLDOWN_TICKS) {
+                LAST_UNEQUIP_REFUSAL.put(serverPlayer.getUUID(), now);
+                triggerParasiticRefusal(serverPlayer);
+            }
+        }
+        return false;
+    }
+
+    private static void triggerParasiticRefusal(ServerPlayer player) {
+        int sen = dev.twilightwonderland.sen.PlayerSen.get(player);
+        if (sen > 10) {
+            dev.twilightwonderland.sen.PlayerSen.set(player, sen - 1);
+        }
+        if (dev.twilightwonderland.sound.WonderlandSounds.FLESH_TUG.isPresent()) {
+            player.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.FLESH_TUG.get(),
+                    net.minecraft.sounds.SoundSource.PLAYERS, 0.72F, 0.88F);
+        }
+        if (dev.twilightwonderland.sound.WonderlandSounds.CHEST_CLOCK_PULSE.isPresent()) {
+            player.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.CHEST_CLOCK_PULSE.get(),
+                    net.minecraft.sounds.SoundSource.PLAYERS, 0.78F, 0.92F);
+        }
+        boolean lowSen = sen <= dev.twilightwonderland.config.WonderlandConfig.LOW_SEN_THRESHOLD.get();
+        if (lowSen && dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE.isPresent()) {
+            player.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE.get(),
+                    net.minecraft.sounds.SoundSource.NEUTRAL, 0.44F, 0.96F);
+        } else if (dev.twilightwonderland.sound.WonderlandSounds.RABBIT_BREATH.isPresent()) {
+            player.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.RABBIT_BREATH.get(),
+                    net.minecraft.sounds.SoundSource.NEUTRAL, 0.45F, 0.94F);
+        }
+        int line = player.getRandom().nextInt(3);
+        player.displayClientMessage(Component.translatable("message.twilight_wonderland.watch_unequip_refuse." + line)
+                .withStyle(ChatFormatting.DARK_RED, ChatFormatting.ITALIC), true);
     }
 
     @Override

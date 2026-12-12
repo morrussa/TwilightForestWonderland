@@ -67,6 +67,16 @@ final class RevolverHandEffects {
         float time = player.level().getGameTime() % 128 + event.getPartialTick();
         var draw = FirearmPose.draw(player, event.getHand(), stack, event.getPartialTick());
         float inward = GunAttachmentClient.selfPose(player, event.getHand(), event.getPartialTick());
+        // Subliminal inward temptation drift when holding the revolver idle at Low SEN / heavy hallucinations
+        if (inward < 0.01F && !frame.using() && event.getSwingProgress() <= 0.001F
+                && dev.twilightwonderland.config.WonderlandClientConfig.hallucinationMotionScale() > 0.01F) {
+            float sev = dev.twilightwonderland.client.hallucination.ClientHallucinationState.effectiveSeverity();
+            if (sev >= 0.30F && dev.twilightwonderland.combat.revolver.RevolverItem.chambers(stack) > 0) {
+                float motion = dev.twilightwonderland.config.WonderlandClientConfig.hallucinationMotionScale();
+                float wave = 0.5F + 0.5F * Mth.sin((player.tickCount + event.getPartialTick()) * 0.042F);
+                inward = Mth.clamp(wave * (sev - 0.22F) * 0.065F * motion, 0.0F, 0.045F);
+            }
+        }
         var rig = new RevolverViewRig(frame, side, fit, draw, sample.recoil(), sample.drum(),
                 melee, sample.locomotion(), time, inward);
 

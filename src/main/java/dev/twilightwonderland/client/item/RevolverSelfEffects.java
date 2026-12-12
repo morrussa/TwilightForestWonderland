@@ -115,36 +115,42 @@ final class RevolverSelfEffects {
 
     void audioTick(LocalPlayer player, float inward, boolean ownsAudio) {
         if (!ownsAudio) return;
+        var hb = dev.twilightwonderland.sound.WonderlandSounds.HEARTBEAT_CLOSE.isPresent()
+                ? dev.twilightwonderland.sound.WonderlandSounds.HEARTBEAT_CLOSE.get()
+                : SoundEvents.WARDEN_HEARTBEAT;
+        var tinnitus = dev.twilightwonderland.sound.WonderlandSounds.TINNITUS_RING.isPresent()
+                ? dev.twilightwonderland.sound.WonderlandSounds.TINNITUS_RING.get()
+                : SoundEvents.AMETHYST_BLOCK_RESONATE;
         if (shockActive) {
             if (!playedImpactAudio) {
                 playedImpactAudio = true;
+                dev.twilightwonderland.client.audio.WonderlandAudioDirector.triggerVacuumSilence(shockLive ? 70 : 40);
                 if (shockLive) {
-                    player.playSound(SoundEvents.GENERIC_EXPLODE, 0.55F * Math.min(1.2F, shockIntensity), 0.48F);
-                    player.playSound(SoundEvents.WARDEN_HEARTBEAT, 1.0F, 0.66F);
+                    player.playSound(SoundEvents.GENERIC_EXPLODE, 0.50F * Math.min(1.2F, shockIntensity), 0.48F);
+                    player.playSound(hb, 1.0F, 0.88F);
                 } else {
-                    player.playSound(SoundEvents.WARDEN_HEARTBEAT, 0.72F, 0.88F);
+                    player.playSound(hb, 0.78F, 0.96F);
                 }
             }
-            if (shockLive && !playedTinnitusAudio && shockTick >= 2) {
+            if (!playedTinnitusAudio && shockTick >= 2) {
                 playedTinnitusAudio = true;
-                player.playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 0.48F, 1.92F);
-                player.playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 0.30F, 2.0F);
+                player.playSound(tinnitus, shockLive ? 0.62F : 0.34F, shockLive ? 1.00F : 1.08F);
             }
             if (shockLive) {
                 if (shockTick == 12 || shockTick == 26 || shockTick == 42) {
                     float fade = 1.0F - (shockTick / (float) LIVE_TICKS) * 0.45F;
-                    player.playSound(SoundEvents.WARDEN_HEARTBEAT, 0.92F * fade, 0.64F + shockTick * 0.002F);
+                    player.playSound(hb, 0.92F * fade, 0.86F + shockTick * 0.002F);
                 }
                 if (shockTick == 18) {
-                    player.playSound(SoundEvents.PLAYER_BREATH, 0.85F, 0.58F);
+                    player.playSound(SoundEvents.PLAYER_BREATH, 0.78F, 0.58F);
                 }
             } else if (shockTick == 9) {
-                player.playSound(SoundEvents.PLAYER_BREATH, 0.72F, 0.78F);
+                player.playSound(SoundEvents.PLAYER_BREATH, 0.65F, 0.78F);
             }
             return;
         }
         if (inward > 0.65F && aimBeatTicks > 0 && aimBeatTicks % 18 == 1) {
-            player.playSound(SoundEvents.WARDEN_HEARTBEAT, 0.58F * inward, 0.78F);
+            player.playSound(hb, 0.64F * inward, 0.94F);
         }
     }
 

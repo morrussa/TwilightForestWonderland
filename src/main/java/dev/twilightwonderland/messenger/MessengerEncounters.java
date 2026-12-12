@@ -26,10 +26,63 @@ import java.util.UUID;
 public final class MessengerEncounters {
     private static final String DELIVERED = "rabbitLetterDelivered";
     private static final String NEXT = "rabbitNextAttempt";
+    private static final String PARASITE_LATCH_AT = "rabbitParasiteLatchAt";
+    private static final long PARASITE_DELAY_TICKS = 180L; // 9 seconds after slaying the beast messenger
     private static final Map<UUID, RabbitMessenger> ACTIVE = new HashMap<>();
 
     public static boolean delivered(ServerPlayer player) {
         return player.getPersistentData().getCompound(TwilightWonderland.MOD_ID).getBoolean(DELIVERED);
+    }
+
+    /**
+     * Schedules the 00:00 Watch to quietly weld itself onto the chest of a player who slew the
+     * killer-rabbit messenger instead of speaking with her — turning their "victory" into dread.
+     */
+    public static void scheduleParasiticLatch(ServerPlayer player) {
+        if (player == null || player.isCreative() || player.isSpectator()) return;
+        if (dev.twilightwonderland.companion.SevenCursesWatch.isEquipped(player)) return;
+        CompoundTag data = player.getPersistentData().getCompound(TwilightWonderland.MOD_ID);
+        data.putLong(PARASITE_LATCH_AT, player.serverLevel().getGameTime() + PARASITE_DELAY_TICKS);
+        player.getPersistentData().put(TwilightWonderland.MOD_ID, data);
+    }
+
+    private static void tickParasiticLatch(ServerPlayer player) {
+        CompoundTag data = player.getPersistentData().getCompound(TwilightWonderland.MOD_ID);
+        if (!data.contains(PARASITE_LATCH_AT)) return;
+        long triggerAt = data.getLong(PARASITE_LATCH_AT);
+        if (player.serverLevel().getGameTime() < triggerAt) return;
+
+        data.remove(PARASITE_LATCH_AT);
+        player.getPersistentData().put(TwilightWonderland.MOD_ID, data);
+
+        if (dev.twilightwonderland.companion.SevenCursesWatch.isEquipped(player)) return;
+        net.minecraft.world.item.ItemStack charm = new net.minecraft.world.item.ItemStack(
+                dev.twilightwonderland.item.WonderlandItems.RABBIT_CHARM.get());
+        boolean bound = dev.twilightwonderland.companion.SevenCursesWatch.tryForceEquip(player, charm);
+        if (!bound && !player.getInventory().add(charm)) {
+            player.drop(charm, false);
+        }
+        int curSen = dev.twilightwonderland.sen.PlayerSen.get(player);
+        dev.twilightwonderland.sen.PlayerSen.set(player, Math.max(0, curSen - 18));
+
+        if (dev.twilightwonderland.sound.WonderlandSounds.FLESH_TUG.isPresent()) {
+            player.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.FLESH_TUG.get(),
+                    net.minecraft.sounds.SoundSource.PLAYERS, 0.72F, 0.90F);
+        }
+        if (dev.twilightwonderland.sound.WonderlandSounds.CHEST_CLOCK_PULSE.isPresent()) {
+            player.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.CHEST_CLOCK_PULSE.get(),
+                    net.minecraft.sounds.SoundSource.PLAYERS, 0.85F, 0.92F);
+        }
+        if (dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE.isPresent()) {
+            player.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE.get(),
+                    net.minecraft.sounds.SoundSource.NEUTRAL, 0.56F, 0.96F);
+        }
+        player.sendSystemMessage(net.minecraft.network.chat.Component
+                .translatable("dialogue.twilight_wonderland.rabbit.parasite_latch")
+                .withStyle(net.minecraft.ChatFormatting.DARK_RED, net.minecraft.ChatFormatting.ITALIC));
+        player.displayClientMessage(net.minecraft.network.chat.Component
+                .translatable("message.twilight_wonderland.parasite_latch_bar")
+                .withStyle(net.minecraft.ChatFormatting.DARK_RED), true);
     }
 
     /** Every terminal route uses the same server-side claim, including two hits in one tick. */
@@ -51,10 +104,14 @@ public final class MessengerEncounters {
     public static void tick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player)
                 || player instanceof net.minecraftforge.common.util.FakePlayer
-                || player.tickCount % 20 != 0 || !WonderlandConfig.RABBIT_MESSENGER_ENABLED.get()
+                || player.tickCount % 20 != 0
+                || !player.isAlive() || player.isSpectator() || player.isCreative() || player.isSleeping()) return;
+        if (player.level().dimension().equals(WonderlandLevels.KEY)) {
+            tickParasiticLatch(player);
+        }
+        if (!WonderlandConfig.RABBIT_MESSENGER_ENABLED.get()
                 || !MessengerResources.packaged()
                 || !player.level().dimension().equals(WonderlandLevels.KEY)
-                || !player.isAlive() || player.isSpectator() || player.isCreative() || player.isSleeping()
                 || delivered(player) || ACTIVE.containsKey(player.getUUID())) return;
         long now = player.serverLevel().getGameTime();
         CompoundTag data = player.getPersistentData().getCompound(TwilightWonderland.MOD_ID);

@@ -78,15 +78,18 @@ public final class HallucinationEntityEffects {
     }
 
     private static final class MirageFigure {
-        final Vec3 pos;
+        Vec3 pos;
         final long bornTick;
         final int maxAge;
+        final boolean defiant;
+        boolean steppedCloser;
         int stareTicks;
 
-        MirageFigure(Vec3 pos, long bornTick, int maxAge) {
+        MirageFigure(Vec3 pos, long bornTick, int maxAge, boolean defiant) {
             this.pos = pos;
             this.bornTick = bornTick;
             this.maxAge = maxAge;
+            this.defiant = defiant;
         }
     }
 
@@ -109,7 +112,7 @@ public final class HallucinationEntityEffects {
         checkClear();
         Minecraft mc = Minecraft.getInstance();
         if (mc.isPaused() || mc.level == null || mc.player == null || !mc.player.isAlive()) return;
-        if (!ClientHallucinationState.entityDesyncAllowed()) {
+        if (!ClientHallucinationState.earlyEntityAnomaliesAllowed()) {
             if (!DESYNC.isEmpty()) DESYNC.clear();
             if (!MIRAGES.isEmpty()) MIRAGES.clear();
             return;
@@ -117,7 +120,7 @@ public final class HallucinationEntityEffects {
 
         LocalPlayer player = mc.player;
         long now = ClientHallucinationState.localTicks();
-        float severity = ClientHallucinationState.severity();
+        float severity = ClientHallucinationState.effectiveSeverity();
         int tier = ClientHallucinationState.activeTier();
         Vec3 eye = player.getEyePosition();
         Vec3 look = player.getLookAngle().normalize();
@@ -160,10 +163,42 @@ public final class HallucinationEntityEffects {
             long age = now - m.bornTick;
             double distSq = player.position().distanceToSqr(m.pos);
             Vec3 toMirage = m.pos.add(0, 1.25, 0).subtract(eye).normalize();
-            if (toMirage.dot(look) > 0.95) {
+            if (toMirage.dot(look) > 0.94) {
                 m.stareTicks++;
             }
-            if (age >= m.maxAge || distSq < 6.5 * 6.5 || m.stareTicks > 65) {
+
+            // Defiant mirage (~18%): instead of politely vanishing when stared at, cuts ambient audio
+            // and lurches 3.5 blocks closer along the ground, leaving a wet blood drag where it stood!
+            if (m.defiant && !m.steppedCloser && m.stareTicks == 24 && distSq > 9.0 * 9.0) {
+                m.steppedCloser = true;
+                Vec3 oldPos = m.pos;
+                Vec3 toward = player.position().subtract(oldPos);
+                Vec3 flat = new Vec3(toward.x, 0.0, toward.z);
+                if (flat.lengthSqr() > 0.01) {
+                    Vec3 candidate = oldPos.add(flat.normalize().scale(3.6));
+                    Vec3 top = new Vec3(candidate.x, oldPos.y + 4.0, candidate.z);
+                    Vec3 bot = new Vec3(candidate.x, oldPos.y - 5.0, candidate.z);
+                    var hit = mc.level.clip(new ClipContext(top, bot, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+                    if (hit.getType() == HitResult.Type.BLOCK) {
+                        m.pos = hit.getLocation();
+                        dev.twilightwonderland.client.audio.WonderlandAudioDirector.triggerVacuumSilence(35);
+                        if (ClientHallucinationState.groundDecalsAllowed()) {
+                            HallucinationDecalRenderer.spawnStainAt(mc.level, oldPos, true);
+                        }
+                        if (ClientHallucinationState.phantomSoundsAllowed()) {
+                            var cue = mc.level.random.nextBoolean()
+                                    ? dev.twilightwonderland.sound.WonderlandSounds.REAR_BREATH
+                                    : dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE;
+                            if (cue.isPresent()) {
+                                player.playSound(cue.get(), 0.42F, 0.94F);
+                            }
+                        }
+                    }
+                }
+            }
+
+            int vanishStareLimit = m.steppedCloser ? 44 : 65;
+            if (age >= m.maxAge || distSq < 6.2 * 6.2 || m.stareTicks > vanishStareLimit) {
                 if (distSq < 28.0 * 28.0) {
                     for (int i = 0; i < 10; i++) {
                         mc.level.addParticle(ParticleTypes.ASH,
@@ -180,14 +215,17 @@ public final class HallucinationEntityEffects {
             }
         }
 
-        // Periodically spawn a distant standing mirage at tier >= 4 (or >= 3 when severity is high)
-        if (tier >= 4 || (tier >= 3 && severity >= 0.65F)) {
+        // Periodically spawn a distant standing mirage at tier >= 4, tier 3 high severity, or early deep Low SEN
+        boolean allowMirage = tier >= 4
+                || (tier >= 3 && severity >= 0.65F)
+                || ClientHallucinationState.ambientSeverity() >= 0.34F;
+        if (allowMirage) {
             if (mirageCooldown > 0) {
                 mirageCooldown--;
-            } else if (MIRAGES.size() < 2) {
+            } else if (MIRAGES.size() < (tier >= 4 ? 2 : 1)) {
                 trySpawnMirage(mc, player, now);
-                int baseCd = (int) Mth.clamp(420 / Math.max(0.45F, severity), 160, 540);
-                mirageCooldown = baseCd + mc.level.random.nextInt(160);
+                int baseCd = (int) Mth.clamp(460 / Math.max(0.38F, severity), 180, 720);
+                mirageCooldown = baseCd + mc.level.random.nextInt(180);
             }
         }
     }
@@ -229,7 +267,7 @@ public final class HallucinationEntityEffects {
         LivingEntity entity = event.getEntity();
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
-        if (player == null || entity == player || !entity.isAlive() || !ClientHallucinationState.entityDesyncAllowed()) {
+        if (player == null || entity == player || !entity.isAlive() || !ClientHallucinationState.earlyEntityAnomaliesAllowed()) {
             return;
         }
         if (entity instanceof WonderlandCompanion || entity instanceof RabbitMessenger) return;
@@ -237,12 +275,13 @@ public final class HallucinationEntityEffects {
         if (distSq > 26.0 * 26.0) return;
 
         int tier = ClientHallucinationState.activeTier();
-        float severity = ClientHallucinationState.severity();
+        float severity = ClientHallucinationState.effectiveSeverity();
         boolean passive = isPassiveOrNeutral(entity);
         boolean hostile = entity instanceof Enemy;
 
-        boolean applyDesync = (passive && tier >= 3) || (hostile && ClientHallucinationState.hostilesDesyncAllowed());
-        boolean applyStare = passive && tier >= 2 && distSq <= 18.0 * 18.0;
+        boolean applyDesync = ClientHallucinationState.entityDesyncAllowed()
+                && ((passive && tier >= 3) || (hostile && ClientHallucinationState.hostilesDesyncAllowed()));
+        boolean applyStare = passive && (tier >= 2 || ClientHallucinationState.ambientSeverity() >= 0.08F) && distSq <= 18.0 * 18.0;
         if (!applyDesync && !applyStare) return;
 
         boolean pushed = false;
@@ -313,7 +352,7 @@ public final class HallucinationEntityEffects {
     public static void onRenderLevelStage(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
         checkClear();
-        if (MIRAGES.isEmpty() || !ClientHallucinationState.entityDesyncAllowed()) return;
+        if (MIRAGES.isEmpty() || !ClientHallucinationState.earlyEntityAnomaliesAllowed()) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
 
@@ -419,7 +458,8 @@ public final class HallucinationEntityEffects {
         Vec3 ground = hit.getLocation();
         BlockPos feet = BlockPos.containing(ground.add(0, 0.2, 0));
         if (!mc.level.getBlockState(feet).isAir() || !mc.level.getBlockState(feet.above()).isAir()) return;
-        MIRAGES.add(new MirageFigure(ground, now, 220 + mc.level.random.nextInt(140)));
+        boolean defiant = mc.level.random.nextFloat() < 0.18F;
+        MIRAGES.add(new MirageFigure(ground, now, 220 + mc.level.random.nextInt(140), defiant));
     }
 
     private HallucinationEntityEffects() {}

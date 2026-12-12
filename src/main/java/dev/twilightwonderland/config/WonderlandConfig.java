@@ -16,6 +16,7 @@ public final class WonderlandConfig {
     public static final ForgeConfigSpec.IntValue LOW_SEN_THRESHOLD;
     public static final ForgeConfigSpec.IntValue CHESHIRE_HINT_INTERVAL;
     public static final ForgeConfigSpec.IntValue CHESHIRE_SEARCH_RADIUS;
+    public static final ForgeConfigSpec.BooleanValue NATURAL_SEN_DRAIN_ENABLED;
     public static final ForgeConfigSpec.BooleanValue RABBIT_MESSENGER_ENABLED;
     public static final ForgeConfigSpec.IntValue RABBIT_MESSENGER_LIFETIME;
     public static final ForgeConfigSpec.IntValue RABBIT_MESSENGER_RETRY;
@@ -38,6 +39,7 @@ public final class WonderlandConfig {
     public static final ForgeConfigSpec.BooleanValue HALLUCINATION_FOOD_AVERSION;
     public static final ForgeConfigSpec.IntValue HALLUCINATION_HOSTILE_DESYNC_MIN_STAGE;
     public static final ForgeConfigSpec.DoubleValue HALLUCINATION_INTENSITY;
+    public static final ForgeConfigSpec.BooleanValue OVERWORLD_BLEED_ENABLED;
     public static final ForgeConfigSpec.IntValue MUSHROOM_SCALE_DURATION;
     public static final ForgeConfigSpec.IntValue MUSHROOM_SCALE_COOLDOWN;
     public static final ForgeConfigSpec.BooleanValue TIME_STOP_ENABLED;
@@ -93,6 +95,10 @@ public final class WonderlandConfig {
                 .defineInRange("cheshireHintInterval", 240, 80, 2400);
         CHESHIRE_SEARCH_RADIUS = builder.comment("猫笑寻找未开启战利品容器的半径（方块）；只查已加载区块。")
                 .defineInRange("cheshireSearchRadius", 32, 8, 64);
+        NATURAL_SEN_DRAIN_ENABLED = builder.comment(
+                        "在仙境中随黑暗、阴森群系、杀生与重伤自然渗漏 SEN，使满理智入场者也会逐渐剥落童话表象。",
+                        "Allow gradual environmental and combat-driven SEN erosion in Wonderland while unsedated.")
+                .define("naturalSenDrainEnabled", true);
         builder.pop();
         builder.push("messenger");
         RABBIT_MESSENGER_ENABLED = builder.comment(
@@ -184,6 +190,10 @@ public final class WonderlandConfig {
         HALLUCINATION_INTENSITY = builder.comment(
                         "幻觉整体频率与视觉强度倍率（0.0–2.0，默认 1.0）。")
                 .defineInRange("intensity", 1.0D, 0.0D, 2.0D);
+        OVERWORLD_BLEED_ENABLED = builder.comment(
+                        "佩戴停在 00:00 的白兔返回主世界后，在深夜静谧时极低概率渗出轻度心理异象（零刷怪、零破坏）。",
+                        "Allow rare late-night psychological bleed anomalies in the Overworld while wearing the bound 00:00 watch (zero griefing).")
+                .define("overworldBleedEnabled", true);
         builder.pop();
         builder.push("narrative");
         NARRATIVE_BIOME_WHISPERS = builder.comment(

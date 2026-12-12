@@ -231,7 +231,17 @@ public final class RabbitMessenger extends PathfinderMob implements GeoEntity {
         CompanionNetwork.sendRabbitSpeech(player, this,
                 Component.translatable("dialogue.twilight_wonderland.rabbit." + line).withStyle(ChatFormatting.WHITE),
                 MessengerLifecycle.LINE_TICKS);
-        player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, .3F, .7F + line * .13F);
+        if (line == 3 && dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE.isPresent()) {
+            player.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE.get(),
+                    SoundSource.NEUTRAL, 0.42F, 0.98F);
+        } else if (line == 0 && dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GASP.isPresent()) {
+            player.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GASP.get(),
+                    SoundSource.NEUTRAL, 0.36F, 0.96F);
+        } else if (dev.twilightwonderland.sound.WonderlandSounds.RABBIT_BREATH.isPresent()) {
+            player.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.RABBIT_BREATH.get(),
+                    SoundSource.NEUTRAL, 0.32F, 0.98F);
+        }
+        player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, .24F, .7F + line * .13F);
     }
 
     private void smoke(ServerPlayer player, int count) {
@@ -285,6 +295,15 @@ public final class RabbitMessenger extends PathfinderMob implements GeoEntity {
                 book.setTarget(player.getUUID());
                 book.setDefaultPickUpDelay();
             }
+            if (dev.twilightwonderland.sound.WonderlandSounds.RABBIT_HURT.isPresent()) {
+                player.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.RABBIT_HURT.get(),
+                        SoundSource.NEUTRAL, 0.48F, 0.94F);
+            }
+            if (dev.twilightwonderland.sound.WonderlandSounds.WET_SQUELCH.isPresent()) {
+                player.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.WET_SQUELCH.get(),
+                        SoundSource.HOSTILE, 0.55F, 0.85F);
+            }
+            MessengerEncounters.scheduleParasiticLatch(player);
             smoke(player, 12);
         }
         super.die(source);

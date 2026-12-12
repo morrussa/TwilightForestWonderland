@@ -52,6 +52,8 @@ public abstract class FirearmItem extends WeaponItem {
     private static final String SEATED_ROUNDS = "SeatedRounds";
     private static final String RELOAD_CARTRIDGE = "Cartridge";
     private static final float ENTITY_HIT_MARGIN = 0.3F;
+    private static final long SELF_LUCIDITY_COOLDOWN_TICKS = 500L; // 25s
+    private static final Map<java.util.UUID, Long> LAST_SELF_LUCIDITY = new java.util.WeakHashMap<>();
 
     private final FirearmProfile profile;
 
@@ -343,6 +345,11 @@ public abstract class FirearmItem extends WeaponItem {
             if (pattern.samples() > 0 && !player.getAbilities().invulnerable
                     && player.hurt(damageSource(level, player, true), pattern.damage())) {
                 RevolverFeedback.hitSelf(level, player, eye, forward, cartridge);
+                if (player.isAlive() && player instanceof net.minecraft.server.level.ServerPlayer sp) {
+                    applySelfShotShockLucidity(sp, true);
+                }
+            } else if (cartridge == Cartridge.BLANK && player instanceof net.minecraft.server.level.ServerPlayer sp) {
+                applySelfShotShockLucidity(sp, false);
             }
         } else if (pattern.samples() > 0) {
             visualRays = new java.util.ArrayList<>(pattern.samples());
@@ -459,6 +466,35 @@ public abstract class FirearmItem extends WeaponItem {
         var type = level.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(profile.damageType());
         // Retain the display name for death messages without treating self damage as PvP.
         return self ? new DamageSource(type, player, null) : new DamageSource(type, player);
+    }
+
+    /**
+     * Black-Souls / roulette shock lucidity: pulling the trigger against your own temple on a blank
+     * (when low SEN or during meltdown) or surviving a live round jolts you violently awake.
+     */
+    private static void applySelfShotShockLucidity(net.minecraft.server.level.ServerPlayer player, boolean live) {
+        long now = player.serverLevel().getGameTime();
+        long last = LAST_SELF_LUCIDITY.getOrDefault(player.getUUID(), -9999L);
+        if (now - last < SELF_LUCIDITY_COOLDOWN_TICKS && !live) return;
+
+        int sen = dev.twilightwonderland.sen.PlayerSen.get(player);
+        int threshold = dev.twilightwonderland.config.WonderlandConfig.LOW_SEN_THRESHOLD.get();
+        boolean rewinding = dev.twilightwonderland.companion.CompanionVessel.record(player).rewinding();
+        if (!live && sen > threshold && !rewinding) return;
+
+        LAST_SELF_LUCIDITY.put(player.getUUID(), now);
+        int nextSen = live ? Math.min(100, sen + 28) : Math.min(Math.max(sen, 45), sen + 14);
+        if (nextSen > sen) {
+            dev.twilightwonderland.sen.PlayerSen.set(player, nextSen);
+        }
+        player.removeEffect(net.minecraft.world.effect.MobEffects.CONFUSION);
+        player.removeEffect(net.minecraft.world.effect.MobEffects.DARKNESS);
+        String key = live
+                ? "message.twilight_wonderland.revolver_self_lucidity.live"
+                : "message.twilight_wonderland.revolver_self_lucidity.blank";
+        player.displayClientMessage(net.minecraft.network.chat.Component.translatable(key)
+                .withStyle(live ? net.minecraft.ChatFormatting.DARK_RED : net.minecraft.ChatFormatting.GRAY,
+                        net.minecraft.ChatFormatting.ITALIC), true);
     }
 
     private record Trace(Vec3 end, @Nullable BlockHitResult block, @Nullable Entity target) {}

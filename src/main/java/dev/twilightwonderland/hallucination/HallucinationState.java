@@ -14,6 +14,34 @@ public final class HallucinationState {
 
     public static final int MAX_TIER = 6;
     public static final int FOOD_AVERSION_MIN_TIER = 4;
+    public static final int EARLY_HORROR_SEN_CEILING = 60;
+
+    /**
+     * Ambient early-game low-SEN horror severity [0.0, 0.65] active inside Wonderland even at
+     * Watch Tier 0 (before Naga is slain), so players feel creeping psychological unease early.
+     * Suppressed cleanly by sedation or disabling hallucinations.
+     */
+    public static float computeAmbientHorrorSeverity(
+            int sen,
+            int lowSenThreshold,
+            boolean inWonderland,
+            boolean sedated,
+            boolean enabled,
+            float configIntensity) {
+        if (!enabled || sedated || !inWonderland || configIntensity <= 0.001F) return 0.0F;
+        int clampedSen = Mth.clamp(sen, 0, 100);
+        int ceiling = Math.max(EARLY_HORROR_SEN_CEILING, lowSenThreshold + 10);
+        if (clampedSen > ceiling) return 0.0F;
+        float base;
+        if (clampedSen > lowSenThreshold) {
+            float frac = (float) (ceiling - clampedSen) / Math.max(1.0F, ceiling - lowSenThreshold);
+            base = 0.08F + frac * 0.18F; // 0.08..0.26 mild twilight cracks
+        } else {
+            float frac = (float) (lowSenThreshold - clampedSen) / Math.max(1.0F, lowSenThreshold);
+            base = 0.34F + frac * 0.28F; // 0.34..0.62 genuine Black-Souls dread
+        }
+        return Mth.clamp(base * configIntensity, 0.0F, 0.68F);
+    }
 
     public static int computeRawTier(boolean equipped, int progressMask, boolean rewinding) {
         if (!equipped) return 0;

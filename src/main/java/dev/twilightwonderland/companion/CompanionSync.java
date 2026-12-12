@@ -168,7 +168,21 @@ public final class CompanionSync {
                     companion.getX(), companion.getY() + 1.25, companion.getZ(),
                     4, 0.2, 0.2, 0.2, 0.01);
         }
-        player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, 0.55F, 1.15F);
+        boolean uncannyFeed = drinkMe || (!rec.sedated() && CompanionDialogue.isLowSen(player) && player.getRandom().nextFloat() < 0.20F);
+        if (uncannyFeed) {
+            if (dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE.isPresent()) {
+                player.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE.get(),
+                        SoundSource.NEUTRAL, 0.42F, 0.98F);
+            }
+            if (dev.twilightwonderland.sound.WonderlandSounds.WET_SQUELCH.isPresent()) {
+                player.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.WET_SQUELCH.get(),
+                        SoundSource.NEUTRAL, 0.30F, 0.90F);
+            }
+        } else if (dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE.isPresent()) {
+            player.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE.get(),
+                    SoundSource.NEUTRAL, 0.42F, 1.00F);
+        }
+        player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, 0.25F, 1.15F);
 
         if (needsHeal) {
             player.displayClientMessage(Component.translatable(
@@ -179,8 +193,10 @@ public final class CompanionSync {
 
         String lineKey = drinkMe
                 ? "dialogue.twilight_wonderland.companion.feed.drink_me"
-                : "dialogue.twilight_wonderland.companion.feed.lv" + rec.covenantLevel();
-        Component replyLine = Component.translatable(lineKey).withStyle(ChatFormatting.WHITE);
+                : (uncannyFeed
+                ? "dialogue.twilight_wonderland.companion.feed.uncanny." + player.getRandom().nextInt(2)
+                : "dialogue.twilight_wonderland.companion.feed.lv" + rec.covenantLevel());
+        Component replyLine = Component.translatable(lineKey).withStyle(uncannyFeed ? ChatFormatting.DARK_RED : ChatFormatting.WHITE);
         if (emitBubble) {
             sendRabbitLine(player, companion, replyLine);
         }
@@ -188,7 +204,7 @@ public final class CompanionSync {
         if (newTier > 0) {
             announceCalibrationRankUp(player, companion, newTier);
         }
-        return new CompanionDialogue.Reply(replyLine, drinkMe ? CompanionDialogue.Mood.UNCANNY : CompanionDialogue.Mood.HAPPY);
+        return new CompanionDialogue.Reply(replyLine, uncannyFeed ? CompanionDialogue.Mood.UNCANNY : CompanionDialogue.Mood.HAPPY);
     }
 
     public static void presentFolio(ServerPlayer player, WonderlandCompanion companion, WonderlandArchiveBooks.Folio folio) {
@@ -325,7 +341,13 @@ public final class CompanionSync {
             live.gestureTalk(60);
         }
         boolean lowSen = CompanionDialogue.isLowSen(player);
-        player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.48F, lowSen ? 0.82F : 1.15F);
+        var greetVoice = lowSen
+                ? dev.twilightwonderland.sound.WonderlandSounds.RABBIT_BREATH
+                : dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GASP;
+        if (greetVoice.isPresent()) {
+            player.playNotifySound(greetVoice.get(), SoundSource.NEUTRAL, 0.42F, lowSen ? 0.94F : 1.02F);
+        }
+        player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.24F, lowSen ? 0.82F : 1.15F);
 
         if (pushDialogueState(player, live, greeting, true)) {
             tryDeliverLateCalibrationHint(player);
@@ -367,7 +389,11 @@ public final class CompanionSync {
             case OPEN -> openDialogueMenu(player, active);
             case ASK_PLACE -> {
                 if (active != null) active.gestureTalk(65);
-                player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.42F, 1.0F);
+                if (dev.twilightwonderland.sound.WonderlandSounds.RABBIT_BREATH.isPresent()) {
+                    player.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.RABBIT_BREATH.get(),
+                            SoundSource.NEUTRAL, 0.36F, 1.00F);
+                }
+                player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.22F, 1.0F);
                 pushDialogueState(player, active, CompanionDialogue.askPlace(player, rec), false);
             }
             case SMALL_TALK -> {
@@ -378,14 +404,27 @@ public final class CompanionSync {
                         active.triggerHappy(28);
                     }
                 }
-                player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.40F,
+                var chatVoice = reply.mood() == CompanionDialogue.Mood.UNCANNY
+                        ? dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE
+                        : (reply.mood() == CompanionDialogue.Mood.HAPPY || reply.mood() == CompanionDialogue.Mood.BLUSH
+                        ? dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE
+                        : dev.twilightwonderland.sound.WonderlandSounds.RABBIT_BREATH);
+                if (chatVoice.isPresent()) {
+                    player.playNotifySound(chatVoice.get(), SoundSource.NEUTRAL, 0.38F,
+                            reply.mood() == CompanionDialogue.Mood.UNCANNY ? 0.96F : 1.02F);
+                }
+                player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.20F,
                         reply.mood() == CompanionDialogue.Mood.UNCANNY ? 0.85F : 1.18F);
                 pushDialogueState(player, active, reply, false);
             }
             case ASK_ALICE -> {
                 CompanionDialogue.Reply reply = CompanionDialogue.askAliceAndWatch(player, rec);
                 if (active != null) active.gestureTalk(70);
-                player.playNotifySound(SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.35F, 0.85F);
+                if (dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE.isPresent()) {
+                    player.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE.get(),
+                            SoundSource.NEUTRAL, 0.32F, 0.96F);
+                }
+                player.playNotifySound(SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.25F, 0.85F);
                 pushDialogueState(player, active, reply, false);
             }
             case CALIBRATE -> {

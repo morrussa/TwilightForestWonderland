@@ -109,6 +109,7 @@ public final class GuillotineCinematicClient implements FirstPersonLayer {
         INSTANCE.playedDrop = false;
         INSTANCE.playedImpact = false;
         INSTANCE.playedWakeBreath = false;
+        dev.twilightwonderland.client.audio.WonderlandAudioDirector.triggerVacuumSilence(120);
     }
 
     public static void beginOverworldWakeUp() {

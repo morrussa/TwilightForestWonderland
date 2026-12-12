@@ -85,12 +85,44 @@ public final class ClientHallucinationState {
         return HallucinationState.computeSeverity(activeTier, ClientSen.get(), intensity);
     }
 
+    /** Ambient early-game low-SEN horror severity in Wonderland even before Watch Stage I. */
+    public static float ambientSeverity() {
+        if (!WonderlandClientConfig.hallucinationVisualsEnabled()) return 0.0F;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null || mc.player.isCreative() || mc.player.isSpectator()) return 0.0F;
+        int threshold = dev.twilightwonderland.config.WonderlandConfig.SPEC.isLoaded()
+                ? dev.twilightwonderland.config.WonderlandConfig.LOW_SEN_THRESHOLD.get() : 30;
+        boolean enabled = !dev.twilightwonderland.config.WonderlandConfig.SPEC.isLoaded()
+                || dev.twilightwonderland.config.WonderlandConfig.HALLUCINATIONS_ENABLED.get();
+        return HallucinationState.computeAmbientHorrorSeverity(
+                ClientSen.get(),
+                threshold,
+                dev.twilightwonderland.WonderlandLevels.isWonderland(mc.level),
+                sedationTicks > 0,
+                enabled,
+                intensity);
+    }
+
+    public static float effectiveSeverity() {
+        return Math.max(severity(), ambientSeverity());
+    }
+
     public static boolean isActive() {
         return activeTier > 0 && severity() > 0.001F;
     }
 
+    public static boolean isEarlyHorrorActive() {
+        return isActive() || ambientSeverity() > 0.001F;
+    }
+
     public static boolean entityDesyncAllowed() {
         return isActive()
+                && (featureFlags & HallucinationState.FLAG_ENTITY_DESYNC) != 0
+                && WonderlandClientConfig.hallucinationEntityDesyncEnabled();
+    }
+
+    public static boolean earlyEntityAnomaliesAllowed() {
+        return isEarlyHorrorActive()
                 && (featureFlags & HallucinationState.FLAG_ENTITY_DESYNC) != 0
                 && WonderlandClientConfig.hallucinationEntityDesyncEnabled();
     }
@@ -101,13 +133,13 @@ public final class ClientHallucinationState {
     }
 
     public static boolean groundDecalsAllowed() {
-        return isActive()
+        return (isActive() || ambientSeverity() >= 0.34F)
                 && (featureFlags & HallucinationState.FLAG_BLOOD_DECALS) != 0
                 && WonderlandClientConfig.hallucinationGroundDecalsEnabled();
     }
 
     public static boolean cameraOverlayAllowed() {
-        return isActive()
+        return (isActive() || ambientSeverity() >= 0.34F)
                 && (featureFlags & HallucinationState.FLAG_SENSORY_DISTORTION) != 0
                 && WonderlandClientConfig.hallucinationCameraOverlayEnabled();
     }
@@ -119,7 +151,7 @@ public final class ClientHallucinationState {
     }
 
     public static boolean phantomSoundsAllowed() {
-        return isActive()
+        return isEarlyHorrorActive()
                 && (featureFlags & HallucinationState.FLAG_SENSORY_DISTORTION) != 0
                 && WonderlandClientConfig.hallucinationPhantomSoundsEnabled();
     }

@@ -48,6 +48,9 @@ public final class HallucinationSensoryEffects implements FirstPersonLayer {
     private int pendingRearStepTicks;
     private int rearStepCooldown;
     private int ambientSoundCooldown = 360;
+    private int wardKnockCooldown = 1800;
+    private int pendingWardBreathTicks;
+    private int overworldBleedCooldown = 3600;
     private int fakeHeartTicks;
     private int fakeHeartCooldown = 200;
     private int fakeHeartSlot;
@@ -58,6 +61,7 @@ public final class HallucinationSensoryEffects implements FirstPersonLayer {
         if (gen != lastClearGen) {
             lastClearGen = gen;
             pendingRearStepTicks = 0;
+            pendingWardBreathTicks = 0;
             fakeHeartTicks = 0;
         }
     }
@@ -69,7 +73,15 @@ public final class HallucinationSensoryEffects implements FirstPersonLayer {
                 || fakeHeartTicks > 0 && ClientHallucinationState.uiTooltipsAllowed()) {
             channels.add(FirstPersonChannel.HUD);
         }
-        if (ClientHallucinationState.phantomSoundsAllowed()) channels.add(FirstPersonChannel.AUDIO);
+        boolean sedatedWardAudio = ClientHallucinationState.sedationTicks() > 600
+                && ClientHallucinationState.rawTier() > 0
+                && WonderlandClientConfig.hallucinationPhantomSoundsEnabled();
+        boolean overworldBleedAudio = dev.twilightwonderland.client.companion.ClientCompanionState.isContractEquipped()
+                && ClientHallucinationState.sedationTicks() <= 0
+                && WonderlandClientConfig.hallucinationPhantomSoundsEnabled();
+        if (ClientHallucinationState.phantomSoundsAllowed() || sedatedWardAudio || overworldBleedAudio) {
+            channels.add(FirstPersonChannel.AUDIO);
+        }
         if (frame.firstPerson()) {
             if (ClientHallucinationState.cameraOverlayAllowed()
                     || ClientHallucinationState.sedationTicks() > 0 && ClientHallucinationState.sedationTicks() <= 600
@@ -109,24 +121,76 @@ public final class HallucinationSensoryEffects implements FirstPersonLayer {
     public void audioTick(FirstPersonFrame frame, boolean ownsAudio) {
         Minecraft mc = frame.minecraft();
         LocalPlayer player = frame.player();
-        float severity = ClientHallucinationState.severity();
-        if (!ownsAudio || !ClientHallucinationState.phantomSoundsAllowed()) {
+        if (!ownsAudio || mc.level == null || player.isCreative() || player.isSpectator()) {
+            pendingRearStepTicks = 0;
+            pendingWardBreathTicks = 0;
+            wasMoving = false;
+            return;
+        }
+
+        // 1) Clinical ward behind-glass knocking while Batch 115 sedative suppresses the Watch
+        if (ClientHallucinationState.sedationTicks() > 600 && ClientHallucinationState.rawTier() > 0
+                && WonderlandClientConfig.hallucinationPhantomSoundsEnabled()) {
+            if (pendingWardBreathTicks > 0) {
+                pendingWardBreathTicks--;
+                if (pendingWardBreathTicks == 0 && dev.twilightwonderland.sound.WonderlandSounds.RABBIT_BREATH.isPresent()) {
+                    player.playSound(dev.twilightwonderland.sound.WonderlandSounds.RABBIT_BREATH.get(), 0.24F, 0.90F);
+                    int line = mc.level.random.nextInt(3);
+                    player.displayClientMessage(Component.translatable("message.twilight_wonderland.sedation_ward_knock." + line)
+                            .withStyle(net.minecraft.ChatFormatting.GRAY, net.minecraft.ChatFormatting.ITALIC), true);
+                }
+            }
+            if (--wardKnockCooldown <= 0) {
+                wardKnockCooldown = 2100 + mc.level.random.nextInt(1200);
+                if (dev.twilightwonderland.sound.WonderlandSounds.GLASS_KNOCK.isPresent()) {
+                    player.playSound(dev.twilightwonderland.sound.WonderlandSounds.GLASS_KNOCK.get(), 0.36F, 0.96F);
+                    pendingWardBreathTicks = 18;
+                }
+            }
             pendingRearStepTicks = 0;
             wasMoving = false;
             return;
         }
 
-        // Detect player stopping movement -> schedule a delayed extra footstep right behind them!
+        // 2) Rare Overworld late-night bleed when wearing the locked 00:00 watch outside Wonderland
+        boolean inWonderland = dev.twilightwonderland.WonderlandLevels.isWonderland(mc.level);
+        if (!inWonderland && !ClientHallucinationState.isActive()) {
+            boolean bleedConfig = !dev.twilightwonderland.config.WonderlandConfig.SPEC.isLoaded()
+                    || dev.twilightwonderland.config.WonderlandConfig.OVERWORLD_BLEED_ENABLED.get();
+            if (bleedConfig && dev.twilightwonderland.client.companion.ClientCompanionState.isContractEquipped()
+                    && ClientHallucinationState.sedationTicks() <= 0
+                    && WonderlandClientConfig.hallucinationPhantomSoundsEnabled()) {
+                long dayTime = mc.level.getDayTime() % 24000L;
+                if (dayTime >= 14500L && dayTime <= 22000L) {
+                    if (--overworldBleedCooldown <= 0) {
+                        overworldBleedCooldown = 4200 + mc.level.random.nextInt(2600);
+                        playOverworldBleedCue(mc, player);
+                    }
+                }
+            }
+            pendingRearStepTicks = 0;
+            wasMoving = false;
+            return;
+        }
+
+        float severity = ClientHallucinationState.effectiveSeverity();
+        if (!ClientHallucinationState.phantomSoundsAllowed()) {
+            pendingRearStepTicks = 0;
+            wasMoving = false;
+            return;
+        }
+
+        // 3) Detect player stopping movement -> schedule a delayed extra footstep right behind them!
         double hSpeedSq = player.getDeltaMovement().x * player.getDeltaMovement().x
                 + player.getDeltaMovement().z * player.getDeltaMovement().z;
         boolean moving = player.onGround() && hSpeedSq > 0.004;
         if (rearStepCooldown > 0) rearStepCooldown--;
 
         if (wasMoving && !moving && rearStepCooldown == 0 && pendingRearStepTicks == 0) {
-            float triggerChance = Mth.clamp(0.22F + severity * 0.35F, 0.22F, 0.72F);
+            float triggerChance = Mth.clamp(0.18F + severity * 0.35F, 0.18F, 0.72F);
             if (mc.level.random.nextFloat() < triggerChance) {
                 pendingRearStepTicks = 9 + mc.level.random.nextInt(6);
-                rearStepCooldown = (int) Mth.clamp(190 / Math.max(0.45F, severity), 70, 260);
+                rearStepCooldown = (int) Mth.clamp(210 / Math.max(0.35F, severity), 70, 320);
             }
         }
         wasMoving = moving;
@@ -138,14 +202,34 @@ public final class HallucinationSensoryEffects implements FirstPersonLayer {
             }
         }
 
-        // Subtle off-angle close-ear sounds (quiet, non-jumpscare)
+        // 4) Subtle off-angle close-ear sounds (bespoke horror foley & Rabbit cues, zero jumpscare)
         if (ambientSoundCooldown > 0) {
             ambientSoundCooldown--;
         } else {
             playQuietOffAngleSound(mc, player, severity);
-            int base = (int) Mth.clamp(560 / Math.max(0.4F, severity), 220, 720);
-            ambientSoundCooldown = base + mc.level.random.nextInt(260);
+            int base = (int) Mth.clamp(560 / Math.max(0.35F, severity), 220, 780);
+            ambientSoundCooldown = base + mc.level.random.nextInt(280);
         }
+    }
+
+    private static void playOverworldBleedCue(Minecraft mc, LocalPlayer player) {
+        if (mc.level == null) return;
+        dev.twilightwonderland.client.audio.WonderlandAudioDirector.triggerVacuumSilence(48);
+        Vec3 forward = Vec3.directionFromRotation(0.0F, player.getYRot());
+        Vec3 behind = player.getEyePosition().subtract(forward.scale(1.35));
+        int pick = mc.level.random.nextInt(3);
+        SoundEvent sound = switch (pick) {
+            case 0 -> dev.twilightwonderland.sound.WonderlandSounds.RABBIT_BREATH.isPresent()
+                    ? dev.twilightwonderland.sound.WonderlandSounds.RABBIT_BREATH.get() : SoundEvents.PLAYER_BREATH;
+            case 1 -> dev.twilightwonderland.sound.WonderlandSounds.REAR_BREATH.isPresent()
+                    ? dev.twilightwonderland.sound.WonderlandSounds.REAR_BREATH.get() : SoundEvents.CANDLE_EXTINGUISH;
+            default -> dev.twilightwonderland.sound.WonderlandSounds.CHEST_CLOCK_PULSE.isPresent()
+                    ? dev.twilightwonderland.sound.WonderlandSounds.CHEST_CLOCK_PULSE.get() : SoundEvents.WARDEN_HEARTBEAT;
+        };
+        mc.getSoundManager().play(new SimpleSoundInstance(
+                sound, SoundSource.AMBIENT, 0.38F, 0.94F, mc.level.random, behind.x, behind.y, behind.z));
+        player.displayClientMessage(Component.translatable("message.twilight_wonderland.overworld_bleed." + pick)
+                .withStyle(net.minecraft.ChatFormatting.DARK_RED, net.minecraft.ChatFormatting.ITALIC), true);
     }
 
     private static void playDelayedRearFootstep(Minecraft mc, LocalPlayer player) {
@@ -163,11 +247,27 @@ public final class HallucinationSensoryEffects implements FirstPersonLayer {
         if (mc.level == null) return;
         Vec3 forward = Vec3.directionFromRotation(0.0F, player.getYRot());
         double angle = Math.PI + (mc.level.random.nextBoolean() ? 0.55 : -0.55);
-        double dist = 2.0 + mc.level.random.nextDouble() * 3.0;
+        double dist = 1.9 + mc.level.random.nextDouble() * 2.8;
         Vec3 at = player.getEyePosition().add(forward.yRot((float) angle).scale(dist));
-        SoundEvent sound = AMBIENT_UNSETTLING_SOUNDS[mc.level.random.nextInt(AMBIENT_UNSETTLING_SOUNDS.length)];
-        float vol = Mth.clamp(0.18F + severity * 0.14F, 0.16F, 0.34F);
-        float pitch = 0.62F + mc.level.random.nextFloat() * 0.25F;
+
+        SoundEvent sound;
+        float pitch = 0.90F + mc.level.random.nextFloat() * 0.14F;
+        int roll = mc.level.random.nextInt(8);
+        if (roll == 0 && dev.twilightwonderland.sound.WonderlandSounds.REAR_BREATH.isPresent()) {
+            sound = dev.twilightwonderland.sound.WonderlandSounds.REAR_BREATH.get();
+        } else if (roll == 1 && dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE.isPresent()) {
+            sound = dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE.get();
+        } else if (roll == 2 && dev.twilightwonderland.sound.WonderlandSounds.CHEST_CLOCK_PULSE.isPresent()) {
+            sound = dev.twilightwonderland.sound.WonderlandSounds.CHEST_CLOCK_PULSE.get();
+        } else if (roll == 3 && severity >= 0.45F && dev.twilightwonderland.sound.WonderlandSounds.FLESH_SQUIRM.isPresent()) {
+            sound = dev.twilightwonderland.sound.WonderlandSounds.FLESH_SQUIRM.get();
+        } else if (roll == 4 && dev.twilightwonderland.sound.WonderlandSounds.RABBIT_BREATH.isPresent()) {
+            sound = dev.twilightwonderland.sound.WonderlandSounds.RABBIT_BREATH.get();
+        } else {
+            sound = AMBIENT_UNSETTLING_SOUNDS[mc.level.random.nextInt(AMBIENT_UNSETTLING_SOUNDS.length)];
+            pitch = 0.62F + mc.level.random.nextFloat() * 0.25F;
+        }
+        float vol = Mth.clamp(0.18F + severity * 0.16F, 0.16F, 0.36F);
         mc.getSoundManager().play(new SimpleSoundInstance(
                 sound, SoundSource.AMBIENT, vol, pitch, mc.level.random, at.x, at.y, at.z));
     }
@@ -183,7 +283,7 @@ public final class HallucinationSensoryEffects implements FirstPersonLayer {
                 * WonderlandClientConfig.hallucinationMotionScale();
         if (motionScale <= 0.001F) return;
 
-        float sev = ClientHallucinationState.severity();
+        float sev = ClientHallucinationState.effectiveSeverity();
         if (dev.twilightwonderland.lake.AbyssalAnchorCharmItem.isEquipped(mc.player)) sev *= 0.45F;
         if (sev <= 0.01F) return;
         float t = (ClientHallucinationState.localTicks() + (float) event.getPartialTick()) * 0.045F;
@@ -204,7 +304,7 @@ public final class HallucinationSensoryEffects implements FirstPersonLayer {
                 * WonderlandClientConfig.hallucinationMotionScale();
         if (motionScale <= 0.001F) return;
 
-        float sev = ClientHallucinationState.severity();
+        float sev = ClientHallucinationState.effectiveSeverity();
         if (dev.twilightwonderland.lake.AbyssalAnchorCharmItem.isEquipped(mc.player)) sev *= 0.45F;
         if (sev <= 0.01F) return;
         float t = (ClientHallucinationState.localTicks() + (float) event.getPartialTick()) * 0.038F;
@@ -221,18 +321,25 @@ public final class HallucinationSensoryEffects implements FirstPersonLayer {
         float pt = frame.partialTick();
         float t = ClientHallucinationState.localTicks() + pt;
 
-        // 2) Sedation wearing-off subtle warning pulse (last 30 seconds)
+        // 2) Sedation wearing-off warning pulse (last 30s) + clinical pale withdrawal bleach (last 15s)
         int sedTicks = ClientHallucinationState.sedationTicks();
         if (sedTicks > 0 && sedTicks <= 600 && ClientHallucinationState.rawTier() > 0
                 && WonderlandClientConfig.hallucinationCameraOverlayEnabled()) {
             float fadeProgress = 1.0F - (sedTicks / 600.0F);
             float pulse = (0.35F + 0.65F * (0.5F + 0.5F * Mth.sin(t * 0.14F))) * fadeProgress * 0.35F;
             drawVeinVignette(gui, width, height, pulse);
+            if (sedTicks <= 300) {
+                float bleach = (1.0F - sedTicks / 300.0F) * (0.5F + 0.5F * Mth.sin(t * 0.22F));
+                int a = Mth.clamp((int) (bleach * 38.0F), 0, 44);
+                if (a > 2) {
+                    gui.fill(0, 0, width, height, (a << 24) | 0xE6EEF4);
+                }
+            }
         }
 
         // 3) Active hallucination creeping capillary / mold border vignette
         if (ClientHallucinationState.cameraOverlayAllowed()) {
-            float sev = ClientHallucinationState.severity();
+            float sev = ClientHallucinationState.effectiveSeverity();
             float breathe = 0.78F + 0.22F * Mth.sin(t * 0.05F);
             float alpha = Mth.clamp(sev * 0.42F * breathe, 0.08F, 0.68F);
             drawVeinVignette(gui, width, height, alpha);
@@ -288,8 +395,10 @@ public final class HallucinationSensoryEffects implements FirstPersonLayer {
     @Override
     public void reset() {
         wasMoving = false;
-        pendingRearStepTicks = rearStepCooldown = fakeHeartTicks = fakeHeartSlot = 0;
+        pendingRearStepTicks = rearStepCooldown = pendingWardBreathTicks = fakeHeartTicks = fakeHeartSlot = 0;
         ambientSoundCooldown = 360;
+        wardKnockCooldown = 1800;
+        overworldBleedCooldown = 3600;
         fakeHeartCooldown = 200;
         lastClearGen = -1;
     }

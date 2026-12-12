@@ -26,6 +26,7 @@ public final class WonderlandClientConfig {
     public static final ForgeConfigSpec.BooleanValue HALLUCINATION_CAMERA_OVERLAY;
     public static final ForgeConfigSpec.BooleanValue HALLUCINATION_UI_TOOLTIPS;
     public static final ForgeConfigSpec.BooleanValue HALLUCINATION_PHANTOM_SOUNDS;
+    public static final ForgeConfigSpec.BooleanValue LOW_SEN_MUTES_BGM;
     public static final ForgeConfigSpec.DoubleValue HALLUCINATION_MOTION_SCALE;
     public static final ForgeConfigSpec.BooleanValue MAGIC_FOREST_ATMOSPHERE;
     public static final ForgeConfigSpec.BooleanValue MAGIC_FOREST_FOG;
@@ -100,6 +101,10 @@ public final class WonderlandClientConfig {
         HALLUCINATION_PHANTOM_SOUNDS = builder.comment(
                         "模块 C3：停步后贴耳延迟脚步、箱子轻合与低语幻听（无突脸尖叫）。")
                 .define("phantomSounds", true);
+        LOW_SEN_MUTES_BGM = builder.comment(
+                        "低 SEN（低于阈值）或白兔失控时自动静音背景音乐，营造《Black Souls》式死寂氛围。",
+                        "Mute background music at Low SEN or during Future Rabbit meltdown (Black Souls style silence).")
+                .define("lowSenMutesBgm", true);
         HALLUCINATION_MOTION_SCALE = builder.comment(
                         "幻觉镜头微晕与 FOV 波动倍率（0.0 = 完全防晕，1.0 = 默认强度）。",
                         "Camera sway and FOV breathing scale for hallucinations (0.0 disables motion completely).")
@@ -214,6 +219,14 @@ public final class WonderlandClientConfig {
 
     public static boolean hallucinationPhantomSoundsEnabled() {
         return hallucinationVisualsEnabled() && (!SPEC.isLoaded() || HALLUCINATION_PHANTOM_SOUNDS.get());
+    }
+
+    public static boolean lowSenMutesBgmEnabled() {
+        try {
+            return !SPEC.isLoaded() || LOW_SEN_MUTES_BGM.get();
+        } catch (RuntimeException ignored) {
+            return true;
+        }
     }
 
     public static float hallucinationMotionScale() {

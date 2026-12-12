@@ -123,7 +123,7 @@ public final class HallucinationDecalRenderer {
 
         LocalPlayer player = mc.player;
         long now = ClientHallucinationState.localTicks();
-        float severity = ClientHallucinationState.severity();
+        float severity = ClientHallucinationState.effectiveSeverity();
         int tier = ClientHallucinationState.activeTier();
 
         // Expire old or distant decals

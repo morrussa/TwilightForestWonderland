@@ -47,6 +47,7 @@ public final class TwilightWonderland {
         WonderlandItems.TABS.register(context.getModEventBus());
         RevolverSounds.register(context.getModEventBus());
         PocketWatchSounds.register(context.getModEventBus());
+        dev.twilightwonderland.sound.WonderlandSounds.register(context.getModEventBus());
         WonderlandParticles.PARTICLES.register(context.getModEventBus());
         SenNetwork.register();
         context.getModEventBus().addListener(WonderlandScale::setup);

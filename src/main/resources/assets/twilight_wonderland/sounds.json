@@ -15,5 +15,22 @@
   "pocket_watch.tick": {"sounds": ["twilight_wonderland:pocket_watch/tick"], "subtitle": "subtitles.twilight_wonderland.pocket_watch.tick"},
   "pocket_watch.lock": {"sounds": ["twilight_wonderland:pocket_watch/lock"], "subtitle": "subtitles.twilight_wonderland.pocket_watch.lock"},
   "pocket_watch.confirm": {"sounds": ["twilight_wonderland:pocket_watch/confirm"], "subtitle": "subtitles.twilight_wonderland.pocket_watch.confirm"},
-  "pocket_watch.reject": {"sounds": ["twilight_wonderland:pocket_watch/reject"], "subtitle": "subtitles.twilight_wonderland.pocket_watch.reject"}
+  "pocket_watch.reject": {"sounds": ["twilight_wonderland:pocket_watch/reject"], "subtitle": "subtitles.twilight_wonderland.pocket_watch.reject"},
+  "rabbit.gasp": {"sounds": ["twilight_wonderland:rabbit/gasp_1", "twilight_wonderland:rabbit/gasp_2", "twilight_wonderland:rabbit/gasp_3"], "subtitle": "subtitles.twilight_wonderland.rabbit.gasp"},
+  "rabbit.giggle": {"sounds": ["twilight_wonderland:rabbit/giggle_1", "twilight_wonderland:rabbit/giggle_2", "twilight_wonderland:rabbit/giggle_3"], "subtitle": "subtitles.twilight_wonderland.rabbit.giggle"},
+  "rabbit.giggle_eerie": {"sounds": ["twilight_wonderland:rabbit/giggle_eerie_1", "twilight_wonderland:rabbit/giggle_eerie_2"], "subtitle": "subtitles.twilight_wonderland.rabbit.giggle_eerie"},
+  "rabbit.breath": {"sounds": ["twilight_wonderland:rabbit/breath_1", "twilight_wonderland:rabbit/breath_2", "twilight_wonderland:rabbit/breath_3"], "subtitle": "subtitles.twilight_wonderland.rabbit.breath"},
+  "rabbit.hurt": {"sounds": ["twilight_wonderland:rabbit/hurt"], "subtitle": "subtitles.twilight_wonderland.rabbit.hurt"},
+  "horror.flesh_squirm": {"sounds": ["twilight_wonderland:horror/flesh_squirm_1", "twilight_wonderland:horror/flesh_squirm_2"], "subtitle": "subtitles.twilight_wonderland.horror.flesh_squirm"},
+  "horror.flesh_rip": {"sounds": ["twilight_wonderland:horror/flesh_rip"], "subtitle": "subtitles.twilight_wonderland.horror.flesh_rip"},
+  "horror.flesh_tug": {"sounds": ["twilight_wonderland:horror/flesh_tug"], "subtitle": "subtitles.twilight_wonderland.horror.flesh_tug"},
+  "horror.wet_squelch": {"sounds": ["twilight_wonderland:horror/wet_squelch_1", "twilight_wonderland:horror/wet_squelch_2", "twilight_wonderland:horror/wet_squelch_3"], "subtitle": "subtitles.twilight_wonderland.horror.wet_squelch"},
+  "horror.syringe_pierce": {"sounds": ["twilight_wonderland:horror/syringe_pierce"], "subtitle": "subtitles.twilight_wonderland.horror.syringe_pierce"},
+  "horror.heartbeat_close": {"sounds": ["twilight_wonderland:horror/heartbeat_close"], "subtitle": "subtitles.twilight_wonderland.horror.heartbeat_close"},
+  "horror.chest_clock_pulse": {"sounds": ["twilight_wonderland:horror/chest_clock_pulse"], "subtitle": "subtitles.twilight_wonderland.horror.chest_clock_pulse"},
+  "horror.rear_breath": {"sounds": ["twilight_wonderland:horror/rear_breath"], "subtitle": "subtitles.twilight_wonderland.horror.rear_breath"},
+  "horror.music_box_broken": {"sounds": ["twilight_wonderland:horror/music_box_broken_1", "twilight_wonderland:horror/music_box_broken_2"], "subtitle": "subtitles.twilight_wonderland.horror.music_box_broken"},
+  "horror.glass_knock": {"sounds": ["twilight_wonderland:horror/glass_knock"], "subtitle": "subtitles.twilight_wonderland.horror.glass_knock"},
+  "horror.tinnitus_ring": {"sounds": ["twilight_wonderland:horror/tinnitus_ring"], "subtitle": "subtitles.twilight_wonderland.horror.tinnitus_ring"},
+  "horror.void_hum": {"sounds": ["twilight_wonderland:horror/void_hum"], "subtitle": "subtitles.twilight_wonderland.horror.void_hum"}
 }

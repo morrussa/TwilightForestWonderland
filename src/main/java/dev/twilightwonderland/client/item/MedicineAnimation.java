@@ -104,9 +104,14 @@ public final class MedicineAnimation implements FirstPersonLayer {
             if (ownsAudio) {
                 player.playSound(finishedInjection ? SoundEvents.BREWING_STAND_BREW : SoundEvents.GENERIC_DRINK, .45F, .85F);
                 if (finishedSuppressed) {
-                    player.playSound(SoundEvents.WARDEN_HEARTBEAT, .95F, .82F);
-                    player.playSound(SoundEvents.SCULK_SHRIEKER_SHRIEK, .24F, .55F);
-                    player.playSound(SoundEvents.PLAYER_BREATH, .85F, .65F);
+                    var hb = dev.twilightwonderland.sound.WonderlandSounds.HEARTBEAT_CLOSE.isPresent()
+                            ? dev.twilightwonderland.sound.WonderlandSounds.HEARTBEAT_CLOSE.get()
+                            : SoundEvents.WARDEN_HEARTBEAT;
+                    player.playSound(hb, .92F, .94F);
+                    if (dev.twilightwonderland.sound.WonderlandSounds.TINNITUS_RING.isPresent()) {
+                        player.playSound(dev.twilightwonderland.sound.WonderlandSounds.TINNITUS_RING.get(), .28F, 1.04F);
+                    }
+                    player.playSound(SoundEvents.PLAYER_BREATH, .72F, .65F);
                 }
             }
         }
@@ -116,7 +121,10 @@ public final class MedicineAnimation implements FirstPersonLayer {
             if (elapsed == 8) {
                 player.playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, .22F, 1.65F);
             } else if (elapsed == 16) {
-                player.playSound(SoundEvents.WARDEN_HEARTBEAT, .70F, .76F);
+                var hb = dev.twilightwonderland.sound.WonderlandSounds.HEARTBEAT_CLOSE.isPresent()
+                        ? dev.twilightwonderland.sound.WonderlandSounds.HEARTBEAT_CLOSE.get()
+                        : SoundEvents.WARDEN_HEARTBEAT;
+                player.playSound(hb, .70F, .88F);
             } else if (elapsed == 28) {
                 player.playSound(SoundEvents.TRIPWIRE_CLICK_OFF, .32F, .60F);
             }
@@ -124,7 +132,10 @@ public final class MedicineAnimation implements FirstPersonLayer {
         if (use == null || !WonderlandClientConfig.customFirstPersonAnimationsEnabled()) return;
         if (use.injection()) {
             if (timeline.crossed(12)) {
-                player.playSound(SoundEvents.TRIPWIRE_CLICK_ON, .36F, 1.72F);
+                var pierce = dev.twilightwonderland.sound.WonderlandSounds.SYRINGE_PIERCE.isPresent()
+                        ? dev.twilightwonderland.sound.WonderlandSounds.SYRINGE_PIERCE.get()
+                        : SoundEvents.TRIPWIRE_CLICK_ON;
+                player.playSound(pierce, .55F, 1.00F);
             }
             if (timeline.crossed(18)) {
                 player.playSound(SoundEvents.BREWING_STAND_BREW, .18F, 1.35F);

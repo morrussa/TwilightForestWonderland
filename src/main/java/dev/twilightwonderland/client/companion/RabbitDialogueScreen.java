@@ -293,25 +293,28 @@ public final class RabbitDialogueScreen extends Screen {
         // Main gothic dialogue panel
         CompanionDialogue.Mood mood = CompanionDialogue.Mood.byOrdinal(state.moodOrdinal());
         boolean lowSen = state.sen() <= state.lowSenThreshold();
-        int accent = lowSen ? 0xFFA379E8 : mood.accentColor();
+        boolean uncanny = mood == CompanionDialogue.Mood.UNCANNY;
+        int accent = uncanny ? 0xFFB83A4E : (lowSen ? 0xFFA379E8 : mood.accentColor());
+        int frameBorder = uncanny ? 0xFF8E2438 : COL_BORDER_GOLD;
 
-        graphics.fill(boxX - 1, boxY - 1, boxX + boxW + 1, boxY + boxH + 1, 0xE00A0710);
-        drawBorder(graphics, boxX, boxY, boxW, boxH, COL_BORDER_GOLD);
-        graphics.fill(boxX + 1, boxY + 1, boxX + boxW - 1, boxY + boxH - 1, COL_BG);
+        graphics.fill(boxX - 1, boxY - 1, boxX + boxW + 1, boxY + boxH + 1, uncanny ? 0xEB140509 : 0xE00A0710);
+        drawBorder(graphics, boxX, boxY, boxW, boxH, frameBorder);
+        graphics.fill(boxX + 1, boxY + 1, boxX + boxW - 1, boxY + boxH - 1, uncanny ? 0xE2180A12 : COL_BG);
 
         // Header bar inside dialogue box
-        graphics.fill(boxX + 1, boxY + 1, boxX + boxW - 1, boxY + 20, COL_BG_HEADER);
-        graphics.fill(boxX + 1, boxY + 20, boxX + boxW - 1, boxY + 21, COL_BORDER_DIM);
+        graphics.fill(boxX + 1, boxY + 1, boxX + boxW - 1, boxY + 20, uncanny ? 0xEE240D18 : COL_BG_HEADER);
+        graphics.fill(boxX + 1, boxY + 20, boxX + boxW - 1, boxY + 21, uncanny ? 0xFF6B1E2E : COL_BORDER_DIM);
 
         // Speaker name + mood glyph + compact calibration & status strip
         Component speaker = Component.translatable(state.manifested()
                 ? "gui.twilight_wonderland.dialogue.speaker.live"
                 : "gui.twilight_wonderland.dialogue.speaker.watch");
         int headerX = boxX + 8;
-        graphics.drawString(font, speaker, headerX, boxY + 6, COL_TEXT_MAIN, true);
+        int jitterX = uncanny && (System.currentTimeMillis() / 90L) % 11L == 0L ? 1 : 0;
+        graphics.drawString(font, speaker, headerX + jitterX, boxY + 6, uncanny ? 0xFFF2C8D0 : COL_TEXT_MAIN, true);
         headerX += font.width(speaker) + 6;
 
-        String glyph = mood.glyph();
+        String glyph = uncanny && (System.currentTimeMillis() / 160L) % 9L == 0L ? "00:00" : mood.glyph();
         graphics.drawString(font, glyph, headerX, boxY + 6, accent, false);
         headerX += font.width(glyph) + 8;
 

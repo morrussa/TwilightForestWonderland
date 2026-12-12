@@ -89,9 +89,22 @@ public final class HallucinationSystem {
         if (rec.sedationTicks() == 600 && equipped && (rec.reversedCount() > 0 || rec.rewinding())
                 && WonderlandConfig.HALLUCINATIONS_ENABLED.get()
                 && !player.isCreative() && !player.isSpectator()) {
-            player.playNotifySound(SoundEvents.WARDEN_HEARTBEAT, SoundSource.AMBIENT, 0.35F, 0.8F);
+            var pulse = dev.twilightwonderland.sound.WonderlandSounds.HEARTBEAT_CLOSE.isPresent()
+                    ? dev.twilightwonderland.sound.WonderlandSounds.HEARTBEAT_CLOSE.get()
+                    : SoundEvents.WARDEN_HEARTBEAT;
+            player.playNotifySound(pulse, SoundSource.AMBIENT, 0.45F, 0.90F);
             player.displayClientMessage(Component.translatable("message.twilight_wonderland.sedation_fading")
                     .withStyle(ChatFormatting.DARK_RED), true);
+        }
+
+        // Clinical withdrawal tinnitus at 15 seconds remaining
+        if (rec.sedationTicks() == 300 && equipped && (rec.reversedCount() > 0 || rec.rewinding())
+                && WonderlandConfig.HALLUCINATIONS_ENABLED.get()
+                && !player.isCreative() && !player.isSpectator()) {
+            if (dev.twilightwonderland.sound.WonderlandSounds.TINNITUS_RING.isPresent()) {
+                player.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.TINNITUS_RING.get(),
+                        SoundSource.AMBIENT, 0.36F, 1.00F);
+            }
         }
 
         boolean enabled = WonderlandConfig.HALLUCINATIONS_ENABLED.get();
@@ -100,6 +113,21 @@ public final class HallucinationSystem {
                 : HallucinationState.computeEffectiveTier(equipped, rec.progressMask(), rec.rewinding(), rec.sedated(), enabled);
 
         Snapshot prev = LAST_SYNCED.get(player.getUUID());
+        // Withdrawal rebound the instant Batch 115 wears off completely
+        if (prev != null && prev.sedated && !rec.sedated() && equipped
+                && (rec.reversedCount() > 0 || rec.rewinding())
+                && enabled && !player.isCreative() && !player.isSpectator()) {
+            if (dev.twilightwonderland.sound.WonderlandSounds.CHEST_CLOCK_PULSE.isPresent()) {
+                player.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.CHEST_CLOCK_PULSE.get(),
+                        SoundSource.AMBIENT, 0.72F, 0.88F);
+            }
+            if (dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE.isPresent()) {
+                player.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE.get(),
+                        SoundSource.NEUTRAL, 0.44F, 0.94F);
+            }
+            player.displayClientMessage(Component.translatable("message.twilight_wonderland.sedation_expired")
+                    .withStyle(ChatFormatting.DARK_RED, ChatFormatting.ITALIC), true);
+        }
         boolean stateChanged = prev == null
                 || prev.activeTier != activeTier
                 || prev.rawTier != rawTier
@@ -130,21 +158,46 @@ public final class HallucinationSystem {
         }
 
         CompanionRecord rec = CompanionVessel.record(player);
+        boolean hallucinationsOn = WonderlandConfig.HALLUCINATIONS_ENABLED.get();
+        boolean foodModuleOn = WonderlandConfig.HALLUCINATION_FOOD_AVERSION.get();
         int activeTier = HallucinationState.computeEffectiveTier(
                 SevenCursesWatch.isEquipped(player),
                 rec.progressMask(),
                 rec.rewinding(),
                 rec.sedated(),
-                WonderlandConfig.HALLUCINATIONS_ENABLED.get());
-        if (!HallucinationState.shouldTriggerFoodAversion(
-                activeTier,
-                WonderlandConfig.HALLUCINATIONS_ENABLED.get(),
-                WonderlandConfig.HALLUCINATION_FOOD_AVERSION.get())) {
+                hallucinationsOn);
+        int sen = dev.twilightwonderland.sen.PlayerSen.get(player);
+        int lowThreshold = WonderlandConfig.LOW_SEN_THRESHOLD.get();
+        boolean deepLowSenWonderland = !rec.sedated() && hallucinationsOn && foodModuleOn
+                && dev.twilightwonderland.WonderlandLevels.isWonderland(player.serverLevel())
+                && sen <= lowThreshold;
+
+        // Saya no Uta sensory inversion: raw rabbit or rotten flesh tastes strangely warm & sweet
+        // while your perception is warped by the Watch or deep Low SEN!
+        if (isTabooDelicacy(stack) && (activeTier >= 3 || deepLowSenWonderland)) {
+            player.removeEffect(MobEffects.HUNGER);
+            FoodData food = player.getFoodData();
+            food.eat(4, 0.5F);
+            player.heal(2.0F);
+            if (dev.twilightwonderland.sound.WonderlandSounds.RABBIT_BREATH.isPresent()) {
+                player.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.RABBIT_BREATH.get(),
+                        SoundSource.PLAYERS, 0.42F, 1.02F);
+            }
+            player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.28F, 1.25F);
+            int line = player.getRandom().nextInt(3);
+            player.displayClientMessage(Component.translatable("message.twilight_wonderland.sensory_inversion." + line)
+                    .withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.ITALIC), true);
             return;
         }
 
-        // Trigger chance scales with tier (55% at tier 4, 75% at tier 5, 92% at tier 6)
-        float chance = activeTier >= 6 ? 0.92F : (activeTier == 5 ? 0.75F : 0.55F);
+        boolean tierTrigger = HallucinationState.shouldTriggerFoodAversion(activeTier, hallucinationsOn, foodModuleOn);
+        boolean lowSenTrigger = deepLowSenWonderland && sen <= Math.min(15, lowThreshold);
+        if (!tierTrigger && !lowSenTrigger) {
+            return;
+        }
+
+        // Trigger chance scales with tier (32% at extreme low SEN, 55% at tier 4, 75% at tier 5, 92% at tier 6)
+        float chance = activeTier >= 6 ? 0.92F : (activeTier == 5 ? 0.75F : (activeTier >= 4 ? 0.55F : 0.32F));
         if (player.getRandom().nextFloat() > chance) return;
 
         FoodProperties props = stack.getFoodProperties(player);
@@ -156,11 +209,19 @@ public final class HallucinationSystem {
         }
 
         player.addEffect(new MobEffectInstance(MobEffects.CONFUSION, 75, 0, true, false, false));
-        player.playNotifySound(SoundEvents.SLIME_SQUISH_SMALL, SoundSource.PLAYERS, 0.55F, 0.65F);
-        player.playNotifySound(SoundEvents.PLAYER_BURP, SoundSource.PLAYERS, 0.35F, 0.62F);
+        var squelch = dev.twilightwonderland.sound.WonderlandSounds.WET_SQUELCH.isPresent()
+                ? dev.twilightwonderland.sound.WonderlandSounds.WET_SQUELCH.get()
+                : SoundEvents.SLIME_SQUISH_SMALL;
+        player.playNotifySound(squelch, SoundSource.PLAYERS, 0.62F, 0.80F);
+        player.playNotifySound(SoundEvents.PLAYER_BURP, SoundSource.PLAYERS, 0.30F, 0.62F);
         int line = player.getRandom().nextInt(FOOD_AVERSION_LINES);
         player.displayClientMessage(Component.translatable("message.twilight_wonderland.hallucination_food_aversion." + line)
                 .withStyle(ChatFormatting.DARK_RED), true);
+    }
+
+    public static boolean isTabooDelicacy(ItemStack stack) {
+        return stack.is(net.minecraft.world.item.Items.RABBIT)
+                || stack.is(net.minecraft.world.item.Items.ROTTEN_FLESH);
     }
 
     @SubscribeEvent

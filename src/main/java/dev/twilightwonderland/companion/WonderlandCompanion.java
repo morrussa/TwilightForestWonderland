@@ -443,18 +443,51 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
         }
         lastPatGameTime = now;
 
-        if (level() instanceof ServerLevel server) {
-            server.sendParticles(ParticleTypes.HEART,
-                    getX(), getY() + getBbHeight() + 0.12, getZ(),
-                    patStreak >= 3 ? 4 : 2, 0.24, 0.14, 0.24, 0.01);
-            server.sendParticles(ParticleTypes.END_ROD,
-                    getX(), getY() + getBbHeight() * 0.82, getZ(),
-                    2, 0.20, 0.15, 0.20, 0.01);
-        }
-        owner.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL,
-                0.42F, 1.22F + Math.min(3, patStreak) * 0.08F);
-
         CompanionRecord rec = CompanionVessel.record(owner);
+        int sen = dev.twilightwonderland.sen.PlayerSen.get(owner);
+        int lowThreshold = dev.twilightwonderland.config.WonderlandConfig.LOW_SEN_THRESHOLD.get();
+        boolean uncannySlip = !wasDozing && !rec.sedated()
+                && (sen <= lowThreshold + 15 || rec.reversedCount() > 0)
+                && owner.getRandom().nextFloat() < (sen <= lowThreshold ? 0.24F : 0.14F);
+
+        if (level() instanceof ServerLevel server) {
+            if (uncannySlip) {
+                server.sendParticles(ParticleTypes.ASH,
+                        getX(), getY() + getBbHeight() * 0.9, getZ(),
+                        8, 0.22, 0.18, 0.22, 0.01);
+                server.sendParticles(ParticleTypes.CRIMSON_SPORE,
+                        getX(), getY() + getBbHeight() * 0.85, getZ(),
+                        5, 0.20, 0.14, 0.20, 0.01);
+            } else {
+                server.sendParticles(ParticleTypes.HEART,
+                        getX(), getY() + getBbHeight() + 0.12, getZ(),
+                        patStreak >= 3 ? 4 : 2, 0.24, 0.14, 0.24, 0.01);
+                server.sendParticles(ParticleTypes.END_ROD,
+                        getX(), getY() + getBbHeight() * 0.82, getZ(),
+                        2, 0.20, 0.15, 0.20, 0.01);
+            }
+        }
+        if (uncannySlip) {
+            if (dev.twilightwonderland.sound.WonderlandSounds.WET_SQUELCH.isPresent()) {
+                owner.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.WET_SQUELCH.get(),
+                        SoundSource.NEUTRAL, 0.44F, 0.82F);
+            }
+            if (dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE.isPresent()) {
+                owner.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE.get(),
+                        SoundSource.NEUTRAL, 0.42F, 0.96F);
+            }
+        } else {
+            var voice = patStreak >= 3
+                    ? dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GASP
+                    : dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE;
+            if (voice.isPresent()) {
+                owner.playNotifySound(voice.get(), SoundSource.NEUTRAL,
+                        0.40F, 0.98F + Math.min(2, patStreak) * 0.03F);
+            }
+            owner.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL,
+                    0.22F, 1.22F + Math.min(3, patStreak) * 0.08F);
+        }
+
         int newTier = -1;
         if (now >= nextPatBondGameTime) {
             nextPatBondGameTime = now + 6000L;
@@ -464,7 +497,10 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
 
         String key;
         CompanionDialogue.Mood mood;
-        if (wasDozing) {
+        if (uncannySlip) {
+            key = "dialogue.twilight_wonderland.companion.pat.uncanny." + owner.getRandom().nextInt(3);
+            mood = CompanionDialogue.Mood.UNCANNY;
+        } else if (wasDozing) {
             key = "dialogue.twilight_wonderland.companion.wake_fake_sleep";
             mood = CompanionDialogue.Mood.FLUSTERED;
         } else if (!patItem.isEmpty() && patItem.is(ItemTags.FLOWERS)) {
@@ -481,7 +517,8 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
             mood = CompanionDialogue.Mood.HAPPY;
         }
         Component line = Component.translatable(key).withStyle(
-                mood == CompanionDialogue.Mood.BLUSH ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.WHITE);
+                mood == CompanionDialogue.Mood.UNCANNY ? ChatFormatting.DARK_RED
+                        : (mood == CompanionDialogue.Mood.BLUSH ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.WHITE));
         if (emitBubble) {
             CompanionSync.sendRabbitLine(owner, this, line);
         }
@@ -799,6 +836,10 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
             entityData.set(HURT_ANIM_TICKS, 9);
             ServerPlayer owner = resolveOwner();
             if (owner != null) {
+                if (dev.twilightwonderland.sound.WonderlandSounds.RABBIT_HURT.isPresent()) {
+                    owner.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.RABBIT_HURT.get(),
+                            SoundSource.NEUTRAL, 0.44F, 0.98F);
+                }
                 CompanionRecord rec = CompanionVessel.record(owner);
                 rec.setHealth(Math.max(1.0F, getHealth()));
                 saveEquipmentToRecord(rec);

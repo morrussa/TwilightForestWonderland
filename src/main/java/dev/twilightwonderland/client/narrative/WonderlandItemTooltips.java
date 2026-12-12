@@ -70,9 +70,21 @@ public final class WonderlandItemTooltips {
             }
         }
 
+        // Saya no Uta sensory inversion: raw rabbit & rotten flesh appear enticingly sweet at deep distortion
+        boolean sensoryWarp = (ClientHallucinationState.uiTooltipsAllowed() && ClientHallucinationState.activeTier() >= 3)
+                || (ClientHallucinationState.ambientSeverity() >= 0.34F && WonderlandClientConfig.hallucinationUiTooltipsEnabled());
+        if (sensoryWarp && dev.twilightwonderland.hallucination.HallucinationSystem.isTabooDelicacy(stack)) {
+            long bucket = ClientHallucinationState.localTicks() / 160L;
+            int hash = Math.abs((id == null ? 0 : id.hashCode()) * 31 + (int) bucket);
+            toolTip.add(Component.translatable("tooltip.twilight_wonderland.hallucination.taboo." + (hash % 3))
+                    .withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.ITALIC));
+            return;
+        }
+
         // Module C2: Occasional cognitive tooltip corruption on ordinary food/gear during hallucinations
-        if (ClientHallucinationState.uiTooltipsAllowed()
-                && ClientHallucinationState.activeTier() >= 3
+        boolean allowCorrupt = (ClientHallucinationState.uiTooltipsAllowed() && ClientHallucinationState.activeTier() >= 3)
+                || (ClientHallucinationState.ambientSeverity() >= 0.34F && WonderlandClientConfig.hallucinationUiTooltipsEnabled());
+        if (allowCorrupt
                 && !(stack.getItem() instanceof SedativeItem)
                 && !stack.is(WonderlandItems.EAT_ME.get())
                 && !stack.is(WonderlandItems.DRINK_ME.get())) {
@@ -81,12 +93,30 @@ public final class WonderlandItemTooltips {
             if (food || gear) {
                 long bucket = ClientHallucinationState.localTicks() / 140L;
                 int hash = Math.abs((id == null ? 0 : id.hashCode()) * 31 + (int) bucket);
-                int threshold = ClientHallucinationState.activeTier() >= 5 ? 52 : 30;
+                int threshold = ClientHallucinationState.activeTier() >= 5 ? 52
+                        : (ClientHallucinationState.activeTier() >= 3 ? 30 : 22);
                 if (hash % 100 < threshold) {
                     String key = food
                             ? "tooltip.twilight_wonderland.hallucination.food." + (hash % 5)
                             : "tooltip.twilight_wonderland.hallucination.gear." + (hash % 4);
                     toolTip.add(Component.translatable(key).withStyle(ChatFormatting.DARK_RED, ChatFormatting.ITALIC));
+                }
+            }
+        } else if (WonderlandClientConfig.hallucinationUiTooltipsEnabled()
+                && dev.twilightwonderland.client.companion.ClientCompanionState.isContractEquipped()
+                && ClientHallucinationState.sedationTicks() <= 0) {
+            // Rare Overworld late-night bleed: she followed you home
+            net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+            if (mc.level != null && !dev.twilightwonderland.WonderlandLevels.isWonderland(mc.level)) {
+                long dayTime = mc.level.getDayTime() % 24000L;
+                boolean lateNight = dayTime >= 14500L && dayTime <= 22000L;
+                if (lateNight && (stack.isEdible() || stack.isDamageableItem())) {
+                    long bucket = ClientHallucinationState.localTicks() / 200L;
+                    int hash = Math.abs((id == null ? 0 : id.hashCode()) * 37 + (int) bucket);
+                    if (hash % 100 < 5) {
+                        toolTip.add(Component.translatable("tooltip.twilight_wonderland.overworld_bleed." + (hash % 3))
+                                .withStyle(ChatFormatting.DARK_RED, ChatFormatting.ITALIC));
+                    }
                 }
             }
         }

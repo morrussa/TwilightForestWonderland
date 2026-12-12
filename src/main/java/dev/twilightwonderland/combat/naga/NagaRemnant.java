@@ -31,6 +31,11 @@ public final class NagaRemnant extends Monster implements GeoEntity {
     private long started;
     private long twitchSeed;
     private NagaSpasm spasms=new NagaSpasm(0);
+    private int squirmAudioCooldown=50;
+    private int unseenCreepTicks;
+    private int totalCreepSteps;
+    private static final net.minecraft.core.particles.DustParticleOptions WOUND_SPRAY =
+            new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(.52F, .02F, .06F), 1.35F);
     public NagaRemnant(EntityType<? extends NagaRemnant> type,Level level){
         super(type,level);setNoAi(true);setNoGravity(true);setPersistenceRequired();xpReward=0;
     }
@@ -113,6 +118,93 @@ public final class NagaRemnant extends Monster implements GeoEntity {
         }
         Vec3 look=points.size()>1?points.get(0).subtract(points.get(1)).multiply(1,0,1):NagaRig.forward(initial.get(0).yaw());
         poses=NagaRig.orient(points,look);setPos(poses.get(0).center());updateBounds();
+        if(level() instanceof ServerLevel serverLevel)tickVisceraPresence(serverLevel);
+    }
+
+    /**
+     * Uncanny living-flesh horror for severed Naga remnants (zero attack damage, pure dread):
+     * - Emits wet squirming sounds & stump blood droplets when a survival player stands nearby.
+     * - If a nearby survival player turns their back for >2.5s, drags itself a fraction of a block
+     *   closer with wet meat-dragging foley so turning around reveals the severed meat moved.
+     */
+    private void tickVisceraPresence(ServerLevel level) {
+        if (poses.isEmpty()) return;
+        if (squirmAudioCooldown > 0) squirmAudioCooldown--;
+        ServerPlayer nearest = null;
+        double bestDistSq = 14.0 * 14.0;
+        Vec3 anchor = poses.get(0).center();
+        for (ServerPlayer candidate : level.players()) {
+            if (!candidate.isAlive() || candidate.isCreative() || candidate.isSpectator()) continue;
+            double dSq = candidate.position().distanceToSqr(anchor);
+            if (dSq < bestDistSq) {
+                bestDistSq = dSq;
+                nearest = candidate;
+            }
+        }
+        if (nearest == null) {
+            unseenCreepTicks = 0;
+            return;
+        }
+
+        // 1) Wet spasm foley & crimson stump spray when close
+        if (bestDistSq <= 5.5 * 5.5 && squirmAudioCooldown <= 0) {
+            squirmAudioCooldown = 75 + level.random.nextInt(55);
+            if (dev.twilightwonderland.sound.WonderlandSounds.FLESH_SQUIRM.isPresent()) {
+                level.playSound(null, anchor.x, anchor.y, anchor.z,
+                        dev.twilightwonderland.sound.WonderlandSounds.FLESH_SQUIRM.get(),
+                        net.minecraft.sounds.SoundSource.HOSTILE, 0.55F, 0.88F + level.random.nextFloat() * 0.22F);
+            }
+            level.sendParticles(WOUND_SPRAY, anchor.x, anchor.y + 0.35, anchor.z, 5, 0.32, 0.16, 0.32, 0.02);
+        }
+
+        // 2) Unseen creeping drag toward a survival player whose back is turned
+        if (bestDistSq >= 2.8 * 2.8 && totalCreepSteps < 10) {
+            Vec3 toRemnant = anchor.subtract(nearest.getEyePosition()).normalize();
+            double facingDot = toRemnant.dot(nearest.getLookAngle().normalize());
+            if (facingDot < -0.20) {
+                unseenCreepTicks++;
+                if (unseenCreepTicks >= 52) {
+                    unseenCreepTicks = 0;
+                    creepSlightlyToward(level, nearest.position());
+                }
+            } else {
+                unseenCreepTicks = Math.max(0, unseenCreepTicks - 2);
+            }
+        }
+    }
+
+    private void creepSlightlyToward(ServerLevel level, Vec3 targetPos) {
+        if (initial.isEmpty()) return;
+        Vec3 head = initial.get(0).center();
+        Vec3 flat = new Vec3(targetPos.x - head.x, 0.0, targetPos.z - head.z);
+        double dist = flat.length();
+        if (dist < 1.2) return;
+        Vec3 step = flat.scale(0.32 / dist);
+
+        List<NagaCombat.PartPose> shifted = new ArrayList<>(initial.size());
+        double[] nextFloors = new double[initial.size()];
+        for (int i = 0; i < initial.size(); i++) {
+            var p = initial.get(i);
+            Vec3 next = p.center().add(step);
+            Vec3 top = new Vec3(next.x, next.y + 2.0, next.z);
+            var hit = level.clip(new ClipContext(top, top.add(0, -16, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+            if (hit.getType() == HitResult.Type.MISS) return;
+            double floorY = hit.getLocation().y;
+            if (Math.abs(floorY - floors[i]) > 1.25) return; // never climb cliffs or fall into pits
+            nextFloors[i] = floorY;
+            shifted.add(new NagaCombat.PartPose(next, p.yaw(), p.pitch()));
+        }
+        initial = List.copyOf(shifted);
+        floors = nextFloors;
+        totalCreepSteps++;
+        entityData.set(SHAPE, shapeTag());
+        if (dev.twilightwonderland.sound.WonderlandSounds.FLESH_SQUIRM.isPresent()) {
+            Vec3 at = shifted.get(0).center();
+            level.playSound(null, at.x, at.y, at.z,
+                    dev.twilightwonderland.sound.WonderlandSounds.FLESH_SQUIRM.get(),
+                    net.minecraft.sounds.SoundSource.HOSTILE, 0.68F, 0.78F);
+            level.sendParticles(WOUND_SPRAY, at.x, at.y + 0.25, at.z, 7, 0.4, 0.12, 0.4, 0.02);
+        }
     }
     private void updateBounds(){
         if(poses.isEmpty())return;AABB box=NagaCombat.bounds(NagaDimensions.box(poses.get(0),first,false));

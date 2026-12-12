@@ -28,7 +28,7 @@ public final class ClientCompanionState {
         return watch.equipped() || watch.unlocked();
     }
 
-    static boolean isContractEquipped() {
+    public static boolean isContractEquipped() {
         return watch.equipped();
     }
 

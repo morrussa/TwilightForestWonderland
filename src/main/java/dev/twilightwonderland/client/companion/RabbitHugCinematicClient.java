@@ -132,6 +132,7 @@ public final class RabbitHugCinematicClient implements FirstPersonLayer {
         INSTANCE.playedStumbleStep2 = false;
         INSTANCE.playedCaseLatch = false;
         INSTANCE.playedInnerPulse = false;
+        dev.twilightwonderland.client.audio.WonderlandAudioDirector.triggerVacuumSilence(durationTicks + 15);
     }
 
     public static void abort() {
@@ -191,38 +192,48 @@ public final class RabbitHugCinematicClient implements FirstPersonLayer {
         var lockSound = PocketWatchSounds.LOCK.isPresent() ? PocketWatchSounds.LOCK.get() : SoundEvents.AMETHYST_BLOCK_RESONATE;
         var closeSound = PocketWatchSounds.CLOSE.isPresent() ? PocketWatchSounds.CLOSE.get() : SoundEvents.IRON_TRAPDOOR_CLOSE;
 
-        // Beat 1: Warm close breath & heartbeat syncing into slow brass clockwork
+        // Beat 1: Warm close breath & real chest heartbeat syncing into slow brass clockwork
+        var heartbeatClose = dev.twilightwonderland.sound.WonderlandSounds.HEARTBEAT_CLOSE.isPresent()
+                ? dev.twilightwonderland.sound.WonderlandSounds.HEARTBEAT_CLOSE.get() : SoundEvents.WARDEN_HEARTBEAT;
+        var chestPulse = dev.twilightwonderland.sound.WonderlandSounds.CHEST_CLOCK_PULSE.isPresent()
+                ? dev.twilightwonderland.sound.WonderlandSounds.CHEST_CLOCK_PULSE.get() : SoundEvents.WARDEN_HEARTBEAT;
+        var rabbitBreath = dev.twilightwonderland.sound.WonderlandSounds.RABBIT_BREATH.isPresent()
+                ? dev.twilightwonderland.sound.WonderlandSounds.RABBIT_BREATH.get() : SoundEvents.PLAYER_BREATH;
+        var eerieGiggle = dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE.isPresent()
+                ? dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE.get() : SoundEvents.AMETHYST_BLOCK_CHIME;
+
         if (!playedFirstBeat && t >= 0.35F) {
             playedFirstBeat = true;
-            player.playSound(SoundEvents.WARDEN_HEARTBEAT, 0.62F, 0.88F);
-            player.playSound(SoundEvents.PLAYER_BREATH, 0.42F, 1.06F);
+            player.playSound(heartbeatClose, 0.72F, 0.94F);
+            player.playSound(rabbitBreath, 0.56F, 1.00F);
         }
         if (!playedSyncTick && t >= 0.88F) {
             playedSyncTick = true;
-            player.playSound(SoundEvents.WARDEN_HEARTBEAT, 0.72F, 0.80F);
-            player.playSound(tickSound, 0.52F, 0.60F);
+            player.playSound(chestPulse, 0.80F, 0.92F);
+            player.playSound(tickSound, 0.42F, 0.60F);
         }
 
-        // Beat 2 (Lv.3 Kiss): Intimate close breath -> deep eldritch sub-bass resonance & fractured chimes
+        // Beat 2 (Lv.3 Kiss): Intimate close breath -> deep eldritch sub-bass resonance & fractured giggle
         if (kiss && !playedKissBreath && t >= 1.28F) {
             playedKissBreath = true;
-            player.playSound(SoundEvents.PLAYER_BREATH, 0.55F, 1.20F);
-            player.playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.42F, 1.28F);
+            player.playSound(rabbitBreath, 0.66F, 0.96F);
+            player.playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.30F, 1.24F);
         }
         if (kiss && !playedKissDissonance && t >= 1.85F) {
             playedKissDissonance = true;
-            player.playSound(SoundEvents.WARDEN_HEARTBEAT, 0.78F, 0.62F);
-            player.playSound(tickSound, 0.56F, 0.50F);
-            player.playSound(SoundEvents.SCULK_SHRIEKER_SHRIEK, 0.12F, 0.48F);
+            player.playSound(chestPulse, 0.86F, 0.82F);
+            player.playSound(eerieGiggle, 0.36F, 0.94F);
         }
 
         // Beat 3: 00:00 Abyssal Fold — heavy brass lock + sub-bass bell + crisp glass fracture + stumbling footsteps
         if (!playedPhaseSlip && t >= passAt - 0.08F) {
             playedPhaseSlip = true;
             player.playSound(lockSound, 0.95F, 0.52F);
-            player.playSound(SoundEvents.BEACON_DEACTIVATE, 0.62F, 0.42F);
-            player.playSound(SoundEvents.GLASS_BREAK, 0.40F, 0.56F);
-            player.playSound(SoundEvents.ENDERMAN_STARE, 0.30F, 0.48F);
+            player.playSound(SoundEvents.BEACON_DEACTIVATE, 0.55F, 0.42F);
+            player.playSound(SoundEvents.GLASS_BREAK, 0.38F, 0.56F);
+            if (dev.twilightwonderland.sound.WonderlandSounds.REAR_BREATH.isPresent()) {
+                player.playSound(dev.twilightwonderland.sound.WonderlandSounds.REAR_BREATH.get(), 0.48F, 0.92F);
+            }
         }
         if (!playedStumbleStep1 && t >= passAt + 0.16F) {
             playedStumbleStep1 = true;
@@ -237,11 +248,13 @@ public final class RabbitHugCinematicClient implements FirstPersonLayer {
             player.playSound(closeSound, 0.76F, 0.72F);
         }
 
-        // Beat 4: Quiet, impossibly close heartbeat + brass tick from inside your own newly-rabbit chest
+        // Beat 4: Quiet, impossibly close chest-cavity clockwork pulse inside your own newly-rabbit chest
         if (!playedInnerPulse && t >= passAt + 1.72F) {
             playedInnerPulse = true;
-            player.playSound(SoundEvents.WARDEN_HEARTBEAT, 0.56F, 0.76F);
-            player.playSound(tickSound, 0.38F, 0.72F);
+            player.playSound(chestPulse, 0.78F, 0.88F);
+            if (dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GASP.isPresent()) {
+                player.playSound(dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GASP.get(), 0.32F, 0.92F);
+            }
         }
     }
 

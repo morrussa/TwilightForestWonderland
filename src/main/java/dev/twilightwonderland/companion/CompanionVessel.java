@@ -889,7 +889,15 @@ public final class CompanionVessel {
         int nextSen = PlayerSen.get(player) - 3;
         PlayerSen.set(player, nextSen);
         player.addEffect(new MobEffectInstance(MobEffects.DARKNESS, sedated ? 35 : 55, 0, true, false, true));
-        player.playNotifySound(SoundEvents.WARDEN_HEARTBEAT, SoundSource.HOSTILE, sedated ? 0.35F : 0.55F, 0.72F);
+        var pulse = dev.twilightwonderland.sound.WonderlandSounds.CHEST_CLOCK_PULSE.isPresent()
+                ? dev.twilightwonderland.sound.WonderlandSounds.CHEST_CLOCK_PULSE.get()
+                : SoundEvents.WARDEN_HEARTBEAT;
+        player.playNotifySound(pulse, SoundSource.HOSTILE, sedated ? 0.35F : 0.62F, 0.88F);
+        if (!sedated && player.getRandom().nextFloat() < 0.38F
+                && dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE.isPresent()) {
+            player.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE.get(),
+                    SoundSource.HOSTILE, 0.34F, 0.94F);
+        }
 
         boolean deepPollution = !sedated && PlayerSen.get(player) <= WonderlandConfig.LOW_SEN_THRESHOLD.get();
         if (deepPollution) {
