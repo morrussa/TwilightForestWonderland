@@ -89,7 +89,8 @@ public final class NagaAirAttack {
         for(double distance:new double[]{3.5,5.5,8,12,16})for(int side=0;side<16;side++){
             float heading=side*22.5F;Vec3 direction=NagaRig.forward(heading);
             Vec3 head=target.position().subtract(direction.scale(distance));
-            double floor=NagaTerrain.floor(naga,head.x,head.z,naga.getY());
+            double floor=NagaTerrain.floor(naga,head.x,head.z,target.getY());
+            if(!Double.isFinite(floor))floor=NagaTerrain.floor(naga,head.x,head.z,naga.getY());
             if(!Double.isFinite(floor)||!withinArena(head)||head.subtract(naga.position()).horizontalDistance()>42)continue;
             Vec3 root=new Vec3(head.x,floor,head.z).subtract(NagaRig.rotate(source,heading));
             var surface=NagaTerrain.surface(naga,floor);

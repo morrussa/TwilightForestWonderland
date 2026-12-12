@@ -167,7 +167,8 @@ public abstract class NagaMixin extends Monster implements NagaAccess {
     @Inject(method = "shouldDestroyAllBlocks", at = @At("HEAD"), cancellable = true, remap = false)
     private void twilightWonderland$noAttackGrief(CallbackInfoReturnable<Boolean> cir) { cir.setReturnValue(false); }
     @Redirect(method = "customServerAiStep", at = @At(value = "INVOKE",
-            target = "Lnet/minecraftforge/event/ForgeEventFactory;getMobGriefingEvent(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/Entity;)Z"))
+            target = "Lnet/minecraftforge/event/ForgeEventFactory;getMobGriefingEvent(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/Entity;)Z",
+            remap = false))
     private boolean twilightWonderland$ownObstructionClearing(Level level, Entity entity) { return false; }
     @Inject(method = "hurt", at = @At("HEAD"),cancellable=true)
     private void twilightWonderland$beforeHit(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {

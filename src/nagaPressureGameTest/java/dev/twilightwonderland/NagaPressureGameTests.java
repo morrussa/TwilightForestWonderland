@@ -56,8 +56,13 @@ public final class NagaPressureGameTests {
         int x = 12000 + 160 * arenas++, z = 2000;
         for (int cx = -3; cx <= 3; cx++) for (int cz = -3; cz <= 3; cz++)
             level.setChunkForced((x >> 4) + cx, (z >> 4) + cz, true);
-        for (int dx = -48; dx <= 48; dx++) for (int dz = -48; dz <= 48; dz++)
+        for (int dx = -48; dx <= 48; dx++) for (int dz = -48; dz <= 48; dz++) {
             level.setBlock(new BlockPos(x + dx, 79, z + dz), Blocks.STONE.defaultBlockState(), 2);
+            for (int y = 80; y < 112; y++) {
+                var p = new BlockPos(x + dx, y, z + dz);
+                if (!level.getBlockState(p).isAir()) level.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
+            }
+        }
         Naga naga = TFEntities.NAGA.get().create(level);
         naga.setNoAi(true); naga.moveTo(x + .5, 80, z + .5, 0, 0);
         naga.setRestrictionPoint(GlobalPos.of(level.dimension(), naga.blockPosition()));

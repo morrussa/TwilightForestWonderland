@@ -65,14 +65,19 @@ public final class NagaTactics {
                 ||action==NagaAction.OBSERVE||action.locomotion()||action.turning()) return;
         beforeLast = last; last = action;
         int rest = switch (action) {
-            case SCATTER -> 240;
-            case CHARGE -> 100;
-            case TAIL -> 50;
-            case RESONATE -> 100;
-            case BURROW -> 500;
+            case SCATTER -> 180;
+            case CHARGE -> 60;
+            case TAIL -> 30;
+            case RESONATE -> 65;
+            case BURROW -> 420;
             default -> 0;
         };
         cooldowns.put(action, action.duration + rest);
+    }
+
+    /** A non-damaging courtyard unstuck relocation uses a shorter cooldown than a full aerial ambush. */
+    public void startedRelocation() {
+        cooldowns.put(NagaAction.BURROW, NagaAction.BURROW.duration + 140);
     }
 
     static boolean chargeLane(Vec3 early, Vec3 late, Vec3 forward, double range, double width, boolean threatening) {
@@ -109,6 +114,8 @@ public final class NagaTactics {
     static boolean canHurry(NagaAction action, int age, boolean pressured) {
         if (!pressured) return false;
         if (action == NagaAction.ROAR) return age > action.eventTick() + NagaRoar.WAVE_TICKS + 4;
+        if (action == NagaAction.TAIL) return age > action.lastActiveTick() + 8;
+        if (action == NagaAction.SCATTER || action == NagaAction.RESONATE) return age > action.eventTick() + 12;
         return (action == NagaAction.BITE || action == NagaAction.DOUBLE_BITE || action == NagaAction.CHARGE)
                 && age > action.lastActiveTick() + 12;
     }

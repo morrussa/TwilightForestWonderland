@@ -125,7 +125,11 @@ public final class NagaRig {
         return stanceAction(start,action,age,yaw,surface,aim,1);
     }
     static List<NagaCombat.PartPose> stanceAction(List<NagaCombat.PartPose> start, NagaAction action,
-                                                  int age, float yaw, Surface surface, Vec3 aim,double amplitude) {
+                                                  int age, float yaw, Surface surface, Vec3 aim, double amplitude) {
+        return stanceAction(start, action, age, yaw, surface, aim, amplitude, 1.0);
+    }
+    static List<NagaCombat.PartPose> stanceAction(List<NagaCombat.PartPose> start, NagaAction action,
+                                                  int age, float yaw, Surface surface, Vec3 aim, double amplitude, double rearWeight) {
         if (age <= 0 || age >= action.duration) return start;
         int entry=NagaSourceMotion.entry(action),end=NagaSourceMotion.sourceEnd(action);
         var base=NagaSourceMotion.frame(action,entry);
@@ -148,14 +152,15 @@ public final class NagaRig {
         List<Vec3> points=new ArrayList<>();
         for(int i=0;i<start.size();i++){
             double along=i/(double)Math.max(1,start.size()-1);
-            double body=smooth(along*2.4);
+            double rearScale=rearWeight>=.99?1.0:Mth.lerp(smooth((along-.22)/.40),1.0,rearWeight);
+            double body=smooth(along*2.4)*rearScale;
             Vec3 origin=start.get(i).center();
             Vec3 delta=frame.points().get(i).subtract(base.points().get(i));
             double lift=Math.max(0,frame.points().get(i).y-1.55)-Math.max(0,base.points().get(i).y-1.55);
             double drive=bite?Mth.clamp(headDelta.z,-3,7)*body*(.56-.13*along):0;
-            Vec3 displacement=rotate(new Vec3(delta.x*(.92-.44*along),lift*(bite?.64:.5),
-                    delta.z*(.92-.38*along)+drive),yaw).scale((bite?amplitude:1)*fade);
-            points.add(origin.add(displacement).add(correction.scale(1-.8*smooth(along))));
+            Vec3 displacement=rotate(new Vec3(delta.x*(.92-.44*along)*rearScale,lift*(bite?.64:.5)*rearScale,
+                    (delta.z*(.92-.38*along))*rearScale+drive),yaw).scale((bite?amplitude:1)*fade);
+            points.add(origin.add(displacement).add(correction.scale((1-.8*smooth(along))*rearScale)));
         }
         constrainStance(start,points);
         Vec3 neck=points.get(0).subtract(points.get(1));

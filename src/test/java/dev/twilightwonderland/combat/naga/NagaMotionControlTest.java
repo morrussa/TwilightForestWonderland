@@ -120,4 +120,34 @@ class NagaMotionControlTest {
             assertEquals(poses,previous);
         }
     }
+
+    @Test void anchoredRearBiteKeepsHeadStrikeWhileConstrainingTailDisplacement() {
+        NagaRig.Surface ground = (x, z) -> 0;
+        var poses = NagaRig.spawn(Vec3.ZERO, 0, 12, 1, ground);
+        var crawl = new NagaCrawl(poses, 0);
+        for (int tick = 0; tick < 120; tick++) {
+            var move = crawl.probe(0, .43, poses, ground);
+            assertNotNull(move);
+            crawl.commit(move);
+            poses = move.poses();
+        }
+        float yaw = crawl.yaw();
+        Vec3 aim = poses.get(0).center().add(NagaRig.forward(yaw + 10).scale(6.5));
+        double fullRear = 0, anchoredRear = 0, anchoredHead = 0;
+        var previous = poses;
+        for (int age = 1; age <= NagaAction.BITE.duration; age++) {
+            var full = NagaRig.stanceAction(poses, NagaAction.BITE, age, yaw, ground, aim, 1.0, 1.0);
+            var anchored = NagaRig.stanceAction(poses, NagaAction.BITE, age, yaw, ground, aim, 1.0, 0.18);
+            fullRear = Math.max(fullRear, full.get(10).center().distanceTo(poses.get(10).center()));
+            anchoredRear = Math.max(anchoredRear, anchored.get(10).center().distanceTo(poses.get(10).center()));
+            anchoredHead = Math.max(anchoredHead, anchored.get(0).center().distanceTo(poses.get(0).center()));
+            for (int i = 0; i < anchored.size(); i++) {
+                assertTrue(anchored.get(i).center().distanceTo(previous.get(i).center()) < 3.4);
+                if (i > 0) assertTrue(anchored.get(i).center().distanceTo(anchored.get(i - 1).center()) < 3.8);
+            }
+            previous = anchored;
+        }
+        assertTrue(anchoredHead > 2.0, "Anchored bite must still deliver a real head lunge");
+        assertTrue(anchoredRear < fullRear * 0.45, "Anchored rear must stay tucked compared to open-ground lunge");
+    }
 }

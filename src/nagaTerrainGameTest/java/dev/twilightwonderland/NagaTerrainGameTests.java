@@ -60,6 +60,7 @@ public final class NagaTerrainGameTests {
         if(kind.equals("obstacle"))for(int dx=-12;dx<=12;dx++)for(int dz=9;dz<=12;dz++)for(int y=80;y<86;y++)
             level.setBlock(new BlockPos(x+dx,y,z+dz),Blocks.STONE_BRICKS.defaultBlockState(),2);
         BlockPos home=new BlockPos(x,80,z);
+        BlockPos spawnerHome=home;
         int piecesCount=0;
         if(courtyard){
             var random=RandomSource.create(0x4e414741);
@@ -71,9 +72,10 @@ public final class NagaTerrainGameTests {
                     random,box,new ChunkPos(home),home);
             for(int dx=-50;dx<=50;dx++)for(int dz=-50;dz<=50;dz++)for(int y=78;y<90;y++){
                 var p=new BlockPos(x+dx,y,z+dz);
-                if(level.getBlockState(p).is(TFBlocks.NAGA_BOSS_SPAWNER.get())){home=p;level.setBlock(p,Blocks.AIR.defaultBlockState(),2);}
+                if(level.getBlockState(p).is(TFBlocks.NAGA_BOSS_SPAWNER.get())){home=p;spawnerHome=p;level.setBlock(p,Blocks.AIR.defaultBlockState(),2);}
             }
         }
+        boolean survivalCourtyard=kind.equals("courtyard_survival");
         double base=height(kind,0,0);
         if(courtyard){
             var hit=level.clip(new ClipContext(Vec3.atCenterOf(home).add(0,8,0),Vec3.atCenterOf(home).add(0,-8,0),
@@ -81,13 +83,17 @@ public final class NagaTerrainGameTests {
             base=hit.getLocation().y;
         }
         Naga n=TFEntities.NAGA.get().create(level);n.setNoAi(true);
-        n.moveTo(home.getX()+.5,base,home.getZ()+.5,0,0);level.addFreshEntity(n);c(n).updateBody();
-        n.setRestrictionPoint(GlobalPos.of(level.dimension(),new BlockPos(home.getX(),(int)base,home.getZ())));
+        n.moveTo(home.getX()+.5,base,home.getZ()+.5,survivalCourtyard?135F:0F,0);level.addFreshEntity(n);
+        // Survival spawner keeps restrictionPoint at the floating spawner block above the courtyard floor.
+        n.setRestrictionPoint(GlobalPos.of(level.dimension(),
+                survivalCourtyard?spawnerHome:new BlockPos(home.getX(),(int)base,home.getZ())));
+        c(n).updateBody();
         h.assertTrue(c(n).hasPose(),kind+" must spawn a supported whole body at "+n.position());
         Target target=new Target(n);target.setNoAi(true);target.setNoGravity(true);
         target.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);target.setHealth(1000);
         double targetY=height(kind,0,courtyard?24:42);
         target.setPos(n.getX(),targetY,n.getZ()+(courtyard?24:42));
+        List<Vec3> patrol=new ArrayList<>();
         if(courtyard){
             boolean placed=false;
             for(int dz:new int[]{24,20,28,16,30})for(int dx:new int[]{0,4,-4,8,-8}){
@@ -99,7 +105,21 @@ public final class NagaTerrainGameTests {
                 }
             }
             h.assertTrue(placed,"Courtyard target must occupy free space, never a hedge or pillar");
-            n.setRestrictionPoint(GlobalPos.of(level.dimension(),BlockPos.containing(n.position())));
+            if(!survivalCourtyard)n.setRestrictionPoint(GlobalPos.of(level.dimension(),BlockPos.containing(n.position())));
+            if(survivalCourtyard){
+                for(int[] offset:new int[][]{{0,24},{18,14},{22,-10},{0,-22},{-20,-10},{-18,16}}){
+                    for(int r=0;r<=6;r+=2){
+                        double tx=home.getX()+.5+offset[0]+r,tz=home.getZ()+.5+offset[1];
+                        double floor=NagaTerrain.floor(n,tx,tz,base);
+                        if(Double.isFinite(floor)&&Math.abs(floor-base)<=2
+                                &&level.noCollision(target,new AABB(tx-.5,floor+.05,tz-.5,tx+.5,floor+2,tz+.5))){
+                            patrol.add(new Vec3(tx,floor,tz));break;
+                        }
+                    }
+                }
+                h.assertTrue(patrol.size()>=4,"Survival courtyard patrol must have open courtyard waypoints");
+                target.setPos(patrol.get(0));
+            }
         }
         level.addFreshEntity(target);n.setTarget(target);n.getRandom().setSeed(0x4e414741);n.setNoAi(false);
         Vec3 start=n.position();double initialDistance=n.distanceTo(target);
@@ -111,6 +131,33 @@ public final class NagaTerrainGameTests {
         final float[] health={target.getHealth()};
         if (kind.equals("courtyard_perch")) System.out.println("NAGA_PERCH start="+n.position()+" target="+target.position());
         String[] lastAirPlan={""};
+        if(survivalCourtyard&&!patrol.isEmpty()){
+            final int[] waypointIndex={0};
+            for(int tick=1;tick<duration;tick++){
+                int t=tick;
+                h.runAtTickTime(t,()->{
+                    if(c(n).air().isCaptured(target))return;
+                    Vec3 dest=patrol.get(waypointIndex[0]);
+                    Vec3 toDest=dest.subtract(target.position()).multiply(1,0,1);
+                    if(toDest.length()<1.5){
+                        waypointIndex[0]=(waypointIndex[0]+1)%patrol.size();
+                        dest=patrol.get(waypointIndex[0]);
+                        toDest=dest.subtract(target.position()).multiply(1,0,1);
+                    }
+                    if(toDest.length()>1e-3){
+                        Vec3 step=toDest.normalize().scale(.17);
+                        Vec3 next=target.position().add(step);
+                        double floor=NagaTerrain.floor(n,next.x,next.z,target.getY());
+                        if(Double.isFinite(floor)&&Math.abs(floor-target.getY())<=1.5
+                                &&level.noCollision(target,new AABB(next.x-.4,floor+.05,next.z-.4,next.x+.4,floor+1.9,next.z+.4))){
+                            target.setPos(next.x,floor,next.z);
+                        }else{
+                            waypointIndex[0]=(waypointIndex[0]+1)%patrol.size();
+                        }
+                    }
+                });
+            }
+        }
         for(int time=20;time<duration;time+=20){
             int t=time;
             h.runAtTickTime(time,()->{
@@ -172,6 +219,7 @@ public final class NagaTerrainGameTests {
     @GameTest(template="empty",timeoutTicks=1700) public static void downhill(GameTestHelper h){scenario(h,"down",1600);}
     @GameTest(template="empty",timeoutTicks=1900) public static void obstacles(GameTestHelper h){scenario(h,"obstacle",1800);}
     @GameTest(template="empty",timeoutTicks=1900) public static void realCourtyard(GameTestHelper h){scenario(h,"courtyard",1800);}
+    @GameTest(template="empty",timeoutTicks=1900) public static void courtyardSurvivalMovingTarget(GameTestHelper h){scenario(h,"courtyard_survival",1800);}
     @GameTest(template="empty",timeoutTicks=2100) public static void courtyardHighPerch(GameTestHelper h){scenario(h,"courtyard_perch",2000);}
     @GameTest(template="empty",timeoutTicks=1300) public static void impassableCliff(GameTestHelper h){scenario(h,"cliff",1200);}
 }
