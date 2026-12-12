@@ -14,6 +14,16 @@ public final class WonderlandParticles {
             PARTICLES.register("cheshire_grin", () -> new SimpleParticleType(true));
     public static final RegistryObject<SimpleParticleType> CHESHIRE_MIST =
             PARTICLES.register("cheshire_mist", () -> new SimpleParticleType(false));
+    public static final RegistryObject<SimpleParticleType> FAIRY_SPARKLE =
+            PARTICLES.register("fairy_sparkle", () -> new SimpleParticleType(false));
+    public static final RegistryObject<SimpleParticleType> FAIRY_PETAL =
+            PARTICLES.register("fairy_petal", () -> new SimpleParticleType(false));
+    public static final RegistryObject<SimpleParticleType> BLOOD_BUBBLE =
+            PARTICLES.register("blood_bubble", () -> new SimpleParticleType(false));
+    public static final RegistryObject<SimpleParticleType> BLOOD_DROPLET =
+            PARTICLES.register("blood_droplet", () -> new SimpleParticleType(false));
+    public static final RegistryObject<SimpleParticleType> BLOOD_MIST =
+            PARTICLES.register("blood_mist", () -> new SimpleParticleType(false));
 
     private WonderlandParticles() {}
 }

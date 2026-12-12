@@ -210,12 +210,30 @@ public final class PortalShape {
                 for (int y = 1; y <= 4; y++) level.setBlock(ground.above(y), Blocks.AIR.defaultBlockState(), 2);
                 if (isEdge(x, z)) {
                     level.setBlock(ground, Blocks.GRASS_BLOCK.defaultBlockState(), 2);
-                    level.setBlock(ground.above(), Blocks.WHITE_TULIP.defaultBlockState(), 2);
+                    level.setBlock(ground.above(), returnEdgeDecoration(kind, x, z), 2);
                 }
             }
         }
         new PortalShape(origin).fill(level, kind.state().setValue(TFPortalBlock.DISALLOW_RETURN, locked));
         return origin;
+    }
+
+    private static BlockState returnEdgeDecoration(PortalKind kind, int x, int z) {
+        int slot = Math.floorMod(x * 3 + z * 5, 4);
+        if (kind == PortalKind.RABBIT) {
+            return switch (slot) {
+                case 0 -> Blocks.WHITE_TULIP.defaultBlockState();
+                case 1 -> Blocks.LILY_OF_THE_VALLEY.defaultBlockState();
+                case 2 -> Blocks.AZURE_BLUET.defaultBlockState();
+                default -> Blocks.OXEYE_DAISY.defaultBlockState();
+            };
+        }
+        return switch (slot) {
+            case 0 -> Blocks.POPPY.defaultBlockState();
+            case 1 -> Blocks.RED_TULIP.defaultBlockState();
+            case 2 -> Blocks.FERN.defaultBlockState();
+            default -> Blocks.GRASS.defaultBlockState();
+        };
     }
 
     private static Set<BlockPos> squareCells(BlockPos origin, int width) {

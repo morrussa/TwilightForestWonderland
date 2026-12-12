@@ -1,12 +1,12 @@
 {
   "parent": "minecraft:block/block",
   "ambientocclusion": false,
-  "render_type": "minecraft:translucent",
+  "render_type": "minecraft:solid",
   "textures": { "particle": "#surface" },
   "elements": [
     {
-      "from": [0, 13, 0],
-      "to": [16, 13, 16],
+      "from": [0, 0.5, 0],
+      "to": [16, 0.5, 16],
       "shade": false,
       "faces": {
         "up": { "texture": "#surface", "uv": [0, 0, 16, 16] },

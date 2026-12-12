@@ -2,11 +2,14 @@ package dev.twilightwonderland.portal;
 
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.config.WonderlandConfig;
+import dev.twilightwonderland.sen.WonderlandParticles;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.Rabbit;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -68,8 +71,35 @@ public final class PortalActivation {
             if (item.getItem().isEmpty()) item.discard();
         }
         Vec3 center = shape.particleCenter();
-        level.sendParticles(ParticleTypes.CLOUD, center.x, center.y, center.z,
-                16, shape.particleSpreadX(), 0.1, shape.particleSpreadZ(), 0.01);
+        double sx = shape.particleSpreadX();
+        double sz = shape.particleSpreadZ();
+        if (kind == PortalKind.RABBIT) {
+            level.sendParticles(WonderlandParticles.FAIRY_SPARKLE.get(), center.x, center.y + 0.05, center.z,
+                    28, sx, 0.22, sz, 0.03);
+            level.sendParticles(WonderlandParticles.FAIRY_PETAL.get(), center.x, center.y + 0.08, center.z,
+                    18, sx, 0.18, sz, 0.02);
+            level.sendParticles(ParticleTypes.END_ROD, center.x, center.y + 0.04, center.z,
+                    14, sx * 0.85, 0.14, sz * 0.85, 0.035);
+            level.sendParticles(ParticleTypes.CLOUD, center.x, center.y, center.z,
+                    10, sx, 0.08, sz, 0.015);
+            level.playSound(null, center.x, center.y, center.z,
+                    SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 1.0F, 1.15F);
+            level.playSound(null, center.x, center.y, center.z,
+                    SoundEvents.BEACON_ACTIVATE, SoundSource.BLOCKS, 0.45F, 1.55F);
+        } else {
+            level.sendParticles(WonderlandParticles.BLOOD_DROPLET.get(), center.x, center.y, center.z,
+                    34, sx, 0.14, sz, 0.08);
+            level.sendParticles(WonderlandParticles.BLOOD_BUBBLE.get(), center.x, center.y - 0.04, center.z,
+                    16, sx, 0.02, sz, 0.0);
+            level.sendParticles(WonderlandParticles.BLOOD_MIST.get(), center.x, center.y + 0.06, center.z,
+                    22, sx, 0.12, sz, 0.015);
+            level.sendParticles(ParticleTypes.CRIMSON_SPORE, center.x, center.y + 0.1, center.z,
+                    20, sx, 0.16, sz, 0.01);
+            level.playSound(null, center.x, center.y, center.z,
+                    SoundEvents.BUCKET_EMPTY_LAVA, SoundSource.BLOCKS, 0.90F, 0.55F);
+            level.playSound(null, center.x, center.y, center.z,
+                    SoundEvents.WARDEN_HEARTBEAT, SoundSource.BLOCKS, 0.85F, 0.72F);
+        }
         // The rabbit survives and the newly opened portal transports it on contact.
         return true;
     }
