@@ -47,7 +47,7 @@
     "TimeStopPlayerAttackMixin",
     "LivingEntityHurtInvoker"
   ],
-  "client": ["IsolationClientRespawnMixin", "GuillotineCameraMixin", "PostChainAccessor", "FirearmHandPoseMixin", "RabbitBodyPlayerSkinMixin", "TimeStopClientLevelMixin", "TimeStopEntityRenderMixin", "TimeStopGeoModelMixin"],
+  "client": ["IsolationClientRespawnMixin", "GuillotineCameraMixin", "PostChainAccessor", "FirearmHandPoseMixin", "RabbitBodyPlayerSkinMixin", "TimeStopClientLevelMixin", "TimeStopEntityRenderMixin", "TimeStopGeoModelMixin", "WonderlandClientLevelTintMixin"],
   "injectors": {
     "defaultRequire": 1
   }

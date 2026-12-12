@@ -27,6 +27,12 @@ public final class WonderlandClientConfig {
     public static final ForgeConfigSpec.BooleanValue HALLUCINATION_UI_TOOLTIPS;
     public static final ForgeConfigSpec.BooleanValue HALLUCINATION_PHANTOM_SOUNDS;
     public static final ForgeConfigSpec.DoubleValue HALLUCINATION_MOTION_SCALE;
+    public static final ForgeConfigSpec.BooleanValue MAGIC_FOREST_ATMOSPHERE;
+    public static final ForgeConfigSpec.BooleanValue MAGIC_FOREST_FOG;
+    public static final ForgeConfigSpec.BooleanValue MAGIC_FOREST_PARTICLES;
+    public static final ForgeConfigSpec.DoubleValue MAGIC_FOREST_PARTICLE_DENSITY;
+    public static final ForgeConfigSpec.BooleanValue MAGIC_FOREST_FOLIAGE_TINT;
+    public static final ForgeConfigSpec.BooleanValue MAGIC_FOREST_SKY_SHIMMER;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -98,6 +104,32 @@ public final class WonderlandClientConfig {
                         "幻觉镜头微晕与 FOV 波动倍率（0.0 = 完全防晕，1.0 = 默认强度）。",
                         "Camera sway and FOV breathing scale for hallucinations (0.0 disables motion completely).")
                 .defineInRange("motionScale", 1.0D, 0.0D, 1.0D);
+        builder.pop();
+        builder.push("magicForest");
+        MAGIC_FOREST_ATMOSPHERE = builder.comment(
+                        "仙境魔法森林客户端氛围总开关（仅在 Wonderland 维度生效，不影响原版暮色森林）。",
+                        "Master client toggle for Wonderland's enchanted forest atmosphere (fog, particles, canopy tint, and sky shimmer).")
+                .define("enabled", true);
+        MAGIC_FOREST_FOG = builder.comment(
+                        "仙境林间靛紫暮雾与高/低 SEN 景深渐变（高兼容 ViewportEvent，不安装 PostChain）。",
+                        "Enchanted indigo-violet twilight haze and dual-SEN fog depth in Wonderland.")
+                .define("fog", true);
+        MAGIC_FOREST_PARTICLES = builder.comment(
+                        "仙境林间漂浮的暖金萤火微粒、落英花瓣与群系魔法浮尘。",
+                        "Ambient glowing fireflies, drifting canopy petals, and biome-themed magical motes in Wonderland.")
+                .define("particles", true);
+        MAGIC_FOREST_PARTICLE_DENSITY = builder.comment(
+                        "仙境林间魔法环境粒子密度倍率（0.0 = 关闭，1.0 = 默认，2.0 = 浓郁梦幻）。",
+                        "Density multiplier for ambient Wonderland forest particles (0.0 disables, 1.0 is default).")
+                .defineInRange("particleDensity", 1.0D, 0.0D, 2.0D);
+        MAGIC_FOREST_FOLIAGE_TINT = builder.comment(
+                        "仙境常规林地树冠与草地的魔法祖母绿/月光青蓝微调色（切换后重进区块或按 F3+A 立即刷新）。",
+                        "Enchanted emerald-teal & moonlit canopy/grass tinting in Wonderland's woodland biomes.")
+                .define("foliageTint", true);
+        MAGIC_FOREST_SKY_SHIMMER = builder.comment(
+                        "仙境夜幕高空的轻柔极光薄纱与低 SEN 褪色天穹叠层。",
+                        "Subtle fairytale aurora veil high across Wonderland's twilight sky.")
+                .define("skyShimmer", true);
         builder.pop();
         SPEC = builder.build();
     }
@@ -187,5 +219,54 @@ public final class WonderlandClientConfig {
     public static float hallucinationMotionScale() {
         if (!SPEC.isLoaded()) return 1.0F;
         return HALLUCINATION_MOTION_SCALE.get().floatValue();
+    }
+
+    public static boolean magicForestAtmosphereEnabled() {
+        try {
+            return !SPEC.isLoaded() || MAGIC_FOREST_ATMOSPHERE.get();
+        } catch (RuntimeException ignored) {
+            return true;
+        }
+    }
+
+    public static boolean magicForestFogEnabled() {
+        try {
+            return magicForestAtmosphereEnabled() && (!SPEC.isLoaded() || MAGIC_FOREST_FOG.get());
+        } catch (RuntimeException ignored) {
+            return true;
+        }
+    }
+
+    public static boolean magicForestParticlesEnabled() {
+        try {
+            return magicForestAtmosphereEnabled() && (!SPEC.isLoaded() || MAGIC_FOREST_PARTICLES.get());
+        } catch (RuntimeException ignored) {
+            return true;
+        }
+    }
+
+    public static float magicForestParticleDensity() {
+        try {
+            if (!SPEC.isLoaded()) return 1.0F;
+            return MAGIC_FOREST_PARTICLE_DENSITY.get().floatValue();
+        } catch (RuntimeException ignored) {
+            return 1.0F;
+        }
+    }
+
+    public static boolean magicForestFoliageTintEnabled() {
+        try {
+            return magicForestAtmosphereEnabled() && (!SPEC.isLoaded() || MAGIC_FOREST_FOLIAGE_TINT.get());
+        } catch (RuntimeException ignored) {
+            return true;
+        }
+    }
+
+    public static boolean magicForestSkyShimmerEnabled() {
+        try {
+            return magicForestAtmosphereEnabled() && (!SPEC.isLoaded() || MAGIC_FOREST_SKY_SHIMMER.get());
+        } catch (RuntimeException ignored) {
+            return true;
+        }
     }
 }

@@ -390,6 +390,7 @@ public final class WonderlandChunkGenerator extends ChunkGeneratorTwilight {
         super.applyBiomeDecoration(level, chunk, structures);
         decorateShorelineReeds(level, chunk);
         AbyssalLakeDecorator.decorateChunk(level, chunk, getSeaLevel(), lakesOfTears());
+        WonderlandForestDecorator.decorateChunk(level, chunk, structures, getSeaLevel(), lakesOfTears(), finalRegion());
     }
 
     /**
