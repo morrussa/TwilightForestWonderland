@@ -1,0 +1,14 @@
+{
+  "type": "twilight_wonderland:broken_swing_memorial",
+  "biomes": [
+    "twilightforest:forest",
+    "twilightforest:dense_forest",
+    "twilightforest:firefly_forest",
+    "twilightforest:clearing",
+    "twilightforest:oak_savannah",
+    "twilightforest:spooky_forest",
+    "twilightforest:enchanted_forest"
+  ],
+  "step": "top_layer_modification",
+  "spawn_overrides": {}
+}

@@ -9,6 +9,7 @@ import twilightforest.world.components.layer.vanillalegacy.BiomeLayerType;
 import twilightforest.world.components.layer.vanillalegacy.area.LazyArea;
 import twilightforest.world.components.layer.vanillalegacy.context.LazyAreaContext;
 
+import java.util.List;
 import java.util.function.LongFunction;
 import java.util.function.Supplier;
 
@@ -41,7 +42,11 @@ public final class WonderlandBiomeLayers implements BiomeLayerFactory {
     }
 
     LakeOfTearsRegion lakeOfTears() {
-        return layout.get().lakeOfTears();
+        return layout.get().primaryLake();
+    }
+
+    List<LakeOfTearsRegion> lakesOfTears() {
+        return layout.get().lakesOfTears();
     }
 
     private Layout buildLayout() {
@@ -51,13 +56,19 @@ public final class WonderlandBiomeLayers implements BiomeLayerFactory {
         if (build.region == null) {
             throw new IllegalStateException("Wonderland did not find a final plateau companion layer in " + upstream);
         }
-        var lake = LakeOfTearsRegion.select(build.seed, natural, build.region);
+        List<LakeOfTearsRegion> lakes = LakeOfTearsRegion.selectAll(build.seed, natural, build.region);
+        LakeOfTearsRegion primary = LakeOfTearsRegion.primaryLighthouseLake(lakes);
         LazyArea biomes = new LazyArea(new Long2ObjectLinkedOpenHashMap<>(), 1024,
-                (x, z) -> lake.paint(x, z, natural.getBiome(x, z)));
-        return new Layout(biomes, build.region, lake);
+                (x, z) -> LakeOfTearsRegion.paintAll(lakes, x, z, natural.getBiome(x, z)));
+        return new Layout(biomes, build.region, primary, lakes);
     }
 
-    private record Layout(LazyArea biomes, UniqueFinalRegion finalRegion, LakeOfTearsRegion lakeOfTears) {}
+    private record Layout(
+            LazyArea biomes,
+            UniqueFinalRegion finalRegion,
+            LakeOfTearsRegion primaryLake,
+            List<LakeOfTearsRegion> lakesOfTears
+    ) {}
 
     /** Distinguishes the per-pixel evaluation of a Wonderland layer from native Twilight Forest. */
     public static final class Context extends LazyAreaContext {

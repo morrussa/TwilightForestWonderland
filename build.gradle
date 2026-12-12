@@ -195,6 +195,26 @@ if (providers.gradleProperty('rabbitBodyVisualTest').isPresent()) {
     }
 }
 
+// Isolated, opt-in visual capture for naturally generated Paper-Boat Jetties and Broken-Chain Swing Memorials.
+if (providers.gradleProperty('darkFairyTaleVisualTest').isPresent()) {
+    sourceSets.main.java.srcDir('src/worldgenVisualTest/java')
+    minecraft.runs.named('client') {
+        workingDir = layout.projectDirectory.dir('build/verification/worldgen-visual')
+        systemProperty 'wonderland.darkFairyTaleVisualTest', 'true'
+        args '--width', '1280', '--height', '720'
+    }
+}
+
+// Isolated, opt-in visual capture for all three redesigned Lake of Tears lighthouse styles and empty lakes.
+if (providers.gradleProperty('lighthouseVisualTest').isPresent()) {
+    sourceSets.main.java.srcDir('src/lighthouseVisualTest/java')
+    minecraft.runs.named('client') {
+        workingDir = layout.projectDirectory.dir('build/verification/lighthouse-visual')
+        systemProperty 'wonderland.lighthouseVisualTest', 'true'
+        args '--width', '1280', '--height', '720'
+    }
+}
+
 // A missing property will result in an error. Properties are expanded using ${} Groovy notation.
 // When "copyIdeResources" is enabled, this will also run before the game launches in IDE environments.
 // See https://docs.gradle.org/current/dsl/org.gradle.language.jvm.tasks.ProcessResources.html

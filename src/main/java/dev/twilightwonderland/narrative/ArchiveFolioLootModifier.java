@@ -2,6 +2,7 @@ package dev.twilightwonderland.narrative;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.WonderlandLevels;
 import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.item.WonderlandItems;
@@ -39,7 +40,8 @@ public final class ArchiveFolioLootModifier extends LootModifier {
             new ResourceLocation("twilightforest", "chests/foundation_basement"),
             new ResourceLocation("twilightforest", "chests/tower_library"),
             new ResourceLocation("twilightforest", "chests/darktower_cache"),
-            new ResourceLocation("twilightforest", "chests/aurora_cache")
+            new ResourceLocation("twilightforest", "chests/aurora_cache"),
+            new ResourceLocation(TwilightWonderland.MOD_ID, "chests/broken_swing_memorial")
     );
 
     public ArchiveFolioLootModifier(LootItemCondition[] conditions) {

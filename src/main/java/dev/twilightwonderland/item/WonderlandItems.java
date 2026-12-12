@@ -5,6 +5,7 @@ import dev.twilightwonderland.boat.PaperBoatItem;
 import dev.twilightwonderland.combat.revolver.RevolverItem;
 import dev.twilightwonderland.combat.revolver.ScalpelItem;
 import dev.twilightwonderland.config.WonderlandConfig;
+import dev.twilightwonderland.decor.WonderlandDecorContent;
 import dev.twilightwonderland.guillotine.GuillotineContent;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -60,8 +61,24 @@ public final class WonderlandItems {
                         output.accept(TRACER_CARTRIDGE.get());
                         output.accept(SCATTER_CARTRIDGE.get());
                         output.accept(BLANK_CARTRIDGE.get());
+                        output.accept(dev.twilightwonderland.lake.WonderlandLakeContent.BRINE_CARTRIDGE.get());
                         output.accept(SCALPEL.get());
+                        output.accept(dev.twilightwonderland.lake.WonderlandLakeContent.DIVING_PEARL_WEIGHT.get());
                         output.accept(PAPER_BOAT.get());
+                        output.accept(WonderlandDecorContent.TEAR_REEDS_ITEM.get());
+                        output.accept(dev.twilightwonderland.lake.WonderlandLakeContent.PALE_LACE_KELP_ITEM.get());
+                        output.accept(dev.twilightwonderland.lake.WonderlandLakeContent.TEAR_CRYSTAL_CLUSTER_ITEM.get());
+                        output.accept(dev.twilightwonderland.lake.WonderlandLakeContent.TEAR_VENT_ITEM.get());
+                        output.accept(dev.twilightwonderland.lake.WonderlandLakeContent.ABYSSAL_BELL_LANTERN_ITEM.get());
+                        output.accept(dev.twilightwonderland.lake.WonderlandLakeContent.WARD_DRAIN_GRATE_ITEM.get());
+                        output.accept(dev.twilightwonderland.lake.WonderlandLakeContent.TEAR_SALT_CRYSTAL.get());
+                        output.accept(dev.twilightwonderland.lake.WonderlandLakeContent.TEAR_AMPOULE.get());
+                        output.accept(dev.twilightwonderland.lake.WonderlandLakeContent.DROWNED_LOCKET.get());
+                        output.accept(dev.twilightwonderland.lake.WonderlandLakeContent.ABYSSAL_ANCHOR_CHARM.get());
+                        for (int i = 0; i < dev.twilightwonderland.lake.SoakedCaseNoteItem.VARIANT_COUNT; i++) {
+                            output.accept(dev.twilightwonderland.lake.SoakedCaseNoteItem.createVariant(i));
+                        }
+                        output.accept(WonderlandDecorContent.WONDERLAND_SWING_ITEM.get());
                         output.accept(DRINK_ME.get());
                         output.accept(EAT_ME.get());
                         output.accept(SEDATIVE_SYRINGE.get());

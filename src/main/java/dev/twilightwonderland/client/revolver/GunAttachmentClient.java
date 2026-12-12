@@ -39,7 +39,7 @@ import java.util.UUID;
 public final class GunAttachmentClient {
     private static final KeyMapping OPEN_ATTACHMENTS = new KeyMapping("key.twilight_wonderland.gun_attachments",
             KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_V, KeyMapping.CATEGORY_INVENTORY);
-    static final List<Cartridge> CARTRIDGES = List.of(Cartridge.STANDARD, Cartridge.TRACER, Cartridge.SCATTER, Cartridge.BLANK);
+    static final List<Cartridge> CARTRIDGES = List.of(Cartridge.STANDARD, Cartridge.TRACER, Cartridge.BRINE, Cartridge.SCATTER, Cartridge.BLANK);
     private static final int WHEEL_TIMEOUT = 120;
     private static final int PREPARE_TIMEOUT = 80;
     private static final int CONFIRM_TIMEOUT = 40;

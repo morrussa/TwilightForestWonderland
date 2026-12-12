@@ -120,6 +120,7 @@ public final class HallucinationSystem {
     public static void onItemFinishUse(LivingEntityUseItemEvent.Finish event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || player instanceof FakePlayer) return;
         if (player.isCreative() || player.isSpectator() || !player.isAlive()) return;
+        if (dev.twilightwonderland.lake.AbyssalAnchorCharmItem.isEquipped(player)) return;
         ItemStack stack = event.getItem();
         if (stack.isEmpty() || !stack.isEdible()) return;
         if (stack.getItem() instanceof SedativeItem

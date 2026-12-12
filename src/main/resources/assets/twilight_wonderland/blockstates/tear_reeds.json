@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "part=single": { "model": "twilight_wonderland:block/tear_reeds_top" },
+    "part=bottom": { "model": "twilight_wonderland:block/tear_reeds_bottom" },
+    "part=middle": { "model": "twilight_wonderland:block/tear_reeds_middle" },
+    "part=top": { "model": "twilight_wonderland:block/tear_reeds_top" }
+  }
+}

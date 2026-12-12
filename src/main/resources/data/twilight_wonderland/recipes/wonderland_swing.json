@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "C C",
+    "C C",
+    "SSS"
+  ],
+  "key": {
+    "C": { "item": "minecraft:chain" },
+    "S": { "tag": "minecraft:wooden_slabs" }
+  },
+  "result": {
+    "item": "twilight_wonderland:wonderland_swing"
+  }
+}

@@ -97,10 +97,17 @@ public final class WonderlandArchiveBooks {
             entry("chests/hill_1", Folio.RABBIT_HOLE, 0.35F),
             entry("chests/tree_cache", Folio.RABBIT_HOLE, 0.40F),
             entry("chests/quest_grove_dropper", Folio.RABBIT_HOLE, 0.65F),
+            Map.entry(new ResourceLocation(TwilightWonderland.MOD_ID, "chests/paper_boat_jetty"), new LootRoll(Folio.RABBIT_HOLE, 0.55F)),
+            Map.entry(new ResourceLocation(TwilightWonderland.MOD_ID, "chests/sunken_lake_salvage"), new LootRoll(Folio.RABBIT_HOLE, 0.45F)),
+            Map.entry(new ResourceLocation(TwilightWonderland.MOD_ID, "chests/lighthouse_sunken_crypt"), new LootRoll(Folio.RABBIT_HOLE, 0.70F)),
             // Folio II: Medium/Large Hills, Graveyards, Basements (Endless Tea Party & Dormouse)
             entry("chests/hill_2", Folio.TEA_PARTY, 0.38F),
             entry("chests/hill_3", Folio.TEA_PARTY, 0.45F),
             entry("chests/graveyard", Folio.TEA_PARTY, 0.60F),
+            Map.entry(new ResourceLocation(TwilightWonderland.MOD_ID, "chests/broken_swing_memorial"), new LootRoll(Folio.TEA_PARTY, 0.55F)),
+            Map.entry(new ResourceLocation(TwilightWonderland.MOD_ID, "chests/sunken_tea_table"), new LootRoll(Folio.TEA_PARTY, 0.50F)),
+            Map.entry(new ResourceLocation(TwilightWonderland.MOD_ID, "chests/sunken_ward_cache"), new LootRoll(Folio.RED_TRIAL, 0.40F)),
+            Map.entry(new ResourceLocation(TwilightWonderland.MOD_ID, "chests/sunken_ward_sanctum"), new LootRoll(Folio.LOOKING_GLASS, 0.65F)),
             entry("chests/basement", Folio.TEA_PARTY, 0.50F),
             entry("chests/foundation_basement", Folio.TEA_PARTY, 0.50F),
             // Folio III: Labyrinth & Pepper Swamp (Duchess's Kitchen)

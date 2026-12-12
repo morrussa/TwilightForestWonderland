@@ -29,12 +29,14 @@ public final class RevolverFeedback {
         float volume = switch (cartridge) {
             case SCATTER -> 1.02F;
             case TRACER -> 0.94F;
+            case BRINE -> 0.96F;
             case BLANK -> 0.78F;
             case STANDARD -> 0.92F;
         };
         float pitch = switch (cartridge) {
             case SCATTER -> 0.82F;
             case TRACER -> 1.12F;
+            case BRINE -> 1.28F;
             case BLANK -> 1.24F;
             case STANDARD -> 0.97F + level.random.nextFloat() * 0.06F;
         };

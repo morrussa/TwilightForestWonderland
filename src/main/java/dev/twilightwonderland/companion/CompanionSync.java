@@ -224,6 +224,41 @@ public final class CompanionSync {
         tryDeliverLateCalibrationHint(player);
     }
 
+    /** Records a salvaged Ward-115 Lake of Tears case note for +8 calibration once per variant. */
+    public static void recordLakeNote(ServerPlayer player, @Nullable WonderlandCompanion companion, int variant) {
+        int clamped = Math.max(0, Math.min(dev.twilightwonderland.lake.SoakedCaseNoteItem.VARIANT_COUNT - 1, variant));
+        var root = player.getPersistentData().getCompound(dev.twilightwonderland.TwilightWonderland.MOD_ID);
+        int mask = root.getInt("lakeNoteMask");
+        int bit = 1 << clamped;
+        boolean newlyRecorded = (mask & bit) == 0;
+        CompanionRecord rec = CompanionVessel.record(player);
+        int newTier = -1;
+        if (newlyRecorded) {
+            root.putInt("lakeNoteMask", mask | bit);
+            player.getPersistentData().put(dev.twilightwonderland.TwilightWonderland.MOD_ID, root);
+            newTier = rec.addBond(8);
+            CompanionVessel.commitChanges(player);
+        }
+
+        if (companion != null) {
+            companion.gestureTalk(70);
+        }
+        player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.55F, 0.85F);
+        if (newlyRecorded) {
+            int count = Integer.bitCount(mask | bit);
+            player.sendSystemMessage(Component.translatable(
+                    "message.twilight_wonderland.lake_note_recorded",
+                    count, dev.twilightwonderland.lake.SoakedCaseNoteItem.VARIANT_COUNT)
+                    .withStyle(ChatFormatting.AQUA));
+        }
+        sendRabbitLine(player, companion, Component.translatable("dialogue.twilight_wonderland.companion.lake_note." + clamped)
+                .withStyle(ChatFormatting.WHITE));
+        if (newTier > 0) {
+            announceCalibrationRankUp(player, companion, newTier);
+        }
+        tryDeliverLateCalibrationHint(player);
+    }
+
     public static void announceCalibrationRankUp(ServerPlayer player, @Nullable WonderlandCompanion companion, int tier) {
         if (companion != null) {
             companion.gestureTalk(70);

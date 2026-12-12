@@ -38,6 +38,8 @@ public final class TwilightWonderland {
         context.registerConfig(ModConfig.Type.SERVER, WonderlandConfig.SPEC);
         context.registerConfig(ModConfig.Type.CLIENT, WonderlandClientConfig.SPEC);
         WonderlandBlocks.BLOCKS.register(context.getModEventBus());
+        dev.twilightwonderland.decor.WonderlandDecorContent.register(context.getModEventBus());
+        dev.twilightwonderland.lake.WonderlandLakeContent.register(context.getModEventBus());
         GuillotineContent.register(context.getModEventBus());
         GuillotineNetwork.register();
         GuillotineStructure.setReturnHandler(GuillotineReturn::activate);
@@ -60,6 +62,7 @@ public final class TwilightWonderland {
         WonderlandRecipes.SERIALIZERS.register(context.getModEventBus());
         CompanionNetwork.register();
         dev.twilightwonderland.timestop.TimeStopNetwork.register();
+        dev.twilightwonderland.lake.LakeSonarNetwork.register();
         HallucinationNetwork.register();
         WonderlandLootModifiers.LOOT_MODIFIERS.register(context.getModEventBus());
         dev.twilightwonderland.isolation.IsolationNetwork.register();

@@ -184,6 +184,7 @@ public final class HallucinationSensoryEffects implements FirstPersonLayer {
         if (motionScale <= 0.001F) return;
 
         float sev = ClientHallucinationState.severity();
+        if (dev.twilightwonderland.lake.AbyssalAnchorCharmItem.isEquipped(mc.player)) sev *= 0.45F;
         if (sev <= 0.01F) return;
         float t = (ClientHallucinationState.localTicks() + (float) event.getPartialTick()) * 0.045F;
 
@@ -204,6 +205,7 @@ public final class HallucinationSensoryEffects implements FirstPersonLayer {
         if (motionScale <= 0.001F) return;
 
         float sev = ClientHallucinationState.severity();
+        if (dev.twilightwonderland.lake.AbyssalAnchorCharmItem.isEquipped(mc.player)) sev *= 0.45F;
         if (sev <= 0.01F) return;
         float t = (ClientHallucinationState.localTicks() + (float) event.getPartialTick()) * 0.038F;
         double breathe = Mth.sin(t) * 0.022 * Math.min(1.4F, sev) * motionScale;

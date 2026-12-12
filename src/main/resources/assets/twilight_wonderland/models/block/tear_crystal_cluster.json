@@ -1,0 +1,107 @@
+{
+  "parent": "minecraft:block/block",
+  "render_type": "minecraft:cutout",
+  "textures": {
+    "0": "twilight_wonderland:block/tear_crystal_cluster",
+    "particle": "twilight_wonderland:block/tear_crystal_cluster"
+  },
+  "elements": [
+    {
+      "name": "slate_base",
+      "from": [3, 0, 3],
+      "to": [13, 2, 13],
+      "faces": {
+        "north": {"uv": [3, 13, 13, 15], "texture": "#0"},
+        "east": {"uv": [3, 13, 13, 15], "texture": "#0"},
+        "south": {"uv": [3, 13, 13, 15], "texture": "#0"},
+        "west": {"uv": [3, 13, 13, 15], "texture": "#0"},
+        "up": {"uv": [3, 13, 13, 15], "texture": "#0"},
+        "down": {"uv": [3, 13, 13, 15], "texture": "#0"}
+      }
+    },
+    {
+      "name": "spire_center",
+      "from": [6.5, 1, 6.5],
+      "to": [9.5, 13, 9.5],
+      "rotation": {"angle": 45, "axis": "y", "origin": [8, 1, 8]},
+      "faces": {
+        "north": {"uv": [6, 1, 9, 11], "texture": "#0"},
+        "east": {"uv": [6, 1, 9, 11], "texture": "#0"},
+        "south": {"uv": [6, 1, 9, 11], "texture": "#0"},
+        "west": {"uv": [6, 1, 9, 11], "texture": "#0"},
+        "up": {"uv": [6, 1, 9, 3], "texture": "#0"},
+        "down": {"uv": [6, 9, 9, 11], "texture": "#0"}
+      }
+    },
+    {
+      "name": "spire_center_tip",
+      "from": [7, 13, 7],
+      "to": [9, 15, 9],
+      "rotation": {"angle": 45, "axis": "y", "origin": [8, 13, 8]},
+      "faces": {
+        "north": {"uv": [6, 1, 9, 4], "texture": "#0"},
+        "east": {"uv": [6, 1, 9, 4], "texture": "#0"},
+        "south": {"uv": [6, 1, 9, 4], "texture": "#0"},
+        "west": {"uv": [6, 1, 9, 4], "texture": "#0"},
+        "up": {"uv": [6, 1, 9, 3], "texture": "#0"},
+        "down": {"uv": [6, 2, 9, 4], "texture": "#0"}
+      }
+    },
+    {
+      "name": "shard_west",
+      "from": [4, 1, 6.5],
+      "to": [6.5, 10, 9.5],
+      "rotation": {"angle": 22.5, "axis": "z", "origin": [5.5, 1, 8]},
+      "faces": {
+        "north": {"uv": [6, 1, 9, 11], "texture": "#0"},
+        "east": {"uv": [6, 1, 9, 11], "texture": "#0"},
+        "south": {"uv": [6, 1, 9, 11], "texture": "#0"},
+        "west": {"uv": [6, 1, 9, 11], "texture": "#0"},
+        "up": {"uv": [6, 1, 9, 3], "texture": "#0"},
+        "down": {"uv": [6, 9, 9, 11], "texture": "#0"}
+      }
+    },
+    {
+      "name": "shard_east",
+      "from": [9.5, 1, 6.5],
+      "to": [12, 9, 9.5],
+      "rotation": {"angle": -22.5, "axis": "z", "origin": [10.5, 1, 8]},
+      "faces": {
+        "north": {"uv": [6, 1, 9, 11], "texture": "#0"},
+        "east": {"uv": [6, 1, 9, 11], "texture": "#0"},
+        "south": {"uv": [6, 1, 9, 11], "texture": "#0"},
+        "west": {"uv": [6, 1, 9, 11], "texture": "#0"},
+        "up": {"uv": [6, 1, 9, 3], "texture": "#0"},
+        "down": {"uv": [6, 9, 9, 11], "texture": "#0"}
+      }
+    },
+    {
+      "name": "shard_north",
+      "from": [6.5, 1, 4],
+      "to": [9.5, 8.5, 6.5],
+      "rotation": {"angle": -22.5, "axis": "x", "origin": [8, 1, 5.5]},
+      "faces": {
+        "north": {"uv": [6, 1, 9, 11], "texture": "#0"},
+        "east": {"uv": [6, 1, 9, 11], "texture": "#0"},
+        "south": {"uv": [6, 1, 9, 11], "texture": "#0"},
+        "west": {"uv": [6, 1, 9, 11], "texture": "#0"},
+        "up": {"uv": [6, 1, 9, 3], "texture": "#0"},
+        "down": {"uv": [6, 9, 9, 11], "texture": "#0"}
+      }
+    },
+    {
+      "name": "shard_south",
+      "from": [6.5, 1, 9.5],
+      "to": [9.5, 10.5, 12],
+      "rotation": {"angle": 22.5, "axis": "x", "origin": [8, 1, 10.5]},
+      "faces": {
+        "north": {"uv": [6, 1, 9, 11], "texture": "#0"},
+        "east": {"uv": [6, 1, 9, 11], "texture": "#0"},
+        "south": {"uv": [6, 1, 9, 11], "texture": "#0"},
+        "west": {"uv": [6, 1, 9, 11], "texture": "#0"},
+        "up": {"uv": [6, 1, 9, 3], "texture": "#0"},
+        "down": {"uv": [6, 9, 9, 11], "texture": "#0"}
+      }
+    }
+  ]
+}

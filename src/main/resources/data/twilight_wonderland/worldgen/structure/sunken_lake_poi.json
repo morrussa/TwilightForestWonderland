@@ -1,0 +1,9 @@
+{
+  "type": "twilight_wonderland:sunken_lake_poi",
+  "biomes": [
+    "twilight_wonderland:lake_of_tears",
+    "twilightforest:lake"
+  ],
+  "step": "top_layer_modification",
+  "spawn_overrides": {}
+}

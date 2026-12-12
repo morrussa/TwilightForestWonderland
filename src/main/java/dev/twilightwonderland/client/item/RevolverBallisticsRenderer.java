@@ -88,18 +88,21 @@ public final class RevolverBallisticsRenderer {
 
         int color = switch (cartridge) {
             case TRACER -> 0xFFD966;
+            case BRINE -> 0x7FE8FF;
             case SCATTER -> 0xFFB86B;
             case BLANK -> 0xFFE2B0;
             case STANDARD -> 0xFFEDD0;
         };
         float baseWidth = switch (cartridge) {
             case TRACER -> 0.022F;
+            case BRINE -> 0.019F;
             case SCATTER -> 0.012F;
             case STANDARD -> 0.015F;
             case BLANK -> 0.010F;
         };
         float speedBlocksPerTick = switch (cartridge) {
             case TRACER -> 7.5F;
+            case BRINE -> 12.0F;
             case SCATTER -> 9.0F;
             default -> 10.5F;
         };
@@ -135,8 +138,10 @@ public final class RevolverBallisticsRenderer {
         float size = cartridge == Cartridge.SCATTER ? 0.048F : 0.072F;
         float normalBias = 0.006F + random.nextFloat() * 0.005F;
         float roll = random.nextFloat() * Mth.TWO_PI;
+        int emberColor = cartridge == Cartridge.TRACER ? 0xFFCC44
+                : (cartridge == Cartridge.BRINE ? 0x6EE6FF : 0xFF7B2E);
         HOLES.add(new BulletHole(pos.immutable(), face, hitPos, size, normalBias, roll,
-                HOLE_LIFETIME_TICKS + random.nextInt(60), cartridge == Cartridge.TRACER ? 0xFFCC44 : 0xFF7B2E));
+                HOLE_LIFETIME_TICKS + random.nextInt(60), emberColor));
 
         // 2. Material-aware block step sound (TACZ HitBlockEffectHandler pattern, throttled 1/tick).
         if (allowStepSound && level.getGameTime() != lastStepSoundTick) {
@@ -153,8 +158,9 @@ public final class RevolverBallisticsRenderer {
         for (int i = 0; i < sparkCount; i++) {
             Vec3 dir = coneDirection(random, normal, 38.0F);
             double spd = 0.22D + random.nextDouble() * 0.34D;
-            addSpark(hitPos.add(normal.scale(0.025D)), dir.scale(spd), 4 + random.nextInt(5),
-                    cartridge == Cartridge.TRACER ? 0xFFE070 : 0xFFAA44);
+            int sparkColor = cartridge == Cartridge.TRACER ? 0xFFE070
+                    : (cartridge == Cartridge.BRINE ? 0x99F2FF : 0xFFAA44);
+            addSpark(hitPos.add(normal.scale(0.025D)), dir.scale(spd), 4 + random.nextInt(5), sparkColor);
         }
 
         // 4. Restrained TACZ-style normal-cone block chips (3-4 tight splinters launched along the surface normal).
@@ -170,10 +176,11 @@ public final class RevolverBallisticsRenderer {
 
     private static void spawnEntitySparks(RandomSource random, Vec3 hitPos, Vec3 backNormal, Cartridge cartridge) {
         int count = cartridge == Cartridge.SCATTER ? 3 : 6;
+        int entitySparkColor = cartridge == Cartridge.BRINE ? 0x99F2FF : 0xFFD280;
         for (int i = 0; i < count; i++) {
             Vec3 dir = coneDirection(random, backNormal, 48.0F);
             double spd = 0.18D + random.nextDouble() * 0.28D;
-            addSpark(hitPos, dir.scale(spd), 4 + random.nextInt(4), 0xFFD280);
+            addSpark(hitPos, dir.scale(spd), 4 + random.nextInt(4), entitySparkColor);
         }
     }
 

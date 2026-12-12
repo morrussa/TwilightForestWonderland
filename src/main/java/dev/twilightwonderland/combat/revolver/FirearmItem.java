@@ -346,22 +346,30 @@ public abstract class FirearmItem extends WeaponItem {
             }
         } else if (pattern.samples() > 0) {
             visualRays = new java.util.ArrayList<>(pattern.samples());
-            muzzleDistance = Math.min(muzzleDistance, fireForward(level, player, cartridge, pattern, spread, eye, forward, visualRays));
+            muzzleDistance = Math.min(muzzleDistance, fireForward(level, player, stack, cartridge, pattern, spread, eye, forward, visualRays));
         }
         RevolverFeedback.discharge(level, player, hand, eye, forward, muzzleDistance, profile.report().get(), cartridge, visualRays);
         return true;
     }
 
-    private double fireForward(ServerLevel level, Player player, Cartridge cartridge, FirearmProfile.ShotPattern pattern,
+    private double fireForward(ServerLevel level, Player player, ItemStack gunStack, Cartridge cartridge, FirearmProfile.ShotPattern pattern,
                                float spread, Vec3 eye, Vec3 forward, List<GunAttachmentNetwork.VisualRay> visualRays) {
         Vec3 aim = sampleDirection(level, forward, spread);
         Map<Entity, EntityImpact> targets = new LinkedHashMap<>();
         Map<BlockPos, BlockHitResult> blocks = new LinkedHashMap<>();
         double clearDistance = pattern.range();
+        boolean hasPearlWeight = dev.twilightwonderland.lake.DivingPearlWeightItem.isInstalled(gunStack);
+        boolean lowSen = dev.twilightwonderland.sen.PlayerSen.get(player) <= dev.twilightwonderland.config.WonderlandConfig.LOW_SEN_THRESHOLD.get();
+        Vec3 sonarPoint = null;
         for (int i = 0; i < pattern.samples(); i++) {
             Vec3 direction = i == 0 ? aim : sampleDirection(level, aim, pattern.additionalSpread());
             Trace trace = trace(level, player, eye, direction, pattern.range());
-            if (i == 0) clearDistance = eye.distanceTo(trace.end());
+            if (i == 0) {
+                clearDistance = eye.distanceTo(trace.end());
+                if (cartridge == Cartridge.TRACER) {
+                    sonarPoint = detectWaterSonarPoint(level, player, eye, trace.end());
+                }
+            }
             visualRays.add(new GunAttachmentNetwork.VisualRay(
                     trace.end(),
                     trace.block() != null ? trace.block().getBlockPos() : null,
@@ -379,14 +387,50 @@ public abstract class FirearmItem extends WeaponItem {
         if (!targets.isEmpty()) {
             DamageSource damage = damageSource(level, player, false);
             targets.forEach((recipient, impact) -> {
-                if ((!(recipient instanceof Player other) || player.canHarmPlayer(other))
-                        && impact.target().hurt(damage, pattern.damageForHits(impact.samples()))) {
-                    RevolverFeedback.hitEntity(level, player, impact.point());
+                if (!(recipient instanceof Player other) || player.canHarmPlayer(other)) {
+                    float amount = pattern.damageForHits(impact.samples());
+                    // Brine-Salt Cartridges pierce armored Twilight Forest foes and resonate at Low SEN.
+                    if (cartridge == Cartridge.BRINE && recipient instanceof LivingEntity living) {
+                        float armorPierce = Math.min(7.0F, living.getArmorValue() * 0.35F);
+                        amount += lowSen ? armorPierce * 1.30F + 2.0F : armorPierce;
+                    }
+                    // Abyssal Mercury Weight enables hydro-cavitation damage bonus underwater.
+                    if (hasPearlWeight && (player.isInWater() || recipient.isInWater())) {
+                        amount *= dev.twilightwonderland.lake.DivingPearlWeightItem.UNDERWATER_DAMAGE_MULTIPLIER;
+                    }
+                    if (impact.target().hurt(damage, amount)) {
+                        RevolverFeedback.hitEntity(level, player, impact.point());
+                        if (cartridge == Cartridge.BRINE) {
+                            level.sendParticles(net.minecraft.core.particles.ParticleTypes.GLOW,
+                                    impact.point().x, impact.point().y, impact.point().z,
+                                    10, 0.25D, 0.25D, 0.25D, 0.04D);
+                        }
+                    }
                 }
             });
         }
         for (BlockHitResult block : blocks.values()) RevolverFeedback.hitBlock(level, player, block);
+        if (sonarPoint != null && player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
+            dev.twilightwonderland.lake.LakeSonarNetwork.triggerTracerSonar(level, serverPlayer, sonarPoint, hasPearlWeight);
+        }
         return clearDistance;
+    }
+
+    @Nullable
+    private static Vec3 detectWaterSonarPoint(ServerLevel level, Player shooter, Vec3 start, Vec3 end) {
+        if (shooter.isInWater()) {
+            return end;
+        }
+        BlockHitResult fluidHit = level.clip(new ClipContext(start, end,
+                ClipContext.Block.OUTLINE, ClipContext.Fluid.WATER, shooter));
+        if (fluidHit.getType() == HitResult.Type.BLOCK
+                && level.getFluidState(fluidHit.getBlockPos()).is(net.minecraft.tags.FluidTags.WATER)) {
+            return end.distanceToSqr(start) > fluidHit.getLocation().distanceToSqr(start) ? end : fluidHit.getLocation();
+        }
+        if (level.getFluidState(BlockPos.containing(end)).is(net.minecraft.tags.FluidTags.WATER)) {
+            return end;
+        }
+        return null;
     }
 
     private static Vec3 sampleDirection(ServerLevel level, Vec3 aim, float spread) {

@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "NNN",
+    "NCN",
+    "NIN"
+  ],
+  "key": {
+    "N": { "item": "minecraft:iron_nugget" },
+    "C": { "item": "twilight_wonderland:tear_salt_crystal" },
+    "I": { "item": "minecraft:iron_ingot" }
+  },
+  "result": {
+    "item": "twilight_wonderland:abyssal_bell_lantern",
+    "count": 2
+  }
+}

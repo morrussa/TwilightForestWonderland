@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    { "item": "minecraft:copper_ingot" },
+    { "item": "minecraft:gunpowder" },
+    { "item": "twilight_wonderland:tear_salt_crystal" }
+  ],
+  "result": {
+    "item": "twilight_wonderland:brine_cartridge",
+    "count": 6
+  }
+}

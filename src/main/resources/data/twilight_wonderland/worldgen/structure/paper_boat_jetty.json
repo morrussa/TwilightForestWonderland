@@ -1,0 +1,21 @@
+{
+  "type": "twilight_wonderland:paper_boat_jetty",
+  "biomes": [
+    "twilight_wonderland:lake_of_tears",
+    "twilightforest:lake",
+    "twilightforest:stream",
+    "twilightforest:forest",
+    "twilightforest:dense_forest",
+    "twilightforest:firefly_forest",
+    "twilightforest:clearing",
+    "twilightforest:oak_savannah",
+    "twilightforest:mushroom_forest",
+    "twilightforest:dense_mushroom_forest",
+    "twilightforest:enchanted_forest",
+    "twilightforest:spooky_forest",
+    "twilightforest:swamp",
+    "twilightforest:snowy_forest"
+  ],
+  "step": "top_layer_modification",
+  "spawn_overrides": {}
+}

@@ -62,6 +62,7 @@ public final class SenConsumableItem extends Item {
             }
             PlayerSen.set(player, before + delta);
             AliceArmorEffects.onWonderlandConsumableUsed(player);
+            dev.twilightwonderland.lake.DrownedLocketItem.onConsumableUsed(player);
         }
         if (!drink) return super.finishUsingItem(stack, level, entity);
 

@@ -21,6 +21,7 @@ final class RevolverRecoil {
         static final Profile STANDARD = new Profile(1.00F, 1.00F, 1.00F, 1.00F, 255, 232, 186);
         static final Profile SCATTER = new Profile(1.26F, 1.32F, 1.40F, 1.28F, 255, 198, 132);
         static final Profile TRACER = new Profile(1.06F, 1.14F, 1.08F, 1.08F, 255, 224, 118);
+        static final Profile BRINE = new Profile(1.08F, 1.18F, 1.10F, 1.10F, 146, 236, 255);
         static final Profile BLANK = new Profile(0.30F, 0.58F, 0.30F, 0.25F, 255, 206, 158);
 
         static Profile of(Cartridge cartridge) {
@@ -29,6 +30,7 @@ final class RevolverRecoil {
                 case STANDARD -> STANDARD;
                 case SCATTER -> SCATTER;
                 case TRACER -> TRACER;
+                case BRINE -> BRINE;
                 case BLANK -> BLANK;
             };
         }

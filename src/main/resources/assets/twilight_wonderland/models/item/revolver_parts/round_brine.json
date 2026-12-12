@@ -1,0 +1,6 @@
+{
+  "parent": "twilight_wonderland:item/revolver_parts/round",
+  "textures": {
+    "round": "twilight_wonderland:item/revolver_round_brine"
+  }
+}

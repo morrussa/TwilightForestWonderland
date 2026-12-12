@@ -1,0 +1,6 @@
+{
+  "variants": {
+    "open=false": { "model": "twilight_wonderland:block/ward_drain_grate" },
+    "open=true": { "model": "twilight_wonderland:block/ward_drain_grate_open" }
+  }
+}

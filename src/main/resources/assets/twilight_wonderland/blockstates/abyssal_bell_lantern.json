@@ -1,0 +1,6 @@
+{
+  "variants": {
+    "hanging=false": { "model": "twilight_wonderland:block/abyssal_bell_lantern" },
+    "hanging=true": { "model": "twilight_wonderland:block/abyssal_bell_lantern_hanging" }
+  }
+}

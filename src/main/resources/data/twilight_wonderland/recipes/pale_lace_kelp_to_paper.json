@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    { "item": "twilight_wonderland:pale_lace_kelp" },
+    { "item": "twilight_wonderland:pale_lace_kelp" }
+  ],
+  "result": {
+    "item": "minecraft:paper",
+    "count": 2
+  }
+}

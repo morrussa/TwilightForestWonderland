@@ -68,6 +68,7 @@ public class SedativeItem extends Item {
             applyNonLethalSting(player, suppressed ? 2.0F : 1.0F);
         }
         AliceArmorEffects.onWonderlandConsumableUsed(player);
+        dev.twilightwonderland.lake.DrownedLocketItem.onConsumableUsed(player);
         CompanionRecord rec = CompanionVessel.record(player);
         if (!revertedBody) {
             if (rec.rewinding()) {

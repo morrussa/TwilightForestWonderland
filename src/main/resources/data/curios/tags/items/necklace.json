@@ -1,4 +1,7 @@
 {
   "replace": false,
-  "values": ["twilight_wonderland:mushroom_charm"]
+  "values": [
+    "twilight_wonderland:mushroom_charm",
+    "twilight_wonderland:drowned_locket"
+  ]
 }

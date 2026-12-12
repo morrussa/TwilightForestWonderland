@@ -8,7 +8,8 @@ public enum Cartridge {
     STANDARD("standard", 0xFFC6CDD5, 1),
     TRACER("tracer", 0xFFFFCB58, 2),
     SCATTER("scatter", 0xFFCF7B65, 3),
-    BLANK("blank", 0xFFAD7655, 4);
+    BLANK("blank", 0xFFAD7655, 4),
+    BRINE("brine", 0xFF7FE8FF, 5);
 
     private static final Cartridge[] KINDS = values();
     private final String id;
@@ -29,6 +30,7 @@ public enum Cartridge {
             case TRACER -> WonderlandItems.TRACER_CARTRIDGE.get();
             case SCATTER -> WonderlandItems.SCATTER_CARTRIDGE.get();
             case BLANK -> WonderlandItems.BLANK_CARTRIDGE.get();
+            case BRINE -> dev.twilightwonderland.lake.WonderlandLakeContent.BRINE_CARTRIDGE.get();
         };
     }
 

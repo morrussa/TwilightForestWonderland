@@ -29,6 +29,7 @@ public final class PlayerStateLifecycle {
         CompanionVessel.tick(player);
         SevenCursesWatch.tick(player);
         ArmorSetEffects.tick(player);
+        dev.twilightwonderland.lake.LakeMechanics.tick(player);
         HallucinationSystem.tick(player);
     }
 

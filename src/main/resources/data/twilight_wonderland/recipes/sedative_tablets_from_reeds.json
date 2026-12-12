@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    { "item": "minecraft:glass_bottle" },
+    { "item": "twilight_wonderland:tear_reeds" },
+    { "item": "minecraft:brown_mushroom" },
+    { "item": "minecraft:sugar" },
+    { "item": "minecraft:bone_meal" }
+  ],
+  "result": {
+    "item": "twilight_wonderland:sedative_tablets"
+  }
+}

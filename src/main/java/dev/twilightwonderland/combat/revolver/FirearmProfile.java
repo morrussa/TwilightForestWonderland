@@ -18,6 +18,7 @@ public record FirearmProfile(int capacity, Tuning tuning, List<GunAttachmentSlot
         ShotPattern pattern(Cartridge cartridge) {
             return switch (cartridge) {
                 case STANDARD, TRACER -> new ShotPattern(1, range, 0.0F, damage);
+                case BRINE -> new ShotPattern(1, range + 4.0D, 0.0F, damage);
                 case SCATTER -> new ShotPattern(6, range * 0.45D, 7.5F, damage * 1.35F);
                 case BLANK -> new ShotPattern(0, 0.0D, 0.0F, 0.0F);
             };

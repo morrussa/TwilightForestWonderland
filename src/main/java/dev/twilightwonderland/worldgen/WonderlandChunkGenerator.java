@@ -5,6 +5,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.WonderlandLevels;
+import dev.twilightwonderland.decor.TearReedsBlock;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -16,14 +17,19 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.StructureManager;
+import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeManager;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
 import net.minecraft.world.level.chunk.ChunkStatus;
 import net.minecraft.world.level.levelgen.GenerationStep;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.RandomState;
@@ -93,6 +99,24 @@ public final class WonderlandChunkGenerator extends ChunkGeneratorTwilight {
         return biomes.lakeOfTears();
     }
 
+    public java.util.List<LakeOfTearsRegion> lakesOfTears() {
+        return biomes.lakesOfTears();
+    }
+
+    public Optional<LakeOfTearsRegion> lakeByCenterChunk(ChunkPos chunk) {
+        for (LakeOfTearsRegion lake : lakesOfTears()) {
+            if (lake.centerChunk().equals(chunk)) return Optional.of(lake);
+        }
+        return Optional.empty();
+    }
+
+    private boolean anyLakeReachesChunk(ChunkPos chunk) {
+        for (LakeOfTearsRegion lake : lakesOfTears()) {
+            if (lake.reachesChunk(chunk)) return true;
+        }
+        return false;
+    }
+
     @Override
     public boolean isLandmarkPickedForChunk(TFLandmark landmark, Holder<Biome> biome, int chunkX, int chunkZ, long seed) {
         if (landmark == TFLandmark.FINAL_CASTLE) return finalRegion().isCastleChunk(chunkX, chunkZ);
@@ -104,17 +128,38 @@ public final class WonderlandChunkGenerator extends ChunkGeneratorTwilight {
     public void createStructures(RegistryAccess access, ChunkGeneratorStructureState state, StructureManager manager,
                                  ChunkAccess chunk, StructureTemplateManager templates) {
         super.createStructures(access, state, manager, chunk, templates);
-        // A seed-local biome feature, not a repeating structure set. Store a normal start so the
-        // vanilla REFERENCES and FEATURES stages place and persist the template in every intersecting chunk.
-        if (!manager.shouldGenerateStructures() || !lakeOfTears().centerChunk().equals(chunk.getPos())) return;
-        Structure lighthouse = access.registryOrThrow(Registries.STRUCTURE).get(LakeLighthouseStructure.KEY);
-        if (lighthouse == null) return;
+        // Wonderland-exclusive structures are placed after TF's structure steps so TF decoration seed indices stay unchanged.
+        if (!manager.shouldGenerateStructures()) return;
+        LakeOfTearsRegion centerLake = lakeByCenterChunk(chunk.getPos()).orElse(null);
+        if (centerLake != null) {
+            if (centerLake.hasLighthouse()) {
+                tryStartStructure(access, state, manager, chunk, templates, LakeLighthouseStructure.KEY);
+            } else {
+                tryStartStructure(access, state, manager, chunk, templates, SunkenSanctumStructure.KEY);
+            }
+        }
+        if (PaperBoatJettyStructure.candidateForChunk(this, chunk.getPos(), state.getLevelSeed()) != null) {
+            tryStartStructure(access, state, manager, chunk, templates, PaperBoatJettyStructure.KEY);
+        }
+        if (BrokenSwingMemorialStructure.candidateForChunk(this, chunk.getPos(), state.getLevelSeed()) != null) {
+            tryStartStructure(access, state, manager, chunk, templates, BrokenSwingMemorialStructure.KEY);
+        }
+        if (SunkenLakePoiStructure.candidateForChunk(this, chunk.getPos(), state.getLevelSeed()) != null) {
+            tryStartStructure(access, state, manager, chunk, templates, SunkenLakePoiStructure.KEY);
+        }
+    }
+
+    private void tryStartStructure(RegistryAccess access, ChunkGeneratorStructureState state, StructureManager manager,
+                                   ChunkAccess chunk, StructureTemplateManager templates,
+                                   net.minecraft.resources.ResourceKey<Structure> key) {
+        Structure structure = access.registryOrThrow(Registries.STRUCTURE).get(key);
+        if (structure == null) return;
         SectionPos section = SectionPos.bottomOf(chunk);
-        StructureStart existing = manager.getStartForStructure(section, lighthouse, chunk);
+        StructureStart existing = manager.getStartForStructure(section, structure, chunk);
         if (existing != null && existing.isValid()) return;
-        StructureStart start = lighthouse.generate(access, this, biomes, state.randomState(), templates,
-                state.getLevelSeed(), chunk.getPos(), 0, chunk, lighthouse.biomes()::contains);
-        if (start.isValid()) manager.setStartForStructure(section, lighthouse, start, chunk);
+        StructureStart start = structure.generate(access, this, biomes, state.randomState(), templates,
+                state.getLevelSeed(), chunk.getPos(), 0, chunk, structure.biomes()::contains);
+        if (start.isValid()) manager.setStartForStructure(section, structure, start, chunk);
     }
 
     @Override
@@ -124,13 +169,23 @@ public final class WonderlandChunkGenerator extends ChunkGeneratorTwilight {
         boolean uniqueCastle = !skipKnown && in(level) == this;
         Holder<Structure> castle = null;
         Holder<Structure> lighthouse = null;
+        Holder<Structure> sunkenSanctum = null;
+        Holder<Structure> jetty = null;
+        Holder<Structure> swingMemorial = null;
+        Holder<Structure> sunkenPoi = null;
         var others = new ArrayList<Holder<Structure>>();
         for (Holder<Structure> structure : structures) {
             if (uniqueCastle && structure.is(TFStructures.FINAL_CASTLE)) castle = structure;
             else if (structure.is(LakeLighthouseStructure.KEY)) lighthouse = structure;
+            else if (structure.is(SunkenSanctumStructure.KEY)) sunkenSanctum = structure;
+            else if (structure.is(PaperBoatJettyStructure.KEY)) jetty = structure;
+            else if (structure.is(BrokenSwingMemorialStructure.KEY)) swingMemorial = structure;
+            else if (structure.is(SunkenLakePoiStructure.KEY)) sunkenPoi = structure;
             else others.add(structure);
         }
-        if (castle == null && lighthouse == null) return super.findNearestMapStructure(level, structures, from, radius, skipKnown);
+        if (castle == null && lighthouse == null && sunkenSanctum == null && jetty == null && swingMemorial == null && sunkenPoi == null) {
+            return super.findNearestMapStructure(level, structures, from, radius, skipKnown);
+        }
 
         var best = others.isEmpty() ? null
                 : super.findNearestMapStructure(level, HolderSet.direct(others), from, radius, skipKnown);
@@ -141,9 +196,15 @@ public final class WonderlandChunkGenerator extends ChunkGeneratorTwilight {
         }
         if (lighthouse != null && level.getChunkSource().getGenerator() == this
                 && level.structureManager().shouldGenerateStructures()) {
-            LakeOfTearsRegion lake = lakeOfTears();
-            BlockPos location = lake.centerAt(getSeaLevel());
-            if (best == null || location.distSqr(from) < best.getFirst().distSqr(from)) {
+            var candidates = new ArrayList<LakeOfTearsRegion>();
+            for (LakeOfTearsRegion lake : lakesOfTears()) {
+                if (lake.hasLighthouse()) candidates.add(lake);
+            }
+            int seaLevel = getSeaLevel();
+            candidates.sort(java.util.Comparator.comparingDouble(lake -> lake.centerAt(seaLevel).distSqr(from)));
+            for (LakeOfTearsRegion lake : candidates) {
+                BlockPos location = lake.centerAt(seaLevel);
+                if (best != null && location.distSqr(from) >= best.getFirst().distSqr(from)) break;
                 var chunk = lake.centerChunk();
                 // Do not guess from biome coordinates: an older generated chunk or a missing template
                 // can have no lighthouse. A fresh chunk can supply a start without being decorated yet.
@@ -152,6 +213,172 @@ public final class WonderlandChunkGenerator extends ChunkGeneratorTwilight {
                 if (start != null && start.isValid() && (!skipKnown || start.canBeReferenced())) {
                     if (skipKnown) level.structureManager().addReference(start);
                     best = Pair.of(location, lighthouse);
+                    break;
+                }
+            }
+        }
+        if (jetty != null && level.getChunkSource().getGenerator() == this
+                && level.structureManager().shouldGenerateStructures()) {
+            BlockPos found = locateNearestJetty(level, jetty, from, radius, skipKnown);
+            if (found != null && (best == null || found.distSqr(from) < best.getFirst().distSqr(from))) {
+                best = Pair.of(found, jetty);
+            }
+        }
+        if (swingMemorial != null && level.getChunkSource().getGenerator() == this
+                && level.structureManager().shouldGenerateStructures()) {
+            BlockPos found = locateNearestSwingMemorial(level, swingMemorial, from, radius, skipKnown);
+            if (found != null && (best == null || found.distSqr(from) < best.getFirst().distSqr(from))) {
+                best = Pair.of(found, swingMemorial);
+            }
+        }
+        if (sunkenSanctum != null && level.getChunkSource().getGenerator() == this
+                && level.structureManager().shouldGenerateStructures()) {
+            var candidates = new ArrayList<LakeOfTearsRegion>();
+            for (LakeOfTearsRegion lake : lakesOfTears()) {
+                if (!lake.hasLighthouse()) candidates.add(lake);
+            }
+            int seaLevel = getSeaLevel();
+            candidates.sort(java.util.Comparator.comparingDouble(lake -> lake.centerAt(seaLevel - 23).distSqr(from)));
+            for (LakeOfTearsRegion lake : candidates) {
+                BlockPos approx = lake.centerAt(seaLevel - 23);
+                if (best != null && approx.distSqr(from) >= best.getFirst().distSqr(from)) break;
+                BlockPos verified = verifiedStartAnchor(level, sunkenSanctum, lake.centerChunk(), skipKnown);
+                if (verified != null) {
+                    best = Pair.of(verified, sunkenSanctum);
+                    break;
+                }
+            }
+        }
+        if (sunkenPoi != null && level.getChunkSource().getGenerator() == this
+                && level.structureManager().shouldGenerateStructures()) {
+            BlockPos found = locateNearestSunkenPoi(level, sunkenPoi, from, skipKnown);
+            if (found != null && (best == null || found.distSqr(from) < best.getFirst().distSqr(from))) {
+                best = Pair.of(found, sunkenPoi);
+            }
+        }
+        return best;
+    }
+
+    @Nullable
+    private BlockPos locateNearestJetty(ServerLevel level, Holder<Structure> holder, BlockPos from, int radius, boolean skipKnown) {
+        long seed = level.getSeed();
+        BlockPos best = null;
+        double bestDist = Double.MAX_VALUE;
+        for (LakeOfTearsRegion lake : lakesOfTears()) {
+            for (PaperBoatJettyStructure.Site site : PaperBoatJettyStructure.lakeShoreSites(lake, seed)) {
+                double approx = new BlockPos(site.targetX(), from.getY(), site.targetZ()).distSqr(from);
+                if (best != null && approx > bestDist + 4096.0D) continue;
+                BlockPos verified = verifiedStartAnchor(level, holder, site.chunk(), skipKnown);
+                if (verified != null) {
+                    double d = verified.distSqr(from);
+                    if (d < bestDist) {
+                        bestDist = d;
+                        best = verified;
+                    }
+                }
+            }
+        }
+        int searchCells = Math.max(2, Math.min(12, radius / 14 + 2));
+        int baseCellX = Math.floorDiv(from.getX() >> 4, 14);
+        int baseCellZ = Math.floorDiv(from.getZ() >> 4, 14);
+        for (int ring = 0; ring <= searchCells; ring++) {
+            for (int dx = -ring; dx <= ring; dx++) {
+                for (int dz = -ring; dz <= ring; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != ring) continue;
+                    int cellX = baseCellX + dx;
+                    int cellZ = baseCellZ + dz;
+                    long hash = WonderlandStructureHelper.hash2D(seed, cellX, cellZ, 0x4A4554545957494CL);
+                    if (Math.floorMod(hash, 10) >= 6) continue;
+                    int cx = cellX * 14 + 2 + (int) Math.floorMod(hash >>> 8, 10);
+                    int cz = cellZ * 14 + 2 + (int) Math.floorMod(hash >>> 16, 10);
+                    ChunkPos cp = new ChunkPos(cx, cz);
+                    if (PaperBoatJettyStructure.candidateForChunk(this, cp, seed) == null) continue;
+                    double approxDist = new BlockPos(cp.getMiddleBlockX(), from.getY(), cp.getMiddleBlockZ()).distSqr(from);
+                    if (best != null && approxDist >= bestDist) continue;
+                    BlockPos verified = verifiedStartAnchor(level, holder, cp, skipKnown);
+                    if (verified != null) {
+                        double d = verified.distSqr(from);
+                        if (d < bestDist) {
+                            bestDist = d;
+                            best = verified;
+                        }
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
+    @Nullable
+    private BlockPos locateNearestSwingMemorial(ServerLevel level, Holder<Structure> holder, BlockPos from, int radius, boolean skipKnown) {
+        long seed = level.getSeed();
+        int step = BrokenSwingMemorialStructure.CELL_CHUNKS;
+        int searchCells = Math.max(2, Math.min(14, radius / step + 2));
+        int baseCellX = Math.floorDiv(from.getX() >> 4, step);
+        int baseCellZ = Math.floorDiv(from.getZ() >> 4, step);
+        BlockPos best = null;
+        double bestDist = Double.MAX_VALUE;
+        for (int ring = 0; ring <= searchCells; ring++) {
+            boolean foundInRing = false;
+            for (int dx = -ring; dx <= ring; dx++) {
+                for (int dz = -ring; dz <= ring; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != ring) continue;
+                    int cellX = baseCellX + dx;
+                    int cellZ = baseCellZ + dz;
+                    long hash = WonderlandStructureHelper.hash2D(seed, cellX, cellZ, 0x5357494E474D454DL);
+                    if (Math.floorMod(hash, 100) >= 65) continue;
+                    int cx = cellX * step + 2 + (int) Math.floorMod(hash >>> 8, step - 4);
+                    int cz = cellZ * step + 2 + (int) Math.floorMod(hash >>> 16, step - 4);
+                    ChunkPos cp = new ChunkPos(cx, cz);
+                    if (BrokenSwingMemorialStructure.candidateForChunk(this, cp, seed) == null) continue;
+                    BlockPos verified = verifiedStartAnchor(level, holder, cp, skipKnown);
+                    if (verified != null) {
+                        double d = verified.distSqr(from);
+                        if (d < bestDist) {
+                            bestDist = d;
+                            best = verified;
+                            foundInRing = true;
+                        }
+                    }
+                }
+            }
+            if (foundInRing && ring >= 1) break;
+        }
+        return best;
+    }
+
+    @Nullable
+    private BlockPos verifiedStartAnchor(ServerLevel level, Holder<Structure> holder, ChunkPos chunk, boolean skipKnown) {
+        var start = level.getChunkSource().getChunk(chunk.x, chunk.z, ChunkStatus.STRUCTURE_STARTS, true)
+                .getStartForStructure(holder.value());
+        if (start == null || !start.isValid() || (skipKnown && !start.canBeReferenced())) return null;
+        if (skipKnown) level.structureManager().addReference(start);
+        if (!start.getPieces().isEmpty()) {
+            var first = start.getPieces().get(0);
+            if (first instanceof PaperBoatJettyStructure.JettyPiece jp) return jp.anchor();
+            if (first instanceof BrokenSwingMemorialStructure.MemorialPiece mp) return mp.anchor();
+            if (first instanceof SunkenLakePoiStructure.SunkenPoiPiece sp) return sp.anchor();
+            if (first instanceof SunkenSanctumStructure.SanctumPiece ss) return ss.anchor();
+        }
+        return start.getBoundingBox().getCenter();
+    }
+
+    @Nullable
+    private BlockPos locateNearestSunkenPoi(ServerLevel level, Holder<Structure> holder, BlockPos from, boolean skipKnown) {
+        long seed = level.getSeed();
+        BlockPos best = null;
+        double bestDist = Double.MAX_VALUE;
+        for (LakeOfTearsRegion lake : lakesOfTears()) {
+            for (SunkenLakePoiStructure.Site site : SunkenLakePoiStructure.lakeTerraceSites(lake, seed)) {
+                double approx = new BlockPos(site.targetX(), from.getY(), site.targetZ()).distSqr(from);
+                if (best != null && approx > bestDist + 4096.0D) continue;
+                BlockPos verified = verifiedStartAnchor(level, holder, site.chunk(), skipKnown);
+                if (verified != null) {
+                    double d = verified.distSqr(from);
+                    if (d < bestDist) {
+                        bestDist = d;
+                        best = verified;
+                    }
                 }
             }
         }
@@ -159,8 +386,97 @@ public final class WonderlandChunkGenerator extends ChunkGeneratorTwilight {
     }
 
     @Override
+    public void applyBiomeDecoration(WorldGenLevel level, ChunkAccess chunk, StructureManager structures) {
+        super.applyBiomeDecoration(level, chunk, structures);
+        decorateShorelineReeds(level, chunk);
+        AbyssalLakeDecorator.decorateChunk(level, chunk, getSeaLevel(), lakesOfTears());
+    }
+
+    /**
+     * Scatters natural waterlogged Tear Reed clusters along Wonderland's Lake of Tears perimeter
+     * and quiet streams/lakes without altering native Twilight Forest decoration indices.
+     */
+    private void decorateShorelineReeds(WorldGenLevel level, ChunkAccess chunk) {
+        ChunkPos cp = chunk.getPos();
+        int minX = cp.getMinBlockX();
+        int minZ = cp.getMinBlockZ();
+        int seaLevel = getSeaLevel();
+
+        // Skip the deep open water center of every Lake of Tears so navigation lanes remain clear.
+        int midX = cp.getMiddleBlockX();
+        int midZ = cp.getMiddleBlockZ();
+        for (LakeOfTearsRegion lake : lakesOfTears()) {
+            double distToLake = Math.hypot(midX - lake.centerX(), midZ - lake.centerZ());
+            if (distToLake < LakeOfTearsRegion.MIN_RADIUS - 20) return;
+        }
+
+        boolean nearShoreBiome = false;
+        for (int sx : new int[]{2, 8, 14}) {
+            for (int sz : new int[]{2, 8, 14}) {
+                Holder<Biome> b = level.getBiome(new BlockPos(minX + sx, seaLevel, minZ + sz));
+                if (b.is(LakeOfTearsRegion.BIOME) || b.is(TFBiomes.LAKE) || b.is(TFBiomes.STREAM)) {
+                    nearShoreBiome = true;
+                    break;
+                }
+            }
+            if (nearShoreBiome) break;
+        }
+        if (!nearShoreBiome) return;
+
+        long seed = WonderlandStructureHelper.hash2D(level.getSeed(), cp.x, cp.z, 0x5245454453574C31L);
+        RandomSource rng = RandomSource.create(seed);
+
+        int clusters = 3;
+        for (int c = 0; c < clusters; c++) {
+            int cx = minX + 2 + rng.nextInt(12);
+            int cz = minZ + 2 + rng.nextInt(12);
+            for (int attempt = 0; attempt < 7; attempt++) {
+                int x = cx + rng.nextInt(5) - 2;
+                int z = cz + rng.nextInt(5) - 2;
+                if ((x >> 4) != cp.x || (z >> 4) != cp.z) continue;
+
+                int floorY = level.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
+                BlockPos basePos;
+                if (floorY == seaLevel - 1) {
+                    // Shallow 1-block-deep water right at shoreline
+                    basePos = new BlockPos(x, seaLevel - 1, z);
+                    if (!level.getFluidState(basePos).is(net.minecraft.tags.FluidTags.WATER)) continue;
+                } else if (floorY == seaLevel) {
+                    // Damp shoreline bank immediately adjacent to water
+                    basePos = new BlockPos(x, seaLevel, z);
+                    if (!level.getBlockState(basePos).isAir()) continue;
+                    boolean touchesWater = false;
+                    for (net.minecraft.core.Direction d : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+                        if (level.getFluidState(basePos.below().relative(d)).is(net.minecraft.tags.FluidTags.WATER)) {
+                            touchesWater = true;
+                            break;
+                        }
+                    }
+                    if (!touchesWater) continue;
+                } else {
+                    continue;
+                }
+
+                BlockState soil = level.getBlockState(basePos.below());
+                if (!TearReedsBlock.isValidSoil(soil)) continue;
+                int stalkHeight = (floorY == seaLevel - 1) ? (2 + rng.nextInt(2)) : (1 + rng.nextInt(2));
+                boolean headroomClear = true;
+                for (int dy = (floorY == seaLevel - 1 ? 1 : 0); dy < stalkHeight; dy++) {
+                    BlockState cur = level.getBlockState(basePos.above(dy));
+                    if (!cur.isAir() && !cur.is(Blocks.GRASS)) {
+                        headroomClear = false;
+                        break;
+                    }
+                }
+                if (!headroomClear) continue;
+                TearReedsBlock.placeStalk(level, basePos, stalkHeight);
+            }
+        }
+    }
+
+    @Override
     public void buildSurface(WorldGenRegion world, StructureManager structures, RandomState state, ChunkAccess chunk) {
-        if (!lakeOfTears().reachesChunk(chunk.getPos()) || SharedConstants.debugVoidTerrain(chunk.getPos())) {
+        if (!anyLakeReachesChunk(chunk.getPos()) || SharedConstants.debugVoidTerrain(chunk.getPos())) {
             super.buildSurface(world, structures, state, chunk);
             return;
         }
@@ -175,6 +491,8 @@ public final class WonderlandChunkGenerator extends ChunkGeneratorTwilight {
         var noise = (NoiseBasedChunkGenerator) delegate;
         noise.buildSurface(chunk, new WorldGenerationContext(noise, world), state, structures,
                 surfaceBiomes, registry, Blender.of(world));
+        // Sculpt the expanded Lake of Tears into a three-tier Alex's Caves-inspired Abyssal Chasm basin.
+        AbyssalLakeSculptor.sculptChunk(world.getSeed(), getSeaLevel(), lakesOfTears(), chunk);
     }
 
     @Override

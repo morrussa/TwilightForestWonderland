@@ -55,7 +55,12 @@ public final class CheshireGuidance {
 
     public static Optional<Hint> createHint(ServerPlayer player) {
         if (!eligible(player)) return Optional.empty();
-        return findTarget(player.serverLevel(), player.getEyePosition(), WonderlandConfig.CHESHIRE_SEARCH_RADIUS.get())
+        ServerLevel level = player.serverLevel();
+        int searchRadius = WonderlandConfig.CHESHIRE_SEARCH_RADIUS.get();
+        if (player.isInWater() || level.getFluidState(player.blockPosition().below()).is(net.minecraft.tags.FluidTags.WATER)) {
+            searchRadius = Math.min(64, searchRadius + 14);
+        }
+        return findTarget(level, player.getEyePosition(), searchRadius)
                 .flatMap(target -> {
                     Vec3 look = player.getLookAngle();
                     Vec3 forward = new Vec3(look.x, 0, look.z).normalize();
@@ -64,7 +69,13 @@ public final class CheshireGuidance {
                     Vec3 origin = unobstructedEnd(player, eye, eye.add(forward.scale(2.8)).add(0, 0.15, 0));
                     if (origin.distanceToSqr(eye) < 0.64) return Optional.empty();
                     Vec3 direction = Vec3.atCenterOf(target).subtract(origin).normalize();
-                    direction = new Vec3(direction.x, Mth.clamp(direction.y, -0.25, 0.25), direction.z).normalize();
+                    // Allow Cheshire's grin to plunge downward into lakes toward submerged treasure chests!
+                    boolean sunkenTarget = target.getY() < eye.y - 2.0D
+                            && (level.getFluidState(target.above()).is(net.minecraft.tags.FluidTags.WATER)
+                            || level.getFluidState(target).is(net.minecraft.tags.FluidTags.WATER)
+                            || level.getFluidState(target.above(2)).is(net.minecraft.tags.FluidTags.WATER));
+                    double minY = sunkenTarget ? -0.85D : -0.25D;
+                    direction = new Vec3(direction.x, Mth.clamp(direction.y, minY, 0.25D), direction.z).normalize();
                     Vec3 drift = unobstructedEnd(player, origin, origin.add(direction.scale(3))).subtract(origin);
                     return drift.lengthSqr() < 0.25 ? Optional.empty() : Optional.of(new Hint(origin, drift));
                 });

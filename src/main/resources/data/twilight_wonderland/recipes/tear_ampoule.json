@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    { "item": "minecraft:glass_bottle" },
+    { "item": "twilight_wonderland:tear_salt_crystal" },
+    { "item": "twilight_wonderland:tear_reeds" }
+  ],
+  "result": {
+    "item": "twilight_wonderland:tear_ampoule",
+    "count": 1
+  }
+}

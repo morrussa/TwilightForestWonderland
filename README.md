@@ -18,7 +18,7 @@ An addon mod for **Minecraft 1.20.1 / Forge**, built on top of **The Twilight Fo
 
 ## Lake of Tears
 
-Wonderland has a much larger lake with a navigable lighthouse at its center. To find it with commands, run `/locate structure twilight_wonderland:lake_lighthouse` from inside Wonderland. The lake and lighthouse only generate in new chunks; use a fresh world to see the lake as intended.
+Wonderland generates multiple expansive Lakes of Tears; not every Lake of Tears has a lighthouse at its center, and those that do choose probabilistically among three architectural styles (gothic, classic, and ruined). To find the nearest lighthouse with commands, run `/locate structure twilight_wonderland:lake_lighthouse` from inside Wonderland. The lakes and lighthouses only generate in new chunks; use a fresh world to see them as intended.
 
 Craft a **paper boat** from one sheet of paper. Regular wooden boats sink in Wonderland's water; boats in the original Twilight Forest and the Overworld are unaffected.
 

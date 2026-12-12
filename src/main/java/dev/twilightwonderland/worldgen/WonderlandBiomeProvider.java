@@ -49,8 +49,9 @@ final class WonderlandBiomeProvider extends TFBiomeProvider {
         var lake = biomes.getOrThrow(LakeOfTearsRegion.BIOME);
         lake.bindKey(LakeOfTearsRegion.BIOME);
         var layers = new Float2ObjectAVLTreeMap<Holder<Biome>>();
+        // Keep the Lake of Tears biome all the way down through its Abyssal Chasm water column.
         layers.put(Math.min(upstreamLake.depth() - 1, -1), lake);
-        layers.put(Math.min(upstreamLake.depth() - 3, -3), underground);
+        layers.put(-30.0F, underground);
         columns.add(new TerrainColumn(lake, layers, upstreamLake.depth(), upstreamLake.scale()));
         return columns;
     }
@@ -66,5 +67,9 @@ final class WonderlandBiomeProvider extends TFBiomeProvider {
 
     LakeOfTearsRegion lakeOfTears() {
         return layers.lakeOfTears();
+    }
+
+    List<LakeOfTearsRegion> lakesOfTears() {
+        return layers.lakesOfTears();
     }
 }

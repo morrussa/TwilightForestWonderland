@@ -1,0 +1,127 @@
+{
+  "parent": "minecraft:block/block",
+  "render_type": "minecraft:cutout",
+  "textures": {
+    "0": "twilight_wonderland:block/abyssal_bell_lantern",
+    "particle": "twilight_wonderland:block/abyssal_bell_lantern"
+  },
+  "elements": [
+    {
+      "name": "base_rim",
+      "from": [4, 1, 4],
+      "to": [12, 3, 12],
+      "faces": {
+        "north": {"uv": [0, 12, 8, 14], "texture": "#0"},
+        "east": {"uv": [0, 12, 8, 14], "texture": "#0"},
+        "south": {"uv": [0, 12, 8, 14], "texture": "#0"},
+        "west": {"uv": [0, 12, 8, 14], "texture": "#0"},
+        "up": {"uv": [0, 0, 8, 5], "texture": "#0"},
+        "down": {"uv": [0, 0, 8, 5], "texture": "#0"}
+      }
+    },
+    {
+      "name": "bell_collar",
+      "from": [4, 9, 4],
+      "to": [12, 11, 12],
+      "faces": {
+        "north": {"uv": [0, 12, 8, 14], "texture": "#0"},
+        "east": {"uv": [0, 12, 8, 14], "texture": "#0"},
+        "south": {"uv": [0, 12, 8, 14], "texture": "#0"},
+        "west": {"uv": [0, 12, 8, 14], "texture": "#0"},
+        "up": {"uv": [0, 0, 8, 5], "texture": "#0"},
+        "down": {"uv": [0, 0, 8, 5], "texture": "#0"}
+      }
+    },
+    {
+      "name": "glass_core",
+      "from": [5, 3, 5],
+      "to": [11, 9, 11],
+      "shade": false,
+      "faces": {
+        "north": {"uv": [1, 6, 7, 12], "texture": "#0"},
+        "east": {"uv": [1, 6, 7, 12], "texture": "#0"},
+        "south": {"uv": [9, 6, 15, 12], "texture": "#0"},
+        "west": {"uv": [9, 6, 15, 12], "texture": "#0"},
+        "up": {"uv": [2, 7, 6, 11], "texture": "#0"},
+        "down": {"uv": [2, 7, 6, 11], "texture": "#0"}
+      }
+    },
+    {
+      "name": "cage_nw",
+      "from": [4, 3, 4],
+      "to": [5, 9, 5],
+      "faces": {
+        "north": {"uv": [0, 6, 1, 12], "texture": "#0"},
+        "east": {"uv": [0, 6, 1, 12], "texture": "#0"},
+        "south": {"uv": [0, 6, 1, 12], "texture": "#0"},
+        "west": {"uv": [0, 6, 1, 12], "texture": "#0"}
+      }
+    },
+    {
+      "name": "cage_ne",
+      "from": [11, 3, 4],
+      "to": [12, 9, 5],
+      "faces": {
+        "north": {"uv": [0, 6, 1, 12], "texture": "#0"},
+        "east": {"uv": [0, 6, 1, 12], "texture": "#0"},
+        "south": {"uv": [0, 6, 1, 12], "texture": "#0"},
+        "west": {"uv": [0, 6, 1, 12], "texture": "#0"}
+      }
+    },
+    {
+      "name": "cage_sw",
+      "from": [4, 3, 11],
+      "to": [5, 9, 12],
+      "faces": {
+        "north": {"uv": [0, 6, 1, 12], "texture": "#0"},
+        "east": {"uv": [0, 6, 1, 12], "texture": "#0"},
+        "south": {"uv": [0, 6, 1, 12], "texture": "#0"},
+        "west": {"uv": [0, 6, 1, 12], "texture": "#0"}
+      }
+    },
+    {
+      "name": "cage_se",
+      "from": [11, 3, 11],
+      "to": [12, 9, 12],
+      "faces": {
+        "north": {"uv": [0, 6, 1, 12], "texture": "#0"},
+        "east": {"uv": [0, 6, 1, 12], "texture": "#0"},
+        "south": {"uv": [0, 6, 1, 12], "texture": "#0"},
+        "west": {"uv": [0, 6, 1, 12], "texture": "#0"}
+      }
+    },
+    {
+      "name": "bell_crown",
+      "from": [5, 11, 5],
+      "to": [11, 12, 11],
+      "faces": {
+        "north": {"uv": [1, 0, 7, 2], "texture": "#0"},
+        "east": {"uv": [1, 0, 7, 2], "texture": "#0"},
+        "south": {"uv": [1, 0, 7, 2], "texture": "#0"},
+        "west": {"uv": [1, 0, 7, 2], "texture": "#0"},
+        "up": {"uv": [1, 0, 7, 5], "texture": "#0"},
+        "down": {"uv": [1, 0, 7, 5], "texture": "#0"}
+      }
+    },
+    {
+      "name": "chain_a",
+      "from": [6.5, 12, 8],
+      "to": [9.5, 16, 8],
+      "rotation": {"angle": 45, "axis": "y", "origin": [8, 14, 8]},
+      "faces": {
+        "north": {"uv": [9, 13, 14, 16], "texture": "#0"},
+        "south": {"uv": [9, 13, 14, 16], "texture": "#0"}
+      }
+    },
+    {
+      "name": "chain_b",
+      "from": [6.5, 12, 8],
+      "to": [9.5, 16, 8],
+      "rotation": {"angle": -45, "axis": "y", "origin": [8, 14, 8]},
+      "faces": {
+        "north": {"uv": [9, 13, 14, 16], "texture": "#0"},
+        "south": {"uv": [9, 13, 14, 16], "texture": "#0"}
+      }
+    }
+  ]
+}

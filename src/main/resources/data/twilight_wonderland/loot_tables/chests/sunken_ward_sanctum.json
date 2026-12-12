@@ -1,0 +1,91 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "twilight_wonderland:abyssal_anchor_charm",
+          "weight": 7
+        },
+        {
+          "type": "minecraft:item",
+          "name": "twilight_wonderland:drowned_locket",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
+          "name": "twilight_wonderland:diving_pearl_weight",
+          "weight": 5
+        }
+      ]
+    },
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "twilight_wonderland:soaked_case_note",
+          "weight": 1,
+          "functions": [
+            { "function": "minecraft:set_nbt", "tag": "{NoteVariant:2}" }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "twilight_wonderland:soaked_case_note",
+          "weight": 1,
+          "functions": [
+            { "function": "minecraft:set_nbt", "tag": "{NoteVariant:3}" }
+          ]
+        }
+      ]
+    },
+    {
+      "rolls": { "min": 3, "max": 5 },
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "twilight_wonderland:brine_cartridge",
+          "weight": 9,
+          "functions": [
+            { "function": "minecraft:set_count", "count": { "min": 8, "max": 16 } }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "twilight_wonderland:tear_salt_crystal",
+          "weight": 8,
+          "functions": [
+            { "function": "minecraft:set_count", "count": { "min": 4, "max": 10 } }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "twilight_wonderland:tear_ampoule",
+          "weight": 7,
+          "functions": [
+            { "function": "minecraft:set_count", "count": { "min": 2, "max": 3 } }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "twilight_wonderland:sedative_syringe",
+          "weight": 5,
+          "functions": [
+            { "function": "minecraft:set_count", "count": { "min": 1, "max": 2 } }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "twilight_wonderland:abyssal_bell_lantern",
+          "weight": 4,
+          "functions": [
+            { "function": "minecraft:set_count", "count": { "min": 1, "max": 2 } }
+          ]
+        }
+      ]
+    }
+  ]
+}

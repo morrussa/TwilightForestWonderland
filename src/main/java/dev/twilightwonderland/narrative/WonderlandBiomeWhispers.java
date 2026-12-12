@@ -89,6 +89,7 @@ public final class WonderlandBiomeWhispers {
     private static final Map<ResourceLocation, Chapter> BIOME_CHAPTERS = Map.ofEntries(
             entry("stream", Chapter.RIVERBANK),
             entry("lake", Chapter.RIVERBANK),
+            Map.entry(new ResourceLocation(TwilightWonderland.MOD_ID, "lake_of_tears"), Chapter.RIVERBANK),
             entry("mushroom_forest", Chapter.SPORE_WOODS),
             entry("dense_mushroom_forest", Chapter.SPORE_WOODS),
             entry("enchanted_forest", Chapter.PAINTED_GARDEN),
