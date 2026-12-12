@@ -65,15 +65,16 @@ public final class ArmorSetGameTests {
         enterForest(first, forest);
         helper.assertTrue(count(first, ribbon) == 1 && count(first, shoes) == 0, "Entry grants just the ribbon even after a stock Naga clear");
         complete(helper, first, "progress_naga");
-        helper.assertTrue(count(first, shoes) == 1 && count(first, skirt) == 0, "Naga grants shoes for the 2-piece set");
+        helper.assertTrue(count(first, shoes) == 0, "The Naga no longer grants the shoes");
         complete(helper, first, "progress_lich");
-        helper.assertTrue(count(first, skirt) == 1 && count(first, dress) == 0, "Lich grants the skirt");
+        helper.assertTrue(count(first, skirt) == 1 && count(first, shoes) == 0 && count(first, dress) == 0,
+                "Lich grants the skirt");
         complete(helper, first, "progress_labyrinth");
         complete(helper, first, "progress_knights");
         complete(helper, first, "progress_yeti");
         helper.assertTrue(count(first, dress) == 0, "Later branches do not grant the reserved dress");
         AliceArmorRewards.onLogin(new PlayerEvent.PlayerLoggedInEvent(first));
-        helper.assertTrue(count(first, ribbon) == 1 && count(first, shoes) == 1 && count(first, skirt) == 1
+        helper.assertTrue(count(first, ribbon) == 1 && count(first, shoes) == 0 && count(first, skirt) == 1
                 && count(first, dress) == 0, "Login grants no duplicate rewards or dress");
         helper.assertTrue(count(second, shoes) == 0 && count(second, skirt) == 0, "Rewards are personal");
 
@@ -89,7 +90,8 @@ public final class ArmorSetGameTests {
         second.setItemSlot(EquipmentSlot.FEET, oldShoes);
         enterForest(second, forest);
         helper.assertTrue(count(second, ribbon) == 1 && count(second, shoes) == 1
-                && count(second, skirt) == 1 && count(second, dress) == 0, "Catch up only on released pieces");
+                && count(second, skirt) == 1 && count(second, dress) == 0,
+                "Catch up only on released pieces and keep the single pre-equipped pair of shoes");
         helper.succeed();
     }
 

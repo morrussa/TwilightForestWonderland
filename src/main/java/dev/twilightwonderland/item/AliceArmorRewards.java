@@ -21,18 +21,21 @@ import net.minecraftforge.fml.common.Mod;
 
 import java.util.Set;
 
-/** Uses the player's Wonderland milestones and the Final Castle guillotine awakening. */
+/**
+ * Grants the ribbon on first entry, the skirt at the Lich milestone, and the dress after the
+ * Final Castle guillotine awakening. The shoes are not part of this flow; they wait in the
+ * Lake of Tears Lighthouse crypt.
+ */
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID)
 public final class AliceArmorRewards {
     private static final String RIBBON_GRANTED = "aliceRibbonGranted";
     private static final String REWARD_MASK = "aliceArmorRewards";
-    private static final int SHOES = 1;
+    // Bit 1 is retired; keep the remaining bits stable so old claim markers still match.
     private static final int SKIRT = 2;
     private static final int DRESS = 4;
 
-    private static final ResourceLocation NAGA = milestone("progress_naga");
     private static final ResourceLocation LICH = milestone("progress_lich");
-    private static final Set<ResourceLocation> MILESTONES = Set.of(NAGA, LICH);
+    private static final Set<ResourceLocation> MILESTONES = Set.of(LICH);
 
     /** Granted once when the player awakens in the Overworld after their first guillotine sequence. */
     public static boolean grantApron(ServerPlayer player) {
@@ -81,10 +84,6 @@ public final class AliceArmorRewards {
         }
 
         int claimed = data.getInt(REWARD_MASK);
-        if ((claimed & SHOES) == 0 && completed(player, NAGA)) {
-            claimed |= SHOES;
-            claim(player, data, claimed, new ItemStack(WonderlandItems.ALICE_SHOES.get()));
-        }
         if ((claimed & SKIRT) == 0 && completed(player, LICH)) {
             claim(player, data, claimed | SKIRT, new ItemStack(WonderlandItems.ALICE_SKIRT.get()));
         }

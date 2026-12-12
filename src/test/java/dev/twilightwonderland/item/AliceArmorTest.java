@@ -86,7 +86,6 @@ class AliceArmorTest {
             for (String part : List.of("ribbon", "shoes", "skirt", "dress")) {
                 String key = "tooltip.twilight_wonderland.alice_armor." + part;
                 assertTrue(language.has(key + ".effect"), key);
-                assertTrue(language.has(key + ".source"), key);
             }
             for (ArmorSet set : ArmorSet.values()) {
                 String key = set.translationKey();

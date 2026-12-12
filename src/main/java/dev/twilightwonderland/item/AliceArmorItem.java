@@ -77,7 +77,5 @@ public final class AliceArmorItem extends ArmorItem implements GeoItem {
             lines.add(Component.translatable("tooltip.twilight_wonderland.alice_armor.ribbon.trait")
                     .withStyle(ChatFormatting.AQUA));
         }
-        lines.add(Component.translatable("tooltip.twilight_wonderland.alice_armor." + pieceKey + ".source")
-                .withStyle(ChatFormatting.GRAY));
     }
 }
