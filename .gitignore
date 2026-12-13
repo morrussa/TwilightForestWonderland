@@ -33,6 +33,7 @@ run
 
 # Local IDE / tool caches
 .zcode/
+.workbuddy/
 __pycache__/
 *.jar.log
 
