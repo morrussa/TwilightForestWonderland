@@ -2,22 +2,28 @@ package dev.twilightwonderland.combat.lich;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.AxeItem;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.ToolActions;
 import twilightforest.entity.boss.Lich;
 import twilightforest.entity.monster.LichMinion;
 import twilightforest.entity.projectile.LichBolt;
@@ -56,10 +62,10 @@ public final class LichCombat {
     public static final double BASE_ARMOR_TOUGHNESS = 4.0D;
     public static final int INITIAL_SHIELDS = 5;
     public static final int PHASE3_REFORGE_SHIELDS = 2;
+    public static final int SHIELD_BREAK_HITS_PER_SHIELD = 5;
     public static final float PHASE2_HP_RATIO = 0.60F;
     public static final float PHASE2_SHIELDLESS_HP_RATIO = 0.68F;
     public static final float PHASE3_HP_RATIO = 0.30F;
-    public static final float SHIELD_DAMAGE_MULTIPLIER = 0.30F;
     public static final float STAGGER_DAMAGE_MULTIPLIER = 1.50F;
     public static final float NORMAL_HIT_CAP = 28.0F;
     public static final float PUNISH_HIT_CAP = 44.0F;
@@ -98,8 +104,14 @@ public final class LichCombat {
     private int stompCooldown = 80;
     private int arrivalGraceTicks;
 
+    private static final class ShieldTags {
+        private static final TagKey<DamageType> BREAKS_LICH_SHIELDS =
+                TagKey.create(Registries.DAMAGE_TYPE, new ResourceLocation("twilightforest", "breaks_lich_shields"));
+    }
+
     private CastMode currentCastMode = CastMode.ORB_VOLLEY;
-    private int heavyHitsTowardShield;
+    private int shieldBreakHits;
+    private int blockedShieldHits;
     private float poiseDamage;
     private float extractChannelDamage;
     private boolean comboQueued;
@@ -177,10 +189,9 @@ public final class LichCombat {
         this.extractProgress = state.extractProgress();
     }
 
-    /** Pure rule: compute effective incoming damage after shields, stagger vulnerability, and soft cap. */
+    /** Pure rule: compute the damage that reaches health after the Lich's own caps. Shields are a separate gate. */
     public static float computeEffectiveDamage(
             float rawAmount,
-            int shields,
             LichAction currentAction,
             boolean bypassInvulnerability,
             boolean isDeflectedResonance
@@ -191,17 +202,13 @@ public final class LichCombat {
         if (currentAction == LichAction.PHASE_TRANSITION) {
             return rawAmount * 0.15F;
         }
-        float adjusted = rawAmount;
         if (isDeflectedResonance) {
-            return Math.min(PUNISH_HIT_CAP, Math.max(24.0F, adjusted));
+            return Math.min(PUNISH_HIT_CAP, Math.max(24.0F, rawAmount));
         }
         if (currentAction == LichAction.STAGGER) {
-            return Math.min(PUNISH_HIT_CAP, adjusted * STAGGER_DAMAGE_MULTIPLIER);
+            return Math.min(PUNISH_HIT_CAP, rawAmount * STAGGER_DAMAGE_MULTIPLIER);
         }
-        if (shields > 0) {
-            adjusted *= SHIELD_DAMAGE_MULTIPLIER;
-        }
-        return Math.min(NORMAL_HIT_CAP, adjusted);
+        return Math.min(NORMAL_HIT_CAP, rawAmount);
     }
 
     /** Pure rule: determine whether a Phase 1 -> Phase 2 transition should trigger. */
@@ -588,6 +595,7 @@ public final class LichCombat {
 
     private void beginPhase2Transition() {
         this.phase = 2;
+        this.shieldBreakHits = 0;
         lich.setShieldStrength(0);
         clearShadowClones();
         startAction(LichAction.PHASE_TRANSITION);
@@ -598,6 +606,7 @@ public final class LichCombat {
     private void enterPhase3Overdrive() {
         this.phase = 3;
         this.phase3Reforged = true;
+        this.shieldBreakHits = 0;
         lich.setShieldStrength(PHASE3_REFORGE_SHIELDS);
         lich.playSound(SoundEvents.BEACON_ACTIVATE, 1.3F, 0.75F);
         lich.playSound(SoundEvents.ENDER_DRAGON_GROWL, 0.95F, 0.82F);
@@ -1232,28 +1241,51 @@ public final class LichCombat {
         }
     }
 
-    /** Called after {@link WonderlandLich#hurt(DamageSource, float)} applies real HP loss. */
-    public void onDamageTaken(DamageSource source, float actualDamage, boolean deflectedResonance) {
-        if (lich.level().isClientSide || isClone() || !lich.isAlive()) {
+    /** Called when the invincibility shields fully stop a hit; only shield-breaking damage advances the 5-hit counter. */
+    public void onShieldHit(DamageSource source, float amount) {
+        if (lich.level().isClientSide || isClone() || !lich.isAlive() || lich.getShieldStrength() <= 0) {
             return;
         }
-
-        // Vanilla Twilight Forest LichBolt / LichBomb deflected back also shatter shields!
-        if (!deflectedResonance && (source.getDirectEntity() instanceof LichBolt || source.getDirectEntity() instanceof LichBomb)) {
-            if (lich.getShieldStrength() > 0) {
-                shatterShield(1, source.getEntity(), true);
-            }
-            poiseDamage += 40.0F;
+        this.blockedShieldHits++;
+        if (!breaksLichShields(source, amount)) {
+            lich.playSound(SoundEvents.SHIELD_BLOCK, 0.9F, 0.82F);
+            return;
         }
+        this.shieldBreakHits++;
+        if (this.shieldBreakHits >= SHIELD_BREAK_HITS_PER_SHIELD) {
+            this.shieldBreakHits = 0;
+            shatterShield(1, source.getEntity(), false);
+            return;
+        }
+        lich.playSound(SoundEvents.SHIELD_BLOCK, 1.0F, 1.0F + this.shieldBreakHits * 0.12F);
+    }
 
-        // Heavy melee hits chip Fortification Shields (3 heavy hits = 1 shatter) so aggressive melee is rewarded.
-        if (!deflectedResonance && lich.getShieldStrength() > 0 && actualDamage >= 5.0F
-                && !source.is(DamageTypeTags.IS_PROJECTILE)) {
-            heavyHitsTowardShield++;
-            if (heavyHitsTowardShield >= 3) {
-                heavyHitsTowardShield = 0;
-                shatterShield(1, source.getEntity(), false);
-            }
+    public int blockedShieldHits() {
+        return blockedShieldHits;
+    }
+
+    /** Axes and Twilight Forest's shield-breaking damage (magic, bolts, bombs) can crack the invincibility shields. */
+    private boolean breaksLichShields(DamageSource source, float amount) {
+        if (amount <= 2.0F || source.getEntity() == lich) {
+            return false;
+        }
+        if (source.is(ShieldTags.BREAKS_LICH_SHIELDS)
+                || source.getDirectEntity() instanceof LichBolt
+                || source.getDirectEntity() instanceof LichBomb) {
+            return true;
+        }
+        return source.getDirectEntity() instanceof LivingEntity living
+                && (isAxe(living.getMainHandItem()) || isAxe(living.getOffhandItem()));
+    }
+
+    private static boolean isAxe(ItemStack stack) {
+        return stack.getItem() instanceof AxeItem || stack.canPerformAction(ToolActions.AXE_DIG);
+    }
+
+    /** Called after {@link WonderlandLich#hurt(DamageSource, float)} applies real HP loss. */
+    public void onDamageTaken(DamageSource source, float actualDamage) {
+        if (lich.level().isClientSide || isClone() || !lich.isAlive()) {
+            return;
         }
 
         // Interruptible Rune Plant Extract channel!
@@ -1281,6 +1313,7 @@ public final class LichCombat {
         if (current <= 0) {
             return;
         }
+        this.shieldBreakHits = 0;
         int next = Math.max(0, current - count);
         lich.setShieldStrength(next);
         this.dirtySync = true;

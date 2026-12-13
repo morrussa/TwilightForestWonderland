@@ -213,19 +213,26 @@ public class WonderlandLich extends Lich implements GeoEntity {
 
         LichCombat c = twilightWonderland$combat();
         boolean bypass = source.is(DamageTypeTags.BYPASSES_INVULNERABILITY);
-        float effective = LichCombat.computeEffectiveDamage(
-                amount, getShieldStrength(), c.action(), bypass, applyingResonanceDamage);
 
         if (source.getEntity() instanceof ServerPlayer sp) {
             twilightWonderland$creditPlayer(sp);
         }
 
+        // Signature Twilight Forest invincibility shields: HP damage is completely blocked while a shield remains.
+        // Only shield-breaking hits advance the five-hit counter that cracks one shield.
+        if (!bypass && !applyingResonanceDamage && getShieldStrength() > 0) {
+            c.onShieldHit(source, amount);
+            return false;
+        }
+
+        float effective = LichCombat.computeEffectiveDamage(
+                amount, c.action(), bypass, applyingResonanceDamage);
+
         float before = getHealth();
-        // Temporarily zero TF's shield gate only during super.hurt() call? No: TF's Lich.hurt blocks all melee
-        // while shieldStrength > 0. So we call Monster-level hurt via a clean temporary bypass only for this call.
         int savedShields = getShieldStrength();
         boolean accepted;
         if (savedShields > 0 && !bypass) {
+            // Deflected resonance is the only damage allowed through while shields remain; lift vanilla's gate for this call.
             setShieldStrength(0);
             try {
                 accepted = super.hurt(source, effective);
@@ -240,7 +247,7 @@ public class WonderlandLich extends Lich implements GeoEntity {
 
         if (accepted) {
             float lost = Math.max(0.0F, before - getHealth());
-            c.onDamageTaken(source, lost, applyingResonanceDamage);
+            c.onDamageTaken(source, lost);
         }
         return accepted;
     }

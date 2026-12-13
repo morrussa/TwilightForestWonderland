@@ -47,26 +47,29 @@ final class LichCombatTest {
     }
 
     @Test
-    void damageRulesBalanceShieldReductionCounterplayAndCaps() {
-        // Fortification shields reduce direct damage by 70% while still allowing melee progress.
-        float shielded = LichCombat.computeEffectiveDamage(20.0F, 5, LichAction.IDLE, false, false);
-        assertEquals(6.0F, shielded, 0.01F);
-
-        // Deflected orb resonance ignores shield DR and uses the higher punish cap.
-        float deflected = LichCombat.computeEffectiveDamage(38.0F, 5, LichAction.EXCALIBUR_BEAM, false, true);
+    void damageRulesBalanceCounterplayAndCaps() {
+        // Deflected orb resonance ignores normal caps and uses the higher punish cap.
+        float deflected = LichCombat.computeEffectiveDamage(38.0F, LichAction.EXCALIBUR_BEAM, false, true);
         assertEquals(38.0F, deflected, 0.01F);
+        assertEquals(24.0F, LichCombat.computeEffectiveDamage(5.0F, LichAction.IDLE, false, true), 0.01F);
 
         // Stagger amplifies damage by 1.5x up to the punish cap.
-        float staggered = LichCombat.computeEffectiveDamage(24.0F, 0, LichAction.STAGGER, false, false);
+        float staggered = LichCombat.computeEffectiveDamage(24.0F, LichAction.STAGGER, false, false);
         assertEquals(36.0F, staggered, 0.01F);
 
-        // Soft single-hit cap protects phases from absurd one-shots.
-        float cappedNormal = LichCombat.computeEffectiveDamage(999.0F, 0, LichAction.IDLE, false, false);
+        // Soft single-hit cap protects phases from absurd one-shots once shields are down.
+        float cappedNormal = LichCombat.computeEffectiveDamage(999.0F, LichAction.IDLE, false, false);
         assertEquals(LichCombat.NORMAL_HIT_CAP, cappedNormal, 0.01F);
 
         // /kill and void bypass caps cleanly.
-        float bypassed = LichCombat.computeEffectiveDamage(1000.0F, 5, LichAction.PHASE_TRANSITION, true, false);
+        float bypassed = LichCombat.computeEffectiveDamage(1000.0F, LichAction.PHASE_TRANSITION, true, false);
         assertEquals(1000.0F, bypassed, 0.01F);
+    }
+
+    @Test
+    void invincibilityShieldsNeedFiveBreakerHitsPerShield() {
+        assertEquals(5, LichCombat.SHIELD_BREAK_HITS_PER_SHIELD);
+        assertEquals(25, LichCombat.INITIAL_SHIELDS * LichCombat.SHIELD_BREAK_HITS_PER_SHIELD);
     }
 
     @Test
