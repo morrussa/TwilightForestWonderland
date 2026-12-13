@@ -1274,8 +1274,11 @@ public final class LichCombat {
                 || source.getDirectEntity() instanceof LichBomb) {
             return true;
         }
-        return source.getDirectEntity() instanceof LivingEntity living
-                && (isAxe(living.getMainHandItem()) || isAxe(living.getOffhandItem()));
+        if (!(source.getDirectEntity() instanceof LivingEntity living) || !isAxe(living.getMainHandItem())) {
+            return false;
+        }
+        // Players must land a fully charged axe swing; enemy shield-breaking attacks always count.
+        return !(living instanceof Player player) || player.getAttackStrengthScale(0.5F) >= 1.0F;
     }
 
     private static boolean isAxe(ItemStack stack) {

@@ -11,9 +11,11 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -330,6 +332,14 @@ public final class LichDuelGameTests {
         Player player = helper.makeMockPlayer();
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND_AXE));
         DamageSource axe = player.damageSources().playerAttack(player);
+
+        setAttackCharge(player, 0);
+        for (int hit = 0; hit < 10; hit++) lich.hurt(axe, 10.0F);
+        helper.assertTrue(lich.getShieldStrength() == LichCombat.INITIAL_SHIELDS,
+                "Uncharged axe hits must not crack the invincibility shields");
+        helper.assertTrue(lich.getHealth() == lich.getMaxHealth(), "Uncharged axe hits must not bypass the shields");
+
+        setAttackCharge(player, 1000);
         for (int hit = 1; hit <= 24; hit++) {
             lich.hurt(axe, 10.0F);
             if (hit % LichCombat.SHIELD_BREAK_HITS_PER_SHIELD == 0) {
@@ -350,7 +360,37 @@ public final class LichDuelGameTests {
         helper.assertTrue(lich.getShieldStrength() == LichCombat.INITIAL_SHIELDS,
                 "Sword hits must not crack the invincibility shields");
         helper.assertTrue(lich.getHealth() == lich.getMaxHealth(), "Sword hits must not bypass the shields");
+
+        Zombie zombie = EntityType.ZOMBIE.create(level);
+        if (zombie == null) throw new IllegalStateException("Zombie entity type is not registered");
+        zombie.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND_AXE));
+        DamageSource enemyAxe = zombie.damageSources().mobAttack(zombie);
+        lich.setShieldStrength(LichCombat.INITIAL_SHIELDS);
+        for (int hit = 0; hit < LichCombat.SHIELD_BREAK_HITS_PER_SHIELD; hit++) lich.hurt(enemyAxe, 10.0F);
+        helper.assertTrue(lich.getShieldStrength() == LichCombat.INITIAL_SHIELDS - 1,
+                "Enemy axe attacks must count without a player charge");
+
+        lich.setShieldStrength(LichCombat.INITIAL_SHIELDS);
+        DamageSource magic = lich.damageSources().magic();
+        for (int hit = 0; hit < LichCombat.SHIELD_BREAK_HITS_PER_SHIELD; hit++) lich.hurt(magic, 10.0F);
+        helper.assertTrue(lich.getShieldStrength() == LichCombat.INITIAL_SHIELDS - 1,
+                "Shield-breaking damage types must count");
         lich.discard();
         helper.succeed();
+    }
+
+    private static void setAttackCharge(Player player, int ticks) {
+        try {
+            java.lang.reflect.Field field;
+            try {
+                field = LivingEntity.class.getDeclaredField("attackStrengthTicker");
+            } catch (NoSuchFieldException e) {
+                field = LivingEntity.class.getDeclaredField("f_20922_");
+            }
+            field.setAccessible(true);
+            field.setInt(player, ticks);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Unable to set player attack charge", e);
+        }
     }
 }
