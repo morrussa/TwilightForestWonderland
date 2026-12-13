@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "": [
+      { "model": "twilight_wonderland:block/ward_tile", "weight": 3 },
+      { "model": "twilight_wonderland:block/ward_tile_stained", "weight": 2 }
+    ]
+  }
+}

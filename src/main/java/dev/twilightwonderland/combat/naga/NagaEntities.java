@@ -14,6 +14,10 @@ import net.minecraftforge.fml.common.Mod;
 public final class NagaEntities {
     public static final DeferredRegister<EntityType<?>> ENTITIES =
             DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, TwilightWonderland.MOD_ID);
+    public static final RegistryObject<EntityType<WonderlandNaga>> WONDERLAND_NAGA = ENTITIES.register("wonderland_naga",
+            () -> EntityType.Builder.<WonderlandNaga>of(WonderlandNaga::new, MobCategory.MONSTER)
+                    .sized(3.0F, 2.4F).clientTrackingRange(12).updateInterval(1)
+                    .build("twilight_wonderland:wonderland_naga"));
     public static final RegistryObject<EntityType<ResonantScale>> SCALE = ENTITIES.register("resonant_scale",
             () -> EntityType.Builder.<ResonantScale>of(ResonantScale::new, MobCategory.MISC)
                     .sized(1.1F, 1.25F).clientTrackingRange(8).updateInterval(1)
@@ -24,6 +28,9 @@ public final class NagaEntities {
     public static final RegistryObject<EntityType<NagaBloodStain>> BLOOD_STAIN=ENTITIES.register("naga_blood",
             ()->EntityType.Builder.<NagaBloodStain>of(NagaBloodStain::new,MobCategory.MISC).sized(6,.1F)
                     .clientTrackingRange(10).updateInterval(20).build("twilight_wonderland:naga_blood"));
-    @SubscribeEvent public static void attributes(EntityAttributeCreationEvent event){event.put(REMNANT.get(),NagaRemnant.attributes().build());}
+    @SubscribeEvent public static void attributes(EntityAttributeCreationEvent event){
+        event.put(WONDERLAND_NAGA.get(), WonderlandNaga.registerWonderlandAttributes().build());
+        event.put(REMNANT.get(), NagaRemnant.attributes().build());
+    }
     private NagaEntities() {}
 }

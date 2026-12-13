@@ -27,7 +27,7 @@ description='''${mod_description}'''
 [[dependencies.${mod_id}]]
     modId="twilightforest"
     mandatory=true
-    versionRange="[${twilight_forest_version}]"
+    versionRange="[${twilight_forest_version},4.4)"
     ordering="AFTER"
     side="BOTH"
 

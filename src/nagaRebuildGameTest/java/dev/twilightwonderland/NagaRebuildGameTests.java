@@ -52,7 +52,7 @@ public final class NagaRebuildGameTests {
                 if (!h.getLevel().getBlockState(p).isAir()) h.getLevel().setBlock(p, Blocks.AIR.defaultBlockState(), 2);
             }
         }
-        Naga n = TFEntities.NAGA.get().create(h.getLevel());
+        Naga n = NagaEntities.WONDERLAND_NAGA.get().create(h.getLevel());
         n.setNoAi(true); n.moveTo(x + .5, 80, z + .5, 0, 0);
         h.getLevel().addFreshEntity(n);
         combat(n).updateBody();
@@ -104,7 +104,7 @@ public final class NagaRebuildGameTests {
         try{
             for(var diff:new Difficulty[]{Difficulty.EASY,Difficulty.NORMAL,Difficulty.HARD}){
                 server.setDifficulty(diff,true);
-                Naga fresh=TFEntities.NAGA.get().create(level);
+                Naga fresh=NagaEntities.WONDERLAND_NAGA.get().create(level);
                 fresh.setNoAi(true);fresh.setPos(n.position());
                 fresh.finalizeSpawn(level,level.getCurrentDifficultyAt(n.blockPosition()),MobSpawnType.COMMAND,null,null);
                 h.assertTrue(fresh.getMaxHealth()==500&&fresh.getHealth()==500,"New Naga must spawn at 500/500 on "+diff);
@@ -134,7 +134,7 @@ public final class NagaRebuildGameTests {
         n.load(saved);
         h.assertTrue(n.getHealth()==250,"A second reload must not re-scale a migrated boss");
         old.remove("Attributes");old.putFloat("Health",60);
-        Naga bare=TFEntities.NAGA.get().create(level);bare.load(old);
+        Naga bare=NagaEntities.WONDERLAND_NAGA.get().create(level);bare.load(old);
         h.assertTrue(bare.getHealth()==250&&bare.getMaxHealth()==500,"Old unmodified attributes may be absent from disk");
         bare.discard();n.discard();h.succeed();
     }

@@ -1,5 +1,9 @@
 package dev.twilightwonderland.worldgen;
 
+import dev.twilightwonderland.decor.ScatteredPagesBlock;
+import dev.twilightwonderland.decor.WonderlandDecorContent;
+import dev.twilightwonderland.decor.ZeroClockPostBlock;
+import dev.twilightwonderland.lake.WonderlandLakeContent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
@@ -12,17 +16,14 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.block.AmethystClusterBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CandleBlock;
-import net.minecraft.world.level.block.CaveVines;
 import net.minecraft.world.level.block.ChainBlock;
 import net.minecraft.world.level.block.DoublePlantBlock;
 import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.MultifaceBlock;
-import net.minecraft.world.level.block.PinkPetalsBlock;
 import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -38,44 +39,51 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Post-decoration Magic Forest dressing for Wonderland's land biomes.
+ * Restrained, Twilight-Forest-native post-decoration dressing for Wonderland's biomes.
  *
  * <p>Runs strictly AFTER native Twilight Forest biome decoration with deterministic per-chunk
  * seeded RNG so upstream TF decoration indices, landmarks, and {@code ForkLevel} isolation
  * remain 100% deterministic and intact.
  *
- * <p>Adds three vertical layers of visual depth matching Wonderland's storybook aesthetic:
+ * <p>Rather than plastering theme-park props over the woods, Wonderland preserves Twilight
+ * Forest's quiet, overgrown woodland cadence and lets uncanny 00:00 / Alice / Ward-115 details
+ * grow organically out of Twilight Forest's own vocabulary:
  * <ol>
- *   <li><b>Canopy Layer</b>: Hanging warm lanterns on timber pegs &amp; chains, moss-embedded Spore
- *       Blossoms, glowing Cave Vine curtains, and subtle blossom/rainbow canopy highlights.</li>
- *   <li><b>Midground Trunk Layer</b>: Mossy root collars, bioluminescent Glow Lichen bark veining,
- *       and rare Fireflies on natural trunks.</li>
- *   <li><b>Forest Floor &amp; Micro-Glades</b>: Bioluminescent Mushglooms, pink petals, woodland
- *       wildflowers, biome-themed accents (Painted Garden roses, Spore Woods amethyst, Tea Woods
- *       candles, Stream lily pads), plus Fairy Rings and Mossy Fallen Lantern Logs.</li>
+ *   <li><b>Native Canopy &amp; Lantern Whispers</b>: Subtle Twilight leaf highlights and sparse
+ *       chained lanterns beneath tree crowns.</li>
+ *   <li><b>Trunk Roots &amp; Bioluminescence</b>: Moss collars, Mushglooms, Clovers, Fallen
+ *       Leaves, bark Fireflies, and occasional Painted Roses or damp case pages tucked under roots.</li>
+ *   <li><b>Sparse, Native-Material Micro-Anomalies (~14% of woodland chunks)</b>: Mossy Twilight
+ *       Oak fallen logs with Firefly Jars or 00:00 Clock Posts, overgrown Canopy-wood tea
+ *       clearings, mossy stone-brick remnant flagstones, and rare (~3%) half-buried Ward-115
+ *       porcelain stage tears peeking through torn moss.</li>
  * </ol>
  */
 public final class WonderlandForestDecorator {
     private static final long SALT = 0x4D41474943464F52L;
 
     public enum Profile {
-        /** Core enchanted woodlands (Forest, Dense Forest, Firefly Forest, Clearing, Oak Savannah). */
+        /** Core Wonderland woodlands (Forest, Dense Forest, Firefly Forest, Clearing, Oak Savannah). */
         MAGIC_WOODS,
-        /** Enchanted Forest ("油彩花园"): rainbow canopy + red/white painted rose beds. */
+        /** Enchanted Forest ("油彩花园"): luminous native canopy + white &amp; half-painted roses. */
         PAINTED_GARDEN,
-        /** Mushroom Forests ("水烟孢子林"): cap-hung lanterns, mushglooms, amethyst & spore knots. */
+        /** Mushroom Forests ("水烟孢子林"): cap-hung lanterns, mushglooms &amp; damp pages. */
         SPORE_WOODS,
-        /** Spooky Forest ("六点钟茶席林"): cobweb drapery, hanging lanterns, white candles & wither roses. */
+        /** Spooky Forest ("六点钟茶席林"): cobweb drapery, overgrown canopy tea tables &amp; white candles. */
         TEA_WOODS,
-        /** Winding streams & small lakes: lily pads, shore mushglooms, overhanging glowing vines. */
+        /** Winding streams &amp; small lakes: lily pads, shore mushglooms &amp; rare washed-up pages. */
         STREAM_RIBBON,
-        /** Swamp / Fire Swamp: restrained moody lily pads & dim hanging glow. */
+        /** Swamp / Fire Swamp ("胡椒浓汤厨房"): restrained shoreline mushglooms &amp; moody hanging glow. */
         SWAMP_KITCHEN,
-        /** Dark Forest ("无名黑林"): restrained soul-lantern waypoints & faint floor mushglooms only. */
+        /** Dark Forest ("无名黑林"): sparse soul-lantern waypoints &amp; quiet floor mushglooms only. */
         NAMELESS_WOODS,
-        /** Snowy Forest ("冬铃镜原"): frosty hanging soul lanterns & crystalline amethyst outcrops. */
+        /** Snowy Forest &amp; Glacier ("冬铃镜原"): sparse frosted soul lanterns &amp; rare snowbound pages. */
         WINTERBELL_MIRROR,
-        /** Highlands, Thornlands, Final Plateau, Glacier, Lake of Tears, Underground: untouched. */
+        /** Highlands &amp; Thornlands ("荆棘审庭"): rare scattered pages &amp; lone 00:00 posts. */
+        BRIAR_COURT,
+        /** Final Plateau ("纯白终城"): sparse Ward-115 tile leaks, white candles &amp; pages outside castle. */
+        WHITE_CASTLE,
+        /** Lake of Tears &amp; unrecognized biomes: untouched by land decorator. */
         NONE
     }
 
@@ -92,9 +100,14 @@ public final class WonderlandForestDecorator {
             tf("stream", Profile.STREAM_RIBBON),
             tf("lake", Profile.STREAM_RIBBON),
             tf("swamp", Profile.SWAMP_KITCHEN),
+            tf("fire_swamp", Profile.SWAMP_KITCHEN),
             tf("dark_forest", Profile.NAMELESS_WOODS),
             tf("dark_forest_center", Profile.NAMELESS_WOODS),
-            tf("snowy_forest", Profile.WINTERBELL_MIRROR)
+            tf("snowy_forest", Profile.WINTERBELL_MIRROR),
+            tf("glacier", Profile.WINTERBELL_MIRROR),
+            tf("highlands", Profile.BRIAR_COURT),
+            tf("thornlands", Profile.BRIAR_COURT),
+            tf("final_plateau", Profile.WHITE_CASTLE)
     );
 
     private static Map.Entry<ResourceLocation, Profile> tf(String path, Profile profile) {
@@ -117,101 +130,144 @@ public final class WonderlandForestDecorator {
             if (lake.contains(midX, midZ)) return;
         }
         if (LegacyLandmarkPlacements.blockNearLandmarkCenter(midX, midZ, 38)) return;
-        if (Math.hypot(midX - finalRegion.centerX(), midZ - finalRegion.centerZ()) < 160.0D) return;
 
         Holder<Biome> centerBiome = level.getBiome(new BlockPos(midX, seaLevel, midZ));
         ResourceLocation biomeId = centerBiome.unwrapKey().map(ResourceKey::location).orElse(null);
         Profile profile = profileForBiome(biomeId);
         if (profile == Profile.NONE) return;
 
+        double distToFinal = Math.hypot(midX - finalRegion.centerX(), midZ - finalRegion.centerZ());
+        if (profile == Profile.WHITE_CASTLE) {
+            if (distToFinal < 76.0D) return;
+        } else if (distToFinal < 150.0D) {
+            return;
+        }
+
         boolean checkStructures = !chunk.getAllReferences().isEmpty();
-        RandomSource rng = RandomSource.create(WonderlandStructureHelper.hash2D(level.getSeed(), cp.x, cp.z, SALT));
+        long worldSeed = level.getSeed();
+        RandomSource rng = RandomSource.create(WonderlandStructureHelper.hash2D(worldSeed, cp.x, cp.z, SALT));
 
         switch (profile) {
             case MAGIC_WOODS -> {
-                decorateCanopyBlossoms(level, cp, structures, checkStructures, seaLevel, rng, 42, false);
-                decorateCanopyHangings(level, cp, structures, checkStructures, seaLevel, rng,
-                        3 + rng.nextInt(2), 1 + rng.nextInt(2), 2 + rng.nextInt(2), false, false, false);
-                decorateTreeTrunks(level, cp, structures, checkStructures, seaLevel, rng, 4, true);
-                decorateFloorPatches(level, cp, structures, checkStructures, seaLevel, rng, profile, 3);
-                if (rng.nextInt(5) == 0) {
-                    tryPlaceFairyRing(level, cp, structures, checkStructures, seaLevel, rng, false);
-                } else if (rng.nextInt(6) == 0) {
-                    tryPlaceFallenLanternLog(level, cp, structures, checkStructures, seaLevel, rng, false);
+                decorateCanopyAccents(level, cp, structures, checkStructures, seaLevel, rng, 6, false);
+                if (rng.nextInt(2) == 0) {
+                    decorateCanopyHangings(level, cp, structures, checkStructures, seaLevel, rng,
+                            1, false, false, false);
                 }
+                decorateTreeTrunks(level, cp, structures, checkStructures, seaLevel, rng, 3, true);
+                decorateFloorPatches(level, cp, structures, checkStructures, seaLevel, rng, profile, 2);
+                placeSparseWoodlandAnomaly(level, cp, structures, checkStructures, seaLevel, rng);
             }
             case PAINTED_GARDEN -> {
-                decorateCanopyBlossoms(level, cp, structures, checkStructures, seaLevel, rng, 14, true);
-                decorateCanopyHangings(level, cp, structures, checkStructures, seaLevel, rng,
-                        2 + rng.nextInt(2), 2, 2, false, false, false);
-                decorateTreeTrunks(level, cp, structures, checkStructures, seaLevel, rng, 3, true);
-                decorateFloorPatches(level, cp, structures, checkStructures, seaLevel, rng, profile, 4);
-                if (rng.nextInt(4) == 0) {
-                    tryPlaceFairyRing(level, cp, structures, checkStructures, seaLevel, rng, true);
+                decorateCanopyAccents(level, cp, structures, checkStructures, seaLevel, rng, 8, true);
+                if (rng.nextInt(2) == 0) {
+                    decorateCanopyHangings(level, cp, structures, checkStructures, seaLevel, rng,
+                            1, false, false, false);
+                }
+                decorateTreeTrunks(level, cp, structures, checkStructures, seaLevel, rng, 2, true);
+                decorateFloorPatches(level, cp, structures, checkStructures, seaLevel, rng, profile, 2);
+                int roll = rng.nextInt(16);
+                if (roll == 0) {
+                    tryPlaceFallenTwilightLog(level, cp, structures, checkStructures, seaLevel, rng, false);
+                } else if (roll == 1) {
+                    tryPlaceWeatheredFlagstoneRemnant(level, cp, structures, checkStructures, seaLevel, rng);
+                } else if (roll == 2) {
+                    tryPlaceSubtleWardTear(level, cp, structures, checkStructures, seaLevel, rng, false);
                 }
             }
             case SPORE_WOODS -> {
-                decorateCanopyHangings(level, cp, structures, checkStructures, seaLevel, rng,
-                        2, 1 + rng.nextInt(2), 1 + rng.nextInt(2), false, true, false);
-                decorateTreeTrunks(level, cp, structures, checkStructures, seaLevel, rng, 3, false);
-                decorateFloorPatches(level, cp, structures, checkStructures, seaLevel, rng, profile, 3);
-                if (rng.nextInt(5) == 0) {
-                    tryPlaceFairyRing(level, cp, structures, checkStructures, seaLevel, rng, false);
+                if (rng.nextInt(2) == 0) {
+                    decorateCanopyHangings(level, cp, structures, checkStructures, seaLevel, rng,
+                            1, false, true, false);
+                }
+                decorateTreeTrunks(level, cp, structures, checkStructures, seaLevel, rng, 2, false);
+                decorateFloorPatches(level, cp, structures, checkStructures, seaLevel, rng, profile, 2);
+                if (rng.nextInt(24) == 0) {
+                    tryPlaceSubtleWardTear(level, cp, structures, checkStructures, seaLevel, rng, false);
                 }
             }
             case TEA_WOODS -> {
-                decorateCanopyHangings(level, cp, structures, checkStructures, seaLevel, rng,
-                        1 + rng.nextInt(2), 0, 1, rng.nextBoolean(), false, true);
+                if (rng.nextInt(2) == 0) {
+                    decorateCanopyHangings(level, cp, structures, checkStructures, seaLevel, rng,
+                            1, rng.nextBoolean(), false, true);
+                }
                 decorateTreeTrunks(level, cp, structures, checkStructures, seaLevel, rng, 2, false);
-                decorateFloorPatches(level, cp, structures, checkStructures, seaLevel, rng, profile, 3);
-                if (rng.nextInt(7) == 0) {
-                    tryPlaceFallenLanternLog(level, cp, structures, checkStructures, seaLevel, rng, true);
+                decorateFloorPatches(level, cp, structures, checkStructures, seaLevel, rng, profile, 2);
+                int roll = rng.nextInt(20);
+                if (roll < 2) {
+                    tryPlaceMossyTeaClearing(level, cp, structures, checkStructures, seaLevel, rng, true);
+                } else if (roll == 2) {
+                    tryPlaceFallenTwilightLog(level, cp, structures, checkStructures, seaLevel, rng, true);
+                } else if (roll == 3) {
+                    tryPlaceSubtleWardTear(level, cp, structures, checkStructures, seaLevel, rng, false);
                 }
             }
             case STREAM_RIBBON -> {
                 decorateStreamRibbon(level, cp, structures, checkStructures, seaLevel, rng);
-                decorateCanopyHangings(level, cp, structures, checkStructures, seaLevel, rng,
-                        1, 1, 2, false, false, false);
+                if (rng.nextInt(3) == 0) {
+                    decorateCanopyHangings(level, cp, structures, checkStructures, seaLevel, rng,
+                            1, false, false, false);
+                }
             }
             case SWAMP_KITCHEN -> {
                 decorateStreamRibbon(level, cp, structures, checkStructures, seaLevel, rng);
-                decorateCanopyHangings(level, cp, structures, checkStructures, seaLevel, rng,
-                        rng.nextInt(2), 0, 2, false, false, false);
+                if (rng.nextInt(4) == 0) {
+                    decorateCanopyHangings(level, cp, structures, checkStructures, seaLevel, rng,
+                            1, false, false, false);
+                }
             }
             case NAMELESS_WOODS -> {
-                // Restrained waypoints only: preserve Dark Forest's claustrophobic progression identity.
-                if (rng.nextInt(2) == 0) {
+                if (rng.nextInt(3) == 0) {
                     decorateCanopyHangings(level, cp, structures, checkStructures, seaLevel, rng,
-                            1, 0, 0, true, false, false);
+                            1, true, false, false);
                 }
                 decorateTreeTrunks(level, cp, structures, checkStructures, seaLevel, rng, 2, false);
                 decorateFloorPatches(level, cp, structures, checkStructures, seaLevel, rng, profile, 1);
             }
             case WINTERBELL_MIRROR -> {
-                if (rng.nextInt(2) == 0) {
+                if (rng.nextInt(3) == 0) {
                     decorateCanopyHangings(level, cp, structures, checkStructures, seaLevel, rng,
-                            1, 0, 0, true, false, false);
+                            1, true, false, false);
                 }
-                decorateFloorPatches(level, cp, structures, checkStructures, seaLevel, rng, profile, 2);
+                decorateWinterWhispers(level, cp, structures, checkStructures, seaLevel, rng);
             }
+            case BRIAR_COURT -> decorateBriarCourt(level, cp, structures, checkStructures, seaLevel, rng);
+            case WHITE_CASTLE -> decorateWhiteCastleApron(level, cp, structures, checkStructures, seaLevel, rng);
             case NONE -> {
                 // Unreachable
             }
         }
     }
 
+    /**
+     * Rolls at most one restrained, Twilight-Forest-native micro-anomaly in ~15% of core woodland
+     * chunks so players wander through genuine Twilight woods before stumbling onto something uncanny.
+     */
+    private static void placeSparseWoodlandAnomaly(WorldGenLevel level, ChunkPos cp, StructureManager structures,
+                                                   boolean checkStructures, int seaLevel, RandomSource rng) {
+        int roll = rng.nextInt(64);
+        if (roll < 4) {
+            // ~6.2%: Mossy Twilight Oak fallen log with a Firefly Jar or lone 00:00 Clock Post
+            tryPlaceFallenTwilightLog(level, cp, structures, checkStructures, seaLevel, rng, false);
+        } else if (roll < 6) {
+            // ~3.1%: Overgrown Canopy-wood 06:00 tea clearing
+            tryPlaceMossyTeaClearing(level, cp, structures, checkStructures, seaLevel, rng, false);
+        } else if (roll < 8) {
+            // ~3.1%: Rare half-buried Ward-115 porcelain stage tear beneath torn moss
+            tryPlaceSubtleWardTear(level, cp, structures, checkStructures, seaLevel, rng, false);
+        } else if (roll < 10) {
+            // ~3.1%: Ancient mossy stone & weathered-calcite remnant flagstone corner
+            tryPlaceWeatheredFlagstoneRemnant(level, cp, structures, checkStructures, seaLevel, rng);
+        }
+    }
+
     // -------------------------------------------------------------------------
-    // 1. Canopy Layer: Blossom Accents, Hanging Lanterns, Spore Blossoms, Vines
+    // 1. Canopy Layer: Subtle Native Twilight Accents & Sparse Chained Lanterns
     // -------------------------------------------------------------------------
 
-    /**
-     * Sprinkles small, organic clusters of flowering azalea, cherry (with native falling petals!),
-     * rainbow oak, and transformation leaves into natural woodland canopies, inheriting DISTANCE
-     * and PERSISTENT flags so trees decay cleanly when felled.
-     */
-    private static void decorateCanopyBlossoms(WorldGenLevel level, ChunkPos cp, StructureManager structures,
-                                               boolean checkStructures, int seaLevel, RandomSource rng,
-                                               int attempts, boolean paintedGarden) {
+    private static void decorateCanopyAccents(WorldGenLevel level, ChunkPos cp, StructureManager structures,
+                                              boolean checkStructures, int seaLevel, RandomSource rng,
+                                              int attempts, boolean paintedGarden) {
         int minX = cp.getMinBlockX();
         int minZ = cp.getMinBlockZ();
         for (int i = 0; i < attempts; i++) {
@@ -221,7 +277,6 @@ public final class WonderlandForestDecorator {
             int groundY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
             if (topY < seaLevel + 3 || topY <= groundY + 2) continue;
 
-            // Sample either the sunlit crown edge or lower canopy rim for multi-height depth
             int sampleY = rng.nextBoolean()
                     ? topY
                     : Math.max(groundY + 3, topY - rng.nextInt(Math.max(1, Math.min(5, topY - groundY - 2))));
@@ -231,12 +286,10 @@ public final class WonderlandForestDecorator {
             BlockState orig = level.getBlockState(pos);
             if (!isReplaceableCanopyLeaf(orig)) continue;
 
-            BlockState replacement = pickBlossomLeaf(rng, paintedGarden, orig);
+            BlockState replacement = pickCanopyAccentLeaf(rng, paintedGarden, orig);
             level.setBlock(pos, replacement, Block.UPDATE_CLIENTS);
 
-            // Expand into a delicate 2–3 block blossom tuft along the canopy edge
-            int extra = rng.nextInt(3);
-            for (int e = 0; e < extra; e++) {
+            if (rng.nextInt(3) == 0) {
                 Direction dir = Direction.Plane.HORIZONTAL.getRandomDirection(rng);
                 BlockPos adj = pos.relative(dir);
                 if ((adj.getX() >> 4) == cp.x && (adj.getZ() >> 4) == cp.z) {
@@ -255,23 +308,20 @@ public final class WonderlandForestDecorator {
                 && !state.is(TFBlocks.HARDENED_DARK_LEAVES.get())
                 && !state.is(TFBlocks.RAINBOW_OAK_LEAVES.get())
                 && !state.is(TFBlocks.THORN_LEAVES.get())
-                && !state.is(Blocks.CHERRY_LEAVES)
                 && !state.is(Blocks.FLOWERING_AZALEA_LEAVES);
     }
 
-    private static BlockState pickBlossomLeaf(RandomSource rng, boolean paintedGarden, BlockState orig) {
+    private static BlockState pickCanopyAccentLeaf(RandomSource rng, boolean paintedGarden, BlockState orig) {
         Block chosen;
         int roll = rng.nextInt(100);
         if (paintedGarden) {
-            chosen = roll < 55 ? Blocks.CHERRY_LEAVES : Blocks.FLOWERING_AZALEA_LEAVES;
-        } else if (roll < 46) {
-            chosen = Blocks.FLOWERING_AZALEA_LEAVES;
-        } else if (roll < 70) {
-            chosen = Blocks.CHERRY_LEAVES;
-        } else if (roll < 88) {
-            chosen = TFBlocks.RAINBOW_OAK_LEAVES.get();
-        } else {
+            chosen = roll < 65 ? TFBlocks.RAINBOW_OAK_LEAVES.get() : TFBlocks.TRANSFORMATION_LEAVES.get();
+        } else if (roll < 65) {
             chosen = TFBlocks.TRANSFORMATION_LEAVES.get();
+        } else if (roll < 88) {
+            chosen = TFBlocks.SORTING_LEAVES.get();
+        } else {
+            chosen = Blocks.FLOWERING_AZALEA_LEAVES;
         }
         return copyLeafState(chosen.defaultBlockState(), orig);
     }
@@ -287,26 +337,18 @@ public final class WonderlandForestDecorator {
         return out;
     }
 
-    /**
-     * Suspends spaced warm/soul lanterns, moss-embedded Spore Blossoms, glowing Cave Vine curtains,
-     * and spooky cobwebs cleanly beneath tree canopies and giant mushroom caps.
-     */
     private static void decorateCanopyHangings(WorldGenLevel level, ChunkPos cp, StructureManager structures,
                                                boolean checkStructures, int seaLevel, RandomSource rng,
-                                               int maxLanterns, int maxSporeBlossoms, int maxGlowVines,
-                                               boolean soulLantern, boolean allowMushroomCap, boolean spookyCobwebs) {
+                                               int maxLanterns, boolean soulLantern, boolean allowMushroomCap,
+                                               boolean spookyCobwebs) {
         int minX = cp.getMinBlockX();
         int minZ = cp.getMinBlockZ();
         int lanternsPlaced = 0;
-        int sporesPlaced = 0;
-        int vinesPlaced = 0;
-        List<BlockPos> placedLights = new ArrayList<>(maxLanterns + maxSporeBlossoms);
+        boolean placedCobweb = false;
+        List<BlockPos> placedLights = new ArrayList<>(maxLanterns + 1);
 
-        int scanAttempts = 22;
-        for (int i = 0; i < scanAttempts; i++) {
-            if (lanternsPlaced >= maxLanterns && sporesPlaced >= maxSporeBlossoms && vinesPlaced >= maxGlowVines) {
-                break;
-            }
+        for (int i = 0; i < 16; i++) {
+            if (lanternsPlaced >= maxLanterns && (!spookyCobwebs || placedCobweb)) break;
             int x = minX + 1 + rng.nextInt(14);
             int z = minZ + 1 + rng.nextInt(14);
             int groundY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
@@ -317,7 +359,6 @@ public final class WonderlandForestDecorator {
             if (canopyPos == null) continue;
             if (isBlockedByStructure(structures, checkStructures, canopyPos)) continue;
 
-            // Ensure generous walking headroom beneath the ceiling so nothing blocks players
             int clearance = measureAirDown(level, canopyPos.below(), 7);
             if (clearance < 4) continue;
 
@@ -333,22 +374,9 @@ public final class WonderlandForestDecorator {
                 }
             }
 
-            if (sporesPlaced < maxSporeBlossoms && farFromAll(canopyPos, placedLights, 20)) {
-                if (placeSporeBlossom(level, canopyPos, ceilingIsLeaf)) {
-                    sporesPlaced++;
-                    placedLights.add(canopyPos);
-                    continue;
-                }
-            }
-
-            if (vinesPlaced < maxGlowVines) {
-                int vineLen = Math.min(clearance - 2, 2 + rng.nextInt(2));
-                if (spookyCobwebs && rng.nextInt(2) == 0) {
-                    if (placeCobwebDrape(level, canopyPos, Math.min(2, vineLen))) {
-                        vinesPlaced++;
-                    }
-                } else if (placeGlowBerryVine(level, canopyPos, vineLen, ceilingIsLeaf, rng)) {
-                    vinesPlaced++;
+            if (spookyCobwebs && !placedCobweb && rng.nextInt(3) == 0 && farFromAll(canopyPos, placedLights, 18)) {
+                if (placeCobwebDrape(level, canopyPos, Math.min(2, clearance - 2))) {
+                    placedCobweb = true;
                 }
             }
         }
@@ -391,10 +419,6 @@ public final class WonderlandForestDecorator {
         return count;
     }
 
-    /**
-     * Ensures any hidden canopy anchor (fence peg or moss knot) is covered from above AND flanked
-     * by canopy foliage/wood so anchors never poke visibly out of thin 1-block-thick tree roofs.
-     */
     private static boolean hasCanopySupportNeighbors(WorldGenLevel level, BlockPos pos) {
         BlockState above = level.getBlockState(pos.above());
         if (!above.is(BlockTags.LEAVES) && !above.is(BlockTags.LOGS) && !isGiantMushroomCap(above)) {
@@ -414,7 +438,6 @@ public final class WonderlandForestDecorator {
                                                boolean soulLantern, boolean ceilingIsLeaf) {
         if (ceilingIsLeaf && !hasCanopySupportNeighbors(level, canopyPos)) return false;
 
-        // Tuck a timber fence peg into the canopy leaf slot so the chain anchors organically to wood
         if (ceilingIsLeaf) {
             BlockState peg = soulLantern
                     ? Blocks.DARK_OAK_FENCE.defaultBlockState()
@@ -436,42 +459,6 @@ public final class WonderlandForestDecorator {
         return true;
     }
 
-    private static boolean placeSporeBlossom(WorldGenLevel level, BlockPos canopyPos, boolean ceilingIsLeaf) {
-        if (ceilingIsLeaf) {
-            if (!hasCanopySupportNeighbors(level, canopyPos)) return false;
-            level.setBlock(canopyPos, Blocks.MOSS_BLOCK.defaultBlockState(), Block.UPDATE_CLIENTS);
-        }
-        BlockPos below = canopyPos.below();
-        BlockState spore = Blocks.SPORE_BLOSSOM.defaultBlockState();
-        if (!level.getBlockState(below).isAir() || !spore.canSurvive(level, below)) return false;
-        level.setBlock(below, spore, Block.UPDATE_CLIENTS);
-        return true;
-    }
-
-    private static boolean placeGlowBerryVine(WorldGenLevel level, BlockPos canopyPos, int length,
-                                              boolean ceilingIsLeaf, RandomSource rng) {
-        if (length < 2) return false;
-        if (ceilingIsLeaf) {
-            if (!hasCanopySupportNeighbors(level, canopyPos)) return false;
-            level.setBlock(canopyPos, Blocks.MOSS_BLOCK.defaultBlockState(), Block.UPDATE_CLIENTS);
-        } else if (!level.getBlockState(canopyPos).isFaceSturdy(level, canopyPos, Direction.DOWN)) {
-            return false;
-        }
-
-        for (int dy = 1; dy <= length; dy++) {
-            BlockPos p = canopyPos.below(dy);
-            if (!level.getBlockState(p).isAir()) break;
-            boolean tip = (dy == length) || !level.getBlockState(p.below()).isAir();
-            boolean berries = tip || rng.nextInt(3) == 0;
-            BlockState vine = (tip ? Blocks.CAVE_VINES : Blocks.CAVE_VINES_PLANT).defaultBlockState()
-                    .setValue(CaveVines.BERRIES, berries);
-            if (!vine.canSurvive(level, p)) break;
-            level.setBlock(p, vine, Block.UPDATE_CLIENTS);
-            if (tip) break;
-        }
-        return true;
-    }
-
     private static boolean placeCobwebDrape(WorldGenLevel level, BlockPos canopyPos, int length) {
         for (int dy = 1; dy <= length; dy++) {
             BlockPos p = canopyPos.below(dy);
@@ -482,7 +469,7 @@ public final class WonderlandForestDecorator {
     }
 
     // -------------------------------------------------------------------------
-    // 2. Midground Layer: Mossy Tree Roots, Bioluminescent Bark Lichen, Fireflies
+    // 2. Midground Layer: Native Twilight Roots, Bark Lichen & Fireflies
     // -------------------------------------------------------------------------
 
     private static void decorateTreeTrunks(WorldGenLevel level, ChunkPos cp, StructureManager structures,
@@ -493,61 +480,62 @@ public final class WonderlandForestDecorator {
         int dressed = 0;
         boolean placedFirefly = false;
 
-        for (int attempt = 0; attempt < 26 && dressed < maxTrunks; attempt++) {
+        for (int attempt = 0; attempt < 20 && dressed < maxTrunks; attempt++) {
             int x = minX + 2 + rng.nextInt(12);
             int z = minZ + 2 + rng.nextInt(12);
             int groundY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
             if (groundY < seaLevel) continue;
 
-            // Locate a vertical natural trunk rising from earth
             BlockPos trunkPos = findTrunkBase(level, x, z, groundY);
             if (trunkPos == null) continue;
             if (isBlockedByStructure(structures, checkStructures, trunkPos)) continue;
             dressed++;
 
-            // A) Mossy root collar & mushglooms nestled against base of trunk
+            // A) Native Twilight root collars with rare tucked-away Wonderland hints
             for (Direction d : Direction.Plane.HORIZONTAL) {
-                if (rng.nextInt(2) != 0) continue;
+                if (rng.nextInt(3) != 0) continue;
                 BlockPos side = trunkPos.relative(d);
                 if (!level.getBlockState(side).isAir() && !level.getBlockState(side).canBeReplaced()) continue;
                 BlockState floor = level.getBlockState(side.below());
                 if (!isNaturalSoil(floor)) continue;
 
-                int pick = rng.nextInt(10);
+                int pick = rng.nextInt(18);
                 BlockState collar;
-                if (pick < 3) {
+                if (pick < 4) {
                     collar = Blocks.MOSS_CARPET.defaultBlockState();
-                } else if (pick < 5) {
-                    collar = TFBlocks.MUSHGLOOM.get().defaultBlockState();
                 } else if (pick < 7) {
+                    collar = TFBlocks.MUSHGLOOM.get().defaultBlockState();
+                } else if (pick < 10) {
                     collar = TFBlocks.CLOVER_PATCH.get().defaultBlockState();
-                } else if (pick < 9) {
+                } else if (pick < 14) {
                     collar = TFBlocks.FALLEN_LEAVES.get().defaultBlockState()
                             .setValue(FallenLeavesBlock.LAYERS, 1 + rng.nextInt(2));
+                } else if (pick == 14) {
+                    collar = WonderlandDecorContent.PAINTED_ROSE.get().defaultBlockState();
+                } else if (pick == 15) {
+                    placeScatteredPages(level, side, rng);
+                    continue;
                 } else {
-                    collar = Blocks.FERN.defaultBlockState();
+                    collar = TFBlocks.FIDDLEHEAD.get().defaultBlockState();
                 }
-                if (collar.canSurvive(level, side)) {
-                    level.setBlock(side, collar, Block.UPDATE_CLIENTS);
-                }
+                placeIfSurvives(level, side, collar);
             }
 
-            // B) Soft Glow Lichen veining clinging to bark at y + 1 .. y + 3
-            int lichenAttempts = 1 + rng.nextInt(2);
-            for (int l = 0; l < lichenAttempts; l++) {
+            // B) Subtle Glow Lichen clinging to bark
+            if (rng.nextInt(3) == 0) {
                 Direction face = Direction.Plane.HORIZONTAL.getRandomDirection(rng);
                 BlockPos bark = trunkPos.above(1 + rng.nextInt(3));
-                if (!level.getBlockState(bark).is(BlockTags.LOGS)) continue;
-                BlockPos attach = bark.relative(face);
-                if (!level.getBlockState(attach).isAir()) continue;
-                BlockState lichen = Blocks.GLOW_LICHEN.defaultBlockState()
-                        .setValue(MultifaceBlock.getFaceProperty(face.getOpposite()), true);
-                if (lichen.canSurvive(level, attach)) {
-                    level.setBlock(attach, lichen, Block.UPDATE_CLIENTS);
+                if (level.getBlockState(bark).is(BlockTags.LOGS)) {
+                    BlockPos attach = bark.relative(face);
+                    if (level.getBlockState(attach).isAir()) {
+                        BlockState lichen = Blocks.GLOW_LICHEN.defaultBlockState()
+                                .setValue(MultifaceBlock.getFaceProperty(face.getOpposite()), true);
+                        placeIfSurvives(level, attach, lichen);
+                    }
                 }
             }
 
-            // C) Very sparse glowing Firefly on bark (capped at max 1 per 2 chunks to stay BE-light!)
+            // C) Signature Twilight Forest Firefly on natural bark (capped to 1 per chunk)
             if (allowFirefly && !placedFirefly && rng.nextInt(5) == 0) {
                 Direction face = Direction.Plane.HORIZONTAL.getRandomDirection(rng);
                 BlockPos bark = trunkPos.above(2 + rng.nextInt(2));
@@ -580,7 +568,7 @@ public final class WonderlandForestDecorator {
     }
 
     // -------------------------------------------------------------------------
-    // 3. Forest Floor Patches & Biome-Specific Botanical / Magical Dressing
+    // 3. Restrained Woodland Floor Dressing
     // -------------------------------------------------------------------------
 
     private static void decorateFloorPatches(WorldGenLevel level, ChunkPos cp, StructureManager structures,
@@ -595,11 +583,6 @@ public final class WonderlandForestDecorator {
             if (centerY < seaLevel) continue;
             BlockPos centerPos = new BlockPos(cx, centerY, cz);
             if (isBlockedByStructure(structures, checkStructures, centerPos)) continue;
-
-            if (profile == Profile.WINTERBELL_MIRROR) {
-                decorateWinterOutcrop(level, cp, cx, cz, seaLevel, rng);
-                continue;
-            }
 
             int radius = 2;
             for (int dx = -radius; dx <= radius; dx++) {
@@ -619,13 +602,10 @@ public final class WonderlandForestDecorator {
                     BlockState above = level.getBlockState(abovePos);
                     if (!isReplaceableFloorCover(above)) continue;
 
-                    // Enrich soil organically (moss, podzol, rooted dirt, or subtle red paint flecks in Painted Garden)
-                    if (rng.nextInt(3) == 0 && (soil.is(Blocks.GRASS_BLOCK) || soil.is(Blocks.DIRT))) {
-                        BlockState enriched = pickEnrichedSoil(profile, rng);
-                        level.setBlock(groundPos, enriched, Block.UPDATE_CLIENTS);
+                    if (rng.nextInt(4) == 0 && (soil.is(Blocks.GRASS_BLOCK) || soil.is(Blocks.DIRT))) {
+                        level.setBlock(groundPos, pickEnrichedSoil(profile, rng), Block.UPDATE_CLIENTS);
                     }
 
-                    // Dress flora above the enriched soil
                     if (rng.nextInt(100) < floraChance(profile)) {
                         placeBiomeFlora(level, abovePos, profile, rng);
                     }
@@ -636,16 +616,9 @@ public final class WonderlandForestDecorator {
 
     private static BlockState pickEnrichedSoil(Profile profile, RandomSource rng) {
         return switch (profile) {
-            case PAINTED_GARDEN -> rng.nextInt(8) == 0
-                    ? Blocks.RED_TERRACOTTA.defaultBlockState()
-                    : (rng.nextBoolean() ? Blocks.MOSS_BLOCK.defaultBlockState() : Blocks.PODZOL.defaultBlockState());
-            case SPORE_WOODS -> rng.nextBoolean()
-                    ? Blocks.PODZOL.defaultBlockState()
-                    : Blocks.MOSS_BLOCK.defaultBlockState();
-            case TEA_WOODS -> rng.nextBoolean()
+            case SPORE_WOODS, TEA_WOODS, NAMELESS_WOODS -> rng.nextBoolean()
                     ? Blocks.PODZOL.defaultBlockState()
                     : Blocks.COARSE_DIRT.defaultBlockState();
-            case NAMELESS_WOODS -> Blocks.PODZOL.defaultBlockState();
             default -> switch (rng.nextInt(3)) {
                 case 0 -> Blocks.MOSS_BLOCK.defaultBlockState();
                 case 1 -> Blocks.PODZOL.defaultBlockState();
@@ -656,12 +629,12 @@ public final class WonderlandForestDecorator {
 
     private static int floraChance(Profile profile) {
         return switch (profile) {
-            case PAINTED_GARDEN -> 58;
-            case MAGIC_WOODS -> 46;
-            case SPORE_WOODS -> 42;
-            case TEA_WOODS -> 34;
-            case NAMELESS_WOODS -> 22;
-            default -> 30;
+            case PAINTED_GARDEN -> 32;
+            case MAGIC_WOODS -> 22;
+            case SPORE_WOODS -> 24;
+            case TEA_WOODS -> 20;
+            case NAMELESS_WOODS -> 14;
+            default -> 18;
         };
     }
 
@@ -669,73 +642,63 @@ public final class WonderlandForestDecorator {
         switch (profile) {
             case MAGIC_WOODS -> {
                 int r = rng.nextInt(100);
+                if (r < 5) {
+                    placeScatteredPages(level, pos, rng);
+                    return;
+                }
                 BlockState state;
-                if (r < 22) {
+                if (r < 14) {
+                    state = WonderlandDecorContent.PAINTED_ROSE.get().defaultBlockState();
+                } else if (r < 34) {
                     state = TFBlocks.MUSHGLOOM.get().defaultBlockState();
-                } else if (r < 42) {
-                    state = Blocks.PINK_PETALS.defaultBlockState()
-                            .setValue(PinkPetalsBlock.FACING, Direction.Plane.HORIZONTAL.getRandomDirection(rng))
-                            .setValue(PinkPetalsBlock.AMOUNT, 1 + rng.nextInt(3));
-                } else if (r < 54) {
-                    state = Blocks.LILY_OF_THE_VALLEY.defaultBlockState();
-                } else if (r < 64) {
-                    state = Blocks.AZURE_BLUET.defaultBlockState();
-                } else if (r < 72) {
-                    state = Blocks.ALLIUM.defaultBlockState();
-                } else if (r < 78) {
-                    state = Blocks.BLUE_ORCHID.defaultBlockState();
-                } else if (r < 85) {
+                } else if (r < 52) {
                     state = TFBlocks.CLOVER_PATCH.get().defaultBlockState();
-                } else if (r < 91) {
-                    state = TFBlocks.MAYAPPLE.get().defaultBlockState();
-                } else if (r < 96) {
-                    state = Blocks.MOSS_CARPET.defaultBlockState();
+                } else if (r < 68) {
+                    state = TFBlocks.FALLEN_LEAVES.get().defaultBlockState()
+                            .setValue(FallenLeavesBlock.LAYERS, 1 + rng.nextInt(2));
+                } else if (r < 80) {
+                    state = Blocks.LILY_OF_THE_VALLEY.defaultBlockState();
+                } else if (r < 90) {
+                    state = TFBlocks.FIDDLEHEAD.get().defaultBlockState();
                 } else {
-                    state = Blocks.FLOWERING_AZALEA.defaultBlockState();
+                    state = Blocks.BLUE_ORCHID.defaultBlockState();
                 }
                 placeIfSurvives(level, pos, state);
             }
             case PAINTED_GARDEN -> {
                 int r = rng.nextInt(100);
-                if (r < 12 && level.getBlockState(pos.above()).isAir()
+                if (r < 6 && level.getBlockState(pos.above()).isAir()
                         && Blocks.ROSE_BUSH.defaultBlockState().canSurvive(level, pos)) {
                     DoublePlantBlock.placeAt(level, Blocks.ROSE_BUSH.defaultBlockState(), pos, Block.UPDATE_CLIENTS);
                     return;
                 }
+                if (r < 11) {
+                    placeScatteredPages(level, pos, rng);
+                    return;
+                }
                 BlockState state;
-                if (r < 34) {
+                if (r < 38) {
+                    state = WonderlandDecorContent.PAINTED_ROSE.get().defaultBlockState();
+                } else if (r < 60) {
                     state = Blocks.LILY_OF_THE_VALLEY.defaultBlockState();
-                } else if (r < 52) {
+                } else if (r < 76) {
                     state = Blocks.WHITE_TULIP.defaultBlockState();
-                } else if (r < 68) {
-                    state = Blocks.POPPY.defaultBlockState();
-                } else if (r < 80) {
-                    state = Blocks.RED_TULIP.defaultBlockState();
-                } else if (r < 92) {
-                    state = Blocks.PINK_PETALS.defaultBlockState()
-                            .setValue(PinkPetalsBlock.FACING, Direction.Plane.HORIZONTAL.getRandomDirection(rng))
-                            .setValue(PinkPetalsBlock.AMOUNT, 2 + rng.nextInt(3));
+                } else if (r < 90) {
+                    state = TFBlocks.CLOVER_PATCH.get().defaultBlockState();
                 } else {
-                    state = TFBlocks.MUSHGLOOM.get().defaultBlockState();
+                    state = Blocks.POPPY.defaultBlockState();
                 }
                 placeIfSurvives(level, pos, state);
             }
             case SPORE_WOODS -> {
                 int r = rng.nextInt(100);
-                if (r < 16) {
-                    // Crystalline amethyst growth sprouting out of a mossy stone base
-                    BlockPos base = pos.below();
-                    level.setBlock(base, Blocks.MOSS_BLOCK.defaultBlockState(), Block.UPDATE_CLIENTS);
-                    BlockState crystal = (rng.nextBoolean() ? Blocks.AMETHYST_CLUSTER : Blocks.LARGE_AMETHYST_BUD)
-                            .defaultBlockState().setValue(AmethystClusterBlock.FACING, Direction.UP);
-                    placeIfSurvives(level, pos, crystal);
+                if (r < 6) {
+                    placeScatteredPages(level, pos, rng);
                     return;
                 }
                 BlockState state;
-                if (r < 52) {
+                if (r < 62) {
                     state = TFBlocks.MUSHGLOOM.get().defaultBlockState();
-                } else if (r < 68) {
-                    state = Blocks.ALLIUM.defaultBlockState();
                 } else if (r < 82) {
                     state = TFBlocks.MOSS_PATCH.get().defaultBlockState();
                 } else {
@@ -745,33 +708,40 @@ public final class WonderlandForestDecorator {
             }
             case TEA_WOODS -> {
                 int r = rng.nextInt(100);
-                if (r < 14) {
-                    // Solitary lit white candles on a mossy stone step
-                    level.setBlock(pos.below(), Blocks.MOSSY_STONE_BRICKS.defaultBlockState(), Block.UPDATE_CLIENTS);
+                if (r < 8) {
                     BlockState candles = Blocks.WHITE_CANDLE.defaultBlockState()
-                            .setValue(CandleBlock.CANDLES, 1 + rng.nextInt(3))
+                            .setValue(CandleBlock.CANDLES, 1 + rng.nextInt(2))
                             .setValue(CandleBlock.LIT, true);
                     placeIfSurvives(level, pos, candles);
                     return;
                 }
+                if (r < 16) {
+                    placeScatteredPages(level, pos, rng);
+                    return;
+                }
                 BlockState state;
-                if (r < 34) {
-                    state = Blocks.LILY_OF_THE_VALLEY.defaultBlockState();
-                } else if (r < 50) {
+                if (r < 30) {
+                    state = WonderlandDecorContent.PAINTED_ROSE.get().defaultBlockState();
+                } else if (r < 44) {
                     state = Blocks.WITHER_ROSE.defaultBlockState();
-                } else if (r < 75) {
+                } else if (r < 78) {
                     state = TFBlocks.FALLEN_LEAVES.get().defaultBlockState()
                             .setValue(FallenLeavesBlock.LAYERS, 1 + rng.nextInt(2));
                 } else {
-                    state = TFBlocks.MUSHGLOOM.get().defaultBlockState();
+                    state = Blocks.LILY_OF_THE_VALLEY.defaultBlockState();
                 }
                 placeIfSurvives(level, pos, state);
             }
             case NAMELESS_WOODS -> {
-                BlockState state = rng.nextInt(3) == 0
-                        ? TFBlocks.MUSHGLOOM.get().defaultBlockState()
-                        : Blocks.MOSS_CARPET.defaultBlockState();
-                placeIfSurvives(level, pos, state);
+                int r = rng.nextInt(12);
+                if (r == 0) {
+                    placeScatteredPages(level, pos, rng);
+                } else {
+                    BlockState state = r < 5
+                            ? TFBlocks.MUSHGLOOM.get().defaultBlockState()
+                            : TFBlocks.FALLEN_LEAVES.get().defaultBlockState();
+                    placeIfSurvives(level, pos, state);
+                }
             }
             default -> {
                 // No-op
@@ -779,30 +749,12 @@ public final class WonderlandForestDecorator {
         }
     }
 
-    private static void decorateWinterOutcrop(WorldGenLevel level, ChunkPos cp, int cx, int cz,
-                                              int seaLevel, RandomSource rng) {
-        if (rng.nextInt(3) != 0) return;
-        int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, cx, cz);
-        if (y < seaLevel) return;
-        BlockPos pos = new BlockPos(cx, y, cz);
-        BlockPos below = pos.below();
-        BlockState ground = level.getBlockState(below);
-        if (!ground.is(Blocks.SNOW_BLOCK) && !ground.is(Blocks.GRASS_BLOCK) && !ground.is(Blocks.DIRT)
-                && !ground.is(Blocks.PACKED_ICE)) {
-            return;
-        }
-        if (!level.getBlockState(pos).isAir() && !level.getBlockState(pos).is(Blocks.SNOW)) return;
-        level.setBlock(below, Blocks.PACKED_ICE.defaultBlockState(), Block.UPDATE_CLIENTS);
-        BlockState crystal = (rng.nextBoolean() ? Blocks.AMETHYST_CLUSTER : Blocks.LARGE_AMETHYST_BUD)
-                .defaultBlockState().setValue(AmethystClusterBlock.FACING, Direction.UP);
-        placeIfSurvives(level, pos, crystal);
-    }
-
     private static void decorateStreamRibbon(WorldGenLevel level, ChunkPos cp, StructureManager structures,
                                              boolean checkStructures, int seaLevel, RandomSource rng) {
         int minX = cp.getMinBlockX();
         int minZ = cp.getMinBlockZ();
-        for (int i = 0; i < 10; i++) {
+        boolean placedPage = false;
+        for (int i = 0; i < 8; i++) {
             int x = minX + 1 + rng.nextInt(14);
             int z = minZ + 1 + rng.nextInt(14);
             BlockPos waterPos = new BlockPos(x, seaLevel - 1, z);
@@ -810,7 +762,7 @@ public final class WonderlandForestDecorator {
             if (isBlockedByStructure(structures, checkStructures, surfacePos)) continue;
 
             if (level.getFluidState(waterPos).is(FluidTags.WATER) && level.getBlockState(surfacePos).isAir()) {
-                if (rng.nextInt(3) == 0) {
+                if (rng.nextInt(4) == 0) {
                     placeIfSurvives(level, surfacePos, Blocks.LILY_PAD.defaultBlockState());
                 }
             } else if (level.getBlockState(surfacePos).isAir() && isNaturalSoil(level.getBlockState(waterPos))) {
@@ -822,132 +774,33 @@ public final class WonderlandForestDecorator {
                     }
                 }
                 if (nearWater) {
-                    BlockState bankFlora = rng.nextBoolean()
-                            ? TFBlocks.MUSHGLOOM.get().defaultBlockState()
-                            : Blocks.BLUE_ORCHID.defaultBlockState();
-                    placeIfSurvives(level, surfacePos, bankFlora);
+                    int pick = rng.nextInt(6);
+                    if (pick == 0 && !placedPage) {
+                        placeScatteredPages(level, surfacePos, rng);
+                        placedPage = true;
+                    } else if (pick == 1) {
+                        placeIfSurvives(level, surfacePos, WonderlandDecorContent.PAINTED_ROSE.get().defaultBlockState());
+                    } else if (pick < 4) {
+                        placeIfSurvives(level, surfacePos, TFBlocks.MUSHGLOOM.get().defaultBlockState());
+                    } else {
+                        placeIfSurvives(level, surfacePos, Blocks.BLUE_ORCHID.defaultBlockState());
+                    }
                 }
             }
         }
     }
 
     // -------------------------------------------------------------------------
-    // 4. Single-Chunk Storybook Micro-Glades (Fairy Rings & Fallen Lantern Logs)
+    // 4. Sparse, Twilight-Native Micro-Anomalies (Single-Chunk Safe)
     // -------------------------------------------------------------------------
 
     /**
-     * Places a 5–7 block diameter Fairy Ring of Mushglooms, white lilies, and pink petals around a
-     * glowing centerpiece (Firefly Jar plinth, candle stump, or a rare Ward-115 white tile leak).
+     * Places a 3–4 block mossy Twilight Oak fallen log crowned with a Twilight Firefly Jar or a
+     * lone 00:00 Clock Post, with a single painted rose or damp page tucked at its roots.
      */
-    private static void tryPlaceFairyRing(WorldGenLevel level, ChunkPos cp, StructureManager structures,
-                                          boolean checkStructures, int seaLevel, RandomSource rng,
-                                          boolean paintedGarden) {
-        int cx = cp.getMinBlockX() + 5 + rng.nextInt(6);
-        int cz = cp.getMinBlockZ() + 5 + rng.nextInt(6);
-        int centerY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, cx, cz);
-        if (centerY < seaLevel) return;
-
-        // Require gentle dry terrain across the ring footprint (all strictly inside this single chunk!)
-        for (int dx = -3; dx <= 3; dx += 3) {
-            for (int dz = -3; dz <= 3; dz += 3) {
-                int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, cx + dx, cz + dz);
-                if (y < seaLevel || Math.abs(y - centerY) > 1) return;
-                BlockPos sample = new BlockPos(cx + dx, y, cz + dz);
-                if (isBlockedByStructure(structures, checkStructures, sample)) return;
-                if (!isNaturalSoil(level.getBlockState(sample.below()))) return;
-            }
-        }
-
-        // Ring perimeter (8 organic offsets around radius ~2.6)
-        int[][] ringOffsets = {
-                {-3, 0}, {3, 0}, {0, -3}, {0, 3},
-                {-2, -2}, {2, -2}, {-2, 2}, {2, 2},
-                {-3, 1}, {1, -3}
-        };
-        for (int i = 0; i < ringOffsets.length; i++) {
-            if (i >= 8 && rng.nextBoolean()) continue;
-            int rx = cx + ringOffsets[i][0];
-            int rz = cz + ringOffsets[i][1];
-            int ry = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, rx, rz);
-            if (Math.abs(ry - centerY) > 1) continue;
-
-            BlockPos ground = new BlockPos(rx, ry - 1, rz);
-            BlockPos top = new BlockPos(rx, ry, rz);
-            if (!isNaturalSoil(level.getBlockState(ground))) continue;
-            if (!isReplaceableFloorCover(level.getBlockState(top))) continue;
-
-            level.setBlock(ground, rng.nextBoolean()
-                    ? Blocks.MOSS_BLOCK.defaultBlockState()
-                    : Blocks.PODZOL.defaultBlockState(), Block.UPDATE_CLIENTS);
-
-            BlockState accent;
-            int pick = (i + rng.nextInt(3)) % 5;
-            if (paintedGarden && pick == 1) {
-                accent = Blocks.POPPY.defaultBlockState();
-            } else {
-                accent = switch (pick) {
-                    case 0, 2 -> TFBlocks.MUSHGLOOM.get().defaultBlockState();
-                    case 1 -> Blocks.LILY_OF_THE_VALLEY.defaultBlockState();
-                    case 3 -> Blocks.PINK_PETALS.defaultBlockState()
-                            .setValue(PinkPetalsBlock.FACING, Direction.Plane.HORIZONTAL.getRandomDirection(rng))
-                            .setValue(PinkPetalsBlock.AMOUNT, 2 + rng.nextInt(3));
-                    default -> Blocks.RED_MUSHROOM.defaultBlockState();
-                };
-            }
-            placeIfSurvives(level, top, accent);
-        }
-
-        // Centerpiece at (cx, centerY, cz)
-        BlockPos centerFloor = new BlockPos(cx, centerY - 1, cz);
-        BlockPos centerTop = new BlockPos(cx, centerY, cz);
-        if (!isReplaceableFloorCover(level.getBlockState(centerTop))
-                || !level.getBlockState(centerTop.above()).isAir()) {
-            return;
-        }
-
-        int variant = rng.nextInt(10);
-        if (variant < 5) {
-            // Variant A: Mossy stone pedestal cradling a glowing Twilight Firefly Jar at the heart of the ring
-            level.setBlock(centerFloor, Blocks.MOSS_BLOCK.defaultBlockState(), Block.UPDATE_CLIENTS);
-            level.setBlock(centerTop, Blocks.MOSSY_COBBLESTONE.defaultBlockState(), Block.UPDATE_CLIENTS);
-            level.setBlock(centerTop.above(), TFBlocks.FIREFLY_JAR.get().defaultBlockState(), Block.UPDATE_CLIENTS);
-            for (Direction d : Direction.Plane.HORIZONTAL) {
-                if (rng.nextBoolean()) continue;
-                BlockPos skirt = centerTop.relative(d);
-                if (isReplaceableFloorCover(level.getBlockState(skirt))
-                        && level.getBlockState(skirt.below()).isFaceSturdy(level, skirt.below(), Direction.UP)) {
-                    placeIfSurvives(level, skirt, rng.nextBoolean()
-                            ? Blocks.MOSS_CARPET.defaultBlockState()
-                            : TFBlocks.CLOVER_PATCH.get().defaultBlockState());
-                }
-            }
-        } else if (variant < 8) {
-            // Variant B: Weathered canopy stump with lit white storybook candles
-            level.setBlock(centerFloor, Blocks.MOSS_BLOCK.defaultBlockState(), Block.UPDATE_CLIENTS);
-            level.setBlock(centerTop, TFBlocks.CANOPY_LOG.get().defaultBlockState(), Block.UPDATE_CLIENTS);
-            BlockState candles = Blocks.WHITE_CANDLE.defaultBlockState()
-                    .setValue(CandleBlock.CANDLES, 2 + rng.nextInt(2))
-                    .setValue(CandleBlock.LIT, true);
-            placeIfSurvives(level, centerTop.above(), candles);
-        } else {
-            // Variant C (20% Wonderland whisper): Torn moss revealing a single sterile Ward-115 quartz tile
-            level.setBlock(centerFloor, Blocks.QUARTZ_BRICKS.defaultBlockState(), Block.UPDATE_CLIENTS);
-            level.setBlock(centerTop, TFBlocks.FIREFLY_JAR.get().defaultBlockState(), Block.UPDATE_CLIENTS);
-            BlockPos side = centerTop.east();
-            if (isReplaceableFloorCover(level.getBlockState(side)) && isNaturalSoil(level.getBlockState(side.below()))) {
-                level.setBlock(side.below(), Blocks.CALCITE.defaultBlockState(), Block.UPDATE_CLIENTS);
-                placeIfSurvives(level, side, Blocks.MOSS_CARPET.defaultBlockState());
-            }
-        }
-    }
-
-    /**
-     * Places a 3–4 block mossy fallen woodland log crowned with Mushglooms and a glowing Firefly Jar
-     * or lantern, nestled strictly inside the current chunk on level ground.
-     */
-    private static void tryPlaceFallenLanternLog(WorldGenLevel level, ChunkPos cp, StructureManager structures,
-                                                 boolean checkStructures, int seaLevel, RandomSource rng,
-                                                 boolean spooky) {
+    private static void tryPlaceFallenTwilightLog(WorldGenLevel level, ChunkPos cp, StructureManager structures,
+                                                  boolean checkStructures, int seaLevel, RandomSource rng,
+                                                  boolean spooky) {
         boolean alongX = rng.nextBoolean();
         int len = 3 + rng.nextInt(2);
         int startX = cp.getMinBlockX() + 4 + rng.nextInt(6);
@@ -966,7 +819,7 @@ public final class WonderlandForestDecorator {
             if (!isReplaceableFloorCover(level.getBlockState(p)) || !level.getBlockState(p.above()).isAir()) return;
         }
 
-        BlockState log = (spooky ? Blocks.DARK_OAK_LOG : TFBlocks.TWILIGHT_OAK_LOG.get()).defaultBlockState()
+        BlockState log = (spooky ? TFBlocks.DARK_LOG.get() : TFBlocks.TWILIGHT_OAK_LOG.get()).defaultBlockState()
                 .setValue(RotatedPillarBlock.AXIS, alongX ? Direction.Axis.X : Direction.Axis.Z);
         int lampIndex = 1 + rng.nextInt(Math.max(1, len - 2));
         for (int i = 0; i < len; i++) {
@@ -975,12 +828,297 @@ public final class WonderlandForestDecorator {
             BlockPos p = new BlockPos(x, baseY, z);
             level.setBlock(p, log, Block.UPDATE_CLIENTS);
             if (i == lampIndex) {
-                BlockState lamp = spooky
-                        ? Blocks.LANTERN.defaultBlockState()
+                BlockState crown = rng.nextInt(3) == 0
+                        ? WonderlandDecorContent.ZERO_CLOCK_POST.get().defaultBlockState()
+                                .setValue(ZeroClockPostBlock.FACING, alongX ? Direction.SOUTH : Direction.EAST)
                         : TFBlocks.FIREFLY_JAR.get().defaultBlockState();
-                level.setBlock(p.above(), lamp, Block.UPDATE_CLIENTS);
+                level.setBlock(p.above(), crown, Block.UPDATE_CLIENTS);
             } else if (rng.nextBoolean()) {
                 placeIfSurvives(level, p.above(), Blocks.MOSS_CARPET.defaultBlockState());
+            }
+        }
+
+        // Single subtle storytelling clue nestled beside the log
+        Direction side = alongX ? (rng.nextBoolean() ? Direction.NORTH : Direction.SOUTH)
+                : (rng.nextBoolean() ? Direction.EAST : Direction.WEST);
+        BlockPos flank = new BlockPos(startX + (alongX ? 1 : 0), baseY, startZ + (alongX ? 0 : 1)).relative(side);
+        if ((flank.getX() >> 4) == cp.x && (flank.getZ() >> 4) == cp.z
+                && isNaturalSoil(level.getBlockState(flank.below()))
+                && isReplaceableFloorCover(level.getBlockState(flank))) {
+            if (rng.nextBoolean()) {
+                placeScatteredPages(level, flank, rng);
+            } else {
+                placeIfSurvives(level, flank, WonderlandDecorContent.PAINTED_ROSE.get().defaultBlockState());
+            }
+        }
+    }
+
+    /**
+     * Places an intimate, overgrown 06:00 tea clearing built entirely from native Twilight Forest
+     * Canopy timber, moss, and podzol—blending naturally into the twilight woods until noticed.
+     */
+    private static void tryPlaceMossyTeaClearing(WorldGenLevel level, ChunkPos cp, StructureManager structures,
+                                                 boolean checkStructures, int seaLevel, RandomSource rng,
+                                                 boolean spooky) {
+        int cx = cp.getMinBlockX() + 5 + rng.nextInt(6);
+        int cz = cp.getMinBlockZ() + 5 + rng.nextInt(6);
+        int baseY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, cx, cz);
+        if (baseY < seaLevel) return;
+
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                if (Math.abs(dx) + Math.abs(dz) > 2) continue;
+                int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, cx + dx, cz + dz);
+                if (y != baseY) return;
+                BlockPos p = new BlockPos(cx + dx, baseY, cz + dz);
+                if (isBlockedByStructure(structures, checkStructures, p)) return;
+                if (!isNaturalSoil(level.getBlockState(p.below()))) return;
+                if (!isReplaceableFloorCover(level.getBlockState(p)) || !level.getBlockState(p.above()).isAir()) return;
+            }
+        }
+
+        // Soft podzol & moss floor beneath the table
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                if (Math.abs(dx) + Math.abs(dz) > 2) continue;
+                BlockPos floor = new BlockPos(cx + dx, baseY - 1, cz + dz);
+                level.setBlock(floor, ((dx + dz) & 1) == 0
+                        ? Blocks.PODZOL.defaultBlockState()
+                        : Blocks.MOSS_BLOCK.defaultBlockState(), Block.UPDATE_CLIENTS);
+                level.setBlock(floor.above(), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+            }
+        }
+
+        // Small single-post Canopy timber table + mossy slab stools (native Twilight materials)
+        BlockPos center = new BlockPos(cx, baseY, cz);
+        level.setBlock(center, TFBlocks.CANOPY_FENCE.get().defaultBlockState(), Block.UPDATE_CLIENTS);
+        level.setBlock(center.above(), Blocks.MOSS_CARPET.defaultBlockState(), Block.UPDATE_CLIENTS);
+
+        boolean alongX = rng.nextBoolean();
+        BlockPos stoolA = alongX ? center.west() : center.north();
+        BlockPos stoolB = alongX ? center.east() : center.south();
+        level.setBlock(stoolA, TFBlocks.CANOPY_SLAB.get().defaultBlockState(), Block.UPDATE_CLIENTS);
+        level.setBlock(stoolB, TFBlocks.CANOPY_SLAB.get().defaultBlockState(), Block.UPDATE_CLIENTS);
+
+        // One Twilight stump holding white candles, Firefly Jar, or a quiet 00:00 Clock Post
+        BlockPos stumpPos = alongX ? center.north() : center.east();
+        level.setBlock(stumpPos, TFBlocks.CANOPY_LOG.get().defaultBlockState(), Block.UPDATE_CLIENTS);
+        BlockState topProp;
+        if (spooky) {
+            topProp = Blocks.WHITE_CANDLE.defaultBlockState()
+                    .setValue(CandleBlock.CANDLES, 2).setValue(CandleBlock.LIT, true);
+        } else if (rng.nextInt(3) == 0) {
+            topProp = WonderlandDecorContent.ZERO_CLOCK_POST.get().defaultBlockState()
+                    .setValue(ZeroClockPostBlock.FACING, alongX ? Direction.SOUTH : Direction.WEST);
+        } else {
+            topProp = TFBlocks.FIREFLY_JAR.get().defaultBlockState();
+        }
+        placeIfSurvives(level, stumpPos.above(), topProp);
+
+        BlockPos pagePos = alongX ? center.south() : center.west();
+        placeScatteredPages(level, pagePos, rng);
+        BlockPos rosePos = stoolA.relative(alongX ? Direction.SOUTH : Direction.WEST);
+        if ((rosePos.getX() >> 4) == cp.x && (rosePos.getZ() >> 4) == cp.z
+                && isNaturalSoil(level.getBlockState(rosePos.below()))
+                && isReplaceableFloorCover(level.getBlockState(rosePos))) {
+            placeIfSurvives(level, rosePos, (spooky ? Blocks.WITHER_ROSE : WonderlandDecorContent.PAINTED_ROSE.get())
+                    .defaultBlockState());
+        }
+    }
+
+    /**
+     * Tears open a small, half-overgrown 2×2 to 3×3 seam in the forest moss exposing sterile
+     * Ward-115 porcelain tiles and a single {@code ward_drain_grate}—quiet and rare so discovering
+     * it feels like catching the painted woodland canvas peeling back.
+     */
+    private static void tryPlaceSubtleWardTear(WorldGenLevel level, ChunkPos cp, StructureManager structures,
+                                               boolean checkStructures, int seaLevel, RandomSource rng,
+                                               boolean onPlateau) {
+        int cx = cp.getMinBlockX() + 5 + rng.nextInt(6);
+        int cz = cp.getMinBlockZ() + 5 + rng.nextInt(6);
+        int centerY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, cx, cz);
+        if (centerY < seaLevel) return;
+
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, cx + dx, cz + dz);
+                if (y < seaLevel || Math.abs(y - centerY) > 1) return;
+                BlockPos sample = new BlockPos(cx + dx, y, cz + dz);
+                if (isBlockedByStructure(structures, checkStructures, sample)) return;
+                BlockState floor = level.getBlockState(sample.below());
+                if (!onPlateau && !isNaturalSoil(floor)) return;
+                if (onPlateau && !isPlateauGround(floor)) return;
+            }
+        }
+
+        BlockState wardTile = WonderlandDecorContent.WARD_TILE.get().defaultBlockState();
+        BlockState drain = WonderlandLakeContent.WARD_DRAIN_GRATE.get().defaultBlockState();
+        boolean placedPage = false;
+
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                int x = cx + dx;
+                int z = cz + dz;
+                int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+                if (Math.abs(y - centerY) > 1) continue;
+
+                BlockPos floorPos = new BlockPos(x, y - 1, z);
+                BlockPos topPos = new BlockPos(x, y, z);
+                if (!isReplaceableFloorCover(level.getBlockState(topPos))) continue;
+
+                if (dx == 0 && dz == 0) {
+                    level.setBlock(floorPos, drain, Block.UPDATE_CLIENTS);
+                    level.setBlock(topPos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+                } else if (Math.abs(dx) + Math.abs(dz) == 1 || rng.nextInt(3) == 0) {
+                    level.setBlock(floorPos, wardTile, Block.UPDATE_CLIENTS);
+                    level.setBlock(topPos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+                    if (!placedPage && rng.nextInt(3) == 0) {
+                        placeScatteredPages(level, topPos, rng);
+                        placedPage = true;
+                    } else if (!onPlateau && Math.abs(dx) + Math.abs(dz) == 2 && rng.nextBoolean()) {
+                        // Half-cover outer corner tile with moss carpet so the forest looks peeled back
+                        placeIfSurvives(level, topPos, Blocks.MOSS_CARPET.defaultBlockState());
+                    }
+                } else if (!onPlateau) {
+                    level.setBlock(floorPos, Blocks.PODZOL.defaultBlockState(), Block.UPDATE_CLIENTS);
+                    if (rng.nextInt(3) == 0) {
+                        placeIfSurvives(level, topPos, TFBlocks.FALLEN_LEAVES.get().defaultBlockState());
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Places a small, moss-swallowed 3×3 remnant of weathered Twilight stone bricks and muted
+     * calcite checkerboard tiles—suggesting a sunken courtyard swallowed by the forest rather
+     * than a bright quartz road grid.
+     */
+    private static void tryPlaceWeatheredFlagstoneRemnant(WorldGenLevel level, ChunkPos cp, StructureManager structures,
+                                                          boolean checkStructures, int seaLevel, RandomSource rng) {
+        int cx = cp.getMinBlockX() + 5 + rng.nextInt(6);
+        int cz = cp.getMinBlockZ() + 5 + rng.nextInt(6);
+        int centerY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, cx, cz);
+        if (centerY < seaLevel) return;
+
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, cx + dx, cz + dz);
+                if (y < seaLevel || Math.abs(y - centerY) > 1) return;
+                BlockPos sample = new BlockPos(cx + dx, y, cz + dz);
+                if (isBlockedByStructure(structures, checkStructures, sample)) return;
+                if (!isNaturalSoil(level.getBlockState(sample.below()))) return;
+            }
+        }
+
+        boolean placedPost = false;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (Math.abs(dx) == 1 && Math.abs(dz) == 1 && rng.nextBoolean()) continue;
+                int x = cx + dx;
+                int z = cz + dz;
+                int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+                if (Math.abs(y - centerY) > 1) continue;
+
+                BlockPos floorPos = new BlockPos(x, y - 1, z);
+                BlockPos topPos = new BlockPos(x, y, z);
+                if (!isReplaceableFloorCover(level.getBlockState(topPos))) continue;
+
+                boolean light = ((dx + dz) & 1) == 0;
+                BlockState tile = light
+                        ? (rng.nextInt(3) == 0 ? Blocks.MOSSY_STONE_BRICKS : Blocks.CALCITE).defaultBlockState()
+                        : (rng.nextBoolean() ? Blocks.MOSSY_COBBLESTONE : Blocks.DEEPSLATE_TILES).defaultBlockState();
+                level.setBlock(floorPos, tile, Block.UPDATE_CLIENTS);
+                level.setBlock(topPos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+
+                if (dx == 0 && dz == 0 && !placedPost && rng.nextInt(2) == 0 && level.getBlockState(topPos.above()).isAir()) {
+                    BlockState post = WonderlandDecorContent.ZERO_CLOCK_POST.get().defaultBlockState()
+                            .setValue(ZeroClockPostBlock.FACING, Direction.Plane.HORIZONTAL.getRandomDirection(rng));
+                    placeIfSurvives(level, topPos, post);
+                    placedPost = true;
+                } else if (rng.nextInt(4) == 0) {
+                    placeIfSurvives(level, topPos, Blocks.MOSS_CARPET.defaultBlockState());
+                } else if (rng.nextInt(6) == 0) {
+                    placeScatteredPages(level, topPos, rng);
+                }
+            }
+        }
+    }
+
+    private static void decorateWinterWhispers(WorldGenLevel level, ChunkPos cp, StructureManager structures,
+                                               boolean checkStructures, int seaLevel, RandomSource rng) {
+        if (rng.nextInt(5) != 0) return;
+        int x = cp.getMinBlockX() + 4 + rng.nextInt(8);
+        int z = cp.getMinBlockZ() + 4 + rng.nextInt(8);
+        int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+        if (y < seaLevel) return;
+        BlockPos pos = new BlockPos(x, y, z);
+        if (isBlockedByStructure(structures, checkStructures, pos)) return;
+        if (!isSnowyGround(level.getBlockState(pos.below()))) return;
+        if (!level.getBlockState(pos).isAir() && !level.getBlockState(pos).is(Blocks.SNOW)) return;
+
+        if (rng.nextBoolean()) {
+            placeScatteredPages(level, pos, rng);
+        } else {
+            BlockState candles = Blocks.WHITE_CANDLE.defaultBlockState()
+                    .setValue(CandleBlock.CANDLES, 1 + rng.nextInt(2)).setValue(CandleBlock.LIT, true);
+            placeIfSurvives(level, pos, candles);
+        }
+    }
+
+    private static void decorateBriarCourt(WorldGenLevel level, ChunkPos cp, StructureManager structures,
+                                           boolean checkStructures, int seaLevel, RandomSource rng) {
+        if (rng.nextInt(3) != 0) return;
+        int x = cp.getMinBlockX() + 3 + rng.nextInt(10);
+        int z = cp.getMinBlockZ() + 3 + rng.nextInt(10);
+        int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+        if (y < seaLevel) return;
+        BlockPos pos = new BlockPos(x, y, z);
+        if (isBlockedByStructure(structures, checkStructures, pos)) return;
+        if (!level.getBlockState(pos).isAir()) return;
+
+        BlockState ground = level.getBlockState(pos.below());
+        if (isNaturalSoil(ground) || ground.is(TFBlocks.WEATHERED_DEADROCK.get())
+                || ground.is(TFBlocks.CRACKED_DEADROCK.get())) {
+            int r = rng.nextInt(6);
+            if (r < 3) {
+                placeScatteredPages(level, pos, rng);
+            } else if (r < 5 && isNaturalSoil(ground)) {
+                placeIfSurvives(level, pos, WonderlandDecorContent.PAINTED_ROSE.get().defaultBlockState());
+            } else if (level.getBlockState(pos.above()).isAir()) {
+                BlockState post = WonderlandDecorContent.ZERO_CLOCK_POST.get().defaultBlockState()
+                        .setValue(ZeroClockPostBlock.FACING, Direction.Plane.HORIZONTAL.getRandomDirection(rng));
+                placeIfSurvives(level, pos, post);
+            }
+        }
+    }
+
+    private static void decorateWhiteCastleApron(WorldGenLevel level, ChunkPos cp, StructureManager structures,
+                                                 boolean checkStructures, int seaLevel, RandomSource rng) {
+        if (rng.nextInt(5) == 0) {
+            tryPlaceSubtleWardTear(level, cp, structures, checkStructures, seaLevel, rng, true);
+        }
+
+        int minX = cp.getMinBlockX();
+        int minZ = cp.getMinBlockZ();
+        for (int i = 0; i < 3; i++) {
+            int x = minX + 2 + rng.nextInt(12);
+            int z = minZ + 2 + rng.nextInt(12);
+            int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+            if (y < seaLevel) continue;
+            BlockPos pos = new BlockPos(x, y, z);
+            if (isBlockedByStructure(structures, checkStructures, pos)) continue;
+            if (!level.getBlockState(pos).isAir()) continue;
+            BlockState ground = level.getBlockState(pos.below());
+            if (!isPlateauGround(ground)) continue;
+
+            int r = rng.nextInt(8);
+            if (r < 3) {
+                placeScatteredPages(level, pos, rng);
+            } else if (r < 5) {
+                BlockState candles = Blocks.WHITE_CANDLE.defaultBlockState()
+                        .setValue(CandleBlock.CANDLES, 1 + rng.nextInt(2)).setValue(CandleBlock.LIT, true);
+                placeIfSurvives(level, pos, candles);
             }
         }
     }
@@ -988,6 +1126,12 @@ public final class WonderlandForestDecorator {
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+
+    private static void placeScatteredPages(WorldGenLevel level, BlockPos pos, RandomSource rng) {
+        BlockState pages = WonderlandDecorContent.SCATTERED_PAGES.get().defaultBlockState()
+                .setValue(ScatteredPagesBlock.FACING, Direction.Plane.HORIZONTAL.getRandomDirection(rng));
+        placeIfSurvives(level, pos, pages);
+    }
 
     private static boolean isBlockedByStructure(StructureManager structures, boolean checkStructures, BlockPos pos) {
         return checkStructures && structures.hasAnyStructureAt(pos);
@@ -1001,6 +1145,22 @@ public final class WonderlandForestDecorator {
                 || state.is(Blocks.ROOTED_DIRT)
                 || state.is(Blocks.MOSS_BLOCK)
                 || state.is(Blocks.MYCELIUM);
+    }
+
+    private static boolean isSnowyGround(BlockState state) {
+        return state.is(Blocks.SNOW_BLOCK)
+                || state.is(Blocks.GRASS_BLOCK)
+                || state.is(Blocks.DIRT)
+                || state.is(Blocks.PACKED_ICE)
+                || state.is(Blocks.ICE);
+    }
+
+    private static boolean isPlateauGround(BlockState state) {
+        return isNaturalSoil(state)
+                || state.is(TFBlocks.DEADROCK.get())
+                || state.is(TFBlocks.CRACKED_DEADROCK.get())
+                || state.is(TFBlocks.WEATHERED_DEADROCK.get())
+                || state.is(Blocks.STONE);
     }
 
     private static boolean isReplaceableFloorCover(BlockState state) {

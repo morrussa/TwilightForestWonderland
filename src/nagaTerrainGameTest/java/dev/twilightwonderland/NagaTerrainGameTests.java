@@ -82,7 +82,7 @@ public final class NagaTerrainGameTests {
                     ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,null));
             base=hit.getLocation().y;
         }
-        Naga n=TFEntities.NAGA.get().create(level);n.setNoAi(true);
+        Naga n=NagaEntities.WONDERLAND_NAGA.get().create(level);n.setNoAi(true);
         n.moveTo(home.getX()+.5,base,home.getZ()+.5,survivalCourtyard?135F:0F,0);level.addFreshEntity(n);
         // Survival spawner keeps restrictionPoint at the floating spawner block above the courtyard floor.
         n.setRestrictionPoint(GlobalPos.of(level.dimension(),

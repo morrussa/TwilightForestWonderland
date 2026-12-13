@@ -41,9 +41,10 @@ import java.util.Set;
  * Registered at FirstPersonController.SCENE_PRIORITY (200) so it cleanly preempts
  * hallucination overlays and medicine animations during the sequence.
  *
- * Uses shader-compatible screen overlays (curved soft-edged eyelids, layered optical
- * dream haze & chromatic peripheral blur, razor flash, and pure-black cut) without
- * installing a fragile PostChain that breaks Iris/Oculus shaders.
+ * Uses an optional private {@link GuillotinePostEffect} GPU post-chain when vanilla rendering
+ * is active, and automatically falls back to shader-safe 2D screen overlays (curved soft-edged
+ * eyelids, dream haze, razor flash, and pure-black cut) whenever Iris/Oculus shaders are active
+ * or cinematic post-processing is disabled.
  */
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID, value = Dist.CLIENT)
 public final class GuillotineCinematicClient implements FirstPersonLayer {

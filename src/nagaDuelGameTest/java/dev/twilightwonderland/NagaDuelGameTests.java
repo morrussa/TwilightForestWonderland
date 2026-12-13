@@ -2,6 +2,7 @@ package dev.twilightwonderland;
 
 import com.google.gson.GsonBuilder;
 import dev.twilightwonderland.combat.naga.NagaAccess;
+import dev.twilightwonderland.combat.naga.NagaEntities;
 import dev.twilightwonderland.combat.naga.NagaAction;
 import dev.twilightwonderland.combat.naga.NagaCombat;
 import dev.twilightwonderland.combat.naga.NagaHit;
@@ -190,7 +191,7 @@ public final class NagaDuelGameTests {
                     level.setBlock(pos, Blocks.AIR.defaultBlockState(), 2);
         }
 
-        Naga naga = TFEntities.NAGA.get().create(level);
+        Naga naga = NagaEntities.WONDERLAND_NAGA.get().create(level);
         var type = ForgeRegistries.ENTITY_TYPES.getValue(new ResourceLocation("cataclysm", id));
         if (type == null || !(type.create(level) instanceof Mob boss))
             throw new IllegalStateException("Cataclysm Boss was not loaded: " + id);

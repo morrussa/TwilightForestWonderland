@@ -10,6 +10,7 @@ import dev.twilightwonderland.companion.WonderlandCompanion;
 import dev.twilightwonderland.item.WonderlandItems;
 import dev.twilightwonderland.messenger.MessengerBook;
 import dev.twilightwonderland.narrative.WonderlandArchiveBooks;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -61,7 +62,16 @@ public final class RabbitInteractClient {
 
         boolean lookingAtOwnRabbit = aimedOwnCompanion(mc) != null;
         if (!lookingAtOwnRabbit && !ClientCompanionState.isContractEquipped()) return;
-        if (ClientCompanionState.isEmbodiedAsRabbit()) return;
+        if (ClientCompanionState.isEmbodiedAsRabbit()) {
+            while (TALK_KEY.consumeClick()) {}
+            var tickSound = dev.twilightwonderland.companion.PocketWatchSounds.TICK.isPresent()
+                    ? dev.twilightwonderland.companion.PocketWatchSounds.TICK.get()
+                    : net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK.value();
+            player.playSound(tickSound, 0.45F, 0.62F);
+            player.displayClientMessage(Component.translatable("message.twilight_wonderland.embodied_watch_empty")
+                    .withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.ITALIC), true);
+            return;
+        }
 
         while (TALK_KEY.consumeClick()) {
             // Drain queued clicks so the screen does not immediately close.

@@ -125,7 +125,10 @@ public class SedativeItem extends Item {
         String key = injection ? "sedative_syringe" : "sedative_tablets";
         lines.add(Component.translatable("tooltip.twilight_wonderland." + key + ".1").withStyle(ChatFormatting.GRAY));
         lines.add(Component.translatable("tooltip.twilight_wonderland." + key + ".2").withStyle(ChatFormatting.DARK_GRAY));
-        if (!injection) {
+        if (injection) {
+            lines.add(Component.translatable("tooltip.twilight_wonderland.sedative_syringe.revert")
+                    .withStyle(ChatFormatting.DARK_AQUA, ChatFormatting.ITALIC));
+        } else {
             int remaining = Math.max(0, stack.getMaxDamage() - stack.getDamageValue());
             lines.add(Component.translatable("tooltip.twilight_wonderland.sedative_tablets.doses",
                     remaining, stack.getMaxDamage()).withStyle(ChatFormatting.AQUA));

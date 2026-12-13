@@ -51,7 +51,7 @@ public final class NagaTurnVisualFixture {
             }
         }
         player.setGameMode(GameType.CREATIVE);
-        naga=TFEntities.NAGA.get().create(level);naga.setNoAi(true);naga.moveTo(100,65,120,0,0);level.addFreshEntity(naga);
+        naga=NagaEntities.WONDERLAND_NAGA.get().create(level);naga.setNoAi(true);naga.moveTo(100,65,120,0,0);level.addFreshEntity(naga);
         target=EntityType.COW.create(level);target.setNoAi(true);target.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
         target.setHealth(1000);target.moveTo(100,65,128,0,0);level.addFreshEntity(target);naga.setTarget(target);
         System.out.println("NAGA_TURN_RUN="+RUN);

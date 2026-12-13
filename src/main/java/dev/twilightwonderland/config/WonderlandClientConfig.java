@@ -11,6 +11,11 @@ public final class WonderlandClientConfig {
         FULL_MODEL
     }
 
+    public enum SkyClockStyle {
+        ECLIPSE_DIAL,
+        STAR_CONSTELLATION
+    }
+
     public static final ForgeConfigSpec SPEC;
     public static final ForgeConfigSpec.BooleanValue CUSTOM_FIRST_PERSON_ITEM_ANIMATIONS;
     public static final ForgeConfigSpec.BooleanValue MEDICINE_SCREEN_EFFECTS;
@@ -34,6 +39,7 @@ public final class WonderlandClientConfig {
     public static final ForgeConfigSpec.DoubleValue MAGIC_FOREST_PARTICLE_DENSITY;
     public static final ForgeConfigSpec.BooleanValue MAGIC_FOREST_FOLIAGE_TINT;
     public static final ForgeConfigSpec.BooleanValue MAGIC_FOREST_SKY_SHIMMER;
+    public static final ForgeConfigSpec.EnumValue<SkyClockStyle> MAGIC_FOREST_SKY_CLOCK_STYLE;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -132,9 +138,15 @@ public final class WonderlandClientConfig {
                         "Enchanted emerald-teal & moonlit canopy/grass tinting in Wonderland's woodland biomes.")
                 .define("foliageTint", true);
         MAGIC_FOREST_SKY_SHIMMER = builder.comment(
-                        "仙境夜幕高空的轻柔极光薄纱与低 SEN 褪色天穹叠层。",
-                        "Subtle fairytale aurora veil high across Wonderland's twilight sky.")
+                        "仙境夜幕高空的 00:00 天穹星象叠层（仅在 Wonderland 维度生效）。",
+                        "00:00 celestial sky overlay high across Wonderland's twilight sky.")
                 .define("skyShimmer", true);
+        MAGIC_FOREST_SKY_CLOCK_STYLE = builder.comment(
+                        "仙境夜空 00:00 表盘视觉风格：",
+                        "STAR_CONSTELLATION（方案B，默认）：极简克制的十二星宫星轨钟面，融入暮色原生星空，低SEN或高阶时隐约显露23:58星线与暗红零点。",
+                        "ECLIPSE_DIAL（方案A）：像素风暮色蚀月星盘，0阶高SEN时如朦胧银月，随怀表反转阶数与低SEN逐渐剥落显露青铜刻度与卡死的23:58双针。",
+                        "Visual style of Wonderland's twilight sky clock: STAR_CONSTELLATION (default, subtle 12-star constellation dial woven into the starfield) or ECLIPSE_DIAL (pixel-art twilight eclipse astrolabe moon).")
+                .defineEnum("skyClockStyle", SkyClockStyle.STAR_CONSTELLATION);
         builder.pop();
         SPEC = builder.build();
     }
@@ -280,6 +292,14 @@ public final class WonderlandClientConfig {
             return magicForestAtmosphereEnabled() && (!SPEC.isLoaded() || MAGIC_FOREST_SKY_SHIMMER.get());
         } catch (RuntimeException ignored) {
             return true;
+        }
+    }
+
+    public static SkyClockStyle magicForestSkyClockStyle() {
+        try {
+            return SPEC.isLoaded() ? MAGIC_FOREST_SKY_CLOCK_STYLE.get() : SkyClockStyle.STAR_CONSTELLATION;
+        } catch (RuntimeException ignored) {
+            return SkyClockStyle.STAR_CONSTELLATION;
         }
     }
 }

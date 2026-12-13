@@ -19,18 +19,20 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeMod;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-import java.util.WeakHashMap;
 
 /**
  * Core Phase-1 Wonderland underwater mechanics:
@@ -59,8 +61,8 @@ public final class LakeMechanics {
     private static final int TEAR_BREATH_AIR_GAIN = 135;
     private static final long TEAR_BREATH_MSG_COOLDOWN = 400L;
 
-    private static final Map<UUID, Integer> LAST_AIR = new WeakHashMap<>();
-    private static final Map<UUID, Long> LAST_BREATH_MSG_TICK = new WeakHashMap<>();
+    private static final Map<UUID, Integer> LAST_AIR = new HashMap<>();
+    private static final Map<UUID, Long> LAST_BREATH_MSG_TICK = new HashMap<>();
 
     public static void tick(ServerPlayer player) {
         if (!player.isAlive() || player.isSpectator() || player instanceof FakePlayer) return;
@@ -158,16 +160,36 @@ public final class LakeMechanics {
         LAST_AIR.put(player.getUUID(), currentAir);
     }
 
-    /** Removes vanilla's 5x underwater mining penalty when wearing the Foam-Voice Locket. */
+    /** Removes vanilla's 5x underwater mining penalty when wearing the Foam-Voice Locket without stacking over Aqua Affinity. */
     @SubscribeEvent
     public static void onBreakSpeed(PlayerEvent.BreakSpeed event) {
         Player player = event.getEntity();
         if (player == null || !player.isEyeInFluid(FluidTags.WATER)) return;
         if (DrownedLocketItem.isEquipped(player)) {
-            float speed = event.getNewSpeed();
-            // Vanilla divides mining speed by 5 underwater (without Aqua Affinity) and by 5 while floating
-            event.setNewSpeed(speed * (player.onGround() ? 4.5F : 6.0F));
+            float multiplier = 1.0F;
+            if (!EnchantmentHelper.hasAquaAffinity(player)) {
+                multiplier *= 4.5F;
+            }
+            if (!player.onGround()) {
+                multiplier *= 1.35F;
+            }
+            if (multiplier > 1.0F) {
+                event.setNewSpeed(event.getNewSpeed() * multiplier);
+            }
         }
+    }
+
+    @SubscribeEvent
+    public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        UUID id = event.getEntity().getUUID();
+        LAST_AIR.remove(id);
+        LAST_BREATH_MSG_TICK.remove(id);
+    }
+
+    @SubscribeEvent
+    public static void onServerStopped(ServerStoppedEvent event) {
+        LAST_AIR.clear();
+        LAST_BREATH_MSG_TICK.clear();
     }
 
     public static boolean isInTearVentPlume(Level level, BlockPos feetPos) {

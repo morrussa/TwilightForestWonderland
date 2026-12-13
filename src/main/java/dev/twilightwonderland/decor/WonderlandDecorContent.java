@@ -48,6 +48,39 @@ public final class WonderlandDecorContent {
                     .noOcclusion()
                     .pushReaction(PushReaction.DESTROY)));
 
+    public static final RegistryObject<Block> WARD_TILE = BLOCKS.register("ward_tile",
+            () -> new Block(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.QUARTZ)
+                    .strength(1.8F, 4.5F)
+                    .sound(SoundType.STONE)));
+
+    public static final RegistryObject<PaintedRoseBlock> PAINTED_ROSE = BLOCKS.register("painted_rose",
+            () -> new PaintedRoseBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_RED)
+                    .noCollission()
+                    .instabreak()
+                    .sound(SoundType.GRASS)
+                    .offsetType(BlockBehaviour.OffsetType.XZ)
+                    .pushReaction(PushReaction.DESTROY)));
+
+    public static final RegistryObject<ScatteredPagesBlock> SCATTERED_PAGES = BLOCKS.register("scattered_pages",
+            () -> new ScatteredPagesBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.SAND)
+                    .noCollission()
+                    .instabreak()
+                    .sound(SoundType.WOOL)
+                    .noOcclusion()
+                    .pushReaction(PushReaction.DESTROY)));
+
+    public static final RegistryObject<ZeroClockPostBlock> ZERO_CLOCK_POST = BLOCKS.register("zero_clock_post",
+            () -> new ZeroClockPostBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.GOLD)
+                    .strength(2.0F, 4.0F)
+                    .sound(SoundType.LANTERN)
+                    .noOcclusion()
+                    .lightLevel(state -> 10)
+                    .pushReaction(PushReaction.DESTROY)));
+
     public static final RegistryObject<BlockEntityType<WonderlandSwingBlockEntity>> SWING_ENTITY =
             BLOCK_ENTITIES.register("wonderland_swing", () ->
                     BlockEntityType.Builder.of(WonderlandSwingBlockEntity::new, WONDERLAND_SWING.get()).build(null));
@@ -67,6 +100,18 @@ public final class WonderlandDecorContent {
 
     public static final RegistryObject<BlockItem> WONDERLAND_SWING_ITEM = ITEMS.register("wonderland_swing",
             () -> new BlockItem(WONDERLAND_SWING.get(), new Item.Properties()));
+
+    public static final RegistryObject<BlockItem> WARD_TILE_ITEM = ITEMS.register("ward_tile",
+            () -> new BlockItem(WARD_TILE.get(), new Item.Properties()));
+
+    public static final RegistryObject<BlockItem> PAINTED_ROSE_ITEM = ITEMS.register("painted_rose",
+            () -> new BlockItem(PAINTED_ROSE.get(), new Item.Properties()));
+
+    public static final RegistryObject<BlockItem> SCATTERED_PAGES_ITEM = ITEMS.register("scattered_pages",
+            () -> new BlockItem(SCATTERED_PAGES.get(), new Item.Properties()));
+
+    public static final RegistryObject<BlockItem> ZERO_CLOCK_POST_ITEM = ITEMS.register("zero_clock_post",
+            () -> new BlockItem(ZERO_CLOCK_POST.get(), new Item.Properties()));
 
     public static void register(IEventBus bus) {
         BLOCKS.register(bus);

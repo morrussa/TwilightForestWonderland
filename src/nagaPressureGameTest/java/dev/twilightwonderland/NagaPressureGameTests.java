@@ -63,7 +63,7 @@ public final class NagaPressureGameTests {
                 if (!level.getBlockState(p).isAir()) level.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
             }
         }
-        Naga naga = TFEntities.NAGA.get().create(level);
+        Naga naga = NagaEntities.WONDERLAND_NAGA.get().create(level);
         naga.setNoAi(true); naga.moveTo(x + .5, 80, z + .5, 0, 0);
         naga.setRestrictionPoint(GlobalPos.of(level.dimension(), naga.blockPosition()));
         level.addFreshEntity(naga);

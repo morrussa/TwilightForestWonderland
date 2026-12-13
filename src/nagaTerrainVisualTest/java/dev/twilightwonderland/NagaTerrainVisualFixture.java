@@ -74,7 +74,7 @@ public final class NagaTerrainVisualFixture {
             floor=level.clip(new ClipContext(Vec3.atCenterOf(home).add(0,8,0),Vec3.atCenterOf(home).add(0,-8,0),
                     ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,null)).getLocation().y;
         }
-        naga=TFEntities.NAGA.get().create(level);naga.setNoAi(true);naga.moveTo(home.getX()+.5,floor,home.getZ()+.5,0,0);level.addFreshEntity(naga);
+        naga=NagaEntities.WONDERLAND_NAGA.get().create(level);naga.setNoAi(true);naga.moveTo(home.getX()+.5,floor,home.getZ()+.5,0,0);level.addFreshEntity(naga);
         c().updateBody();naga.setRestrictionPoint(GlobalPos.of(level.dimension(),BlockPos.containing(naga.position())));naga.getRandom().setSeed(0x4e414741);
         target=new Target(naga);target.setNoAi(true);target.setNoGravity(true);target.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);target.setHealth(1000);
         targetOrigin=naga.position();
@@ -221,7 +221,7 @@ public final class NagaTerrainVisualFixture {
             if(now>=24&&now<END-4&&now%spacing==0&&now!=last){
                 last=now;String file=OUTPUT+"-"+RUN+"-%04d.png".formatted(now);
                 var observed=mc.level.getEntity(naga.getId());
-                var client=observed instanceof Naga clientNaga?((NagaAccess)clientNaga).twilightWonderland$combat():null;
+                var client=observed instanceof WonderlandNaga clientNaga?clientNaga.twilightWonderland$combat():null;
                 shots.add(Map.of("run",RUN,"tick",now,"stage",stage,"view",view,"file",file,
                         "clientHidden",client!=null&&client.hidden(),"clientAction",client==null?"unknown":client.action().name(),
                         "clientAge",client==null?-1:client.age()));

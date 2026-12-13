@@ -2,6 +2,7 @@ package dev.twilightwonderland;
 
 import com.mojang.authlib.GameProfile;
 import dev.twilightwonderland.combat.naga.NagaAccess;
+import dev.twilightwonderland.combat.naga.NagaEntities;
 import dev.twilightwonderland.isolation.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.*;
@@ -123,7 +124,7 @@ public final class IsolationGameTests {
         fork.addFreshEntity(item);
         helper.assertTrue(!((IsolationAccess.Level) root).isolation$entities().isLoaded(item.getUUID())
                 && ((IsolationAccess.Level) (Object) fork).isolation$entities().isLoaded(item.getUUID()), "Entity indexes must be independent, including unticked sections");
-        var naga = TFEntities.NAGA.get().create(root);
+        var naga = NagaEntities.WONDERLAND_NAGA.get().create(root);
         naga.moveTo(40, 220, 45);
         var victim = new FixturePlayer(fork);
         victim.setPos(40, 220, 44);

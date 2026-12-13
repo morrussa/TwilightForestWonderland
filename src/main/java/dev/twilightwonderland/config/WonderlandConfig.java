@@ -51,6 +51,8 @@ public final class WonderlandConfig {
     public static final ForgeConfigSpec.BooleanValue NARRATIVE_BIOME_WHISPERS;
     public static final ForgeConfigSpec.BooleanValue NARRATIVE_ARCHIVE_LOOT;
     public static final ForgeConfigSpec.BooleanValue TWILIGHT_FOREST_ARMOR_BONUSES;
+    public static final ForgeConfigSpec.BooleanValue WONDERLAND_NAGA_ENABLED;
+    public static final ForgeConfigSpec.BooleanValue WONDERLAND_LICH_ENABLED;
     public static final ForgeConfigSpec.BooleanValue ISOLATION_ENABLED;
     public static final ForgeConfigSpec.IntValue ISOLATION_MAX_FORKS;
     public static final ForgeConfigSpec.IntValue ISOLATION_VIEW_DISTANCE;
@@ -210,6 +212,22 @@ public final class WonderlandConfig {
                 .worldRestart()
                 .define("twilightForestSetBonuses", true);
         builder.pop();
+        builder.push("naga");
+        WONDERLAND_NAGA_ENABLED = builder.comment(
+                        "在 Wonderland 维度的娜迦庭院中生成重做版仙境娜迦（twilight_wonderland:wonderland_naga）。",
+                        "原版暮色森林（twilightforest:twilight_forest）中的原版娜迦永远不受影响。",
+                        "Spawn Wonderland's reworked Naga (twilight_wonderland:wonderland_naga) in Wonderland courtyards.",
+                        "Original Twilight Forest Nagas in twilightforest:twilight_forest are never modified.")
+                .define("wonderlandNagaEnabled", true);
+        builder.pop();
+        builder.push("lich");
+        WONDERLAND_LICH_ENABLED = builder.comment(
+                        "在 Wonderland 维度的巫妖塔中生成重做版仙境巫妖（twilight_wonderland:wonderland_lich）。",
+                        "原版暮色森林（twilightforest:twilight_forest）中的原版巫妖永远不受影响。",
+                        "Spawn Wonderland's reworked Lich (twilight_wonderland:wonderland_lich) in Wonderland Lich Towers.",
+                        "Original Twilight Forest Liches in twilightforest:twilight_forest are never modified.")
+                .define("wonderlandLichEnabled", true);
+        builder.pop();
         builder.push("isolation");
         ISOLATION_ENABLED = builder.comment(
                         "自动局部分叉。实验功能，默认关闭；管理员命令可在测试存档显式创建分支。",
@@ -237,6 +255,14 @@ public final class WonderlandConfig {
 
     public static boolean twilightForestArmorBonuses() {
         return !SPEC.isLoaded() || TWILIGHT_FOREST_ARMOR_BONUSES.get();
+    }
+
+    public static boolean wonderlandNagaEnabled() {
+        return !SPEC.isLoaded() || WONDERLAND_NAGA_ENABLED.get();
+    }
+
+    public static boolean wonderlandLichEnabled() {
+        return !SPEC.isLoaded() || WONDERLAND_LICH_ENABLED.get();
     }
 
     private WonderlandConfig() {

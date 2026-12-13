@@ -212,10 +212,12 @@ public final class CompanionVessel {
         SevenCursesWatch.refreshProgressMask(player);
         CompanionRecord rec = record(player);
         if (rec.embodiedAsRabbit()) {
-            // Wordless uncanny refusal: only a hollow brass tick, no explanatory text.
+            // Hollow brass tick + subtle atmospheric hint pointing toward No. 115 injection
             var tickSound = PocketWatchSounds.TICK.isPresent()
                     ? PocketWatchSounds.TICK.get() : SoundEvents.UI_BUTTON_CLICK.value();
             player.playNotifySound(tickSound, SoundSource.PLAYERS, 0.45F, 0.62F);
+            player.displayClientMessage(Component.translatable("message.twilight_wonderland.embodied_watch_empty")
+                    .withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.ITALIC), true);
             return null;
         }
         if (rec.rewinding() && !player.getAbilities().instabuild) {

@@ -9,7 +9,7 @@
           }
         },
         "entity": {
-          "type": "twilightforest:naga"
+          "type": "#twilight_wonderland:naga_bosses"
         }
       }
     },
@@ -22,7 +22,7 @@
           }
         },
         "hurt_entity": {
-          "type": "twilightforest:naga"
+          "type": "#twilight_wonderland:naga_bosses"
         }
       }
     }

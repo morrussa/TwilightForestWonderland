@@ -1,6 +1,7 @@
 package dev.twilightwonderland.player;
 
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.combat.revolver.FirearmItem;
 import dev.twilightwonderland.companion.CompanionVessel;
 import dev.twilightwonderland.companion.SevenCursesWatch;
 import dev.twilightwonderland.hallucination.HallucinationSystem;
@@ -12,6 +13,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -63,6 +65,16 @@ public final class PlayerStateLifecycle {
         }
         // Constructors and other clone listeners may already have queried the destination.
         if (event.getEntity() instanceof ServerPlayer replacement) beforeLoad(replacement);
+    }
+
+    @SubscribeEvent
+    public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        FirearmItem.clearPlayerState(event.getEntity().getUUID());
+    }
+
+    @SubscribeEvent
+    public static void onServerStopped(ServerStoppedEvent event) {
+        FirearmItem.clearAllState();
     }
 
     private PlayerStateLifecycle() {}

@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/cube_all",
+  "textures": {
+    "all": "twilight_wonderland:block/ward_tile_stained"
+  }
+}

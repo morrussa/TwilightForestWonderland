@@ -73,7 +73,7 @@ public final class ResonantScale extends Entity implements ItemSupplier,GeoEntit
                 setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
             }
         }
-        Naga naga = owner != null && ((ServerLevel) level()).getEntity(owner) instanceof Naga n ? n : null;
+        WonderlandNaga naga = owner != null && ((ServerLevel) level()).getEntity(owner) instanceof WonderlandNaga n ? n : null;
         if (naga == null || !naga.isAlive() || lifetime > 240 || !naga.isOtherEntityWithinHomeArea(this)) {
             discard();
             return;
@@ -81,7 +81,7 @@ public final class ResonantScale extends Entity implements ItemSupplier,GeoEntit
         if (fuse() >= 0 && onGround()) {
             entityData.set(FUSE, fuse() - 1);
             if (fuse() < 0) {
-                var combat = ((NagaAccess) naga).twilightWonderland$combat();
+                var combat = naga.twilightWonderland$combat();
                 for (LivingEntity victim : level().getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(1.8)))
                     if (victim.distanceToSqr(this) < 4) combat.scaleHit(victim, position().add(0, 0.4, 0), burst);
                 ((ServerLevel) level()).sendParticles(ParticleTypes.POOF, getX(), getY() + 0.3, getZ(), 20, 0.7, 0.4, 0.7, 0.05);
@@ -93,8 +93,8 @@ public final class ResonantScale extends Entity implements ItemSupplier,GeoEntit
     @Override public boolean isPickable() { return isAlive(); }
     @Override public boolean hurt(DamageSource source, float amount) {
         if (level().isClientSide || isRemoved() || amount <= 0 || source.getEntity() instanceof Naga) return false;
-        if (owner != null && level() instanceof ServerLevel level && level.getEntity(owner) instanceof Naga naga)
-            ((NagaAccess)naga).twilightWonderland$combat().scaleBroken();
+        if (owner != null && level() instanceof ServerLevel level && level.getEntity(owner) instanceof WonderlandNaga naga)
+            naga.twilightWonderland$combat().scaleBroken();
         playSound(SoundEvents.AMETHYST_CLUSTER_BREAK, 0.8F, 1.5F);
         if(!dropped){dropped=true;spawnAtLocation(getItem());}
         discard();

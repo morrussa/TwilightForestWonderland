@@ -3,6 +3,7 @@ package dev.twilightwonderland.client.forest;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.config.WonderlandClientConfig;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 
@@ -26,6 +27,11 @@ final class ForestAtmospherePaletteTest {
         assertEquals(1.0F, ForestAtmospherePalette.senFactor(100, 30), 1e-5F);
         assertTrue(ForestAtmospherePalette.senFactor(30, 30) < mid);
         assertTrue(ForestAtmospherePalette.senFactor(46, 30) > mid);
+
+        assertEquals(0, ForestAtmospherePalette.senTintBand(0.0F));
+        assertEquals(3, ForestAtmospherePalette.senTintBand(1.0F));
+        assertEquals(0.0F, ForestAtmospherePalette.bandToSenFactor(0), 1e-5F);
+        assertEquals(1.0F, ForestAtmospherePalette.bandToSenFactor(3), 1e-5F);
     }
 
     @Test
@@ -59,18 +65,27 @@ final class ForestAtmospherePaletteTest {
     }
 
     @Test
-    void foliageTintEnchantsWoodlandsWithoutTouchingSpecialBiomes() {
+    void foliageTintShiftsBetweenHighSenStorybookAndLowSenWardAsh() {
         int vanillaOak = 0x59AE30;
         ResourceLocation forest = new ResourceLocation("twilightforest", "forest");
         ResourceLocation enchanted = new ResourceLocation("twilightforest", "enchanted_forest");
         ResourceLocation darkForest = new ResourceLocation("twilightforest", "dark_forest");
         ResourceLocation spooky = new ResourceLocation("twilightforest", "spooky_forest");
 
-        int tintedForest = ForestAtmospherePalette.tintFoliage(vanillaOak, forest, 12, -34);
-        assertNotEquals(vanillaOak, tintedForest, "Ordinary Wonderland forest foliage should receive enchanted tint");
+        int highSenForest = ForestAtmospherePalette.tintFoliage(vanillaOak, forest, 12, -34, 1.0F);
+        int lowSenForest = ForestAtmospherePalette.tintFoliage(vanillaOak, forest, 12, -34, 0.0F);
+        assertNotEquals(vanillaOak, highSenForest, "Ordinary Wonderland forest foliage should receive storybook tint");
+        assertNotEquals(highSenForest, lowSenForest, "Low-SEN foliage should visibly desaturate from High-SEN storybook tint");
         int blueOrig = vanillaOak & 0xFF;
-        int blueTinted = tintedForest & 0xFF;
-        assertTrue(blueTinted > blueOrig, "Enchanted emerald-teal foliage should lift blue channel over flat yellow-green");
+        int blueHigh = highSenForest & 0xFF;
+        assertTrue(blueHigh > blueOrig, "High-SEN storybook foliage should lift blue channel over flat yellow-green");
+        int greenHigh = (highSenForest >> 8) & 0xFF;
+        int greenLow = (lowSenForest >> 8) & 0xFF;
+        assertTrue(greenLow < greenHigh, "Low-SEN ash foliage should drain green vibrancy compared to High-SEN");
+
+        int highGrass = ForestAtmospherePalette.tintGrass(vanillaOak, forest, 12, -34, 1.0F);
+        int lowGrass = ForestAtmospherePalette.tintGrass(vanillaOak, forest, 12, -34, 0.0F);
+        assertNotEquals(highGrass, lowGrass, "Grass tint should peel between High SEN and Low SEN");
 
         assertEquals(vanillaOak, ForestAtmospherePalette.tintFoliage(vanillaOak, enchanted, 12, -34));
         assertEquals(vanillaOak, ForestAtmospherePalette.tintFoliage(vanillaOak, darkForest, 12, -34));
@@ -91,5 +106,23 @@ final class ForestAtmospherePaletteTest {
                             RESOURCES.resolve("assets/twilight_wonderland/textures/particle/" + texName + ".png")),
                     "Missing sprite texture for " + name + ": " + sprite);
         }
+    }
+
+    @Test
+    void celestialSkyTexturesExistForBothClockStyles() {
+        for (String name : new String[]{
+                "eclipse_moon_veil",
+                "eclipse_dial_face",
+                "eclipse_dial_fracture",
+                "eclipse_hand_hour",
+                "eclipse_hand_minute",
+                "star_glint"
+        }) {
+            Path path = RESOURCES.resolve("assets/twilight_wonderland/textures/environment/" + name + ".png");
+            assertTrue(Files.isRegularFile(path), "Missing sky environment texture: " + path);
+        }
+        assertEquals(WonderlandClientConfig.SkyClockStyle.STAR_CONSTELLATION,
+                WonderlandClientConfig.magicForestSkyClockStyle(),
+                "Star constellation sky clock should be the default style");
     }
 }

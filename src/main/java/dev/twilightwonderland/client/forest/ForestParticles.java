@@ -142,14 +142,14 @@ public final class ForestParticles {
             this.hasPhysics = true;
 
             float rollTone = random.nextFloat();
-            if (rollTone < 0.42F) {
-                setColor(1.0F, 0.85F, 0.93F); // pastel fairytale blossom pink
+            if (rollTone < 0.44F) {
+                setColor(0.97F, 0.94F, 0.85F); // damp ivory storybook page fleck
             } else if (rollTone < 0.72F) {
-                setColor(0.98F, 0.97F, 0.95F); // moonlit ivory petal
+                setColor(0.76F, 0.88F, 0.98F); // faded Alice-blue ribbon shred
             } else if (rollTone < 0.90F) {
-                setColor(0.84F, 0.92F, 1.0F); // azure bluet petal
+                setColor(0.98F, 0.97F, 0.96F); // white rose petal
             } else {
-                setColor(0.92F, 0.84F, 1.0F); // twilight lilac petal
+                setColor(0.86F, 0.22F, 0.28F); // wet crimson paint-rose petal
             }
             this.alpha = 0.0F;
             pickSprite(sprites);

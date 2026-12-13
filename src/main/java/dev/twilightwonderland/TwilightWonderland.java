@@ -13,6 +13,8 @@ import dev.twilightwonderland.scale.WonderlandScale;
 import dev.twilightwonderland.item.MedicineNetwork;
 import dev.twilightwonderland.sen.SenNetwork;
 import dev.twilightwonderland.sen.WonderlandParticles;
+import dev.twilightwonderland.combat.lich.LichEntities;
+import dev.twilightwonderland.combat.lich.LichNetwork;
 import dev.twilightwonderland.combat.naga.NagaEntities;
 import dev.twilightwonderland.combat.naga.NagaNetwork;
 import dev.twilightwonderland.companion.CompanionEntities;
@@ -54,6 +56,8 @@ public final class TwilightWonderland {
         MedicineNetwork.register();
         NagaEntities.ENTITIES.register(context.getModEventBus());
         NagaNetwork.register();
+        LichEntities.ENTITIES.register(context.getModEventBus());
+        LichNetwork.register();
         MessengerEntities.ENTITIES.register(context.getModEventBus());
         CompanionEntities.ENTITIES.register(context.getModEventBus());
         BoatEntities.ENTITIES.register(context.getModEventBus());

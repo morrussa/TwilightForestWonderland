@@ -35,6 +35,15 @@ public final class WonderlandItemTooltips {
         if (stack.isEmpty()) return;
         List<Component> toolTip = event.getToolTip();
 
+        if (stack.is(WonderlandItems.RABBIT_POCKET_WATCH.get())
+                && dev.twilightwonderland.client.companion.ClientCompanionState.isEmbodiedAsRabbit()) {
+            toolTip.add(Component.translatable("tooltip.twilight_wonderland.rabbit_pocket_watch.timestop",
+                    Component.keybind("key.use")).withStyle(ChatFormatting.GOLD));
+            toolTip.add(Component.translatable("tooltip.twilight_wonderland.rabbit_pocket_watch.embodied_hint")
+                    .withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.ITALIC));
+            return;
+        }
+
         if (stack.is(WonderlandItems.RABBIT_CHARM.get()) && !RabbitCharmItem.isFutureState(stack)
                 && Screen.hasShiftDown()) {
             int mask = SevenCursesWatch.getMaskFromStack(stack);

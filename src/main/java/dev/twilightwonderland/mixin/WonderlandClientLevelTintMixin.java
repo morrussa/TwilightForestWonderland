@@ -1,6 +1,7 @@
 package dev.twilightwonderland.mixin;
 
 import dev.twilightwonderland.WonderlandLevels;
+import dev.twilightwonderland.client.forest.ClientForestAtmosphere;
 import dev.twilightwonderland.client.forest.ForestAtmospherePalette;
 import dev.twilightwonderland.config.WonderlandClientConfig;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -32,9 +33,10 @@ public abstract class WonderlandClientLevelTintMixin {
         }
         ResourceLocation biomeId = self.getBiome(pos).unwrapKey().map(ResourceKey::location).orElse(null);
         int base = cir.getReturnValueI();
+        float senFactor = ClientForestAtmosphere.currentTintSenFactor();
         int tinted = resolver == BiomeColors.FOLIAGE_COLOR_RESOLVER
-                ? ForestAtmospherePalette.tintFoliage(base, biomeId, pos.getX(), pos.getZ())
-                : ForestAtmospherePalette.tintGrass(base, biomeId, pos.getX(), pos.getZ());
+                ? ForestAtmospherePalette.tintFoliage(base, biomeId, pos.getX(), pos.getZ(), senFactor)
+                : ForestAtmospherePalette.tintGrass(base, biomeId, pos.getX(), pos.getZ(), senFactor);
         if (tinted != base) {
             cir.setReturnValue(tinted);
         }

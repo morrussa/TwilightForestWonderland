@@ -169,7 +169,9 @@ public final class WonderlandSenErosion {
         if (CompanionVessel.record(player).sedated()) return;
 
         float amount = event.getAmount();
-        float maxHp = Math.max(1.0F, player.getMaxHealth());
+        float maxHp = dev.twilightwonderland.companion.SevenCursesWatch.isOneHpActive(player)
+                ? dev.twilightwonderland.companion.SevenCursesWatch.computePanelMaxHealthWithoutClamp(player)
+                : Math.max(1.0F, player.getMaxHealth());
         if (amount < maxHp * 0.25F && amount < 5.0F) return;
 
         long now = player.serverLevel().getGameTime();

@@ -72,8 +72,8 @@ public final class NagaTailImpact {
         var end = victim.getBoundingBox().move(allowed);
         double probe = clipped ? .22 : .05;
         if (wallLoss(victim, end, direction.scale(probe), direction) < probe * .55) return false;
-        if (level.getEntity(launch.owner()) instanceof Naga naga && naga.isAlive()) {
-            var combat = ((NagaAccess)naga).twilightWonderland$combat();
+        if (level.getEntity(launch.owner()) instanceof WonderlandNaga naga && naga.isAlive()) {
+            var combat = naga.twilightWonderland$combat();
             if (!combat.dismembered() && combat.validTarget(victim) && !naga.isAlliedTo(victim)) {
                 var at = end.getCenter();
                 level.sendParticles(ParticleTypes.POOF, at.x, at.y, at.z, 14, .35, .3, .35, .09);

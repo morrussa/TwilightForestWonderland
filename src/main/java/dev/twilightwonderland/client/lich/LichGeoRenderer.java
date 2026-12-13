@@ -1,0 +1,197 @@
+package dev.twilightwonderland.client.lich;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
+import dev.twilightwonderland.combat.lich.LichAction;
+import dev.twilightwonderland.combat.lich.LichCombat;
+import dev.twilightwonderland.combat.lich.WonderlandLich;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix3f;
+import org.joml.Matrix4f;
+import software.bernie.geckolib.core.object.Color;
+import software.bernie.geckolib.renderer.GeoEntityRenderer;
+import twilightforest.entity.monster.LichMinion;
+
+import java.util.List;
+
+/**
+ * Renders {@link WonderlandLich} using the Blockbench {@code lich-runic-berserker} GeckoLib rig,
+ * layered with classic Twilight Forest orbiting Fortification Shields, Crimson Lifedrain tethers,
+ * and Golden Excalibur beam visuals.
+ */
+public final class LichGeoRenderer extends GeoEntityRenderer<WonderlandLich> {
+    private static final float MODEL_SCALE = 0.58F;
+    private static final ResourceLocation WHITE_TEX =
+            new ResourceLocation("minecraft", "textures/misc/white.png");
+
+    public LichGeoRenderer(EntityRendererProvider.Context context) {
+        super(context, new LichGeoModel());
+        this.shadowRadius = 0.95F;
+    }
+
+    @Override
+    public void scaleModelForRender(float widthScale, float heightScale, PoseStack poseStack,
+                                       WonderlandLich animatable,
+                                       software.bernie.geckolib.cache.object.BakedGeoModel model,
+                                       boolean isReRender, float partialTick, int packedLight, int packedOverlay) {
+        poseStack.scale(MODEL_SCALE, MODEL_SCALE, MODEL_SCALE);
+        super.scaleModelForRender(widthScale, heightScale, poseStack, animatable, model, isReRender,
+                partialTick, packedLight, packedOverlay);
+    }
+
+    @Override
+    public RenderType getRenderType(WonderlandLich animatable, ResourceLocation texture,
+                                    MultiBufferSource bufferSource, float partialTick) {
+        return animatable.isShadowClone()
+                ? RenderType.entityTranslucent(texture)
+                : RenderType.entityCutoutNoCull(texture);
+    }
+
+    @Override
+    public Color getRenderColor(WonderlandLich animatable, float partialTick, int packedLight) {
+        if (animatable.isShadowClone()) {
+            return Color.ofRGBA(0.55F, 0.35F, 0.88F, 0.48F);
+        }
+        return Color.WHITE;
+    }
+
+    @Override
+    public void render(WonderlandLich lich, float entityYaw, float partialTick, PoseStack poseStack,
+                       MultiBufferSource buffers, int packedLight) {
+        super.render(lich, entityYaw, partialTick, poseStack, buffers, packedLight);
+
+        if (!lich.isAlive() || lich.isShadowClone()) {
+            return;
+        }
+        LichCombat combat = lich.twilightWonderland$combat();
+        int shields = lich.getShieldStrength();
+        if (shields > 0) {
+            renderOrbitingShields(lich, shields, combat.phase(), partialTick, poseStack, buffers);
+        }
+        if (combat.action() == LichAction.EXCALIBUR_BEAM && combat.actionTick() >= 34 && combat.actionTick() <= 72) {
+            renderExcaliburBeam(combat, partialTick, poseStack, buffers);
+        }
+        if (combat.action() == LichAction.RUNE_PLANT_EXTRACT && combat.extractProgress() > 0.0F) {
+            renderCrimsonTethers(lich, combat, partialTick, poseStack, buffers);
+        }
+    }
+
+    @Override
+    public boolean shouldRender(WonderlandLich lich, Frustum frustum, double x, double y, double z) {
+        if (super.shouldRender(lich, frustum, x, y, z)) {
+            return true;
+        }
+        LichCombat c = lich.twilightWonderland$combat();
+        if (c.action() == LichAction.EXCALIBUR_BEAM || c.action() == LichAction.RUNE_PLANT_EXTRACT) {
+            AABB expanded = lich.getBoundingBox().inflate(18.0, 4.0, 18.0);
+            return frustum.isVisible(expanded);
+        }
+        return false;
+    }
+
+    /** Classic Twilight Forest rotating translucent Fortification Shield plates around the Lich. */
+    private void renderOrbitingShields(WonderlandLich lich, int count, int phase, float partialTick,
+                                       PoseStack stack, MultiBufferSource buffers) {
+        VertexConsumer vc = buffers.getBuffer(RenderType.entityTranslucentEmissive(WHITE_TEX));
+        float time = (lich.tickCount + partialTick) * 0.085F;
+        float radius = 1.48F;
+        boolean p3Gold = phase >= 3;
+        float r = p3Gold ? 1.0F : 0.35F;
+        float g = p3Gold ? 0.85F : 0.90F;
+        float b = p3Gold ? 0.25F : 1.0F;
+
+        for (int i = 0; i < count; i++) {
+            float angle = time + (float) (i * (Math.PI * 2.0 / count));
+            float ox = Mth.cos(angle) * radius;
+            float oz = Mth.sin(angle) * radius;
+            float oy = 1.85F + Mth.sin(time * 1.7F + i * 1.3F) * 0.22F;
+
+            stack.pushPose();
+            stack.translate(ox, oy, oz);
+            stack.mulPose(Axis.YP.rotation(-angle + (float) (Math.PI * 0.5)));
+            drawShieldPlate(stack, vc, 0.36F, 0.54F, r, g, b, 0.58F);
+            drawShieldPlate(stack, vc, 0.22F, 0.36F, 1.0F, 1.0F, 1.0F, 0.45F);
+            stack.popPose();
+        }
+    }
+
+    private void drawShieldPlate(PoseStack stack, VertexConsumer vc, float halfW, float halfH,
+                                 float r, float g, float b, float a) {
+        Matrix4f mat = stack.last().pose();
+        Matrix3f norm = stack.last().normal();
+        int light = LightTexture.FULL_BRIGHT;
+        // Front face
+        vc.vertex(mat, -halfW, -halfH, 0.0F).color(r, g, b, a).uv(0, 1).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 0, 1).endVertex();
+        vc.vertex(mat, halfW, -halfH, 0.0F).color(r, g, b, a).uv(1, 1).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 0, 1).endVertex();
+        vc.vertex(mat, halfW, halfH, 0.0F).color(r, g, b, a).uv(1, 0).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 0, 1).endVertex();
+        vc.vertex(mat, -halfW, halfH, 0.0F).color(r, g, b, a).uv(0, 0).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 0, 1).endVertex();
+        // Back face
+        vc.vertex(mat, -halfW, halfH, 0.0F).color(r, g, b, a).uv(0, 0).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 0, -1).endVertex();
+        vc.vertex(mat, halfW, halfH, 0.0F).color(r, g, b, a).uv(1, 0).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 0, -1).endVertex();
+        vc.vertex(mat, halfW, -halfH, 0.0F).color(r, g, b, a).uv(1, 1).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 0, -1).endVertex();
+        vc.vertex(mat, -halfW, -halfH, 0.0F).color(r, g, b, a).uv(0, 1).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 0, -1).endVertex();
+    }
+
+    private void renderExcaliburBeam(LichCombat combat, float partialTick, PoseStack stack, MultiBufferSource buffers) {
+        boolean firing = combat.actionTick() >= 53;
+        float length = firing ? 16.5F : 15.0F;
+        float radius = firing ? (0.72F + 0.14F * Mth.sin((combat.actionTick() + partialTick) * 1.6F)) : 0.14F;
+        float alpha = firing ? 0.78F : 0.42F;
+
+        VertexConsumer vc = buffers.getBuffer(RenderType.entityTranslucentEmissive(WHITE_TEX));
+        stack.pushPose();
+        stack.translate(0.0, 1.45, 0.0);
+        stack.mulPose(Axis.YP.rotationDegrees(-combat.beamYaw()));
+        drawBeamPrism(stack, vc, length, radius, 1.0F, 0.84F, 0.28F, alpha);
+        if (firing) {
+            drawBeamPrism(stack, vc, length, radius * 0.48F, 1.0F, 0.98F, 0.88F, 0.92F);
+        }
+        stack.popPose();
+    }
+
+    private void drawBeamPrism(PoseStack stack, VertexConsumer vc, float length, float r,
+                               float red, float green, float blue, float alpha) {
+        Matrix4f mat = stack.last().pose();
+        Matrix3f norm = stack.last().normal();
+        int light = LightTexture.FULL_BRIGHT;
+        // Horizontal + vertical crossed ribbons so beam looks volumetric from every camera angle.
+        vc.vertex(mat, -r, 0, 0.8F).color(red, green, blue, alpha).uv(0, 0).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 1, 0).endVertex();
+        vc.vertex(mat, r, 0, 0.8F).color(red, green, blue, alpha).uv(1, 0).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 1, 0).endVertex();
+        vc.vertex(mat, r, 0, length).color(red, green, blue, alpha * 0.35F).uv(1, 1).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 1, 0).endVertex();
+        vc.vertex(mat, -r, 0, length).color(red, green, blue, alpha * 0.35F).uv(0, 1).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 1, 0).endVertex();
+
+        vc.vertex(mat, 0, -r, 0.8F).color(red, green, blue, alpha).uv(0, 0).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 1, 0, 0).endVertex();
+        vc.vertex(mat, 0, r, 0.8F).color(red, green, blue, alpha).uv(1, 0).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 1, 0, 0).endVertex();
+        vc.vertex(mat, 0, r, length).color(red, green, blue, alpha * 0.35F).uv(1, 1).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 1, 0, 0).endVertex();
+        vc.vertex(mat, 0, -r, length).color(red, green, blue, alpha * 0.35F).uv(0, 1).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 1, 0, 0).endVertex();
+    }
+
+    private void renderCrimsonTethers(WonderlandLich lich, LichCombat combat, float partialTick,
+                                      PoseStack stack, MultiBufferSource buffers) {
+        VertexConsumer vc = buffers.getBuffer(RenderType.entityTranslucentEmissive(WHITE_TEX));
+        Vec3 origin = lich.getPosition(partialTick).add(0, 1.1, 0);
+        List<LichMinion> minions = lich.level().getEntitiesOfClass(LichMinion.class,
+                lich.getBoundingBox().inflate(18.0));
+        Matrix4f mat = stack.last().pose();
+        Matrix3f norm = stack.last().normal();
+        int light = LightTexture.FULL_BRIGHT;
+        for (LichMinion m : minions) {
+            Vec3 end = m.getPosition(partialTick).add(0, 1.0, 0).subtract(origin);
+            float w = 0.09F;
+            vc.vertex(mat, -w, 1.1F, 0).color(0.95F, 0.12F, 0.22F, 0.78F).uv(0, 0).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 1, 0).endVertex();
+            vc.vertex(mat, w, 1.1F, 0).color(0.95F, 0.12F, 0.22F, 0.78F).uv(1, 0).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 1, 0).endVertex();
+            vc.vertex(mat, (float) end.x + w, (float) end.y + 1.1F, (float) end.z).color(0.95F, 0.12F, 0.22F, 0.55F).uv(1, 1).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 1, 0).endVertex();
+            vc.vertex(mat, (float) end.x - w, (float) end.y + 1.1F, (float) end.z).color(0.95F, 0.12F, 0.22F, 0.55F).uv(0, 1).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 1, 0).endVertex();
+        }
+    }
+}

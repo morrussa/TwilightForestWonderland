@@ -55,7 +55,7 @@ public final class NagaRebuildVisualFixture {
             for (int y = 65; y <= 100; y++) level.setBlock(new BlockPos(x, y, z), Blocks.AIR.defaultBlockState(), 2);
         }
         player.setGameMode(GameType.CREATIVE);
-        naga = TFEntities.NAGA.get().create(level);
+        naga = NagaEntities.WONDERLAND_NAGA.get().create(level);
         naga.setNoAi(true); naga.moveTo(100, 65, 110, 0, 0); level.addFreshEntity(naga);
         target = EntityType.COW.create(level); target.setNoAi(true);
         target.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000); target.setHealth(1000);

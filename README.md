@@ -2,38 +2,54 @@
 
 ![Twilight Wonderland Cover](docs/images/cover_banner.png)
 
-An addon mod for **Minecraft 1.20.1 / Forge**, built on top of **The Twilight Forest**.
+A dark-fairytale psychological horror and adventure addon for **Minecraft 1.20.1 / Forge**, built on top of **The Twilight Forest** (`twilight_wonderland:wonderland`).
+
+Rather than relying on jumpscares or world-griefing gimmicks, **Twilight Wonderland** reimagines the Twilight Forest as a separate, uncanny Alice-in-Wonderland stage with dual-sanity perception, an inseparable eldritch companion, bespoke first-person cinematics, abyssal lake exploration, firearms, and a ground-up Wonderland Naga overhaul—designed to coexist cleanly inside adventure modpacks alongside original Twilight Forest.
 
 ## Important warnings
 
-- **Use a fresh world if upgrading from v0.2.0 or earlier.** Wonderland now has a separate dimension; saves from before the split are not migrated. In worlds that already use the separate dimension, generated chunks are left untouched.
-- **Content warning:** This mod contains horror elements and unsettling content. It may not be suitable for all players.
+- **Use a fresh world if upgrading from v0.2.0 or earlier.** Wonderland uses its own dimension (`twilight_wonderland:wonderland`); saves from before the dimension split are not migrated.
+- **Content warning:** This mod contains psychological horror, unsettling audio/visual anomalies, and body-horror elements. It may not be suitable for all players.
 
 ## Entering the two dimensions
 
-- A diamond opens The Twilight Forest's original portal under its default settings. This portal and its return route are owned by The Twilight Forest.
-- In the Overworld, a live rabbit or raw rabbit in a Twilight Forest-style portal pool (2×2 or larger, up to Twilight Forest's `maxPortalSize`, surrounded by grass/dirt and flowers or other portal decorations) opens a Wonderland portal. Both variants lead to `twilight_wonderland:wonderland`. Ordinary Wonderland portal returns are disabled by default; the Final Castle guillotine is a separate way out.
-- The Naga overhaul applies globally by default, including in the original Twilight Forest. Set `enabled=false` in `config/twilight_wonderland-naga.properties` and restart to use the upstream Naga in both dimensions. Dedicated servers and their clients must use the same setting.
-- Wonderland's bonuses for Twilight Forest armor sets apply in all dimensions by default. To keep the original armor behavior, set `twilightForestSetBonuses = false` under `[armor]` in the world's `serverconfig/twilight_wonderland-server.toml` and restart. This does not change the Alice set.
+- **Original Twilight Forest (`twilightforest:twilight_forest`)**: A diamond opens The Twilight Forest's original portal under its default settings. Its dimension, progression, and original Naga remain untouched.
+- **Wonderland (`twilight_wonderland:wonderland`)**: In the Overworld, drop a **live rabbit** (High SEN / painted fairytale entry) or **raw rabbit** (Low SEN / blood-pool entry) into a Twilight Forest-style portal pool (2×2 or larger, surrounded by grass/dirt and flowers or portal decorations). Ordinary portal returns are disabled by default; follow the twilight to the **Final Castle guillotine** to wake up in the Overworld.
+- **Wonderland Naga (`twilight_wonderland:wonderland_naga`)**: Courtyards inside Wonderland spawn Wonderland's standalone reworked Naga boss (whole-body animation, aerial capture, resonant scales, and segment dismemberment with twitching remnants), leaving `twilightforest:naga` completely untouched in the original Twilight Forest. Set `wonderlandNagaEnabled = false` under `[naga]` in `serverconfig/twilight_wonderland-server.toml` to use the original Naga inside Wonderland as well.
+- **Twilight Forest armor bonuses**: Wonderland's set bonuses for Twilight Forest armor sets apply in all dimensions by default. Set `twilightForestSetBonuses = false` under `[armor]` in `serverconfig/twilight_wonderland-server.toml` and restart to keep upstream armor behavior.
 
-## Lake of Tears
+## Core systems
 
-Wonderland generates multiple expansive Lakes of Tears; not every Lake of Tears has a lighthouse at its center, and those that do choose probabilistically among three architectural styles (gothic, classic, and ruined). To find the nearest lighthouse with commands, run `/locate structure twilight_wonderland:lake_lighthouse` from inside Wonderland. The lakes and lighthouses only generate in new chunks; use a fresh world to see them as intended.
+### Dual-SEN perception & psychological anomalies
 
-Craft a **paper boat** from one sheet of paper. Regular wooden boats sink in Wonderland's water; boats in the original Twilight Forest and the Overworld are unaffected.
+- **High vs. Low SEN**: Entering via the white rabbit portal starts at high sanity; entering via raw rabbit plunges straight into low SEN, and darkness, ominous biomes, or trauma gradually peel away the painted fairytale. Use **Drink Me** / **Eat Me** to shift SEN deliberately.
+- **Layered narrative & guidance**: Nine biome chapters whisper different impressions depending on SEN, 40+ Twilight Forest relics reveal hidden low-SEN annotations, seven archive folios are scattered across dungeon chests, and low SEN reveals personal Cheshire grins pointing toward unopened loot chests while cutting background music to dead silence.
+- **Zero-jumpscare personal hallucinations**: Strictly per-player visual and audio distortions (peripheral head-locking animals, entity phase desync, client-side rear blood decals, delayed footsteps, and sensory food inversion) that can be suppressed with **Batch 115 Sedative Syringes** or **Sedative Tablets** (craftable with Overworld or Wonderland-native materials). All modules are individually toggleable on both server and client.
 
-The **revolver** uses ironwood in its recipe. Use to fire; sneak and hold use to load the selected type, one cartridge at a time. Release after any insertion and select another type to mix the six chambers. The highlighted chamber fires next. Rounds already present in older saves count as standard cartridges.
+### The White Rabbit Stopped at 00:00, Embodiment & Time Stop
 
-Each shapeless recipe makes six cartridges from one gunpowder, one copper ingot and the ingredient below:
+- **White Rabbit Messenger & Companion**: Encounter the messenger upon entering Wonderland to bind **The White Rabbit Stopped at 00:00** into your Curios `charm` slot (locked in survival, kept on death). Press **G** to open face-to-face dialogue, equip her with armor, weapons, a 27-slot satchel, and mirrored Curios slots, and command her with the **Rabbit Pocket Watch** command wheel.
+- **Six-stage progression reversal**: Starts with six restrained offensive marks; each Wonderland boss milestone permanently reverses a mark into an anomalous defensive/bodily trait (including the 1-HP absorption shell, doubled armor, doubled effect durations, and 10-second phase survival), calibrated for adventure modpacks.
+- **Embrace, Embodiment & Spherical Time Stop**: Embracing the White Rabbit triggers a first-person cinematic sequence that places you inside her vessel. While embodied, using the **Rabbit Pocket Watch** unleashes a **00:00 Spherical Time Stop** with sequential Time Shatter hit bursts compatible with multipart bosses. Inject a **Batch 115 Sedative Syringe** to pull yourself back into your own body.
+
+### Final Castle & Alice's set
+
+- Wonderland generates a **single unique Final Plateau & Final Castle** per world. At its summit stands the ceremonial **Guillotine**, triggering a first-person awakening sequence back to the Overworld (with automatic Iris/Oculus shader-safe 2D fallback) and awarding the final piece of **Alice's Set** (which can be combined into the **Alice Dreaming of Wonderland** charm).
+
+### Lake of Tears & the Devil's Revolver
+
+- **Lakes of Tears**: Multi-tier abyssal lakes featuring gothic, classic, and ruined lighthouses, sunken wards, tear vents, bell lanterns, and underwater diving curios. Regular wooden boats sink in Wonderland's water; fold a **paper boat** from a single sheet of paper to cross safely.
+- **The Devil's Revolver**: Crafted with ironwood. Use to fire; sneak and hold use to load the selected cartridge one chamber at a time and mix all six chambers freely. Tap the gun controls key (default **V**) for attachments (such as a tied **scalpel** or **abyssal mercury weight**), or hold **V** and scroll to switch cartridges or ready the inward-facing roulette pose.
+
+Each shapeless recipe crafts six cartridges from one gunpowder, one copper ingot, and the extra ingredient below:
 
 | Cartridge | Extra ingredient | In-game effect |
 | --- | --- | --- |
-| Standard | Iron nugget | Single shot |
-| Tracer | Torchberries | A luminous trail to the impact |
+| Standard | Iron nugget | Single high-impact shot |
+| Tracer | Torchberries | Luminous trail + underwater sonar ping |
 | Scatter | Sand | Short-range spread |
-| Blank | None | Report and flash, no damage |
-
-With the revolver in the main hand, tap the gun controls key (default **V**) for attachments, or hold it and scroll to select a cartridge or action. Release to select. The inward-facing action only readies the pose: press use separately to fire the next chamber, or cancel with the controls key or by switching slots. No additional key binding is needed. Fit a **scalpel** in the attachments screen for one string, or craft the gun with a scalpel and string. Both preserve the loaded cartridges and their order.
+| Brine-Salt | Tear salt crystal | Armor-piercing shot amplified at Low SEN |
+| Blank | None | Report and flash, no damage (jolts lucidity on self-fire) |
 
 ## Requirements
 
@@ -41,7 +57,7 @@ With the revolver in the main hand, tap the gun controls key (default **V**) for
 | --- | --- | --- |
 | Minecraft | 1.20.1 | Client + Server |
 | Forge | 47.4.1 or newer | Client + Server |
-| The Twilight Forest | 4.3.2508 (CurseForge file 5468648) | Client + Server |
+| The Twilight Forest | 4.3.2508 (4.3.x) | Client + Server |
 | GeckoLib | 4.8.6 (below 5) | Client + Server |
 | Curios API | 5.14.1+1.20.1 or newer | Client + Server |
 | Pehkui | 3.8.2+1.20.1-forge (below 4) | Client + Server |
@@ -67,7 +83,7 @@ $env:JAVA_HOME = '<path to JDK 17>'
 .\build.ps1 build
 ```
 
-The release artifact is written to `build/libs/twilight_wonderland-0.5.2.jar`. The editable paper boat, revolver and scalpel models are in [`src/art/blockbench`](src/art/blockbench).
+The release artifact is written to `build/libs/twilight_wonderland-0.5.2.jar`. Editable Blockbench models are in [`src/art/blockbench`](src/art/blockbench).
 
 ## License
 

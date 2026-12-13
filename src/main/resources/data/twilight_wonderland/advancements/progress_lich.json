@@ -9,7 +9,7 @@
           }
         },
         "entity": {
-          "type": "twilightforest:lich"
+          "type": "#twilight_wonderland:lich_bosses"
         }
       }
     },
@@ -22,7 +22,7 @@
           }
         },
         "hurt_entity": {
-          "type": "twilightforest:lich"
+          "type": "#twilight_wonderland:lich_bosses"
         }
       }
     }

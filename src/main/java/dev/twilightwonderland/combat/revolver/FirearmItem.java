@@ -53,7 +53,19 @@ public abstract class FirearmItem extends WeaponItem {
     private static final String RELOAD_CARTRIDGE = "Cartridge";
     private static final float ENTITY_HIT_MARGIN = 0.3F;
     private static final long SELF_LUCIDITY_COOLDOWN_TICKS = 500L; // 25s
-    private static final Map<java.util.UUID, Long> LAST_SELF_LUCIDITY = new java.util.WeakHashMap<>();
+    private static final net.minecraft.resources.ResourceKey<net.minecraft.world.damagesource.DamageType> SELF_DAMAGE_TYPE =
+            net.minecraft.resources.ResourceKey.create(Registries.DAMAGE_TYPE,
+                    net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                            dev.twilightwonderland.TwilightWonderland.MOD_ID, "revolver_self"));
+    private static final Map<java.util.UUID, Long> LAST_SELF_LUCIDITY = new java.util.HashMap<>();
+
+    public static void clearPlayerState(java.util.UUID playerId) {
+        LAST_SELF_LUCIDITY.remove(playerId);
+    }
+
+    public static void clearAllState() {
+        LAST_SELF_LUCIDITY.clear();
+    }
 
     private final FirearmProfile profile;
 
@@ -463,9 +475,13 @@ public abstract class FirearmItem extends WeaponItem {
     }
 
     private DamageSource damageSource(ServerLevel level, Player player, boolean self) {
-        var type = level.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(profile.damageType());
-        // Retain the display name for death messages without treating self damage as PvP.
-        return self ? new DamageSource(type, player, null) : new DamageSource(type, player);
+        var registry = level.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE);
+        if (self) {
+            var selfHolder = registry.getHolder(SELF_DAMAGE_TYPE)
+                    .orElseGet(() -> registry.getHolderOrThrow(profile.damageType()));
+            return new DamageSource(selfHolder);
+        }
+        return new DamageSource(registry.getHolderOrThrow(profile.damageType()), player);
     }
 
     /**

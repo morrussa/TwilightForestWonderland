@@ -1,10 +1,14 @@
 package dev.twilightwonderland.portal;
 
+import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.WonderlandLevels;
 import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.sen.PlayerSen;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -71,7 +75,18 @@ public final class PortalTravel {
         moved.setPortalCooldown();
         moved.setDeltaMovement(Vec3.ZERO);
         moved.fallDistance = 0;
-        if (entering && moved instanceof ServerPlayer player) PlayerSen.set(player, kind.entrySen());
+        if (entering && moved instanceof ServerPlayer player) {
+            PlayerSen.set(player, kind.entrySen());
+            if (!allowReturn) {
+                CompoundTag data = player.getPersistentData().getCompound(TwilightWonderland.MOD_ID);
+                if (!data.getBoolean("oneWayNoticeShown")) {
+                    data.putBoolean("oneWayNoticeShown", true);
+                    player.getPersistentData().put(TwilightWonderland.MOD_ID, data);
+                    player.sendSystemMessage(Component.translatable("message.twilight_wonderland.portal_one_way_notice")
+                            .withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.ITALIC));
+                }
+            }
+        }
         if (entering && allowReturn) createReturnPortal(target, moved, kind);
         return moved;
     }

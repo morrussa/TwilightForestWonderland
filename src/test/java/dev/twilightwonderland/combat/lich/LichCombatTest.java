@@ -1,0 +1,96 @@
+package dev.twilightwonderland.combat.lich;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import net.minecraft.world.phys.Vec3;
+import org.junit.jupiter.api.Test;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+final class LichCombatTest {
+    private static final Path ASSETS = Path.of("src/main/resources/assets/twilight_wonderland");
+
+    @Test
+    void allAnimationsAndModelAssetsExist() throws Exception {
+        Path geo = ASSETS.resolve("geo/wonderland_lich.geo.json");
+        Path anim = ASSETS.resolve("animations/wonderland_lich.animation.json");
+        Path tex = ASSETS.resolve("textures/entity/wonderland_lich.png");
+
+        assertTrue(Files.exists(geo), "Missing wonderland_lich.geo.json");
+        assertTrue(Files.exists(anim), "Missing wonderland_lich.animation.json");
+        assertTrue(Files.exists(tex), "Missing wonderland_lich.png");
+
+        JsonObject root = JsonParser.parseString(Files.readString(anim)).getAsJsonObject();
+        JsonObject animations = root.getAsJsonObject("animations");
+        assertNotNull(animations, "Animation file missing 'animations' root");
+
+        for (LichAction action : LichAction.values()) {
+            assertTrue(animations.has(action.animationName), "Missing animation for " + action + ": " + action.animationName);
+            if (!action.looping) {
+                assertTrue(action.durationTicks > 0, action + " must have positive duration");
+                assertTrue(action.activeStartTick <= action.activeEndTick, action + " activeStart > activeEnd");
+                assertTrue(action.activeEndTick <= action.durationTicks, action + " activeEnd > duration");
+            }
+        }
+        for (String loco : List.of(
+                "animation.lich.p1_idle",
+                "animation.lich.p1_walk",
+                "animation.lich.p1_strafe_stalk",
+                "animation.lich.p2_idle",
+                "animation.lich.p2_run_drag")) {
+            assertTrue(animations.has(loco), "Missing locomotion animation: " + loco);
+        }
+    }
+
+    @Test
+    void damageRulesBalanceShieldReductionCounterplayAndCaps() {
+        // Fortification shields reduce direct damage by 70% while still allowing melee progress.
+        float shielded = LichCombat.computeEffectiveDamage(20.0F, 5, LichAction.IDLE, false, false);
+        assertEquals(6.0F, shielded, 0.01F);
+
+        // Deflected orb resonance ignores shield DR and uses the higher punish cap.
+        float deflected = LichCombat.computeEffectiveDamage(38.0F, 5, LichAction.EXCALIBUR_BEAM, false, true);
+        assertEquals(38.0F, deflected, 0.01F);
+
+        // Stagger amplifies damage by 1.5x up to the punish cap.
+        float staggered = LichCombat.computeEffectiveDamage(24.0F, 0, LichAction.STAGGER, false, false);
+        assertEquals(36.0F, staggered, 0.01F);
+
+        // Soft single-hit cap protects phases from absurd one-shots.
+        float cappedNormal = LichCombat.computeEffectiveDamage(999.0F, 0, LichAction.IDLE, false, false);
+        assertEquals(LichCombat.NORMAL_HIT_CAP, cappedNormal, 0.01F);
+
+        // /kill and void bypass caps cleanly.
+        float bypassed = LichCombat.computeEffectiveDamage(1000.0F, 5, LichAction.PHASE_TRANSITION, true, false);
+        assertEquals(1000.0F, bypassed, 0.01F);
+    }
+
+    @Test
+    void phaseTransitionsEscalateCorrectly() {
+        assertFalse(LichCombat.shouldEnterPhase2(1, 0.80F, 3));
+        assertTrue(LichCombat.shouldEnterPhase2(1, 0.60F, 2));
+        // Breaking all shields allows Phase 2 to trigger slightly earlier as a skill reward.
+        assertTrue(LichCombat.shouldEnterPhase2(1, 0.66F, 0));
+        assertFalse(LichCombat.shouldEnterPhase2(2, 0.40F, 0));
+
+        assertFalse(LichCombat.shouldEnterPhase3(1, 0.25F));
+        assertFalse(LichCombat.shouldEnterPhase3(2, 0.35F));
+        assertTrue(LichCombat.shouldEnterPhase3(2, 0.30F));
+    }
+
+    @Test
+    void excaliburBeamHitboxRewardsLateralAndBackFlanking() {
+        Vec3 origin = new Vec3(0, 1.45, 0);
+        // yaw = 0 faces +Z in Minecraft
+        assertTrue(LichCombat.isInsideBeam(origin, 0.0F, 16.5, 1.65, 2.8, new Vec3(0.5, 1.5, 10.0)));
+        assertFalse(LichCombat.isInsideBeam(origin, 0.0F, 16.5, 1.65, 2.8, new Vec3(3.0, 1.5, 10.0)));
+        // Flanking directly behind the Lich is completely safe.
+        assertFalse(LichCombat.isInsideBeam(origin, 0.0F, 16.5, 1.65, 2.8, new Vec3(0.0, 1.5, -2.5)));
+        // Beyond beam length is safe.
+        assertFalse(LichCombat.isInsideBeam(origin, 0.0F, 16.5, 1.65, 2.8, new Vec3(0.0, 1.5, 18.0)));
+    }
+}

@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "twilight_wonderland:block/zero_clock_post" },
+    "facing=east":  { "model": "twilight_wonderland:block/zero_clock_post", "y": 90 },
+    "facing=south": { "model": "twilight_wonderland:block/zero_clock_post", "y": 180 },
+    "facing=west":  { "model": "twilight_wonderland:block/zero_clock_post", "y": 270 }
+  }
+}

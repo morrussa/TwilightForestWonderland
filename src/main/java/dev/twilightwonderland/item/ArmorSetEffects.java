@@ -1,6 +1,7 @@
 package dev.twilightwonderland.item;
 
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.companion.SevenCursesWatch;
 import dev.twilightwonderland.config.WonderlandConfig;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
@@ -113,7 +114,7 @@ public final class ArmorSetEffects {
                         || source.type().effects() == DamageEffects.BURNING)) damage *= 0.60F;
                 if (worn.hasPair(ArmorSet.ARCTIC) && (source.is(DamageTypeTags.IS_FREEZING)
                         || source.type().effects() == DamageEffects.FREEZING)) damage *= 0.50F;
-                if (worn.hasPair(ArmorSet.PHANTOM) && player.getHealth() <= player.getMaxHealth() * 0.40F) damage *= 0.82F;
+                if (worn.hasPair(ArmorSet.PHANTOM) && isLowHealthForPhantom(player)) damage *= 0.82F;
             }
             damage = AliceArmorEffects.onHurt(player, worn, source, damage);
         }
@@ -148,6 +149,14 @@ public final class ArmorSetEffects {
                 if (stack.isDamaged()) stack.setDamageValue(Math.max(0, stack.getDamageValue() - 2));
             }
         }
+    }
+
+    private static boolean isLowHealthForPhantom(ServerPlayer player) {
+        if (SevenCursesWatch.isOneHpActive(player)) {
+            float panelMax = SevenCursesWatch.computePanelMaxHealthWithoutClamp(player);
+            return (player.getHealth() + player.getAbsorptionAmount()) <= panelMax * 0.40F;
+        }
+        return player.getHealth() <= player.getMaxHealth() * 0.40F;
     }
 
     private static boolean isMelee(DamageSource source) {

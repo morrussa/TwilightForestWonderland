@@ -58,6 +58,8 @@ public final class ClientForestAtmosphere {
     private static float smoothedNear = 24.0F;
     private static float smoothedFar = 104.0F;
     private static int chimeCooldown = 260;
+    private static int activeTintBand = 3;
+    private static int tintRebuildCooldown = 0;
 
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void onComputeFogColor(ViewportEvent.ComputeFogColor event) {
@@ -159,6 +161,7 @@ public final class ClientForestAtmosphere {
             fogInitialized = false;
             return;
         }
+        tickDualSenFoliageTint(mc);
         if (!WonderlandClientConfig.magicForestParticlesEnabled()) return;
 
         float density = WonderlandClientConfig.magicForestParticleDensity();
@@ -184,6 +187,31 @@ public final class ClientForestAtmosphere {
         fogInitialized = false;
         smoothedOutdoor = 1.0F;
         chimeCooldown = 260;
+        activeTintBand = 3;
+        tintRebuildCooldown = 0;
+    }
+
+    /**
+     * When the player's SEN crosses into a new quantized band inside Wonderland, refresh chunk
+     * biome tint caches so the painted fairytale canopy visibly drains into Ward-115 ash (or
+     * blooms back) without per-frame overhead.
+     */
+    private static void tickDualSenFoliageTint(Minecraft mc) {
+        if (!WonderlandClientConfig.magicForestFoliageTintEnabled()) return;
+        if (tintRebuildCooldown > 0) {
+            tintRebuildCooldown--;
+            return;
+        }
+        int desiredBand = ForestAtmospherePalette.senTintBand(currentSenFactor());
+        if (desiredBand != activeTintBand) {
+            activeTintBand = desiredBand;
+            tintRebuildCooldown = 20;
+            mc.levelRenderer.allChanged();
+        }
+    }
+
+    public static float currentTintSenFactor() {
+        return ForestAtmospherePalette.bandToSenFactor(activeTintBand);
     }
 
     private static void spawnAmbientParticles(ClientLevel level, LocalPlayer player,

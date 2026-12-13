@@ -34,7 +34,7 @@ public final class NagaSeverVisualFixture {
     private static List<NagaRemnant> pieces(){return player.serverLevel().getEntitiesOfClass(NagaRemnant.class,new AABB(40,50,20,180,110,210))
             .stream().filter(p->p.isAlive()&&naga.getUUID().equals(p.encounter())).sorted(Comparator.comparingInt(NagaRemnant::first)).toList();}
     private static void spawn(){
-        naga=TFEntities.NAGA.get().create(player.serverLevel());naga.setNoAi(true);naga.moveTo(100,65,110,0,0);player.serverLevel().addFreshEntity(naga);
+        naga=NagaEntities.WONDERLAND_NAGA.get().create(player.serverLevel());naga.setNoAi(true);naga.moveTo(100,65,110,0,0);player.serverLevel().addFreshEntity(naga);
         naga.setTarget(target);naga.startSeenByPlayer(player);
     }
     @SubscribeEvent public static void login(PlayerEvent.PlayerLoggedInEvent event){

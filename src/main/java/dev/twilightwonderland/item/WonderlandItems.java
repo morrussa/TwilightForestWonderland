@@ -79,6 +79,10 @@ public final class WonderlandItems {
                             output.accept(dev.twilightwonderland.lake.SoakedCaseNoteItem.createVariant(i));
                         }
                         output.accept(WonderlandDecorContent.WONDERLAND_SWING_ITEM.get());
+                        output.accept(WonderlandDecorContent.WARD_TILE_ITEM.get());
+                        output.accept(WonderlandDecorContent.PAINTED_ROSE_ITEM.get());
+                        output.accept(WonderlandDecorContent.SCATTERED_PAGES_ITEM.get());
+                        output.accept(WonderlandDecorContent.ZERO_CLOCK_POST_ITEM.get());
                         output.accept(DRINK_ME.get());
                         output.accept(EAT_ME.get());
                         output.accept(SEDATIVE_SYRINGE.get());

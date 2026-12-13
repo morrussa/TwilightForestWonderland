@@ -32,17 +32,45 @@ public final class GuillotinePostEffect {
     private static int chainWidth = -1;
     private static int chainHeight = -1;
     private static boolean failed = false;
+    private static boolean irisChecked = false;
+    private static java.lang.reflect.Method irisGetInstance;
+    private static java.lang.reflect.Method irisIsShaderPackInUse;
 
     private GuillotinePostEffect() {}
 
     /**
+     * Detects active Iris / Oculus shaderpacks via soft reflection so cutscenes cleanly fall back
+     * to the shader-safe 2D overlay instead of risking framebuffer or depth glitches.
+     */
+    private static boolean isThirdPartyShaderPackActive() {
+        if (!irisChecked) {
+            irisChecked = true;
+            try {
+                Class<?> api = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
+                irisGetInstance = api.getMethod("getInstance");
+                irisIsShaderPackInUse = api.getMethod("isShaderPackInUse");
+            } catch (Throwable ignored) {
+                irisGetInstance = null;
+                irisIsShaderPackInUse = null;
+            }
+        }
+        if (irisGetInstance == null || irisIsShaderPackInUse == null) return false;
+        try {
+            Object instance = irisGetInstance.invoke(null);
+            return instance != null && Boolean.TRUE.equals(irisIsShaderPackInUse.invoke(instance));
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /**
      * Runs the GPU dream-blur post-processing chain directly over the main framebuffer.
      *
-     * @return {@code true} if the GPU shader ran cleanly this frame; {@code false} if disabled or
-     *         unavailable (caller should fall back to the lightweight 2D haze/vignette overlay).
+     * @return {@code true} if the GPU shader ran cleanly this frame; {@code false} if disabled,
+     *         a third-party shaderpack (Iris/Oculus) is active, or unavailable (caller falls back to 2D overlay).
      */
     public static boolean apply(Minecraft mc, float blurStrength, float sceneTime, boolean isWakeUp, float partialTick) {
-        if (failed || !WonderlandClientConfig.cinematicPostProcessingEnabled()) {
+        if (failed || !WonderlandClientConfig.cinematicPostProcessingEnabled() || isThirdPartyShaderPackActive()) {
             release();
             return false;
         }
