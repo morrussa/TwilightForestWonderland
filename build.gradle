@@ -51,11 +51,15 @@ minecraft {
 }
 
 repositories {
-    if (providers.gradleProperty('nagaDuelTests').isPresent()) {
+    if (providers.gradleProperty('nagaDuelTests').isPresent() || providers.gradleProperty('lichDuelTests').isPresent()) {
         flatDir {
             name = 'LocalNagaDuelMods'
-            dirs file(providers.gradleProperty('nagaDuelModDir').getOrElse('build/naga-duel-deps')),
-                    file(providers.gradleProperty('nagaDuelDependencyDir').getOrElse('build/naga-duel-deps'))
+            dirs file(providers.gradleProperty('nagaDuelModDir')
+                        .orElse(providers.gradleProperty('lichDuelModDir'))
+                        .getOrElse('build/naga-duel-deps')),
+                    file(providers.gradleProperty('nagaDuelDependencyDir')
+                        .orElse(providers.gradleProperty('lichDuelDependencyDir'))
+                        .getOrElse('build/naga-duel-deps'))
             content { includeGroup('wonderland.duel') }
         }
     }
@@ -309,8 +313,8 @@ tasks.withType(JavaCompile).configureEach {
 // IntelliJ no longer downloads javadocs and sources by default, this tells Gradle to force IntelliJ to do it.
 idea.module { downloadJavadoc = downloadSources = true }
 
-// Local third-party JARs are used only in the opt-in Boss duel fixture.
-if (providers.gradleProperty('nagaDuelTests').isPresent()) {
+// Local third-party JARs are used only in the opt-in Boss duel fixtures.
+if (providers.gradleProperty('nagaDuelTests').isPresent() || providers.gradleProperty('lichDuelTests').isPresent()) {
     dependencies {
         // Forge 1.20 uses dotted owners and separate members, not the pre-1.6.4 AT syntax.
         // Its DamageSources *() wildcard is rejected by Renamer 2.2.3; Forge accepts the original AT.
@@ -324,6 +328,7 @@ if (providers.gradleProperty('enableGameTests').isPresent()) {
     def gameTestDirectory = providers.gradleProperty('gameTestDir').orElse('run-gametest').get()
     def revolverOnly = providers.gradleProperty('revolverGameTests').isPresent()
     sourceSets.main.java.srcDir(revolverOnly ? 'src/gameTest/java'
+            : providers.gradleProperty('lichDuelTests').isPresent() ? 'src/lichDuelGameTest/java'
             : providers.gradleProperty('nagaDuelTests').isPresent() ? 'src/nagaDuelGameTest/java'
             : providers.gradleProperty('nagaPressureTests').isPresent() ? 'src/nagaPressureGameTest/java'
             : providers.gradleProperty('nagaTerrainTests').isPresent() ? 'src/nagaTerrainGameTest/java'
@@ -352,6 +357,12 @@ if (providers.gradleProperty('enableGameTests').isPresent()) {
             if (!(reportName ==~ /[A-Za-z0-9_-]+/)) throw new GradleException('Invalid Naga duel report name')
             systemProperty 'wonderland.duelReport', layout.buildDirectory.file("verification/naga-duel/${reportName}.json").get().asFile.absolutePath
             if (providers.gradleProperty('nagaDuelTrace').isPresent()) systemProperty 'wonderland.traceDuel', 'true'
+        }
+        if (providers.gradleProperty('lichDuelTests').isPresent()) {
+            def reportName = providers.gradleProperty('lichDuelReportName').getOrElse('gametest')
+            if (!(reportName ==~ /[A-Za-z0-9_-]+/)) throw new GradleException('Invalid Lich duel report name')
+            systemProperty 'wonderland.lichDuelReport', layout.buildDirectory.file("verification/lich-duel/${reportName}.json").get().asFile.absolutePath
+            if (providers.gradleProperty('lichDuelTrace').isPresent()) systemProperty 'wonderland.traceDuel', 'true'
         }
         systemProperty 'wonderland.terrainReport', layout.buildDirectory.file('verification/naga-terrain/gametest.json').get().asFile.absolutePath
         systemProperty 'wonderland.pressureReport', layout.buildDirectory.file('verification/naga-pressure/gametest.json').get().asFile.absolutePath
