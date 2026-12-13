@@ -24,6 +24,14 @@ final class LichCombatTest {
         assertTrue(Files.exists(anim), "Missing wonderland_lich.animation.json");
         assertTrue(Files.exists(tex), "Missing wonderland_lich.png");
 
+        for (String shieldTex : List.of(
+                "textures/entity/wonderland_lich_shield.png",
+                "textures/entity/wonderland_lich_shield_overdrive.png",
+                "textures/entity/wonderland_lich_shield_crack_1.png",
+                "textures/entity/wonderland_lich_shield_crack_2.png")) {
+            assertTrue(Files.exists(ASSETS.resolve(shieldTex)), "Missing shield texture: " + shieldTex);
+        }
+
         JsonObject root = JsonParser.parseString(Files.readString(anim)).getAsJsonObject();
         JsonObject animations = root.getAsJsonObject("animations");
         assertNotNull(animations, "Animation file missing 'animations' root");
@@ -44,6 +52,25 @@ final class LichCombatTest {
                 "animation.lich.p2_run_drag")) {
             assertTrue(animations.has(loco), "Missing locomotion animation: " + loco);
         }
+
+        // Verify p1_strafe_stalk actually lifts both knees/legs instead of skating with frozen feet.
+        JsonObject strafeBones = animations.getAsJsonObject("animation.lich.p1_strafe_stalk").getAsJsonObject("bones");
+        assertTrue(rotationXSpan(strafeBones, "leg_left") >= 25.0, "p1_strafe_stalk leg_left must step visibly");
+        assertTrue(rotationXSpan(strafeBones, "leg_right") >= 25.0, "p1_strafe_stalk leg_right must step visibly");
+        assertTrue(rotationXSpan(strafeBones, "shin_left") >= 35.0, "p1_strafe_stalk shin_left must bend/lift visibly");
+        assertTrue(rotationXSpan(strafeBones, "shin_right") >= 35.0, "p1_strafe_stalk shin_right must bend/lift visibly");
+    }
+
+    private static double rotationXSpan(JsonObject bones, String boneName) {
+        JsonObject rot = bones.getAsJsonObject(boneName).getAsJsonObject("rotation");
+        double min = Double.POSITIVE_INFINITY;
+        double max = Double.NEGATIVE_INFINITY;
+        for (var entry : rot.entrySet()) {
+            double x = entry.getValue().getAsJsonObject().getAsJsonArray("vector").get(0).getAsDouble();
+            min = Math.min(min, x);
+            max = Math.max(max, x);
+        }
+        return max - min;
     }
 
     @Test
@@ -67,9 +94,20 @@ final class LichCombatTest {
     }
 
     @Test
-    void invincibilityShieldsNeedFiveBreakerHitsPerShield() {
-        assertEquals(5, LichCombat.SHIELD_BREAK_HITS_PER_SHIELD);
-        assertEquals(25, LichCombat.INITIAL_SHIELDS * LichCombat.SHIELD_BREAK_HITS_PER_SHIELD);
+    void invincibilityShieldsNeedOneMagicOrThreeBreakerHitsPerShield() {
+        assertEquals(1, LichCombat.MAGIC_SHIELD_BREAK_HITS_PER_SHIELD);
+        assertEquals(3, LichCombat.SHIELD_BREAK_HITS_PER_SHIELD);
+        assertEquals(15, LichCombat.INITIAL_SHIELDS * LichCombat.SHIELD_BREAK_HITS_PER_SHIELD);
+    }
+
+    @Test
+    void edgeDistanceAccountsForOversizedBossHitboxes() {
+        // Player (0.6 wide) vs Wonderland Lich (1.15 wide): combined radius = 0.875
+        assertEquals(2.125, LichCombat.edgeDistance(3.0, 1.15, 0.6), 0.001);
+        // Oversized boss like Ignis (2.25 wide) vs Wonderland Lich (1.15 wide): combined radius = 1.70
+        assertEquals(0.30, LichCombat.edgeDistance(2.0, 1.15, 2.25), 0.001);
+        // Overlapping hitboxes clamp cleanly at zero
+        assertEquals(0.0, LichCombat.edgeDistance(1.0, 1.15, 2.25), 0.001);
     }
 
     @Test

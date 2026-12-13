@@ -29,6 +29,7 @@ public final class LichNetwork {
             int actionTick,
             int phase,
             int shields,
+            int shieldBreakHits,
             boolean strafing,
             float beamYaw,
             float extractProgress
@@ -41,6 +42,7 @@ public final class LichNetwork {
             b.writeVarInt(s.actionTick);
             b.writeVarInt(s.phase);
             b.writeVarInt(s.shields);
+            b.writeVarInt(s.shieldBreakHits);
             b.writeBoolean(s.strafing);
             b.writeFloat(s.beamYaw);
             b.writeFloat(s.extractProgress);
@@ -54,14 +56,16 @@ public final class LichNetwork {
             int actionTick = b.readVarInt();
             int phase = b.readVarInt();
             int shields = b.readVarInt();
+            int shieldBreakHits = b.readVarInt();
             boolean strafing = b.readBoolean();
             float beamYaw = b.readFloat();
             float extractProgress = b.readFloat();
-            if (phase < 1 || phase > 3 || shields < 0 || shields > 12 || actionTick < 0
-                    || !Float.isFinite(beamYaw) || !Float.isFinite(extractProgress)) {
+            if (phase < 1 || phase > 3 || shields < 0 || shields > 12 || shieldBreakHits < 0 || shieldBreakHits > 12
+                    || actionTick < 0 || !Float.isFinite(beamYaw) || !Float.isFinite(extractProgress)) {
                 throw new IllegalArgumentException("Invalid WonderlandLich state");
             }
-            return new State(entityId, uuid, sequence, action, actionTick, phase, shields, strafing, beamYaw, extractProgress);
+            return new State(entityId, uuid, sequence, action, actionTick, phase, shields, shieldBreakHits,
+                    strafing, beamYaw, extractProgress);
         }
 
         static void handle(State packet, Supplier<NetworkEvent.Context> ctx) {
@@ -86,6 +90,7 @@ public final class LichNetwork {
                 c.actionTick(),
                 c.phase(),
                 lich.getShieldStrength(),
+                c.shieldBreakHits(),
                 c.isStrafing(),
                 c.beamYaw(),
                 c.extractProgress()

@@ -3,6 +3,7 @@ package dev.twilightwonderland.client.lich;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
+import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.combat.lich.LichAction;
 import dev.twilightwonderland.combat.lich.LichCombat;
 import dev.twilightwonderland.combat.lich.WonderlandLich;
@@ -33,10 +34,23 @@ public final class LichGeoRenderer extends GeoEntityRenderer<WonderlandLich> {
     private static final float MODEL_SCALE = 0.58F;
     private static final ResourceLocation WHITE_TEX =
             new ResourceLocation("minecraft", "textures/misc/white.png");
+    private static final ResourceLocation SHIELD_TEX =
+            new ResourceLocation(TwilightWonderland.MOD_ID, "textures/entity/wonderland_lich_shield.png");
+    private static final ResourceLocation SHIELD_OVERDRIVE_TEX =
+            new ResourceLocation(TwilightWonderland.MOD_ID, "textures/entity/wonderland_lich_shield_overdrive.png");
+    private static final ResourceLocation SHIELD_CRACK_1_TEX =
+            new ResourceLocation(TwilightWonderland.MOD_ID, "textures/entity/wonderland_lich_shield_crack_1.png");
+    private static final ResourceLocation SHIELD_CRACK_2_TEX =
+            new ResourceLocation(TwilightWonderland.MOD_ID, "textures/entity/wonderland_lich_shield_crack_2.png");
 
     public LichGeoRenderer(EntityRendererProvider.Context context) {
         super(context, new LichGeoModel());
         this.shadowRadius = 0.95F;
+    }
+
+    @Override
+    public float getMotionAnimThreshold(WonderlandLich animatable) {
+        return 0.005F;
     }
 
     @Override
@@ -76,7 +90,7 @@ public final class LichGeoRenderer extends GeoEntityRenderer<WonderlandLich> {
         LichCombat combat = lich.twilightWonderland$combat();
         int shields = lich.getShieldStrength();
         if (shields > 0) {
-            renderOrbitingShields(lich, shields, combat.phase(), partialTick, poseStack, buffers);
+            renderOrbitingShields(lich, shields, combat.phase(), combat.shieldBreakHits(), partialTick, poseStack, buffers);
         }
         if (combat.action() == LichAction.EXCALIBUR_BEAM && combat.actionTick() >= 34 && combat.actionTick() <= 72) {
             renderExcaliburBeam(combat, partialTick, poseStack, buffers);
@@ -99,47 +113,60 @@ public final class LichGeoRenderer extends GeoEntityRenderer<WonderlandLich> {
         return false;
     }
 
-    /** Classic Twilight Forest rotating translucent Fortification Shield plates around the Lich. */
-    private void renderOrbitingShields(WonderlandLich lich, int count, int phase, float partialTick,
-                                       PoseStack stack, MultiBufferSource buffers) {
-        VertexConsumer vc = buffers.getBuffer(RenderType.entityTranslucentEmissive(WHITE_TEX));
-        float time = (lich.tickCount + partialTick) * 0.085F;
-        float radius = 1.48F;
-        boolean p3Gold = phase >= 3;
-        float r = p3Gold ? 1.0F : 0.35F;
-        float g = p3Gold ? 0.85F : 0.90F;
-        float b = p3Gold ? 0.25F : 1.0F;
+    /** Custom-textured gothic Fortification Shields orbiting the enlarged Wonderland Lich. */
+    private void renderOrbitingShields(WonderlandLich lich, int count, int phase, int breakHits,
+                                       float partialTick, PoseStack stack, MultiBufferSource buffers) {
+        ResourceLocation shieldTex = phase >= 3 ? SHIELD_OVERDRIVE_TEX : SHIELD_TEX;
+        VertexConsumer shieldVc = buffers.getBuffer(RenderType.entityTranslucent(shieldTex));
+        ResourceLocation crackTex = breakHits >= 2 ? SHIELD_CRACK_2_TEX
+                : (breakHits == 1 ? SHIELD_CRACK_1_TEX : null);
+        VertexConsumer crackVc = crackTex != null ? buffers.getBuffer(RenderType.entityTranslucent(crackTex)) : null;
+
+        float tickTime = lich.tickCount + partialTick;
+        float orbitTime = tickTime * 0.075F;
+        float radius = 1.56F;
+        float halfExtent = 0.58F;
+        float wobblePitch = Mth.cos(tickTime * 0.11F) * 6.5F;
+        float wobbleRoll = Mth.sin(tickTime * 0.09F) * 5.0F;
 
         for (int i = 0; i < count; i++) {
-            float angle = time + (float) (i * (Math.PI * 2.0 / count));
+            float angle = orbitTime + (float) (i * (Math.PI * 2.0 / count));
             float ox = Mth.cos(angle) * radius;
             float oz = Mth.sin(angle) * radius;
-            float oy = 1.85F + Mth.sin(time * 1.7F + i * 1.3F) * 0.22F;
+            float oy = 2.02F + Mth.sin(orbitTime * 1.6F + i * 1.35F) * 0.18F;
+            float tremor = (crackVc != null && i == 0) ? Mth.sin(tickTime * 2.6F) * 2.2F : 0.0F;
 
             stack.pushPose();
             stack.translate(ox, oy, oz);
-            stack.mulPose(Axis.YP.rotation(-angle + (float) (Math.PI * 0.5)));
-            drawShieldPlate(stack, vc, 0.36F, 0.54F, r, g, b, 0.58F);
-            drawShieldPlate(stack, vc, 0.22F, 0.36F, 1.0F, 1.0F, 1.0F, 0.45F);
+            // Local +Z points radially outward from the Lich; +Y points upward (crown crest at top).
+            stack.mulPose(Axis.YP.rotation((float) (Math.PI * 0.5) - angle));
+            stack.mulPose(Axis.XP.rotationDegrees(-6.0F + wobblePitch * Mth.cos(i * 1.1F)));
+            stack.mulPose(Axis.ZP.rotationDegrees(wobbleRoll * Mth.sin(i * 1.3F) + tremor));
+
+            // Dual-faced shield plate separated along Z (zero Z-fighting, subtle floating thickness).
+            drawTexturedShieldQuad(stack, shieldVc, halfExtent, halfExtent, 0.022F, 1.0F, 1.0F, 1.0F, 1.0F);
+            if (crackVc != null) {
+                drawTexturedShieldQuad(stack, crackVc, halfExtent, halfExtent, 0.028F, 1.0F, 1.0F, 1.0F, 0.96F);
+            }
             stack.popPose();
         }
     }
 
-    private void drawShieldPlate(PoseStack stack, VertexConsumer vc, float halfW, float halfH,
-                                 float r, float g, float b, float a) {
+    private void drawTexturedShieldQuad(PoseStack stack, VertexConsumer vc, float halfW, float halfH,
+                                        float halfThickness, float r, float g, float b, float a) {
         Matrix4f mat = stack.last().pose();
         Matrix3f norm = stack.last().normal();
         int light = LightTexture.FULL_BRIGHT;
-        // Front face
-        vc.vertex(mat, -halfW, -halfH, 0.0F).color(r, g, b, a).uv(0, 1).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 0, 1).endVertex();
-        vc.vertex(mat, halfW, -halfH, 0.0F).color(r, g, b, a).uv(1, 1).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 0, 1).endVertex();
-        vc.vertex(mat, halfW, halfH, 0.0F).color(r, g, b, a).uv(1, 0).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 0, 1).endVertex();
-        vc.vertex(mat, -halfW, halfH, 0.0F).color(r, g, b, a).uv(0, 0).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 0, 1).endVertex();
-        // Back face
-        vc.vertex(mat, -halfW, halfH, 0.0F).color(r, g, b, a).uv(0, 0).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 0, -1).endVertex();
-        vc.vertex(mat, halfW, halfH, 0.0F).color(r, g, b, a).uv(1, 0).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 0, -1).endVertex();
-        vc.vertex(mat, halfW, -halfH, 0.0F).color(r, g, b, a).uv(1, 1).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 0, -1).endVertex();
-        vc.vertex(mat, -halfW, -halfH, 0.0F).color(r, g, b, a).uv(0, 1).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 0, -1).endVertex();
+        // Outer face (+Z, facing outward away from the Lich)
+        vc.vertex(mat, -halfW, -halfH, halfThickness).color(r, g, b, a).uv(0, 1).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 0, 1).endVertex();
+        vc.vertex(mat, halfW, -halfH, halfThickness).color(r, g, b, a).uv(1, 1).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 0, 1).endVertex();
+        vc.vertex(mat, halfW, halfH, halfThickness).color(r, g, b, a).uv(1, 0).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 0, 1).endVertex();
+        vc.vertex(mat, -halfW, halfH, halfThickness).color(r, g, b, a).uv(0, 0).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 0, 1).endVertex();
+        // Inner face (-Z, facing inward toward the Lich)
+        vc.vertex(mat, halfW, -halfH, -halfThickness).color(r, g, b, a).uv(0, 1).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 0, -1).endVertex();
+        vc.vertex(mat, -halfW, -halfH, -halfThickness).color(r, g, b, a).uv(1, 1).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 0, -1).endVertex();
+        vc.vertex(mat, -halfW, halfH, -halfThickness).color(r, g, b, a).uv(1, 0).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 0, -1).endVertex();
+        vc.vertex(mat, halfW, halfH, -halfThickness).color(r, g, b, a).uv(0, 0).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(norm, 0, 0, -1).endVertex();
     }
 
     private void renderExcaliburBeam(LichCombat combat, float partialTick, PoseStack stack, MultiBufferSource buffers) {

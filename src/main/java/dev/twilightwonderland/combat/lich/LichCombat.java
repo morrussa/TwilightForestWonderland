@@ -18,6 +18,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
@@ -62,7 +63,8 @@ public final class LichCombat {
     public static final double BASE_ARMOR_TOUGHNESS = 4.0D;
     public static final int INITIAL_SHIELDS = 5;
     public static final int PHASE3_REFORGE_SHIELDS = 2;
-    public static final int SHIELD_BREAK_HITS_PER_SHIELD = 5;
+    public static final int MAGIC_SHIELD_BREAK_HITS_PER_SHIELD = 1;
+    public static final int SHIELD_BREAK_HITS_PER_SHIELD = 3;
     public static final float PHASE2_HP_RATIO = 0.60F;
     public static final float PHASE2_SHIELDLESS_HP_RATIO = 0.68F;
     public static final float PHASE3_HP_RATIO = 0.30F;
@@ -147,6 +149,26 @@ public final class LichCombat {
         return strafing;
     }
 
+    public int shieldBreakHits() {
+        return shieldBreakHits;
+    }
+
+    /** Edge-to-edge separation between two bounding boxes, never negative. */
+    public static double edgeDistance(double centerDistance, double selfWidth, double targetWidth) {
+        return Math.max(0.0, centerDistance - (selfWidth + targetWidth) * 0.5);
+    }
+
+    private double edgeDistanceTo(LivingEntity target) {
+        return edgeDistance(lich.distanceTo(target), lich.getBbWidth(), target.getBbWidth());
+    }
+
+    private void setStrafing(boolean value) {
+        if (this.strafing != value) {
+            this.strafing = value;
+            this.dirtySync = true;
+        }
+    }
+
     public float beamYaw() {
         return beamYaw;
     }
@@ -184,6 +206,7 @@ public final class LichCombat {
         }
         this.actionTick = state.actionTick();
         this.phase = state.phase();
+        this.shieldBreakHits = state.shieldBreakHits();
         this.strafing = state.strafing();
         this.beamYaw = state.beamYaw();
         this.extractProgress = state.extractProgress();
@@ -290,7 +313,11 @@ public final class LichCombat {
         }
 
         // Phase 2/3 sword-drag spark trail while sprinting!
-        if (phase >= 2 && action == LichAction.IDLE && lich.getDeltaMovement().horizontalDistanceSqr() > 0.012
+        double stepX = lich.getX() - lich.xo;
+        double stepZ = lich.getZ() - lich.zo;
+        double stepSq = stepX * stepX + stepZ * stepZ;
+        if (phase >= 2 && action == LichAction.IDLE
+                && ((stepSq > 0.012 && stepSq < 1.0) || lich.getDeltaMovement().horizontalDistanceSqr() > 0.012)
                 && lich.tickCount % 2 == 0 && lich.level() instanceof ServerLevel sl) {
             float yawRad = (float) Math.toRadians(lich.yBodyRot);
             double sx = lich.getX() - Math.cos(yawRad) * 0.9 - Math.sin(yawRad) * -0.5;
@@ -325,9 +352,9 @@ public final class LichCombat {
             tickActiveAction(lich.getTarget());
         } else if (target != null) {
             faceTarget(target, 14.0F);
-            double dist = lich.distanceTo(target);
+            double edgeDist = edgeDistanceTo(target);
             if (decisionCooldown <= 0) {
-                if (dist <= 4.3) {
+                if (edgeDist <= 3.5) {
                     startAction(LichAction.P1_SWEEP_QUICK);
                     decisionCooldown = 48;
                 } else {
@@ -335,10 +362,10 @@ public final class LichCombat {
                     startAction(LichAction.P1_RUNE_CAST);
                     decisionCooldown = 60;
                 }
-            } else if (dist > 4.2) {
+            } else if (edgeDist > 3.4) {
                 lich.getNavigation().moveTo(target, 1.0);
             } else {
-                lich.getNavigation().stop();
+                stopMovement();
             }
         }
         if (lich.tickCount % 4 == 0) {
@@ -373,16 +400,17 @@ public final class LichCombat {
 
     private void tickIdleLocomotion(LivingEntity target) {
         if (target == null) {
-            strafing = false;
-            lich.getNavigation().stop();
+            setStrafing(false);
+            stopMovement();
             return;
         }
         double dist = lich.distanceTo(target);
+        double edgeDist = edgeDistanceTo(target);
         faceTarget(target, phase >= 2 ? 18.0F : 12.0F);
 
         if (arrivalGraceTicks > 0) {
-            strafing = false;
-            lich.getNavigation().stop();
+            setStrafing(false);
+            stopMovement();
             if (lich.level() instanceof ServerLevel sl) {
                 sl.sendParticles(ParticleTypes.PORTAL, lich.getX(), lich.getY() + 0.4, lich.getZ(), 4, 0.6, 0.1, 0.6, 0.04);
             }
@@ -391,74 +419,93 @@ public final class LichCombat {
 
         // Choose next attack when decision timer expires.
         if (decisionCooldown <= 0) {
-            chooseNextAction(target, dist);
+            chooseNextAction(target, dist, edgeDist);
             if (action != LichAction.IDLE) {
-                strafing = false;
-                lich.getNavigation().stop();
+                setStrafing(false);
+                stopMovement();
                 return;
             }
         }
 
-        // Between attacks: Phase 1 stalks/strafes aristocratically; Phase 2/3 drags sword aggressively toward prey!
+        // Between attacks: Phase 1 walks in from mid/far range, blinks free if smothered, and circles deliberately;
+        // Phase 2/3 drags its greatsword relentlessly toward prey and blinks free if wedged chest-to-chest!
         if (phase == 1) {
-            if (dist > 6.8) {
-                strafing = false;
-                lich.getNavigation().moveTo(target, 1.02);
-            } else if (dist < 3.1) {
-                strafing = true;
-                applyStrafeVelocity(target, -0.10, 0.15);
+            if (edgeDist > 3.5) {
+                setStrafing(false);
+                lich.getNavigation().moveTo(target, 1.04);
+            } else if (edgeDist < 1.45) {
+                if (teleportCooldown <= 0 && performTwilightBlinkDisengage(target, 6.5, 10.5)) {
+                    teleportCooldown = 140;
+                    decisionCooldown = 26;
+                    setStrafing(false);
+                    return;
+                }
+                // Plant feet instead of roller-skating backwards into walls or oversized bosses; counter promptly!
+                setStrafing(false);
+                stopMovement();
+                if (decisionCooldown > 8) {
+                    decisionCooldown = 8;
+                }
             } else {
-                strafing = true;
+                setStrafing(true);
                 if (--strafeTimer <= 0) {
                     strafeDir = -strafeDir;
-                    strafeTimer = 30 + lich.getRandom().nextInt(30);
+                    strafeTimer = 32 + lich.getRandom().nextInt(28);
                 }
-                applyStrafeVelocity(target, 0.04, 0.16);
+                applyGroundedStrafe(edgeDist);
             }
         } else {
-            strafing = false;
+            setStrafing(false);
             double speed = phase >= 3 ? 1.38 : 1.24;
-            if (dist > 3.2) {
+            if (edgeDist > 2.3) {
                 lich.getNavigation().moveTo(target, speed);
+            } else if (edgeDist < 1.1 && teleportCooldown <= 0 && performTwilightBlinkDisengage(target, 6.0, 9.5)) {
+                teleportCooldown = phase >= 3 ? 130 : 160;
+                decisionCooldown = 22;
             } else {
-                lich.getNavigation().stop();
+                stopMovement();
             }
         }
     }
 
-    private void applyStrafeVelocity(LivingEntity target, double radialSpeed, double tangentSpeed) {
+    private void stopMovement() {
         lich.getNavigation().stop();
-        Vec3 toTarget = target.position().subtract(lich.position());
-        Vec3 flat = new Vec3(toTarget.x, 0, toTarget.z);
-        if (flat.lengthSqr() < 1.0E-4) {
-            return;
-        }
-        Vec3 fwd = flat.normalize();
-        Vec3 right = new Vec3(-fwd.z, 0, fwd.x).scale(strafeDir);
-        Vec3 vel = fwd.scale(radialSpeed).add(right.scale(tangentSpeed));
-        lich.setDeltaMovement(vel.x, lich.getDeltaMovement().y, vel.z);
+        lich.setZza(0.0F);
+        lich.setXxa(0.0F);
     }
 
-    private void chooseNextAction(LivingEntity target, double dist) {
+    /** Uses vanilla MoveControl strafing so circling respects ground friction, ledges, and step cadence. */
+    private void applyGroundedStrafe(double edgeDist) {
+        lich.getNavigation().stop();
+        float radial = edgeDist < 2.15 ? -0.08F : (edgeDist > 3.1 ? 0.10F : 0.0F);
+        lich.getMoveControl().strafe(radial, strafeDir * 0.42F);
+    }
+
+    private boolean performTwilightBlinkDisengage(LivingEntity target, double minEdgeDist, double maxEdgeDist) {
+        double pad = (lich.getBbWidth() + target.getBbWidth()) * 0.5;
+        return performTwilightBlink(target, minEdgeDist + pad, maxEdgeDist + pad);
+    }
+
+    private void chooseNextAction(LivingEntity target, double dist, double edgeDist) {
         var rng = lich.getRandom();
         double verticalGap = target.getY() - lich.getY();
-        boolean targetHuggingBehind = dist < 2.8 && !isInFrontCone(target, 85.0);
+        boolean targetHuggingBehind = edgeDist < 1.8 && !isInFrontCone(target, 85.0);
 
         // Anti-hugging / back-camp counter in any phase.
-        if ((targetHuggingBehind || dist < 2.4) && stompCooldown <= 0 && rng.nextFloat() < 0.65F) {
+        if ((targetHuggingBehind || edgeDist < 1.3) && stompCooldown <= 0 && rng.nextFloat() < 0.65F) {
             startAction(LichAction.GROUND_STOMP);
             stompCooldown = phase >= 2 ? 95 : 130;
             return;
         }
 
         if (phase == 1) {
-            choosePhase1Action(target, dist, verticalGap);
+            choosePhase1Action(target, edgeDist, verticalGap);
         } else {
-            choosePhase2Or3Action(target, dist, verticalGap);
+            choosePhase2Or3Action(target, edgeDist, verticalGap);
         }
     }
 
-    private void choosePhase1Action(LivingEntity target, double dist, double verticalGap) {
+    private void choosePhase1Action(LivingEntity target, double edgeDist, double verticalGap) {
         var rng = lich.getRandom();
 
         // Signature TF Lich: summon Shadow Clones + Twilight Blink reposition.
@@ -469,12 +516,21 @@ public final class LichCombat {
             return;
         }
 
+        // Signature TF Lich disengage when smothered nose-to-nose so both fighters have room to maneuver.
+        if (edgeDist < 1.5 && teleportCooldown <= 0 && rng.nextFloat() < 0.55F) {
+            if (performTwilightBlinkDisengage(target, 6.5, 10.5)) {
+                teleportCooldown = 140;
+                decisionCooldown = 26;
+                return;
+            }
+        }
+
         // Anti-pillar / long range: deflectable Crown Orb + Lich Bomb volley, or Blink closer.
-        if (dist > 8.5 || verticalGap > 3.2) {
+        if (edgeDist > 7.5 || verticalGap > 3.2) {
             if (teleportCooldown <= 0 && rng.nextFloat() < 0.42F) {
-                if (performTwilightBlink(target, 5.5, 8.5)) {
+                if (performTwilightBlinkDisengage(target, 4.8, 7.5)) {
                     teleportCooldown = 160;
-                    decisionCooldown = 12;
+                    decisionCooldown = 16;
                     return;
                 }
             }
@@ -483,16 +539,19 @@ public final class LichCombat {
             return;
         }
 
-        // Mid-range: mix orb volley (so player ALWAYS gets deflection opportunities in P1!) with closing cleaves.
-        if (dist > 5.4) {
+        // Mid-range: mix orb volley (so player ALWAYS gets deflection opportunities in P1!), closing cleaves, and stalking walks.
+        if (edgeDist > 4.2) {
             float roll = rng.nextFloat();
-            if (roll < 0.48F) {
+            if (roll < 0.46F) {
                 currentCastMode = CastMode.ORB_VOLLEY;
                 startAction(LichAction.P1_RUNE_CAST);
-            } else if (roll < 0.78F) {
+            } else if (roll < 0.74F) {
                 startAction(LichAction.P1_OVERHEAD_CLEAVE);
-            } else {
+            } else if (roll < 0.88F) {
                 startAction(LichAction.P1_SWEEP_DELAYED);
+            } else {
+                // Brief stalking walk forward to close distance purposefully.
+                decisionCooldown = 18;
             }
             return;
         }
@@ -511,12 +570,12 @@ public final class LichCombat {
         }
     }
 
-    private void choosePhase2Or3Action(LivingEntity target, double dist, double verticalGap) {
+    private void choosePhase2Or3Action(LivingEntity target, double edgeDist, double verticalGap) {
         var rng = lich.getRandom();
         boolean p3 = phase >= 3;
 
         // Phase 3 signature climax: Excalibur Beam (with 2 deflectable counter-orbs!).
-        if (p3 && beamCooldown <= 0 && dist >= 4.0 && dist <= 18.0 && rng.nextFloat() < 0.55F) {
+        if (p3 && beamCooldown <= 0 && edgeDist >= 2.6 && edgeDist <= 16.5 && rng.nextFloat() < 0.55F) {
             startAction(LichAction.EXCALIBUR_BEAM);
             beamCooldown = 340;
             return;
@@ -532,15 +591,24 @@ public final class LichCombat {
 
         // Signature Interactive Lifedrain Ritual: Rune Plant Extract (harvests minions or drains nearby players!).
         boolean injured = lich.getHealth() < lich.getMaxHealth() * 0.55F;
-        if (extractCooldown <= 0 && (countActiveMinions() > 0 || (injured && dist < 8.5)) && rng.nextFloat() < 0.45F) {
+        if (extractCooldown <= 0 && (countActiveMinions() > 0 || (injured && edgeDist < 7.5)) && rng.nextFloat() < 0.45F) {
             startAction(LichAction.RUNE_PLANT_EXTRACT);
             extractCooldown = p3 ? 280 : 340;
             return;
         }
 
+        // Break free from chest-to-chest wedging so berserker charges & leap slams have runway.
+        if (edgeDist < 1.15 && teleportCooldown <= 0 && rng.nextFloat() < 0.45F) {
+            if (performTwilightBlinkDisengage(target, 6.0, 9.5)) {
+                teleportCooldown = p3 ? 125 : 155;
+                decisionCooldown = 22;
+                return;
+            }
+        }
+
         // Gap closer: Leap Slam (ceiling-aware!) or Blink -> Drag Uppercut ambush.
-        if (dist > 6.5 || verticalGap > 2.8) {
-            if (leapCooldown <= 0 && dist <= 15.0 && hasLeapHeadroom()) {
+        if (edgeDist > 5.4 || verticalGap > 2.8) {
+            if (leapCooldown <= 0 && edgeDist <= 14.0 && hasLeapHeadroom()) {
                 leapTarget = target.position();
                 leapLaunched = false;
                 startAction(LichAction.P2_LEAP_SLAM);
@@ -548,9 +616,9 @@ public final class LichCombat {
                 return;
             }
             if (teleportCooldown <= 0) {
-                if (performTwilightBlink(target, 3.8, 5.8)) {
+                if (performTwilightBlinkDisengage(target, 3.4, 5.4)) {
                     teleportCooldown = p3 ? 115 : 155;
-                    decisionCooldown = p3 ? 9 : 12;
+                    decisionCooldown = p3 ? 12 : 16;
                     return;
                 }
             }
@@ -565,7 +633,7 @@ public final class LichCombat {
             startAction(LichAction.P2_DRAG_UPPERCUT);
         } else if (roll < 0.68F && lastPrimaryAttack != LichAction.P2_DELAYED_EXECUTION) {
             startAction(LichAction.P2_DELAYED_EXECUTION);
-        } else if (roll < 0.85F && leapCooldown <= 0 && hasLeapHeadroom()) {
+        } else if (roll < 0.85F && leapCooldown <= 0 && edgeDist >= 2.2 && hasLeapHeadroom()) {
             leapTarget = target.position();
             leapLaunched = false;
             startAction(LichAction.P2_LEAP_SLAM);
@@ -678,7 +746,7 @@ public final class LichCombat {
             faceTarget(target, action == LichAction.P1_SWEEP_DELAYED ? 9.0F : 15.0F);
         }
         if (actionTick == hitStart) {
-            lungeForward(0.55);
+            lungeForward(target, 0.55);
             lich.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.3F, 0.78F);
         }
         if (actionTick >= hitStart && actionTick <= hitEnd) {
@@ -686,7 +754,7 @@ public final class LichCombat {
             dealArcMelee(range, arcDeg, mult, 0.45, false, false);
         }
         // Dynamic combo extension: seamlessly chain into P1_COMBO_BACKHAND if player stays within sword reach!
-        if (canChain && !isClone() && actionTick == chainTick && target != null && lich.distanceTo(target) <= 5.4
+        if (canChain && !isClone() && actionTick == chainTick && target != null && edgeDistanceTo(target) <= 4.5
                 && lich.getRandom().nextFloat() < 0.72F) {
             startAction(LichAction.P1_COMBO_BACKHAND);
         }
@@ -697,7 +765,7 @@ public final class LichCombat {
             faceTarget(target, 16.0F);
         }
         if (actionTick == 6) {
-            lungeForward(0.50);
+            lungeForward(target, 0.50);
             lich.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.35F, 0.92F);
         }
         if (actionTick >= 6 && actionTick <= 13) {
@@ -713,7 +781,7 @@ public final class LichCombat {
             sl.sendParticles(ParticleTypes.WITCH, lich.getX(), lich.getY() + 3.2, lich.getZ(), 10, 0.4, 0.4, 0.4, 0.06);
         }
         if (actionTick == 20) {
-            lungeForward(0.45);
+            lungeForward(target, 0.45);
             lich.playSound(SoundEvents.GENERIC_EXPLODE, 0.95F, 1.15F);
             lich.playSound(SoundEvents.ANVIL_LAND, 0.75F, 0.65F);
             spawnLinearRuneFissure(lich.getYRot(), 9.0, 1.15F);
@@ -794,7 +862,7 @@ public final class LichCombat {
             sl.sendParticles(ParticleTypes.WITCH, spot.x, spot.y + 1.4, spot.z, 20, 0.5, 0.9, 0.5, 0.06);
         }
         // Master also blinks to a fresh vantage point so players must spot the golden crown!
-        performTwilightBlink(target, 5.0, 8.5);
+        performTwilightBlinkDisengage(target, 6.5, 10.0);
         lich.playSound(SoundEvents.ILLUSIONER_MIRROR_MOVE, 1.3F, 0.85F);
     }
 
@@ -873,13 +941,13 @@ public final class LichCombat {
             faceTarget(target, 16.0F);
         }
         if (actionTick == 14) {
-            lungeForward(0.75);
+            lungeForward(target, 0.75);
             lich.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.4F, 0.68F);
         }
         if (actionTick >= 14 && actionTick <= 20) {
             dealArcMelee(5.2, 130.0, 1.25F, 0.65, false, true);
         }
-        if (actionTick == 22 && target != null && lich.distanceTo(target) <= 6.2
+        if (actionTick == 22 && target != null && edgeDistanceTo(target) <= 5.0
                 && lich.getRandom().nextFloat() < (phase >= 3 ? 0.85F : 0.70F)) {
             startAction(LichAction.P2_COMBO_FRENZY);
         }
@@ -892,7 +960,7 @@ public final class LichCombat {
         }
         if (actionTick == 5) {
             struckThisWindow.clear();
-            lungeForward(0.55);
+            lungeForward(target, 0.55);
             lich.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.35F, 0.95F);
         }
         if (actionTick >= 5 && actionTick <= 9) {
@@ -901,7 +969,7 @@ public final class LichCombat {
         // Hit 2: brutal overhead slam finisher (ticks 19-25)
         if (actionTick == 19) {
             struckThisWindow.clear();
-            lungeForward(0.65);
+            lungeForward(target, 0.65);
             lich.playSound(SoundEvents.GENERIC_EXPLODE, 1.0F, 1.05F);
             spawnLinearRuneFissure(lich.getYRot(), 8.0, 1.20F);
         }
@@ -919,11 +987,12 @@ public final class LichCombat {
             leapLaunched = true;
             Vec3 to = leapTarget.subtract(lich.position());
             Vec3 flat = new Vec3(to.x, 0, to.z);
-            double dist = Mth.clamp(flat.length(), 3.0, 12.0);
+            double pad = (lich.getBbWidth() + (target != null ? target.getBbWidth() : 0.6)) * 0.5 + 1.0;
+            double dist = Mth.clamp(flat.length() - pad, 1.6, 11.0);
             Vec3 dir = flat.lengthSqr() > 1.0E-4 ? flat.normalize() : lich.getLookAngle();
             double headroom = measureCeilingClearance();
             double upVel = headroom >= 5.5 ? 0.68 : 0.44;
-            double horizSpeed = Math.min(1.15, dist / 14.0);
+            double horizSpeed = Math.min(1.10, dist / 14.0);
             lich.setDeltaMovement(dir.x * horizSpeed, upVel, dir.z * horizSpeed);
             lich.playSound(SoundEvents.ENDER_DRAGON_FLAP, 1.0F, 0.75F);
         }
@@ -945,7 +1014,7 @@ public final class LichCombat {
             sl.sendParticles(ParticleTypes.CRIMSON_SPORE, lich.getX(), lich.getY() + 3.1, lich.getZ(), 8, 0.45, 0.45, 0.45, 0.05);
         }
         if (actionTick == 31) {
-            lungeForward(0.85);
+            lungeForward(target, 0.85);
             lich.playSound(SoundEvents.WARDEN_ATTACK_IMPACT, 1.2F, 0.72F);
             lich.playSound(SoundEvents.GENERIC_EXPLODE, 1.05F, 0.85F);
             spawnLinearRuneFissure(lich.getYRot(), 10.0, 1.35F);
@@ -1241,48 +1310,69 @@ public final class LichCombat {
         }
     }
 
-    /** Called when the invincibility shields fully stop a hit; only shield-breaking damage advances the 5-hit counter. */
+    /**
+     * Called when the invincibility shields fully stop a hit.
+     * Magic / Twilight Forest shield-breaking damage shatters 1 shield immediately (1 hit);
+     * shield-breaking weapons (charged player axes or enemy shield-breakers) shatter 1 shield every 3 hits.
+     */
     public void onShieldHit(DamageSource source, float amount) {
         if (lich.level().isClientSide || isClone() || !lich.isAlive() || lich.getShieldStrength() <= 0) {
             return;
         }
         this.blockedShieldHits++;
-        if (!breaksLichShields(source, amount)) {
+        if (isMagicShieldBreaker(source, amount)) {
+            this.shieldBreakHits = 0;
+            shatterShield(1, source.getEntity(), false);
+            return;
+        }
+        if (!isWeaponShieldBreaker(source, amount)) {
             lich.playSound(SoundEvents.SHIELD_BLOCK, 0.9F, 0.82F);
             return;
         }
         this.shieldBreakHits++;
+        this.dirtySync = true;
         if (this.shieldBreakHits >= SHIELD_BREAK_HITS_PER_SHIELD) {
             this.shieldBreakHits = 0;
             shatterShield(1, source.getEntity(), false);
             return;
         }
-        lich.playSound(SoundEvents.SHIELD_BLOCK, 1.0F, 1.0F + this.shieldBreakHits * 0.12F);
+        lich.playSound(SoundEvents.SHIELD_BLOCK, 1.0F, 1.06F + this.shieldBreakHits * 0.16F);
     }
 
     public int blockedShieldHits() {
         return blockedShieldHits;
     }
 
-    /** Axes and Twilight Forest's shield-breaking damage (magic, bolts, bombs) can crack the invincibility shields. */
-    private boolean breaksLichShields(DamageSource source, float amount) {
+    /** Magic and classic Twilight Forest Lich shield-breaking damage shatter a shield in 1 hit. */
+    private boolean isMagicShieldBreaker(DamageSource source, float amount) {
         if (amount <= 2.0F || source.getEntity() == lich) {
             return false;
         }
-        if (source.is(ShieldTags.BREAKS_LICH_SHIELDS)
+        return source.is(ShieldTags.BREAKS_LICH_SHIELDS)
                 || source.getDirectEntity() instanceof LichBolt
-                || source.getDirectEntity() instanceof LichBomb) {
-            return true;
-        }
-        if (!(source.getDirectEntity() instanceof LivingEntity living) || !isAxe(living.getMainHandItem())) {
+                || source.getDirectEntity() instanceof LichBomb;
+    }
+
+    /** Main-hand axes and shield-disabling weapons chip shields (3 hits per shield; players need full charge). */
+    private boolean isWeaponShieldBreaker(DamageSource source, float amount) {
+        if (amount <= 2.0F || source.getEntity() == lich) {
             return false;
         }
-        // Players must land a fully charged axe swing; enemy shield-breaking attacks always count.
+        if (!(source.getDirectEntity() instanceof LivingEntity living)
+                || !isShieldBreakerWeapon(living.getMainHandItem(), living)) {
+            return false;
+        }
+        // Players must land a fully charged swing; enemy shield-breaking attacks always count.
         return !(living instanceof Player player) || player.getAttackStrengthScale(0.5F) >= 1.0F;
     }
 
-    private static boolean isAxe(ItemStack stack) {
-        return stack.getItem() instanceof AxeItem || stack.canPerformAction(ToolActions.AXE_DIG);
+    private boolean isShieldBreakerWeapon(ItemStack stack, LivingEntity attacker) {
+        if (stack.isEmpty()) {
+            return false;
+        }
+        return stack.getItem() instanceof AxeItem
+                || stack.canPerformAction(ToolActions.AXE_DIG)
+                || stack.canDisableShield(new ItemStack(Items.SHIELD), lich, attacker);
     }
 
     /** Called after {@link WonderlandLich#hurt(DamageSource, float)} applies real HP loss. */
@@ -1444,7 +1534,17 @@ public final class LichCombat {
         }
     }
 
-    private void lungeForward(double speed) {
+    private void lungeForward(LivingEntity target, double speed) {
+        if (target != null) {
+            double edge = edgeDistanceTo(target);
+            if (edge <= 1.25) {
+                return;
+            }
+            speed = Math.min(speed, (edge - 1.0) * 0.32);
+            if (speed <= 0.06) {
+                return;
+            }
+        }
         double rad = Math.toRadians(lich.getYRot());
         lich.setDeltaMovement(-Math.sin(rad) * speed, lich.getDeltaMovement().y, Math.cos(rad) * speed);
     }

@@ -33,6 +33,7 @@ import software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache
 import software.bernie.geckolib.core.animation.AnimatableManager;
 import software.bernie.geckolib.core.animation.Animation;
 import software.bernie.geckolib.core.animation.AnimationController;
+import software.bernie.geckolib.core.animation.AnimationState;
 import software.bernie.geckolib.core.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 import twilightforest.entity.boss.Lich;
@@ -219,7 +220,7 @@ public class WonderlandLich extends Lich implements GeoEntity {
         }
 
         // Signature Twilight Forest invincibility shields: HP damage is completely blocked while a shield remains.
-        // Only shield-breaking hits advance the five-hit counter that cracks one shield.
+        // Magic shield-breaking damage shatters 1 shield per hit; shield-breaking weapons shatter 1 shield every 3 hits.
         if (!bypass && !applyingResonanceDamage && getShieldStrength() > 0) {
             c.onShieldHit(source, amount);
             return false;
@@ -336,16 +337,33 @@ public class WonderlandLich extends Lich implements GeoEntity {
                         .then(act.animationName, Animation.LoopType.HOLD_ON_LAST_FRAME));
             }
 
-            boolean moving = state.isMoving() || getDeltaMovement().horizontalDistanceSqr() > 0.0025;
+            boolean moving = isVisuallyMoving(state);
             if (c.phase() >= 2) {
                 String anim = moving ? "animation.lich.p2_run_drag" : "animation.lich.p2_idle";
                 return state.setAndContinue(RawAnimation.begin().thenLoop(anim));
             }
-            if (c.isStrafing()) {
+            if (c.isStrafing() && moving) {
                 return state.setAndContinue(RawAnimation.begin().thenLoop("animation.lich.p1_strafe_stalk"));
             }
             String anim = moving ? "animation.lich.p1_walk" : "animation.lich.p1_idle";
             return state.setAndContinue(RawAnimation.begin().thenLoop(anim));
         }));
+    }
+
+    /**
+     * Detects horizontal motion reliably on the client even when server-driven mobs translate via
+     * position-lerp packets rather than synced deltaMovement vectors.
+     */
+    private boolean isVisuallyMoving(AnimationState<WonderlandLich> state) {
+        if (state.isMoving() || state.getLimbSwingAmount() > 0.06F) {
+            return true;
+        }
+        double dx = getX() - xo;
+        double dz = getZ() - zo;
+        double stepSq = dx * dx + dz * dz;
+        if (stepSq > 0.00025 && stepSq < 1.0) {
+            return true;
+        }
+        return getDeltaMovement().horizontalDistanceSqr() > 0.0025;
     }
 }

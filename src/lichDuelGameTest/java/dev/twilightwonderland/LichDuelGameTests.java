@@ -77,6 +77,9 @@ public final class LichDuelGameTests {
         final List<Shields> shields = new ArrayList<>();
         final List<Cast> casts = new ArrayList<>();
         int lichHits, bossHits, firstLichHit = -1, firstBossHit = -1, targetLocks;
+        int idleWalkTicks, idleStrafeTicks, idleStandTicks, hugTicks;
+        double edgeDistSum;
+        int edgeDistSamples;
         float previousLich, previousBoss, lichDamage, bossDamage, lichHealing, bossHealing;
         int previousShields;
         LichAction lastAction = LichAction.IDLE;
@@ -99,6 +102,24 @@ public final class LichDuelGameTests {
             int phase = combat.phase();
             int currentShields = lich.getShieldStrength();
             actions.merge(action, 1, Integer::sum);
+            double edgeDist = LichCombat.edgeDistance(lich.distanceTo(boss), lich.getBbWidth(), boss.getBbWidth());
+            edgeDistSum += edgeDist;
+            edgeDistSamples++;
+            if (edgeDist < 0.75) {
+                hugTicks++;
+            }
+            if (action == LichAction.IDLE) {
+                double dx = lich.getX() - lich.xo;
+                double dz = lich.getZ() - lich.zo;
+                boolean moved = (dx * dx + dz * dz) > 0.00025;
+                if (combat.isStrafing() && moved) {
+                    idleStrafeTicks++;
+                } else if (moved) {
+                    idleWalkTicks++;
+                } else {
+                    idleStandTicks++;
+                }
+            }
             if (action != lastAction) {
                 casts.add(new Cast(tick, action, phase));
                 lastAction = action;
@@ -258,6 +279,11 @@ public final class LichDuelGameTests {
             row.put("firstOpponentHit", score.firstBossHit);
             row.put("targetLocks", score.targetLocks);
             row.put("shieldBlocks", combat.blockedShieldHits());
+            row.put("avgEdgeDistance", score.edgeDistSamples > 0 ? score.edgeDistSum / score.edgeDistSamples : 0.0);
+            row.put("hugTicks", score.hugTicks);
+            row.put("idleWalkTicks", score.idleWalkTicks);
+            row.put("idleStrafeTicks", score.idleStrafeTicks);
+            row.put("idleStandTicks", score.idleStandTicks);
             row.put("actionTicks", score.actions);
             row.put("casts", score.casts);
             row.put("shields", score.shields);
@@ -283,7 +309,9 @@ public final class LichDuelGameTests {
             System.out.println("LICH_DUEL " + id + " ticks=" + row.get("ticks") + " result=" + score.result
                     + " damage=" + score.bossDamage + " healing=" + score.bossHealing
                     + " first=" + score.firstLichHit + " hits=" + score.lichHits + "/" + score.bossHits
-                    + " phase=" + combat.phase() + " shields=" + score.previousShields);
+                    + " phase=" + combat.phase() + " shields=" + score.previousShields
+                    + " avgEdge=" + String.format("%.2f", row.get("avgEdgeDistance"))
+                    + " walk/strafe/stand=" + score.idleWalkTicks + "/" + score.idleStrafeTicks + "/" + score.idleStandTicks);
             helper.assertTrue(combat.blockedShieldHits() > 0, "Cataclysm Boss must engage the invincibility shields");
             helper.assertTrue(score.lichHits > 0, "Lich must land a hit in the duel");
             helper.assertTrue(score.firstLichHit <= 400, "Lich must land its first hit within twenty seconds");
@@ -319,7 +347,7 @@ public final class LichDuelGameTests {
     }
 
     @GameTest(template = "empty", timeoutTicks = 60)
-    public static void axeHitsBreakOneShieldEveryFiveSwings(GameTestHelper helper) {
+    public static void shieldBreakRulesMatchMagicOneAndBreakerThree(GameTestHelper helper) {
         var level = helper.getLevel();
         BlockPos base = helper.absolutePos(new BlockPos(1, 1, 1));
         level.setBlock(base.below(), Blocks.BEDROCK.defaultBlockState(), 2);
@@ -339,8 +367,9 @@ public final class LichDuelGameTests {
                 "Uncharged axe hits must not crack the invincibility shields");
         helper.assertTrue(lich.getHealth() == lich.getMaxHealth(), "Uncharged axe hits must not bypass the shields");
 
+        int totalAxeHits = LichCombat.INITIAL_SHIELDS * LichCombat.SHIELD_BREAK_HITS_PER_SHIELD;
         setAttackCharge(player, 1000);
-        for (int hit = 1; hit <= 24; hit++) {
+        for (int hit = 1; hit < totalAxeHits; hit++) {
             lich.hurt(axe, 10.0F);
             if (hit % LichCombat.SHIELD_BREAK_HITS_PER_SHIELD == 0) {
                 int expected = LichCombat.INITIAL_SHIELDS - hit / LichCombat.SHIELD_BREAK_HITS_PER_SHIELD;
@@ -348,9 +377,11 @@ public final class LichDuelGameTests {
                         "Axe hit " + hit + " should leave " + expected + " shields");
             }
         }
-        helper.assertTrue(lich.getShieldStrength() == 1, "24 axe hits must leave exactly one shield");
+        helper.assertTrue(lich.getShieldStrength() == 1,
+                (totalAxeHits - 1) + " axe hits must leave exactly one shield");
         lich.hurt(axe, 10.0F);
-        helper.assertTrue(lich.getShieldStrength() == 0, "The 25th axe hit must break the last shield");
+        helper.assertTrue(lich.getShieldStrength() == 0,
+                "Axe hit " + totalAxeHits + " must break the last shield");
         helper.assertTrue(lich.getHealth() == lich.getMaxHealth(), "Shielded hits must never reduce health");
 
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND_SWORD));
@@ -366,15 +397,26 @@ public final class LichDuelGameTests {
         zombie.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND_AXE));
         DamageSource enemyAxe = zombie.damageSources().mobAttack(zombie);
         lich.setShieldStrength(LichCombat.INITIAL_SHIELDS);
-        for (int hit = 0; hit < LichCombat.SHIELD_BREAK_HITS_PER_SHIELD; hit++) lich.hurt(enemyAxe, 10.0F);
+        for (int hit = 0; hit < LichCombat.SHIELD_BREAK_HITS_PER_SHIELD - 1; hit++) lich.hurt(enemyAxe, 10.0F);
+        helper.assertTrue(lich.getShieldStrength() == LichCombat.INITIAL_SHIELDS,
+                "Two enemy axe hits must not yet break a shield");
+        lich.hurt(enemyAxe, 10.0F);
         helper.assertTrue(lich.getShieldStrength() == LichCombat.INITIAL_SHIELDS - 1,
-                "Enemy axe attacks must count without a player charge");
+                "Third enemy axe hit must break one shield without a player charge");
 
+        // Magic damage (> 2.0) breaks 1 shield in a single hit; tiny <= 2.0 ticks must not cheese shields.
         lich.setShieldStrength(LichCombat.INITIAL_SHIELDS);
         DamageSource magic = lich.damageSources().magic();
-        for (int hit = 0; hit < LichCombat.SHIELD_BREAK_HITS_PER_SHIELD; hit++) lich.hurt(magic, 10.0F);
+        lich.hurt(magic, 2.0F);
+        helper.assertTrue(lich.getShieldStrength() == LichCombat.INITIAL_SHIELDS,
+                "Magic damage <= 2.0 must not break a shield");
+        lich.hurt(magic, 6.0F);
         helper.assertTrue(lich.getShieldStrength() == LichCombat.INITIAL_SHIELDS - 1,
-                "Shield-breaking damage types must count");
+                "One magic hit (> 2.0) must break one shield immediately");
+        lich.hurt(lich.damageSources().indirectMagic(player, player), 6.0F);
+        helper.assertTrue(lich.getShieldStrength() == LichCombat.INITIAL_SHIELDS - 2,
+                "One indirect magic hit (> 2.0) must break one shield immediately");
+        helper.assertTrue(lich.getHealth() == lich.getMaxHealth(), "Shielded magic hits must never reduce health");
         lich.discard();
         helper.succeed();
     }
