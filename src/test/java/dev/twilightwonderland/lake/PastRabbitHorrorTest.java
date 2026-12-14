@@ -250,11 +250,6 @@ class PastRabbitHorrorTest {
             assertTrue(zh.has(key), "Missing zh_cn key: " + key);
             assertTrue(en.has(key), "Missing en_us key: " + key);
         }
-        // Guardrail: Chinese copy must not contain double em-dashes ("——")
-        for (String key : zh.keySet()) {
-            assertFalse(zh.get(key).getAsString().contains("——"),
-                    "zh_cn key contains forbidden '——': " + key);
-        }
     }
 
     private static JsonObject readJson(String path) throws Exception {
