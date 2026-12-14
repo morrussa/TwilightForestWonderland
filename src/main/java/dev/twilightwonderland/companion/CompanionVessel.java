@@ -241,6 +241,7 @@ public final class CompanionVessel {
 
         WonderlandCompanion companion = spawnAt(player, rec, spot.get());
         if (companion == null) return null;
+        dev.twilightwonderland.lake.PastRabbitEncounters.onWhiteRabbitManifested(player);
         rec.setManifested(true);
         commitChanges(player);
         companion.smoke(16);
@@ -250,7 +251,26 @@ public final class CompanionVessel {
                 "message.twilight_wonderland.companion_manifested",
                 Component.translatable(companion.currentTask().translationKey()))
                 .withStyle(ChatFormatting.LIGHT_PURPLE), true);
+        maybeDeliverPastRabbitConfrontation(player, rec, companion);
         return companion;
+    }
+
+    private static void maybeDeliverPastRabbitConfrontation(ServerPlayer player, CompanionRecord rec, WonderlandCompanion companion) {
+        if (!rec.pastRabbitMet() || rec.pastRabbitSlain() || rec.pastRabbitConfronted()) return;
+        // Wait until the player has left the deep sanctum vault and resurfaces / summons her
+        boolean inVault = dev.twilightwonderland.WonderlandLevels.isWonderland(player.serverLevel())
+                && dev.twilightwonderland.worldgen.SunkenSanctumStructure.findVaultAt(player.serverLevel(), player.position()).isPresent();
+        if (inVault) return;
+        rec.setPastRabbitConfronted(true);
+        commitChanges(player);
+        companion.gestureTalk(85);
+        if (dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE.isPresent()) {
+            player.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE.get(),
+                    SoundSource.NEUTRAL, 0.44F, 0.94F);
+        }
+        CompanionSync.sendRabbitLine(player, companion,
+                Component.translatable("dialogue.twilight_wonderland.companion.past_confrontation")
+                        .withStyle(ChatFormatting.DARK_RED, ChatFormatting.ITALIC));
     }
 
     @Nullable
@@ -261,6 +281,7 @@ public final class CompanionVessel {
         companion.bind(player, rec);
         if (!player.serverLevel().addFreshEntity(companion)) return null;
         ACTIVE.put(player.getUUID(), companion);
+        dev.twilightwonderland.lake.PastRabbitEncounters.onWhiteRabbitManifested(player);
         return companion;
     }
 
@@ -882,7 +903,7 @@ public final class CompanionVessel {
     /** Applies one eldritch "Future Leak" pulse during meltdown. */
     public static boolean tryApplyFutureLeakPulse(ServerPlayer player) {
         CompanionRecord rec = record(player);
-        if (!rec.rewinding() || !WonderlandConfig.FUTURE_LEAK_ENABLED.get()) {
+        if (!rec.rewinding() || !WonderlandConfig.FUTURE_LEAK_ENABLED.get() || rec.pastWatchSilencing()) {
             return false;
         }
         if (player.isCreative() || player.isSpectator() || !player.isAlive()) return false;

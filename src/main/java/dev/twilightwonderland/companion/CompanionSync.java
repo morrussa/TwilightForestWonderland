@@ -168,7 +168,10 @@ public final class CompanionSync {
                     companion.getX(), companion.getY() + 1.25, companion.getZ(),
                     4, 0.2, 0.2, 0.2, 0.01);
         }
-        boolean uncannyFeed = drinkMe || (!rec.sedated() && CompanionDialogue.isLowSen(player) && player.getRandom().nextFloat() < 0.20F);
+        boolean pastVoiceSlip = !drinkMe && rec.pastRabbitMet() && !rec.sedated()
+                && player.getRandom().nextFloat() < 0.24F;
+        boolean uncannyFeed = drinkMe || pastVoiceSlip
+                || (!rec.sedated() && CompanionDialogue.isLowSen(player) && player.getRandom().nextFloat() < 0.20F);
         if (uncannyFeed) {
             if (dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE.isPresent()) {
                 player.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE.get(),
@@ -193,9 +196,11 @@ public final class CompanionSync {
 
         String lineKey = drinkMe
                 ? "dialogue.twilight_wonderland.companion.feed.drink_me"
+                : (pastVoiceSlip
+                ? "dialogue.twilight_wonderland.companion.feed.past_slip"
                 : (uncannyFeed
                 ? "dialogue.twilight_wonderland.companion.feed.uncanny." + player.getRandom().nextInt(2)
-                : "dialogue.twilight_wonderland.companion.feed.lv" + rec.covenantLevel());
+                : "dialogue.twilight_wonderland.companion.feed.lv" + rec.covenantLevel()));
         Component replyLine = Component.translatable(lineKey).withStyle(uncannyFeed ? ChatFormatting.DARK_RED : ChatFormatting.WHITE);
         if (emitBubble) {
             sendRabbitLine(player, companion, replyLine);

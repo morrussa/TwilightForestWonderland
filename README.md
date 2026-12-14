@@ -4,7 +4,7 @@
 
 A dark-fairytale psychological horror and adventure addon for **Minecraft 1.20.1 / Forge**, built on top of **The Twilight Forest** (`twilight_wonderland:wonderland`).
 
-Rather than relying on jumpscares or world-griefing gimmicks, **Twilight Wonderland** reimagines the Twilight Forest as a separate, uncanny Alice-in-Wonderland stage with dual-sanity perception, an inseparable eldritch companion, bespoke first-person cinematics, abyssal lake exploration, firearms, and a ground-up Wonderland Naga overhaul—designed to coexist cleanly inside adventure modpacks alongside original Twilight Forest.
+Rather than relying on jumpscares or world-griefing gimmicks, **Twilight Wonderland** reimagines the Twilight Forest as a separate, uncanny Alice-in-Wonderland dream frozen at 00:00—with dual-sanity perception, a renegade timekeeper rabbit bound to your chest, bespoke first-person cinematics, abyssal lake exploration, firearms, and ground-up Wonderland Naga and Lich overhauls—designed to coexist cleanly inside adventure modpacks alongside original Twilight Forest.
 
 ## Important warnings
 

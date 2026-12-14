@@ -32,6 +32,7 @@ public final class PlayerStateLifecycle {
         SevenCursesWatch.tick(player);
         ArmorSetEffects.tick(player);
         dev.twilightwonderland.lake.LakeMechanics.tick(player);
+        dev.twilightwonderland.lake.PastRabbitEncounters.tick(player);
         HallucinationSystem.tick(player);
     }
 

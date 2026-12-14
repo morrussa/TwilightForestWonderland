@@ -5,10 +5,12 @@ import dev.twilightwonderland.client.companion.CompanionRenderer;
 import dev.twilightwonderland.client.companion.CompanionScreen;
 import dev.twilightwonderland.client.companion.RabbitBodyAccessoriesModel;
 import dev.twilightwonderland.client.companion.RabbitBodyCompatAccessoriesLayer;
+import dev.twilightwonderland.client.lake.PastRabbitRenderer;
 import dev.twilightwonderland.companion.CompanionEntities;
 import dev.twilightwonderland.companion.CompanionMenus;
 import dev.twilightwonderland.item.RabbitCharmItem;
 import dev.twilightwonderland.item.WonderlandItems;
+import dev.twilightwonderland.lake.WonderlandLakeContent;
 import dev.twilightwonderland.messenger.MessengerEntities;
 import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.renderer.entity.player.PlayerRenderer;
@@ -26,6 +28,7 @@ public final class MessengerClient {
     public static void renderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(MessengerEntities.RABBIT.get(), MessengerRenderer::new);
         event.registerEntityRenderer(CompanionEntities.ALICE_COMPANION.get(), CompanionRenderer::new);
+        event.registerEntityRenderer(WonderlandLakeContent.PAST_RABBIT.get(), PastRabbitRenderer::new);
     }
 
     @SubscribeEvent

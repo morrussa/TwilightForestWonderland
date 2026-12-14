@@ -217,6 +217,17 @@ public final class HallucinationSensoryEffects implements FirstPersonLayer {
         dev.twilightwonderland.client.audio.WonderlandAudioDirector.triggerVacuumSilence(48);
         Vec3 forward = Vec3.directionFromRotation(0.0F, player.getYRot());
         Vec3 behind = player.getEyePosition().subtract(forward.scale(1.35));
+        if (dev.twilightwonderland.lake.PastWatchItem.playerCarriesPastRelic(player)
+                && mc.level.random.nextFloat() < 0.45F) {
+            SoundEvent pastCue = dev.twilightwonderland.sound.WonderlandSounds.GLASS_KNOCK.isPresent()
+                    ? dev.twilightwonderland.sound.WonderlandSounds.GLASS_KNOCK.get()
+                    : SoundEvents.BUBBLE_COLUMN_BUBBLE_POP;
+            mc.getSoundManager().play(new SimpleSoundInstance(
+                    pastCue, SoundSource.AMBIENT, 0.32F, 0.78F, mc.level.random, behind.x, behind.y, behind.z));
+            player.displayClientMessage(Component.translatable("message.twilight_wonderland.overworld_bleed.past")
+                    .withStyle(net.minecraft.ChatFormatting.DARK_AQUA, net.minecraft.ChatFormatting.ITALIC), true);
+            return;
+        }
         int pick = mc.level.random.nextInt(3);
         SoundEvent sound = switch (pick) {
             case 0 -> dev.twilightwonderland.sound.WonderlandSounds.RABBIT_BREATH.isPresent()

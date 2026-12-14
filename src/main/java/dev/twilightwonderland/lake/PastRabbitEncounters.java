@@ -1,0 +1,260 @@
+package dev.twilightwonderland.lake;
+
+import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.WonderlandLevels;
+import dev.twilightwonderland.companion.CompanionRecord;
+import dev.twilightwonderland.companion.CompanionSync;
+import dev.twilightwonderland.companion.CompanionVessel;
+import dev.twilightwonderland.config.WonderlandConfig;
+import dev.twilightwonderland.sen.PlayerSen;
+import dev.twilightwonderland.sound.WonderlandSounds;
+import dev.twilightwonderland.worldgen.SunkenSanctumStructure;
+import net.minecraft.ChatFormatting;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+import javax.annotation.Nullable;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Server-authoritative personal encounter scheduler for the Past Rabbit ("过去兔 / 海兔子", 23:59):
+ * - Spawns a strictly per-player transient {@link PastRabbitEntity} inside a lighthouse-free
+ *   Sunken Ward-115 Sanctum sub-floor vault whenever the player evades Zero-Hour White Rabbit's watch.
+ * - Silently dissolves her if White Rabbit is summoned into the room.
+ * - Delivers the chilling delayed White Rabbit applause (+15 calibration, -25 SEN) if the player
+ *   chooses to slay the mute Past Rabbit.
+ */
+@Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID)
+public final class PastRabbitEncounters {
+    private static final String SLAY_APPLAUSE_AT = "pastRabbitApplauseAt";
+    private static final Map<UUID, PastRabbitEntity> ACTIVE = new HashMap<>();
+
+    public static void tick(ServerPlayer player) {
+        if (!player.isAlive() || player.isSpectator()) {
+            dissolveFor(player.getUUID());
+            return;
+        }
+        tickDelayedSlayApplause(player);
+
+        if (player.tickCount % 20 != 0) return;
+
+        CompanionRecord rec = CompanionVessel.record(player);
+        boolean whiteManifested = CompanionVessel.active(player) != null;
+        boolean anchorEquipped = AbyssalAnchorCharmItem.isEquipped(player);
+        int sen = PlayerSen.get(player);
+        int lowThreshold = WonderlandConfig.LOW_SEN_THRESHOLD.get();
+
+        Optional<SunkenSanctumStructure.SanctumVault> vault = WonderlandLevels.isWonderland(player.serverLevel())
+                ? SunkenSanctumStructure.findVaultAt(player.serverLevel(), player.position())
+                : Optional.empty();
+        boolean inVault = vault.isPresent();
+
+        boolean conditionHeld = PastRabbitLogic.canManifestForPlayer(
+                true,
+                whiteManifested,
+                rec.pastRabbitSlain(),
+                rec.sedated(),
+                rec.rewinding(),
+                rec.embodiedAsRabbit(),
+                anchorEquipped,
+                sen,
+                lowThreshold);
+
+        PastRabbitEntity existing = active(player.getUUID());
+        if (existing != null) {
+            boolean ownerAvailable = existing.level() == player.level()
+                    && existing.distanceToSqr(player) <= 28.0D * 28.0D;
+            if (PastRabbitLogic.shouldDissolve(
+                    existing.debugSummoned(),
+                    whiteManifested,
+                    rec.pastRabbitSlain(),
+                    ownerAvailable,
+                    inVault,
+                    conditionHeld)) {
+                existing.beginSilentDissolve();
+            }
+            return;
+        }
+
+        if (player.isCreative()) return;
+        if (!inVault) return;
+        if (!PastRabbitLogic.canManifestForPlayer(
+                true,
+                whiteManifested,
+                rec.pastRabbitSlain(),
+                rec.sedated(),
+                rec.rewinding(),
+                rec.embodiedAsRabbit(),
+                anchorEquipped,
+                sen,
+                lowThreshold)) {
+            return;
+        }
+
+        SunkenSanctumStructure.SanctumVault v = vault.get();
+        spawnPersonal(player, v.seatPos(), v.awayYaw(), false);
+    }
+
+    /** Called when the Zero-Hour White Rabbit manifests in the world — immediately dissolves any active Past Rabbit. */
+    public static void onWhiteRabbitManifested(ServerPlayer player) {
+        PastRabbitEntity existing = active(player.getUUID());
+        if (existing != null) {
+            existing.beginSilentDissolve();
+        }
+    }
+
+    /** Records the slaying of the Past Rabbit and schedules White Rabbit's eerie 4-second delayed applause. */
+    public static void onPastRabbitSlain(ServerPlayer player) {
+        ACTIVE.remove(player.getUUID());
+        CompanionRecord rec = CompanionVessel.record(player);
+        rec.setPastRabbitMet(true);
+        rec.setPastRabbitSlain(true);
+        rec.setPastRabbitConfronted(true);
+        CompanionVessel.commitChanges(player);
+
+        var data = player.getPersistentData().getCompound(TwilightWonderland.MOD_ID);
+        data.putLong(SLAY_APPLAUSE_AT, player.serverLevel().getGameTime() + PastRabbitLogic.SLAY_APPLAUSE_DELAY_TICKS);
+        player.getPersistentData().put(TwilightWonderland.MOD_ID, data);
+    }
+
+    private static void tickDelayedSlayApplause(ServerPlayer player) {
+        var data = player.getPersistentData().getCompound(TwilightWonderland.MOD_ID);
+        if (!data.contains(SLAY_APPLAUSE_AT)) return;
+        long triggerAt = data.getLong(SLAY_APPLAUSE_AT);
+        if (player.serverLevel().getGameTime() < triggerAt) return;
+
+        data.remove(SLAY_APPLAUSE_AT);
+        player.getPersistentData().put(TwilightWonderland.MOD_ID, data);
+
+        CompanionRecord rec = CompanionVessel.record(player);
+        int newTier = rec.addBond(PastRabbitLogic.SLAY_BOND_GAIN);
+        CompanionVessel.commitChanges(player);
+        PlayerSen.set(player, Math.max(0, PlayerSen.get(player) - PastRabbitLogic.SLAY_SEN_DROP));
+
+        if (WonderlandSounds.RABBIT_GIGGLE_EERIE.isPresent()) {
+            player.playNotifySound(WonderlandSounds.RABBIT_GIGGLE_EERIE.get(), SoundSource.NEUTRAL, 0.52F, 0.94F);
+        }
+        if (WonderlandSounds.CHEST_CLOCK_PULSE.isPresent()) {
+            player.playNotifySound(WonderlandSounds.CHEST_CLOCK_PULSE.get(), SoundSource.PLAYERS, 0.70F, 0.90F);
+        }
+        player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.30F, 0.72F);
+
+        CompanionSync.sendRabbitLine(player,
+                Component.translatable("dialogue.twilight_wonderland.companion.past_slain_applause")
+                        .withStyle(ChatFormatting.DARK_RED, ChatFormatting.ITALIC));
+        if (newTier > 0) {
+            CompanionSync.announceCalibrationRankUp(player, CompanionVessel.active(player), newTier);
+        }
+    }
+
+    @Nullable
+    public static PastRabbitEntity spawnPersonal(ServerPlayer player, Vec3 pos, float awayYaw, boolean debugSummoned) {
+        dissolveFor(player.getUUID());
+        ServerLevel level = player.serverLevel();
+        PastRabbitEntity entity = WonderlandLakeContent.PAST_RABBIT.get().create(level);
+        if (entity == null) return null;
+        entity.moveTo(pos.x, pos.y, pos.z, awayYaw, 0.0F);
+        entity.bind(player, awayYaw, debugSummoned);
+        if (!level.addFreshEntity(entity)) return null;
+        ACTIVE.put(player.getUUID(), entity);
+        return entity;
+    }
+
+    @Nullable
+    public static PastRabbitEntity active(UUID playerId) {
+        PastRabbitEntity entity = ACTIVE.get(playerId);
+        if (entity != null && (!entity.isAlive() || entity.isRemoved())) {
+            ACTIVE.remove(playerId, entity);
+            return null;
+        }
+        return entity;
+    }
+
+    private static void dissolveFor(UUID playerId) {
+        PastRabbitEntity entity = ACTIVE.remove(playerId);
+        if (entity != null && entity.isAlive() && !entity.isRemoved()) {
+            entity.discard();
+        }
+    }
+
+    @SubscribeEvent
+    public static void onEntityLeave(EntityLeaveLevelEvent event) {
+        if (event.getEntity() instanceof PastRabbitEntity rabbit) {
+            rabbit.recipientId().ifPresent(id -> ACTIVE.remove(id, rabbit));
+        }
+    }
+
+    @SubscribeEvent
+    public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        dissolveFor(event.getEntity().getUUID());
+    }
+
+    @SubscribeEvent
+    public static void onDimensionChange(PlayerEvent.PlayerChangedDimensionEvent event) {
+        dissolveFor(event.getEntity().getUUID());
+    }
+
+    @SubscribeEvent
+    public static void onServerStopped(ServerStoppedEvent event) {
+        ACTIVE.clear();
+    }
+
+    @SubscribeEvent
+    public static void registerCommands(RegisterCommandsEvent event) {
+        event.getDispatcher().register(Commands.literal("wonderland")
+                .then(Commands.literal("pastrabbit").requires(src -> src.hasPermission(2))
+                        .then(Commands.literal("summon").executes(ctx -> {
+                            ServerPlayer player = ctx.getSource().getPlayerOrException();
+                            Vec3 forward = Vec3.directionFromRotation(0.0F, player.getYRot());
+                            Vec3 spot = player.position().add(forward.scale(3.0D));
+                            // Spawn facing AWAY from the player (same yaw as player look) for authentic silhouette reveal
+                            PastRabbitEntity spawned = spawnPersonal(player, spot, player.getYRot(), true);
+                            if (spawned == null) return 0;
+                            player.sendSystemMessage(Component.translatable("message.twilight_wonderland.past_rabbit.debug_summoned")
+                                    .withStyle(ChatFormatting.DARK_AQUA));
+                            return 1;
+                        }))
+                        .then(Commands.literal("reset").executes(ctx -> {
+                            ServerPlayer player = ctx.getSource().getPlayerOrException();
+                            dissolveFor(player.getUUID());
+                            CompanionRecord rec = CompanionVessel.record(player);
+                            rec.resetPastRabbitState();
+                            CompanionVessel.commitChanges(player);
+                            var data = player.getPersistentData().getCompound(TwilightWonderland.MOD_ID);
+                            data.remove(SLAY_APPLAUSE_AT);
+                            player.getPersistentData().put(TwilightWonderland.MOD_ID, data);
+                            player.sendSystemMessage(Component.translatable("message.twilight_wonderland.past_rabbit.debug_reset")
+                                    .withStyle(ChatFormatting.GRAY));
+                            return 1;
+                        }))
+                        .then(Commands.literal("status").executes(ctx -> {
+                            ServerPlayer player = ctx.getSource().getPlayerOrException();
+                            CompanionRecord rec = CompanionVessel.record(player);
+                            player.sendSystemMessage(Component.literal(
+                                    "PastRabbit [met=" + rec.pastRabbitMet()
+                                            + ", slain=" + rec.pastRabbitSlain()
+                                            + ", embodiedSeen=" + rec.pastRabbitEmbodiedSeen()
+                                            + ", watchClaimed=" + rec.pastWatchClaimed()
+                                            + ", confronted=" + rec.pastRabbitConfronted()
+                                            + ", muteTicks=" + rec.pastWatchMuteTicks() + "]")
+                                    .withStyle(ChatFormatting.AQUA));
+                            return 1;
+                        }))));
+    }
+
+    private PastRabbitEncounters() {}
+}

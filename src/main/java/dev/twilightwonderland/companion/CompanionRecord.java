@@ -58,6 +58,12 @@ public final class CompanionRecord {
     private boolean calibrationHintShown;
     private boolean oneHpInitialized;
     private float watchTempHpPool;
+    private boolean pastRabbitMet;
+    private boolean pastRabbitSlain;
+    private boolean pastRabbitEmbodiedSeen;
+    private boolean pastWatchClaimed;
+    private boolean pastRabbitConfronted;
+    private int pastWatchMuteTicks;
     private long lastWarnedRegion = Long.MIN_VALUE;
     private boolean lastWarnedResetPending;
     private SimpleContainer satchel;
@@ -262,6 +268,7 @@ public final class CompanionRecord {
         }
         if (phaseInvulnTicks > 0) phaseInvulnTicks--;
         if (syncBoostTicks > 0) syncBoostTicks--;
+        if (pastWatchMuteTicks > 0) pastWatchMuteTicks--;
     }
 
     /** Returns true on the tick the 10-minute Future Rabbit mutation ends and reverts to normal. */
@@ -368,6 +375,67 @@ public final class CompanionRecord {
         this.futureIncidentSeen = seen;
     }
 
+    public boolean pastRabbitMet() {
+        return pastRabbitMet;
+    }
+
+    public void setPastRabbitMet(boolean met) {
+        this.pastRabbitMet = met;
+    }
+
+    public boolean pastRabbitSlain() {
+        return pastRabbitSlain;
+    }
+
+    public void setPastRabbitSlain(boolean slain) {
+        this.pastRabbitSlain = slain;
+    }
+
+    public boolean pastRabbitEmbodiedSeen() {
+        return pastRabbitEmbodiedSeen;
+    }
+
+    public void setPastRabbitEmbodiedSeen(boolean seen) {
+        this.pastRabbitEmbodiedSeen = seen;
+    }
+
+    public boolean pastWatchClaimed() {
+        return pastWatchClaimed;
+    }
+
+    public void setPastWatchClaimed(boolean claimed) {
+        this.pastWatchClaimed = claimed;
+    }
+
+    public boolean pastRabbitConfronted() {
+        return pastRabbitConfronted;
+    }
+
+    public void setPastRabbitConfronted(boolean confronted) {
+        this.pastRabbitConfronted = confronted;
+    }
+
+    public int pastWatchMuteTicks() {
+        return pastWatchMuteTicks;
+    }
+
+    public boolean pastWatchSilencing() {
+        return pastWatchMuteTicks > 0;
+    }
+
+    public void setPastWatchMuteTicks(int ticks) {
+        this.pastWatchMuteTicks = Math.max(0, ticks);
+    }
+
+    public void resetPastRabbitState() {
+        this.pastRabbitMet = false;
+        this.pastRabbitSlain = false;
+        this.pastRabbitEmbodiedSeen = false;
+        this.pastWatchClaimed = false;
+        this.pastRabbitConfronted = false;
+        this.pastWatchMuteTicks = 0;
+    }
+
     public SimpleContainer satchel() {
         if (satchel == null) satchel = new SimpleContainer(SATCHEL_SLOTS);
         return satchel;
@@ -435,6 +503,12 @@ public final class CompanionRecord {
         tag.putBoolean("CalHintShown", calibrationHintShown);
         tag.putBoolean("OneHpInit", oneHpInitialized);
         tag.putFloat("WatchTempHp", watchTempHpPool);
+        tag.putBoolean("PastRabbitMet", pastRabbitMet);
+        tag.putBoolean("PastRabbitSlain", pastRabbitSlain);
+        tag.putBoolean("PastRabbitEmbodiedSeen", pastRabbitEmbodiedSeen);
+        tag.putBoolean("PastWatchClaimed", pastWatchClaimed);
+        tag.putBoolean("PastRabbitConfronted", pastRabbitConfronted);
+        tag.putInt("PastWatchMuteTicks", pastWatchMuteTicks);
         tag.putLong("LastWarnedRegion", lastWarnedRegion);
         tag.putBoolean("LastWarnedReset", lastWarnedResetPending);
         ListTag items = new ListTag();
@@ -508,6 +582,12 @@ public final class CompanionRecord {
         record.calibrationHintShown = tag.getBoolean("CalHintShown");
         record.oneHpInitialized = tag.getBoolean("OneHpInit");
         record.watchTempHpPool = Math.max(0.0F, tag.getFloat("WatchTempHp"));
+        record.pastRabbitMet = tag.getBoolean("PastRabbitMet");
+        record.pastRabbitSlain = tag.getBoolean("PastRabbitSlain");
+        record.pastRabbitEmbodiedSeen = tag.getBoolean("PastRabbitEmbodiedSeen");
+        record.pastWatchClaimed = tag.getBoolean("PastWatchClaimed");
+        record.pastRabbitConfronted = tag.getBoolean("PastRabbitConfronted");
+        record.pastWatchMuteTicks = Math.max(0, tag.getInt("PastWatchMuteTicks"));
         if (tag.contains("LastWarnedRegion", Tag.TAG_LONG)) {
             record.lastWarnedRegion = tag.getLong("LastWarnedRegion");
         }

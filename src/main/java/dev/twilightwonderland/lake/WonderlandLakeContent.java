@@ -1,6 +1,8 @@
 package dev.twilightwonderland.lake;
 
 import dev.twilightwonderland.TwilightWonderland;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Rarity;
@@ -9,20 +11,26 @@ import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
+import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 
 /**
  * Registry entry point for Lake of Tears & Twilight Lake underwater blocks, harvestables,
- * revolver gear, Curios artifacts, and salvaged Ward-115 records.
+ * revolver gear, Curios artifacts, salvaged Ward-115 records, and the abyssal Past Rabbit.
  */
+@Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class WonderlandLakeContent {
     public static final DeferredRegister<Block> BLOCKS =
             DeferredRegister.create(ForgeRegistries.BLOCKS, TwilightWonderland.MOD_ID);
     public static final DeferredRegister<Item> ITEMS =
             DeferredRegister.create(ForgeRegistries.ITEMS, TwilightWonderland.MOD_ID);
+    public static final DeferredRegister<EntityType<?>> ENTITIES =
+            DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, TwilightWonderland.MOD_ID);
 
     // --- Underwater Abyssal Blocks ---
 
@@ -113,10 +121,28 @@ public final class WonderlandLakeContent {
             "abyssal_anchor_charm", AbyssalAnchorCharmItem::new);
     public static final RegistryObject<SoakedCaseNoteItem> SOAKED_CASE_NOTE = ITEMS.register(
             "soaked_case_note", SoakedCaseNoteItem::new);
+    public static final RegistryObject<PastWatchItem> PAST_WATCH = ITEMS.register(
+            "past_watch", PastWatchItem::new);
+
+    // --- Abyssal Entities ---
+
+    public static final RegistryObject<EntityType<PastRabbitEntity>> PAST_RABBIT = ENTITIES.register(
+            "past_rabbit",
+            () -> EntityType.Builder.<PastRabbitEntity>of(PastRabbitEntity::new, MobCategory.MISC)
+                    .sized(0.55F, 1.32F)
+                    .clientTrackingRange(6)
+                    .updateInterval(2)
+                    .build(TwilightWonderland.MOD_ID + ":past_rabbit"));
+
+    @SubscribeEvent
+    public static void registerAttributes(EntityAttributeCreationEvent event) {
+        event.put(PAST_RABBIT.get(), PastRabbitEntity.attributes().build());
+    }
 
     public static void register(IEventBus bus) {
         BLOCKS.register(bus);
         ITEMS.register(bus);
+        ENTITIES.register(bus);
     }
 
     private WonderlandLakeContent() {}

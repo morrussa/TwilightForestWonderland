@@ -195,19 +195,28 @@ public final class CompanionDialogue {
      * the player has already shown her, so every folio becomes a revisit-able memory.
      */
     public static Reply askAliceAndWatch(ServerPlayer player, CompanionRecord rec) {
-        List<String> unlocked = buildAliceLoreKeys(rec.covenantLevel(), rec.archiveMask(), rec.reversedCount());
+        List<String> unlocked = buildAliceLoreKeys(
+                rec.covenantLevel(), rec.archiveMask(), rec.reversedCount(),
+                rec.pastRabbitMet(), rec.pastRabbitEmbodiedSeen());
         int cursor = ALICE_LORE_CURSOR.getOrDefault(player.getUUID(), 0);
         String key = unlocked.get(Math.floorMod(cursor, unlocked.size()));
         ALICE_LORE_CURSOR.put(player.getUUID(), cursor + 1);
 
         boolean lowSen = isLowSen(player);
         boolean isFolioMemory = key.contains(".folio.");
-        Mood mood = isFolioMemory ? Mood.UNCANNY : (rec.covenantLevel() >= 3 ? Mood.BLUSH : Mood.UNCANNY);
-        ChatFormatting style = lowSen || isFolioMemory ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.WHITE;
+        boolean isPastFracture = key.contains(".past_");
+        Mood mood = (isFolioMemory || isPastFracture) ? Mood.UNCANNY : (rec.covenantLevel() >= 3 ? Mood.BLUSH : Mood.UNCANNY);
+        ChatFormatting style = isPastFracture ? ChatFormatting.DARK_RED
+                : (lowSen || isFolioMemory ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.WHITE);
         return new Reply(Component.translatable(key).withStyle(style), mood);
     }
 
     public static List<String> buildAliceLoreKeys(int tier, int archiveMask, int reversedCount) {
+        return buildAliceLoreKeys(tier, archiveMask, reversedCount, false, false);
+    }
+
+    public static List<String> buildAliceLoreKeys(
+            int tier, int archiveMask, int reversedCount, boolean pastRabbitMet, boolean pastRabbitEmbodiedSeen) {
         List<String> keys = new ArrayList<>();
         keys.add("dialogue.twilight_wonderland.companion.alice_lore.0");
         keys.add("dialogue.twilight_wonderland.companion.alice_lore.1");
@@ -219,6 +228,12 @@ public final class CompanionDialogue {
         }
         if (tier >= 3 || reversedCount >= 5) {
             keys.add("dialogue.twilight_wonderland.companion.alice_lore.4");
+        }
+        if (pastRabbitMet) {
+            keys.add("dialogue.twilight_wonderland.companion.alice_lore.past_voice");
+        }
+        if (pastRabbitEmbodiedSeen) {
+            keys.add("dialogue.twilight_wonderland.companion.alice_lore.past_embodied");
         }
         for (WonderlandArchiveBooks.Folio folio : WonderlandArchiveBooks.Folio.values()) {
             if ((archiveMask & folio.bit()) != 0) {
@@ -234,6 +249,10 @@ public final class CompanionDialogue {
      */
     public static Component pickAmbientMurmur(ServerPlayer owner, WonderlandCompanion companion) {
         CompanionRecord rec = CompanionVessel.record(owner);
+        if (rec.pastWatchSilencing()) {
+            return Component.translatable("dialogue.twilight_wonderland.companion.past_watch_silence")
+                    .withStyle(ChatFormatting.DARK_AQUA);
+        }
         boolean lowSen = isLowSen(owner);
         boolean deepBond = rec.covenantLevel() >= 3;
         ServerLevel level = owner.serverLevel();

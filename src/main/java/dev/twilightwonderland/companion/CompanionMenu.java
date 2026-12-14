@@ -2,6 +2,7 @@ package dev.twilightwonderland.companion;
 
 import com.mojang.datafixers.util.Pair;
 import dev.twilightwonderland.config.WonderlandConfig;
+import dev.twilightwonderland.lake.PastWatchItem;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -144,7 +145,12 @@ public final class CompanionMenu extends AbstractContainerMenu {
                 for (int row = 0; row < 3; row++) {
                     for (int col = 0; col < 9; col++) {
                         int idx = row * 9 + col;
-                        addSlot(new Slot(satchel, idx, 89 + col * 18, 46 + row * 18));
+                        addSlot(new Slot(satchel, idx, 89 + col * 18, 46 + row * 18) {
+                            @Override
+                            public boolean mayPlace(ItemStack stack) {
+                                return !PastWatchItem.isPastRelic(stack);
+                            }
+                        });
                     }
                 }
             } else if (this.tab == TAB_CURIOS && curiosEnabled) {
@@ -197,6 +203,11 @@ public final class CompanionMenu extends AbstractContainerMenu {
         // Mainhand (index 4)
         addSlot(new Slot(equipBacking, 4, 167, 19) {
             @Override
+            public boolean mayPlace(ItemStack stack) {
+                return !PastWatchItem.isPastRelic(stack);
+            }
+
+            @Override
             @OnlyIn(Dist.CLIENT)
             public Pair<ResourceLocation, ResourceLocation> getNoItemIcon() {
                 return Pair.of(InventoryMenu.BLOCK_ATLAS, EMPTY_MAINHAND_ICON);
@@ -204,6 +215,11 @@ public final class CompanionMenu extends AbstractContainerMenu {
         });
         // Offhand (index 5)
         addSlot(new Slot(equipBacking, 5, 185, 19) {
+            @Override
+            public boolean mayPlace(ItemStack stack) {
+                return !PastWatchItem.isPastRelic(stack);
+            }
+
             @Override
             @OnlyIn(Dist.CLIENT)
             public Pair<ResourceLocation, ResourceLocation> getNoItemIcon() {

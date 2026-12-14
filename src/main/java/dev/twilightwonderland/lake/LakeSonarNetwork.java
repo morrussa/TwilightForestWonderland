@@ -2,6 +2,9 @@ package dev.twilightwonderland.lake;
 
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.client.lake.ClientLakeSonar;
+import dev.twilightwonderland.companion.CompanionVessel;
+import dev.twilightwonderland.messenger.RabbitMessenger;
+import dev.twilightwonderland.worldgen.SunkenSanctumStructure;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.Tag;
@@ -38,7 +41,7 @@ import java.util.function.Supplier;
  * and submerged living entities while clearing underwater fog.
  */
 public final class LakeSonarNetwork {
-    private static final String VERSION = "1";
+    private static final String VERSION = "2";
     private static final int MAX_TARGETS_PER_GROUP = 48;
     public static final double BASE_SONAR_RADIUS = 22.0D;
     public static final int SONAR_DURATION_TICKS = 120; // 6 seconds
@@ -61,6 +64,15 @@ public final class LakeSonarNetwork {
      */
     public static void triggerTracerSonar(ServerLevel level, ServerPlayer shooter, Vec3 center, boolean hasPearlWeight) {
         double radius = BASE_SONAR_RADIUS + (hasPearlWeight ? DivingPearlWeightItem.BONUS_SONAR_RADIUS : 0.0D);
+        dispatchSonar(level, shooter, center, radius, true);
+    }
+
+    /** Quiet personal 24-block sonar emitted by the Rusting Watch of 23:59 underwater. */
+    public static void triggerPastWatchSonar(ServerLevel level, ServerPlayer player) {
+        dispatchSonar(level, player, player.getEyePosition(), 24.0D, false);
+    }
+
+    private static void dispatchSonar(ServerLevel level, ServerPlayer shooter, Vec3 center, double radius, boolean loudBroadcast) {
         double radiusSq = radius * radius;
         int rInt = Mth.ceil(radius);
 
@@ -127,28 +139,49 @@ public final class LakeSonarNetwork {
             }
         }
 
-        // 3. Submerged living entities within radius
+        // 3. Submerged living entities within radius (respecting per-player private entities)
         List<Integer> entityIds = new ArrayList<>();
         AABB box = new AABB(center, center).inflate(radius);
         for (LivingEntity entity : level.getEntitiesOfClass(LivingEntity.class, box,
-                e -> e != shooter && e.isAlive() && !e.isSpectator() && e.isInWater())) {
+                e -> e != shooter && e.isAlive() && !e.isSpectator() && e.isInWater()
+                        && (!(e instanceof PastRabbitEntity pr) || pr.belongsTo(shooter))
+                        && (!(e instanceof RabbitMessenger rm) || rm.belongsTo(shooter)))) {
             if (entityIds.size() >= MAX_TARGETS_PER_GROUP) break;
             if (entity.position().distanceToSqr(center) <= radiusSq) {
                 entityIds.add(entity.getId());
             }
         }
 
-        SonarPulsePacket packet = new SonarPulsePacket(
-                center, (float) radius, SONAR_DURATION_TICKS,
-                lootPositions, crystalPositions, ventPositions, entityIds);
-        CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> shooter), packet);
+        // 4. Silent crouched ghost echo inside any lighthouse-free Sunken Sanctum vault in range
+        List<Vec3> ghostPositions = new ArrayList<>();
+        if (!CompanionVessel.record(shooter).pastRabbitSlain()) {
+            SunkenSanctumStructure.findNearestVault(level, center, radius + 4.0D)
+                    .ifPresent(vault -> ghostPositions.add(vault.seatPos()));
+        }
 
-        level.playSound(null, center.x, center.y, center.z,
-                SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.95F, 0.72F);
-        level.playSound(null, center.x, center.y, center.z,
-                SoundEvents.CONDUIT_ACTIVATE, SoundSource.PLAYERS, 0.55F, 1.35F);
-        level.sendParticles(ParticleTypes.GLOW, center.x, center.y, center.z, 22, 0.75D, 0.75D, 0.75D, 0.04D);
-        level.sendParticles(ParticleTypes.BUBBLE_POP, center.x, center.y, center.z, 16, 0.55D, 0.55D, 0.55D, 0.05D);
+        SonarPulsePacket shooterPacket = new SonarPulsePacket(
+                center, (float) radius, SONAR_DURATION_TICKS,
+                lootPositions, crystalPositions, ventPositions, entityIds, ghostPositions);
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> shooter), shooterPacket);
+
+        if (loudBroadcast) {
+            // Nearby tracking players receive the public sonar wave without private ghost echoes
+            SonarPulsePacket publicPacket = new SonarPulsePacket(
+                    center, (float) radius, SONAR_DURATION_TICKS,
+                    lootPositions, crystalPositions, ventPositions, List.of(), List.of());
+            for (ServerPlayer other : level.players()) {
+                if (other != shooter && other.distanceToSqr(shooter) <= 64.0D * 64.0D) {
+                    CHANNEL.send(PacketDistributor.PLAYER.with(() -> other), publicPacket);
+                }
+            }
+
+            level.playSound(null, center.x, center.y, center.z,
+                    SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.95F, 0.72F);
+            level.playSound(null, center.x, center.y, center.z,
+                    SoundEvents.CONDUIT_ACTIVATE, SoundSource.PLAYERS, 0.55F, 1.35F);
+            level.sendParticles(ParticleTypes.GLOW, center.x, center.y, center.z, 22, 0.75D, 0.75D, 0.75D, 0.04D);
+            level.sendParticles(ParticleTypes.BUBBLE_POP, center.x, center.y, center.z, 16, 0.55D, 0.55D, 0.55D, 0.05D);
+        }
     }
 
     private static boolean isSubmergedOrNearWater(ServerLevel level, BlockPos pos) {
@@ -168,7 +201,8 @@ public final class LakeSonarNetwork {
             List<BlockPos> lootPositions,
             List<BlockPos> crystalPositions,
             List<BlockPos> ventPositions,
-            List<Integer> entityIds
+            List<Integer> entityIds,
+            List<Vec3> ghostPositions
     ) {
         static void encode(SonarPulsePacket packet, FriendlyByteBuf buf) {
             buf.writeDouble(packet.center.x);
@@ -182,6 +216,14 @@ public final class LakeSonarNetwork {
             buf.writeVarInt(Math.min(MAX_TARGETS_PER_GROUP, packet.entityIds.size()));
             for (int i = 0; i < Math.min(MAX_TARGETS_PER_GROUP, packet.entityIds.size()); i++) {
                 buf.writeVarInt(packet.entityIds.get(i));
+            }
+            int ghosts = Math.min(8, packet.ghostPositions.size());
+            buf.writeVarInt(ghosts);
+            for (int i = 0; i < ghosts; i++) {
+                Vec3 g = packet.ghostPositions.get(i);
+                buf.writeDouble(g.x);
+                buf.writeDouble(g.y);
+                buf.writeDouble(g.z);
             }
         }
 
@@ -197,7 +239,12 @@ public final class LakeSonarNetwork {
             for (int i = 0; i < entityCount; i++) {
                 ids.add(buf.readVarInt());
             }
-            return new SonarPulsePacket(center, radius, duration, loot, crystals, vents, ids);
+            int ghostCount = Math.min(8, Math.max(0, buf.readVarInt()));
+            List<Vec3> ghosts = new ArrayList<>(ghostCount);
+            for (int i = 0; i < ghostCount; i++) {
+                ghosts.add(new Vec3(buf.readDouble(), buf.readDouble(), buf.readDouble()));
+            }
+            return new SonarPulsePacket(center, radius, duration, loot, crystals, vents, ids, ghosts);
         }
 
         static void handle(SonarPulsePacket packet, Supplier<NetworkEvent.Context> ctx) {

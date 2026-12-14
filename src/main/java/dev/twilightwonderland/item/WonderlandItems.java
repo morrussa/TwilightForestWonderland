@@ -78,6 +78,8 @@ public final class WonderlandItems {
                         for (int i = 0; i < dev.twilightwonderland.lake.SoakedCaseNoteItem.VARIANT_COUNT; i++) {
                             output.accept(dev.twilightwonderland.lake.SoakedCaseNoteItem.createVariant(i));
                         }
+                        output.accept(dev.twilightwonderland.lake.WonderlandLakeContent.PAST_WATCH.get());
+                        output.accept(dev.twilightwonderland.lake.PastWatchItem.createPastFolio());
                         output.accept(WonderlandDecorContent.WONDERLAND_SWING_ITEM.get());
                         output.accept(WonderlandDecorContent.WARD_TILE_ITEM.get());
                         output.accept(WonderlandDecorContent.PAINTED_ROSE_ITEM.get());

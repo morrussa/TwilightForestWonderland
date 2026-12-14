@@ -55,7 +55,8 @@ public final class ClientLakeSonar {
                 packet.lootPositions(),
                 packet.crystalPositions(),
                 packet.ventPositions(),
-                packet.entityIds()));
+                packet.entityIds(),
+                packet.ghostPositions()));
     }
 
     /** Returns a 0..1 clarity boost factor used by {@link ClientLakeAtmosphere} during sonar pings. */
@@ -173,6 +174,23 @@ public final class ClientLakeSonar {
                 LevelRenderer.renderLineBox(pose, lines, box, 1.0F, 0.48F, 0.58F, targetAlpha * 0.90F);
             }
         }
+
+        // 6. Silent crouched humanoid ghost echo inside a deep Sunken Sanctum vault (zero jumpscare)
+        for (Vec3 ghost : pulse.ghostPositions) {
+            if (ghost.distanceTo(pulse.center) <= currentWaveRadius + 3.0D) {
+                float breathe = 0.72F + 0.28F * Mth.sin(age * 0.16F);
+                float ga = targetAlpha * 0.78F * breathe;
+                AABB seatedBody = new AABB(
+                        ghost.x - 0.28D, ghost.y, ghost.z - 0.28D,
+                        ghost.x + 0.28D, ghost.y + 0.62D, ghost.z + 0.28D);
+                AABB seatedHead = new AABB(
+                        ghost.x - 0.18D, ghost.y + 0.62D, ghost.z - 0.18D,
+                        ghost.x + 0.18D, ghost.y + 0.98D, ghost.z + 0.18D);
+                LevelRenderer.renderLineBox(pose, lines, seatedBody, 0.58F, 0.88F, 0.94F, ga);
+                LevelRenderer.renderLineBox(pose, lines, seatedHead, 0.78F, 0.94F, 1.0F, ga * 0.92F);
+                drawBeaconTick(pose, lines, ghost.add(0.0D, 1.00D, 0.0D), 1.4D, 0.62F, 0.86F, 0.96F, ga * 0.55F);
+            }
+        }
     }
 
     private static void drawHorizontalRing(PoseStack pose, VertexConsumer lines, Vec3 center,
@@ -228,11 +246,13 @@ public final class ClientLakeSonar {
         final List<BlockPos> crystalPositions;
         final List<BlockPos> ventPositions;
         final List<Integer> entityIds;
+        final List<Vec3> ghostPositions;
         int age;
 
         SonarPulse(Vec3 center, float radius, int duration,
                    List<BlockPos> lootPositions, List<BlockPos> crystalPositions,
-                   List<BlockPos> ventPositions, List<Integer> entityIds) {
+                   List<BlockPos> ventPositions, List<Integer> entityIds,
+                   List<Vec3> ghostPositions) {
             this.center = center;
             this.radius = radius;
             this.duration = duration;
@@ -240,6 +260,7 @@ public final class ClientLakeSonar {
             this.crystalPositions = crystalPositions;
             this.ventPositions = ventPositions;
             this.entityIds = entityIds;
+            this.ghostPositions = ghostPositions;
         }
     }
 

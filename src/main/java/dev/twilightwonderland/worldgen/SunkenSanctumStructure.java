@@ -13,7 +13,9 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.StructureManager;
@@ -52,6 +54,57 @@ public final class SunkenSanctumStructure extends Structure {
     public static final ResourceLocation ID = new ResourceLocation(TwilightWonderland.MOD_ID, "sunken_sanctum");
     public static final ResourceKey<Structure> KEY = ResourceKey.create(Registries.STRUCTURE, ID);
     public static final ResourceLocation LOOT_TABLE = new ResourceLocation(TwilightWonderland.MOD_ID, "chests/sunken_ward_sanctum");
+
+    /** Deterministic runtime handle for a lighthouse-free Lake of Tears sub-floor Ward-115 vault. */
+    public record SanctumVault(BlockPos anchor, Direction facing, Vec3 seatPos, float awayYaw) {
+        public boolean contains(Vec3 pos) {
+            return Math.abs(pos.x - (anchor.getX() + 0.5D)) <= 5.2D
+                    && Math.abs(pos.z - (anchor.getZ() + 0.5D)) <= 5.2D
+                    && pos.y >= anchor.getY() - 4.5D
+                    && pos.y <= anchor.getY() + 1.5D;
+        }
+
+        public boolean isVerifiedLoaded(ServerLevel level) {
+            BlockPos floor = anchor.below(4);
+            if (!level.hasChunk(floor.getX() >> 4, floor.getZ() >> 4)) return false;
+            return level.getBlockState(floor).is(Blocks.QUARTZ_BRICKS);
+        }
+    }
+
+    public static Optional<SanctumVault> findVaultAt(ServerLevel level, Vec3 pos) {
+        return findNearestVault(level, pos, 8.0D).filter(v -> v.contains(pos));
+    }
+
+    public static Optional<SanctumVault> findNearestVault(ServerLevel level, Vec3 center, double maxRadius) {
+        WonderlandChunkGenerator generator = WonderlandChunkGenerator.in(level);
+        if (generator == null) return Optional.empty();
+        int seaLevel = generator.getSeaLevel();
+        int minSafeY = level.getMinBuildHeight() + 9;
+        int anchorY = Math.max(minSafeY, seaLevel - 23);
+        double bestSq = maxRadius * maxRadius;
+        SanctumVault best = null;
+        Direction[] dirs = {Direction.SOUTH, Direction.WEST, Direction.NORTH, Direction.EAST};
+        for (LakeOfTearsRegion lake : generator.lakesOfTears()) {
+            if (lake.hasLighthouse()) continue;
+            BlockPos anchor = lake.centerAt(anchorY);
+            double dx = (anchor.getX() + 0.5D) - center.x;
+            double dz = (anchor.getZ() + 0.5D) - center.z;
+            double dy = (anchor.getY() - 2.0D) - center.y;
+            double dSq = dx * dx + dy * dy + dz * dz;
+            if (dSq > bestSq) continue;
+            long h = WonderlandStructureHelper.hash2D(level.getSeed(), lake.centerChunk().x, lake.centerChunk().z, 0x53414E4354554D31L);
+            Direction facing = dirs[(int) Math.floorMod(h, 4)];
+            double seatX = WonderlandStructureHelper.worldX(anchor, facing, 0.0D, -1.65D);
+            double seatZ = WonderlandStructureHelper.worldZ(anchor, facing, 0.0D, -1.65D);
+            float awayYaw = WonderlandStructureHelper.rotateYaw(facing, 180.0F);
+            SanctumVault candidate = new SanctumVault(anchor, facing, new Vec3(seatX, anchor.getY() - 3.0D, seatZ), awayYaw);
+            if (candidate.isVerifiedLoaded(level)) {
+                bestSq = dSq;
+                best = candidate;
+            }
+        }
+        return Optional.ofNullable(best);
+    }
 
     private static final Codec<SunkenSanctumStructure> CODEC = simpleCodec(SunkenSanctumStructure::new);
     private static final StructureType<SunkenSanctumStructure> TYPE = () -> CODEC;

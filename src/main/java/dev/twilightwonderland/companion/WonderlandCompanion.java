@@ -446,9 +446,11 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
         CompanionRecord rec = CompanionVessel.record(owner);
         int sen = dev.twilightwonderland.sen.PlayerSen.get(owner);
         int lowThreshold = dev.twilightwonderland.config.WonderlandConfig.LOW_SEN_THRESHOLD.get();
-        boolean uncannySlip = !wasDozing && !rec.sedated()
+        boolean pastEarSlip = !wasDozing && !rec.sedated() && rec.pastRabbitMet()
+                && owner.getRandom().nextFloat() < 0.22F;
+        boolean uncannySlip = pastEarSlip || (!wasDozing && !rec.sedated()
                 && (sen <= lowThreshold + 15 || rec.reversedCount() > 0)
-                && owner.getRandom().nextFloat() < (sen <= lowThreshold ? 0.24F : 0.14F);
+                && owner.getRandom().nextFloat() < (sen <= lowThreshold ? 0.24F : 0.14F));
 
         if (level() instanceof ServerLevel server) {
             if (uncannySlip) {
@@ -497,7 +499,10 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
 
         String key;
         CompanionDialogue.Mood mood;
-        if (uncannySlip) {
+        if (pastEarSlip) {
+            key = "dialogue.twilight_wonderland.companion.pat.past_slip";
+            mood = CompanionDialogue.Mood.UNCANNY;
+        } else if (uncannySlip) {
             key = "dialogue.twilight_wonderland.companion.pat.uncanny." + owner.getRandom().nextInt(3);
             mood = CompanionDialogue.Mood.UNCANNY;
         } else if (wasDozing) {
@@ -751,6 +756,18 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
         }
         if (held.is(WonderlandItems.RABBIT_CHARM.get())) {
             CompanionVessel.cycleTask(serverPlayer, held);
+            return InteractionResult.CONSUME;
+        }
+        if (dev.twilightwonderland.lake.PastWatchItem.isPastRelic(held)) {
+            wakeFromDoze();
+            gestureTalk(55);
+            if (dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE.isPresent()) {
+                serverPlayer.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE.get(),
+                        SoundSource.NEUTRAL, 0.38F, 0.92F);
+            }
+            CompanionSync.sendRabbitLine(serverPlayer, this,
+                    Component.translatable("dialogue.twilight_wonderland.companion.reject_past_relic")
+                            .withStyle(ChatFormatting.DARK_RED, ChatFormatting.ITALIC));
             return InteractionResult.CONSUME;
         }
         Optional<WonderlandArchiveBooks.Folio> folio = WonderlandArchiveBooks.identify(held);
