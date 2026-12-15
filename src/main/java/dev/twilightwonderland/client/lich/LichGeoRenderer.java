@@ -89,7 +89,8 @@ public final class LichGeoRenderer extends GeoEntityRenderer<WonderlandLich> {
         }
         LichCombat combat = lich.twilightWonderland$combat();
         int shields = lich.getShieldStrength();
-        if (shields > 0) {
+        if (shields > 0 && combat.action() != LichAction.PARRY_RECOIL
+                && combat.action() != LichAction.GRAB_MISS && combat.action() != LichAction.STAGGER) {
             renderOrbitingShields(lich, shields, combat.phase(), combat.shieldBreakHits(), partialTick, poseStack, buffers);
         }
         if (combat.action() == LichAction.EXCALIBUR_BEAM && combat.actionTick() >= 34 && combat.actionTick() <= 72) {
@@ -128,9 +129,15 @@ public final class LichGeoRenderer extends GeoEntityRenderer<WonderlandLich> {
         float halfExtent = 0.58F;
         float wobblePitch = Mth.cos(tickTime * 0.11F) * 6.5F;
         float wobbleRoll = Mth.sin(tickTime * 0.09F) * 5.0F;
+        LichCombat combat = lich.twilightWonderland$combat();
 
         for (int i = 0; i < count; i++) {
             float angle = orbitTime + (float) (i * (Math.PI * 2.0 / count));
+            if (combat.flankOpening()) {
+                angle = (float) Math.toRadians(lich.yBodyRot + 90 + (i - (count - 1) * 0.5) * 28);
+            } else if (combat.action() == LichAction.EXCALIBUR_BEAM && combat.actionTick() >= 53) {
+                angle = (float) Math.toRadians(combat.beamYaw() + 90 + (i - (count - 1) * 0.5) * 56);
+            }
             float ox = Mth.cos(angle) * radius;
             float oz = Mth.sin(angle) * radius;
             float oy = 2.02F + Mth.sin(orbitTime * 1.6F + i * 1.35F) * 0.18F;
@@ -171,7 +178,8 @@ public final class LichGeoRenderer extends GeoEntityRenderer<WonderlandLich> {
 
     private void renderExcaliburBeam(LichCombat combat, float partialTick, PoseStack stack, MultiBufferSource buffers) {
         boolean firing = combat.actionTick() >= 53;
-        float length = firing ? 16.5F : 15.0F;
+        float length = (float) combat.beamLength();
+        if (length <= 0.8F) return;
         float radius = firing ? (0.72F + 0.14F * Mth.sin((combat.actionTick() + partialTick) * 1.6F)) : 0.14F;
         float alpha = firing ? 0.78F : 0.42F;
 

@@ -97,6 +97,13 @@ public class LichCrownOrb extends ThrowableProjectile {
 
     @Override
     public void tick() {
+        if (!level().isClientSide && isCounterOrb() && !isDeflected() && orbitTicks > 0) {
+            WonderlandLich master = findSourceLich();
+            if (master == null || master.twilightWonderland$combat().action() != LichAction.EXCALIBUR_BEAM) {
+                discard();
+                return;
+            }
+        }
         super.tick();
         this.lifeTicks++;
         if (!level().isClientSide && this.lifeTicks > 180) {

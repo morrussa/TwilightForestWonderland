@@ -134,4 +134,75 @@ final class LichCombatTest {
         // Beyond beam length is safe.
         assertFalse(LichCombat.isInsideBeam(origin, 0.0F, 16.5, 1.65, 2.8, new Vec3(0.0, 1.5, 18.0)));
     }
+
+    @Test
+    void grabSizeClassificationSplitsSmallPeerAndTooLargeTargets() {
+        // Players and standard mobs take the Iron Mountain Lean shoulder check.
+        assertEquals(LichCombat.GrabSizeClass.SMALL_OR_MEDIUM, LichCombat.classifyGrabSize(0.6, 1.8));
+        assertEquals(LichAction.GRAB_SLAM, LichCombat.selectGrabTrigger(0.6, 1.8));
+        assertEquals(LichAction.GRAB_SLAM, LichCombat.selectGrabTrigger(0.6, 1.95));
+
+        // Peer-sized titans (Iron Golem, Warden, Cataclysm Ignis, rival ~4-block bosses) take the heavy takedown.
+        assertEquals(LichCombat.GrabSizeClass.PEER_SIZED, LichCombat.classifyGrabSize(1.4, 2.7));
+        assertEquals(LichAction.GRAB_SLAM_HEAVY, LichCombat.selectGrabTrigger(1.4, 2.7));
+        assertEquals(LichAction.GRAB_SLAM_HEAVY, LichCombat.selectGrabTrigger(0.9, 2.9));
+        assertEquals(LichAction.GRAB_SLAM_HEAVY, LichCombat.selectGrabTrigger(2.25, 3.5));
+
+        // Oversized giants / dragons remain completely grab-immune.
+        assertEquals(LichCombat.GrabSizeClass.TOO_LARGE, LichCombat.classifyGrabSize(16.0, 8.0));
+        assertEquals(LichCombat.GrabSizeClass.TOO_LARGE, LichCombat.classifyGrabSize(3.6, 12.0));
+        assertNull(LichCombat.selectGrabTrigger(16.0, 8.0));
+        assertNull(LichCombat.selectGrabTrigger(0.0, 1.8));
+    }
+
+    @Test
+    void grabAntiChainAndCounterplayRulesHold() {
+        // Valid grab allowed when off cooldown, not a clone, target not immune, eligible size, and not chaining.
+        assertTrue(LichCombat.canStartGrab(0, false, false, LichCombat.GrabSizeClass.SMALL_OR_MEDIUM, LichAction.P1_SWEEP_QUICK));
+        assertTrue(LichCombat.canStartGrab(0, false, false, LichCombat.GrabSizeClass.PEER_SIZED, LichAction.P2_DRAG_UPPERCUT));
+
+        // Strict anti-chain: NEVER allow grab -> grab -> grab!
+        assertFalse(LichCombat.canStartGrab(0, false, false, LichCombat.GrabSizeClass.SMALL_OR_MEDIUM, LichAction.GRAB_SLAM));
+        assertFalse(LichCombat.canStartGrab(0, false, false, LichCombat.GrabSizeClass.SMALL_OR_MEDIUM, LichAction.GRAB_SLAM_HEAVY));
+        assertFalse(LichCombat.canStartGrab(0, false, false, LichCombat.GrabSizeClass.SMALL_OR_MEDIUM, LichAction.GRAB_EXECUTE));
+        assertFalse(LichCombat.canStartGrab(0, false, false, LichCombat.GrabSizeClass.SMALL_OR_MEDIUM, LichAction.GRAB_PLANT));
+
+        // Cooldown, clone, per-victim immunity, and oversized targets all block grab initiation.
+        assertFalse(LichCombat.canStartGrab(10, false, false, LichCombat.GrabSizeClass.SMALL_OR_MEDIUM, LichAction.P1_SWEEP_QUICK));
+        assertFalse(LichCombat.canStartGrab(0, true, false, LichCombat.GrabSizeClass.SMALL_OR_MEDIUM, LichAction.P1_SWEEP_QUICK));
+        assertFalse(LichCombat.canStartGrab(0, false, true, LichCombat.GrabSizeClass.SMALL_OR_MEDIUM, LichAction.P1_SWEEP_QUICK));
+        assertFalse(LichCombat.canStartGrab(0, false, false, LichCombat.GrabSizeClass.TOO_LARGE, LichAction.P1_SWEEP_QUICK));
+
+        // Spacebar struggle rate-limiting and thresholds.
+        assertEquals(LichCombat.GRAB_STRUGGLE_THRESHOLD_PIN, LichCombat.struggleThresholdFor(LichAction.GRAB_SLOW_WALK));
+        assertEquals(LichCombat.GRAB_STRUGGLE_THRESHOLD_EXEC, LichCombat.struggleThresholdFor(LichAction.GRAB_EXECUTE));
+        assertFalse(LichCombat.canAcceptStruggleTick(100, 100));
+        assertFalse(LichCombat.canAcceptStruggleTick(101, 100));
+        assertTrue(LichCombat.canAcceptStruggleTick(102, 100));
+    }
+
+    @Test
+    void grabAnimationsHaveValidMotionAndSeamGeometry() throws Exception {
+        JsonObject root = JsonParser.parseString(Files.readString(ASSETS.resolve("animations/wonderland_lich.animation.json"))).getAsJsonObject();
+        JsonObject animations = root.getAsJsonObject("animations");
+
+        for (LichAction act : List.of(
+                LichAction.GRAB_SLAM,
+                LichAction.GRAB_SLAM_HEAVY,
+                LichAction.GRAB_SLOW_WALK,
+                LichAction.GRAB_PLANT,
+                LichAction.GRAB_EXECUTE,
+                LichAction.GRAB_RECOVER)) {
+            assertTrue(act.isGrabAction(), act + " should be marked isGrabAction()");
+            JsonObject clip = animations.getAsJsonObject(act.animationName);
+            assertNotNull(clip, "Missing grab clip " + act.animationName);
+            assertTrue(clip.get("animation_length").getAsDouble() >= 1.0, act.animationName + " length too short");
+            assertTrue(clip.getAsJsonObject("bones").has("weapon_root"), act.animationName + " missing weapon_root");
+        }
+
+        // Verify grab_execute actually drives the world-locked diagonal sword via weapon_root position tracks and stomps with leg_right.
+        JsonObject execBones = animations.getAsJsonObject("animation.lich.grab_execute").getAsJsonObject("bones");
+        assertTrue(execBones.getAsJsonObject("weapon_root").has("position"), "grab_execute must world-lock weapon_root position");
+        assertTrue(rotationXSpan(execBones, "leg_right") >= 75.0, "grab_execute must lift & stomp leg_right visibly");
+    }
 }

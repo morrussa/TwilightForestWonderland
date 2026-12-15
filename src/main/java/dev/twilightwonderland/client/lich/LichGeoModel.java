@@ -1,6 +1,7 @@
 package dev.twilightwonderland.client.lich;
 
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.combat.lich.LichAction;
 import dev.twilightwonderland.combat.lich.WonderlandLich;
 import net.minecraft.resources.ResourceLocation;
 import software.bernie.geckolib.core.animation.AnimationState;
@@ -32,5 +33,9 @@ public final class LichGeoModel extends GeoModel<WonderlandLich> {
         boolean clone = lich.isShadowClone();
         // Observant players distinguish real Lich from Shadow Clones by the real Lich's Golden Crown.
         getBone("crown").ifPresent(b -> b.setHidden(clone));
+        var combat = lich.twilightWonderland$combat();
+        boolean clipped = combat.action() == LichAction.EXCALIBUR_BEAM && combat.beamLength() < 16.49;
+        getBone("excalibur_beam_core").ifPresent(b -> b.setHidden(clipped));
+        getBone("excalibur_beam_outer").ifPresent(b -> b.setHidden(clipped));
     }
 }

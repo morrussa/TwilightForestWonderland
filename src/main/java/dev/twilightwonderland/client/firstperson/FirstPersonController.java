@@ -9,6 +9,7 @@ import dev.twilightwonderland.client.guillotine.GuillotineCinematicClient;
 import dev.twilightwonderland.client.hallucination.HallucinationSensoryEffects;
 import dev.twilightwonderland.client.item.MedicineAnimation;
 import dev.twilightwonderland.client.item.RevolverReloadPresentation;
+import dev.twilightwonderland.client.lich.LichGrabCinematicClient;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -49,6 +50,8 @@ public final class FirstPersonController {
                 SCENE_PRIORITY, GuillotineCinematicClient.INSTANCE);
         register(new ResourceLocation(TwilightWonderland.MOD_ID, "rabbit_hug"),
                 SCENE_PRIORITY - 1, RabbitHugCinematicClient.INSTANCE);
+        register(new ResourceLocation(TwilightWonderland.MOD_ID, "lich_grab"),
+                SCENE_PRIORITY - 2, LichGrabCinematicClient.INSTANCE);
         register(new ResourceLocation(TwilightWonderland.MOD_ID, "medicine"), ITEM_PRIORITY, MEDICINE);
         register(new ResourceLocation(TwilightWonderland.MOD_ID, "revolver_reload"), ITEM_PRIORITY,
                 RevolverReloadPresentation.INSTANCE);

@@ -16,6 +16,7 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.SpawnGroupData;
@@ -175,15 +176,31 @@ public class WonderlandLich extends Lich implements GeoEntity {
         return false;
     }
 
+    @Override
+    public void teleportToSightOfEntity(@Nullable Entity target) {
+        // TF's hurt() also calls this at random. Only keep its suffocation rescue;
+        // deliberate blinks belong to the encounter, never to a successful punish.
+        if (isInWall()) {
+            super.teleportToSightOfEntity(target);
+        }
+    }
+
     /** Direct resonance burst applied by deflected orbs or ritual backfire. */
     public void hurtFromDeflectedResonance(@Nullable Entity attacker, float amount) {
+        // A ritual backfire occurs inside the interrupting hit. Keep both the reward and
+        // the existing melee cooldown; neither should consume the other.
+        int cooldown = invulnerableTime;
+        float previousDamage = lastHurt;
         this.applyingResonanceDamage = true;
         try {
+            invulnerableTime = 0;
             DamageSource src = attacker != null
                     ? damageSources().indirectMagic(attacker, attacker)
                     : damageSources().magic();
             hurt(src, amount);
         } finally {
+            invulnerableTime = cooldown;
+            lastHurt = previousDamage;
             this.applyingResonanceDamage = false;
         }
     }
@@ -219,9 +236,9 @@ public class WonderlandLich extends Lich implements GeoEntity {
             twilightWonderland$creditPlayer(sp);
         }
 
-        // Signature Twilight Forest invincibility shields: HP damage is completely blocked while a shield remains.
-        // Magic shield-breaking damage shatters 1 shield per hit; shield-breaking weapons shatter 1 shield every 3 hits.
-        if (!bypass && !applyingResonanceDamage && getShieldStrength() > 0) {
+        boolean opening = source.getDirectEntity() instanceof LivingEntity attacker
+                && c.exposesCoreTo(attacker);
+        if (!bypass && !applyingResonanceDamage && !opening && getShieldStrength() > 0) {
             c.onShieldHit(source, amount);
             return false;
         }
@@ -233,7 +250,7 @@ public class WonderlandLich extends Lich implements GeoEntity {
         int savedShields = getShieldStrength();
         boolean accepted;
         if (savedShields > 0 && !bypass) {
-            // Deflected resonance is the only damage allowed through while shields remain; lift vanilla's gate for this call.
+            // Bypass the superclass shield gate for this one resonance or exposed-core hit.
             setShieldStrength(0);
             try {
                 accepted = super.hurt(source, effective);
@@ -246,7 +263,7 @@ public class WonderlandLich extends Lich implements GeoEntity {
             accepted = super.hurt(source, effective);
         }
 
-        if (accepted) {
+        if (accepted && !applyingResonanceDamage) {
             float lost = Math.max(0.0F, before - getHealth());
             c.onDamageTaken(source, lost);
         }
@@ -256,6 +273,7 @@ public class WonderlandLich extends Lich implements GeoEntity {
     @Override
     public void die(DamageSource cause) {
         if (!isShadowClone()) {
+            twilightWonderland$combat().releaseGrabOnInterrupt(false);
             twilightWonderland$combat().clearShadowClones();
             twilightWonderland$combat().startAction(LichAction.DEATH);
         }
@@ -284,6 +302,7 @@ public class WonderlandLich extends Lich implements GeoEntity {
     @Override
     public void remove(RemovalReason reason) {
         if (!isShadowClone()) {
+            twilightWonderland$combat().releaseGrabOnInterrupt(false);
             twilightWonderland$combat().clearShadowClones();
         }
         super.remove(reason);
@@ -299,11 +318,7 @@ public class WonderlandLich extends Lich implements GeoEntity {
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         if (tag.contains("WonderlandLichPhase")) {
-            // Preserve phase awareness across world reloads.
-            int savedPhase = tag.getInt("WonderlandLichPhase");
-            if (savedPhase >= 2 && getHealth() > getMaxHealth() * LichCombat.PHASE2_HP_RATIO) {
-                setHealth(getMaxHealth() * LichCombat.PHASE2_HP_RATIO);
-            }
+            twilightWonderland$combat().restorePhase(tag.getInt("WonderlandLichPhase"));
         }
     }
 
@@ -327,12 +342,18 @@ public class WonderlandLich extends Lich implements GeoEntity {
         controllers.add(new AnimationController<>(this, "main", 3, state -> {
             LichCombat c = twilightWonderland$combat();
             LichAction act = c.action();
+            // GeckoLib 4 starts the clip clock AFTER blending. Contact clips already include anticipation.
+            state.getController().setTransitionLength(act == LichAction.IDLE ? 3
+                    : act == LichAction.PARRY_RECOIL || act == LichAction.GRAB_MISS ? 1 : 0);
 
             if (isDeadOrDying() || act == LichAction.DEATH) {
                 return state.setAndContinue(RawAnimation.begin()
                         .then(LichAction.DEATH.animationName, Animation.LoopType.HOLD_ON_LAST_FRAME));
             }
             if (act != LichAction.IDLE) {
+                if (act.looping) {
+                    return state.setAndContinue(RawAnimation.begin().thenLoop(act.animationName));
+                }
                 return state.setAndContinue(RawAnimation.begin()
                         .then(act.animationName, Animation.LoopType.HOLD_ON_LAST_FRAME));
             }

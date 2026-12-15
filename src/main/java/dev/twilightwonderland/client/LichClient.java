@@ -3,6 +3,7 @@ package dev.twilightwonderland.client;
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.client.lich.LichCrownOrbRenderer;
 import dev.twilightwonderland.client.lich.LichGeoRenderer;
+import dev.twilightwonderland.client.lich.LichGrabCinematicClient;
 import dev.twilightwonderland.combat.lich.LichEntities;
 import dev.twilightwonderland.combat.lich.LichNetwork;
 import dev.twilightwonderland.combat.lich.WonderlandLich;
@@ -23,10 +24,14 @@ public final class LichClient {
         }
     }
 
+    public static void receiveGrab(LichNetwork.GrabCinematic packet) {
+        LichGrabCinematicClient.handlePacket(packet);
+    }
+
     @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
-    public static final class Registration {
+    public static final class LichRegistration {
         @SubscribeEvent
-        public static void renderers(EntityRenderersEvent.RegisterRenderers event) {
+        public static void registerLichRenderers(EntityRenderersEvent.RegisterRenderers event) {
             event.registerEntityRenderer(LichEntities.WONDERLAND_LICH.get(), LichGeoRenderer::new);
             event.registerEntityRenderer(LichEntities.CROWN_ORB.get(), LichCrownOrbRenderer::new);
         }

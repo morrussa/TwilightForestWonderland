@@ -1,11 +1,18 @@
 package dev.twilightwonderland.combat.lich;
 
+import dev.twilightwonderland.combat.naga.NagaBloodStain;
+import dev.twilightwonderland.companion.CompanionSync;
+import dev.twilightwonderland.sen.WonderlandParticles;
+import dev.twilightwonderland.sound.WonderlandSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
@@ -14,8 +21,10 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
+import org.jetbrains.annotations.Nullable;
 import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -75,6 +84,18 @@ public final class LichCombat {
     public static final float POISE_STAGGER_THRESHOLD = 95.0F;
     public static final int MAX_CLONES = 2;
     public static final int MAX_MINIONS = 4;
+    public static final int GRAB_COOLDOWN_P1_P2 = 340;
+    public static final int GRAB_COOLDOWN_P3 = 280;
+    public static final int GRAB_VICTIM_IMMUNITY_TICKS = 260;
+    public static final int GRAB_STRUGGLE_MIN_INTERVAL_TICKS = 2;
+    public static final int GRAB_STRUGGLE_THRESHOLD_PIN = 10;
+    public static final int GRAB_STRUGGLE_THRESHOLD_EXEC = 8;
+
+    public enum GrabSizeClass {
+        SMALL_OR_MEDIUM,
+        PEER_SIZED,
+        TOO_LARGE
+    }
 
     public enum CastMode {
         ORB_VOLLEY,
@@ -86,6 +107,7 @@ public final class LichCombat {
     private final Set<UUID> struckThisWindow = new HashSet<>();
     private final Map<UUID, Integer> necroticBrandStacks = new HashMap<>();
     private final Map<UUID, Long> necroticBrandExpiry = new HashMap<>();
+    private final Map<UUID, Long> grabImmunityExpiry = new HashMap<>();
 
     private LichAction action = LichAction.IDLE;
     private int actionTick;
@@ -104,7 +126,18 @@ public final class LichCombat {
     private int beamCooldown = 180;
     private int leapCooldown = 100;
     private int stompCooldown = 80;
+    private int grabCooldown = 140;
     private int arrivalGraceTicks;
+
+    private @Nullable UUID grabVictimUuid;
+    private @Nullable UUID grabHeavyStaggeredUuid;
+    private Vec3 grabAnchor = Vec3.ZERO;
+    private boolean grabHeavy;
+    private boolean grabSlamConnected;
+    private int grabBlinkTicks;
+    private int grabWalkTicks;
+    private int grabStruggleCount;
+    private long lastGrabStruggleTick = Long.MIN_VALUE / 4;
 
     private static final class ShieldTags {
         private static final TagKey<DamageType> BREAKS_LICH_SHIELDS =
@@ -116,7 +149,14 @@ public final class LichCombat {
     private int blockedShieldHits;
     private float poiseDamage;
     private float extractChannelDamage;
-    private boolean comboQueued;
+    private enum Contact { MISS, BLOCK, HIT }
+    private Contact contact = Contact.MISS;
+    private @Nullable UUID intendedTarget;
+    private @Nullable UUID guardTarget;
+    private int consecutiveBlocks;
+    private long guardMemoryUntil;
+    private float committedYaw;
+    private boolean flankOpening;
     private float beamYaw;
     private float extractProgress;
     private Vec3 leapTarget = Vec3.ZERO;
@@ -143,6 +183,27 @@ public final class LichCombat {
 
     public int phase() {
         return phase;
+    }
+
+    void restorePhase(int saved) {
+        phase = Mth.clamp(saved, 1, 3);
+        phase3Reforged = phase == 3;
+        dirtySync = true;
+    }
+
+    public boolean exposesCoreTo(LivingEntity attacker) {
+        if (action == LichAction.STAGGER || action == LichAction.PARRY_RECOIL || action == LichAction.GRAB_MISS) {
+            return true;
+        }
+        if (flankOpening) {
+            return Math.abs(Mth.wrapDegrees(yawToward(attacker) - committedYaw)) >= 70.0F;
+        }
+        return action == LichAction.EXCALIBUR_BEAM && actionTick >= action.activeStartTick
+                && Math.abs(Mth.wrapDegrees(yawToward(attacker) - beamYaw)) >= 110.0F;
+    }
+
+    public boolean flankOpening() {
+        return flankOpening;
     }
 
     public boolean isStrafing() {
@@ -207,6 +268,7 @@ public final class LichCombat {
         this.actionTick = state.actionTick();
         this.phase = state.phase();
         this.shieldBreakHits = state.shieldBreakHits();
+        this.flankOpening = state.flankOpening();
         this.strafing = state.strafing();
         this.beamYaw = state.beamYaw();
         this.extractProgress = state.extractProgress();
@@ -245,6 +307,58 @@ public final class LichCombat {
     /** Pure rule: determine whether Phase 3 (Crown Overdrive) should activate. */
     public static boolean shouldEnterPhase3(int currentPhase, float healthRatio) {
         return currentPhase == 2 && healthRatio <= PHASE3_HP_RATIO;
+    }
+
+    /**
+     * Pure rule: classify any living target's grab eligibility relative to Wonderland Lich (1.15W x 3.65H).
+     * Players and smaller mobs take the shoulder check; peer-sized titans (Iron Golem, Warden, Ignis, etc.)
+     * take the heavy two-handed takedown; truly gigantic entities remain grab-immune.
+     */
+    public static GrabSizeClass classifyGrabSize(double width, double height) {
+        if (width <= 0.0 || height <= 0.0) {
+            return GrabSizeClass.TOO_LARGE;
+        }
+        if (height < 2.55 && width <= 1.85) {
+            return GrabSizeClass.SMALL_OR_MEDIUM;
+        }
+        if (height <= 4.65 && width <= 2.65) {
+            return GrabSizeClass.PEER_SIZED;
+        }
+        return GrabSizeClass.TOO_LARGE;
+    }
+
+    /** Pure rule: choose the physically convincing grab starter animation for a target's size, or null if immune. */
+    public static @Nullable LichAction selectGrabTrigger(double width, double height) {
+        return switch (classifyGrabSize(width, height)) {
+            case SMALL_OR_MEDIUM -> LichAction.GRAB_SLAM;
+            case PEER_SIZED -> LichAction.GRAB_SLAM_HEAVY;
+            case TOO_LARGE -> null;
+        };
+    }
+
+    /** Pure anti-chain rule: prevents shadow clones, back-to-back grabs, and grabbing immune/oversized targets. */
+    public static boolean canStartGrab(
+            int grabCooldown,
+            boolean isClone,
+            boolean victimImmune,
+            GrabSizeClass sizeClass,
+            @Nullable LichAction lastPrimary
+    ) {
+        return grabCooldown <= 0
+                && !isClone
+                && !victimImmune
+                && sizeClass != GrabSizeClass.TOO_LARGE
+                && (lastPrimary == null || !lastPrimary.isGrabAction());
+    }
+
+    /** Pure counterplay rule: Spacebar presses required to break free at the given grab stage. */
+    public static int struggleThresholdFor(LichAction action) {
+        return action == LichAction.GRAB_EXECUTE ? GRAB_STRUGGLE_THRESHOLD_EXEC : GRAB_STRUGGLE_THRESHOLD_PIN;
+    }
+
+    /** Pure rate-limit check preventing single-tick macro cheese on struggle packets. */
+    public static boolean canAcceptStruggleTick(long nowTick, long lastStruggleTick) {
+        return nowTick - lastStruggleTick >= GRAB_STRUGGLE_MIN_INTERVAL_TICKS;
     }
 
     /** Pure geometric check: is point {@code targetOffset} inside a horizontal beam box of given length & half-width? */
@@ -291,9 +405,7 @@ public final class LichCombat {
 
         // Check phase escalation thresholds cleanly outside transition/death.
         float hpRatio = lich.getHealth() / Math.max(1.0F, lich.getMaxHealth());
-        if (shouldEnterPhase2(phase, hpRatio, lich.getShieldStrength())
-                && action != LichAction.PHASE_TRANSITION
-                && action != LichAction.STAGGER) {
+        if (shouldEnterPhase2(phase, hpRatio, lich.getShieldStrength()) && action == LichAction.IDLE) {
             beginPhase2Transition();
         } else if (shouldEnterPhase3(phase, hpRatio) && !phase3Reforged && action == LichAction.IDLE) {
             enterPhase3Overdrive();
@@ -392,7 +504,12 @@ public final class LichCombat {
         if (beamCooldown > 0) beamCooldown--;
         if (leapCooldown > 0) leapCooldown--;
         if (stompCooldown > 0) stompCooldown--;
+        if (grabCooldown > 0) grabCooldown--;
         if (arrivalGraceTicks > 0) arrivalGraceTicks--;
+        if (!grabImmunityExpiry.isEmpty()) {
+            long now = lich.level().getGameTime();
+            grabImmunityExpiry.entrySet().removeIf(e -> e.getValue() <= now);
+        }
         if (poiseDamage > 0.0F && action == LichAction.IDLE) {
             poiseDamage = Math.max(0.0F, poiseDamage - 0.25F);
         }
@@ -498,6 +615,12 @@ public final class LichCombat {
             return;
         }
 
+        // Repeated ordinary blocks invite a fully telegraphed, sidesteppable overhead.
+        // Never read the player's current input or inherit another player's habits.
+        if (edgeDist <= 4.2 && repeatedGuard(target) && rng.nextFloat() < 0.60F) {
+            startGuardBreaker();
+            return;
+        }
         if (phase == 1) {
             choosePhase1Action(target, edgeDist, verticalGap);
         } else {
@@ -556,7 +679,10 @@ public final class LichCombat {
             return;
         }
 
-        // Close range melee mixups: Quick Sweep vs Delayed Roll-Catch Sweep vs Overhead Cleave vs Orb Cast.
+        // Close range melee mixups: Quick Sweep vs Delayed Roll-Catch Sweep vs Overhead Cleave vs Orb Cast vs Grab.
+        if (tryStartGrab(target, edgeDist, 0.22F)) {
+            return;
+        }
         float roll = rng.nextFloat();
         if (roll < 0.24F && lastPrimaryAttack != LichAction.P1_RUNE_CAST) {
             currentCastMode = CastMode.ORB_VOLLEY;
@@ -627,7 +753,10 @@ public final class LichCombat {
             return;
         }
 
-        // Relentless close-range berserker pressure.
+        // Relentless close-range berserker pressure (with anti-chained grab mixup).
+        if (tryStartGrab(target, edgeDist, p3 ? 0.28F : 0.24F)) {
+            return;
+        }
         float roll = rng.nextFloat();
         if (roll < 0.38F && lastPrimaryAttack != LichAction.P2_DRAG_UPPERCUT) {
             startAction(LichAction.P2_DRAG_UPPERCUT);
@@ -652,7 +781,12 @@ public final class LichCombat {
         this.actionTick = 0;
         this.sequence++;
         this.struckThisWindow.clear();
-        this.comboQueued = false;
+        this.contact = Contact.MISS;
+        this.flankOpening = false;
+        this.intendedTarget = lich.getTarget() == null ? null : lich.getTarget().getUUID();
+        this.committedYaw = lich.getYRot();
+        if (next == LichAction.EXCALIBUR_BEAM) beamYaw = committedYaw;
+        stopMovement();
         this.extractChannelDamage = 0.0F;
         this.extractProgress = 0.0F;
         if (next.isAttack() && next != LichAction.P1_COMBO_BACKHAND && next != LichAction.P2_COMBO_FRENZY) {
@@ -662,6 +796,7 @@ public final class LichCombat {
     }
 
     private void beginPhase2Transition() {
+        releaseGrabOnInterrupt(false);
         this.phase = 2;
         this.shieldBreakHits = 0;
         lich.setShieldStrength(0);
@@ -688,10 +823,20 @@ public final class LichCombat {
 
     private void tickActiveAction(LivingEntity target) {
         actionTick++;
+        if (action.commitLead > 0 && !grabSlamConnected) {
+            if (target != null && !target.getUUID().equals(intendedTarget)) target = null;
+            aimCommittedAttack(target);
+            if (actionTick == action.activeEndTick + 1 && intendedTarget != null
+                    && (action == LichAction.P1_OVERHEAD_CLEAVE || action == LichAction.P2_DELAYED_EXECUTION
+                    || action == LichAction.P2_DRAG_UPPERCUT) && !struckThisWindow.contains(intendedTarget)) {
+                flankOpening = true;
+                dirtySync = true;
+            }
+        }
 
         switch (action) {
-            case P1_SWEEP_QUICK -> tickSweep(target, 13, 19, 21, 0.95F, 4.6, 130.0, true);
-            case P1_SWEEP_DELAYED -> tickSweep(target, 25, 32, 34, 1.30F, 5.0, 145.0, true);
+            case P1_SWEEP_QUICK -> tickSweep(target, 21, 0.95F, 4.6, 130.0);
+            case P1_SWEEP_DELAYED -> tickSweep(target, 34, 1.30F, 5.0, 145.0);
             case P1_COMBO_BACKHAND -> tickBackhand(target);
             case P1_OVERHEAD_CLEAVE -> tickOverheadCleave(target);
             case P1_RUNE_CAST -> tickRuneCast(target);
@@ -704,17 +849,27 @@ public final class LichCombat {
             case P2_DELAYED_EXECUTION -> tickDelayedExecution(target);
             case RUNE_PLANT_EXTRACT -> tickRunePlantExtract(target);
             case EXCALIBUR_BEAM -> tickExcaliburBeam(target);
+            case GRAB_SLAM -> tickGrabSlam(target);
+            case GRAB_SLAM_HEAVY -> tickGrabSlamHeavy(target);
+            case GRAB_SLOW_WALK -> tickGrabSlowWalk();
+            case GRAB_PLANT -> tickGrabPlant();
+            case GRAB_EXECUTE -> tickGrabExecute();
+            case GRAB_RECOVER -> tickGrabRecover();
+            case GRAB_MISS, PARRY_RECOIL -> stopMovement();
             default -> {
             }
         }
 
         if (actionTick >= action.durationTicks && !action.looping && action != LichAction.DEATH) {
-            if (comboQueued && action == LichAction.P1_SWEEP_QUICK || comboQueued && action == LichAction.P1_SWEEP_DELAYED) {
-                startAction(LichAction.P1_COMBO_BACKHAND);
-                return;
-            }
-            if (comboQueued && action == LichAction.P2_DRAG_UPPERCUT) {
-                startAction(LichAction.P2_COMBO_FRENZY);
+            if (action == LichAction.GRAB_PLANT) {
+                LivingEntity victim = resolveGrabVictim();
+                if (victim != null) {
+                    startAction(LichAction.GRAB_EXECUTE);
+                    notifyGrabStage(victim, LichNetwork.GrabStage.EXECUTE, 0, false);
+                } else {
+                    releaseGrab(false, false);
+                    startAction(LichAction.GRAB_RECOVER);
+                }
                 return;
             }
             finishAction();
@@ -723,7 +878,11 @@ public final class LichCombat {
 
     private void finishAction() {
         LichAction ended = this.action;
+        if (ended.isGrabAction()) {
+            releaseGrab(false, false);
+        }
         this.action = LichAction.IDLE;
+        this.flankOpening = false;
         this.actionTick = 0;
         this.extractProgress = 0.0F;
         this.sequence++;
@@ -736,58 +895,99 @@ public final class LichCombat {
         };
         if (ended == LichAction.STAGGER || ended == LichAction.EXCALIBUR_BEAM) {
             baseRest += 10;
+        } else if (ended.isGrabAction()) {
+            baseRest += 16;
         }
         this.decisionCooldown = baseRest;
     }
 
-    private void tickSweep(LivingEntity target, int hitStart, int hitEnd, int chainTick,
-                           float dmgMult, double range, double arcDeg, boolean canChain) {
-        if (target != null && actionTick < hitStart) {
-            faceTarget(target, action == LichAction.P1_SWEEP_DELAYED ? 9.0F : 15.0F);
+    private void aimCommittedAttack(@Nullable LivingEntity target) {
+        int lock = action.activeStartTick - action.commitLead;
+        // A second stroke can adjust between swings, never during contact.
+        if (action == LichAction.P2_COMBO_FRENZY && actionTick > action.activeEndTick) lock = 14;
+        if (action == LichAction.GRAB_SLAM_HEAVY && actionTick > action.activeEndTick) lock = 14;
+        if (actionTick <= lock && target != null && visible(target)) {
+            float rate = switch (action) {
+                case P1_SWEEP_DELAYED, P2_DELAYED_EXECUTION -> 8;
+                case P1_OVERHEAD_CLEAVE, GRAB_SLAM, GRAB_SLAM_HEAVY -> 10;
+                default -> 14;
+            };
+            faceTarget(target, rate);
+            committedYaw = lich.getYRot();
+            if (action == LichAction.P2_LEAP_SLAM) leapTarget = target.position();
         }
-        if (actionTick == hitStart) {
-            lungeForward(target, 0.55);
-            lich.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.3F, 0.78F);
-        }
-        if (actionTick >= hitStart && actionTick <= hitEnd) {
-            float mult = isClone() ? dmgMult * 0.42F : dmgMult;
-            dealArcMelee(range, arcDeg, mult, 0.45, false, false);
-        }
-        // Dynamic combo extension: seamlessly chain into P1_COMBO_BACKHAND if player stays within sword reach!
-        if (canChain && !isClone() && actionTick == chainTick && target != null && edgeDistanceTo(target) <= 4.5
-                && lich.getRandom().nextFloat() < 0.72F) {
-            startAction(LichAction.P1_COMBO_BACKHAND);
+        lich.setYRot(committedYaw);
+        lich.yBodyRot = lich.yHeadRot = committedYaw;
+        if (actionTick == lock && (action == LichAction.P1_OVERHEAD_CLEAVE
+                || action == LichAction.P2_DELAYED_EXECUTION || action == LichAction.P2_COMBO_FRENZY && lock == 14)) {
+            lich.playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 1.0F, 0.7F);
+            if (lich.level() instanceof ServerLevel sl) {
+                Vec3 forward = forwardVec(committedYaw);
+                Vec3 start = lich.position().add(0, 0.18, 0);
+                for (double d = 1; d <= 8; d += 0.6) {
+                    Vec3 p = start.add(forward.scale(d));
+                    if (!hasLineOfSight(start, p)) break;
+                    sl.sendParticles(ParticleTypes.ENCHANTED_HIT, p.x, p.y, p.z, 2, 0.06, 0.03, 0.06, 0.01);
+                }
+            }
         }
     }
 
-    private void tickBackhand(LivingEntity target) {
-        if (target != null && actionTick < 6) {
-            faceTarget(target, 16.0F);
+    private boolean repeatedGuard(LivingEntity target) {
+        return target.getUUID().equals(guardTarget) && consecutiveBlocks >= 2
+                && lich.level().getGameTime() < guardMemoryUntil;
+    }
+
+    private void startGuardBreaker() {
+        consecutiveBlocks = 0;
+        startAction(phase == 1 ? LichAction.P1_OVERHEAD_CLEAVE : LichAction.P2_DELAYED_EXECUTION);
+    }
+
+    private void followUp(@Nullable LivingEntity target, LichAction next, double reach, float chance) {
+        if (isClone() || contact == Contact.MISS || target == null || !target.getUUID().equals(intendedTarget)
+                || !validTarget(target) || edgeDistanceTo(target) > reach || !isInFrontCone(target, 120)
+                || !visible(target)) return;
+        if (contact == Contact.BLOCK) {
+            if (repeatedGuard(target) || lich.getRandom().nextFloat() < 0.35F) startGuardBreaker();
+        } else if (lich.getRandom().nextFloat() < chance) {
+            startAction(next);
         }
-        if (actionTick == 6) {
+    }
+
+    private void tickSweep(LivingEntity target, int chainTick, float dmgMult, double range, double arcDeg) {
+        if (actionTick == action.activeStartTick) {
+            lungeForward(target, 0.55);
+            lich.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.3F, 0.78F);
+        }
+        if (action.isActive(actionTick)) {
+            float mult = isClone() ? dmgMult * 0.42F : dmgMult;
+            dealArcMelee(range, arcDeg, mult, 0.45, false, false);
+        }
+        if (actionTick == chainTick) followUp(target, LichAction.P1_COMBO_BACKHAND, 4.5, 0.72F);
+    }
+
+    private void tickBackhand(LivingEntity target) {
+        if (actionTick == action.activeStartTick) {
             lungeForward(target, 0.50);
             lich.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.35F, 0.92F);
         }
-        if (actionTick >= 6 && actionTick <= 13) {
+        if (action.isActive(actionTick)) {
             dealArcMelee(4.8, 145.0, 1.05F, 0.55, false, false);
         }
     }
 
     private void tickOverheadCleave(LivingEntity target) {
-        if (target != null && actionTick < 19) {
-            faceTarget(target, 11.0F);
-        }
         if (actionTick == 14 && lich.level() instanceof ServerLevel sl) {
             sl.sendParticles(ParticleTypes.WITCH, lich.getX(), lich.getY() + 3.2, lich.getZ(), 10, 0.4, 0.4, 0.4, 0.06);
         }
-        if (actionTick == 20) {
+        if (actionTick == action.activeStartTick) {
             lungeForward(target, 0.45);
             lich.playSound(SoundEvents.GENERIC_EXPLODE, 0.95F, 1.15F);
             lich.playSound(SoundEvents.ANVIL_LAND, 0.75F, 0.65F);
-            spawnLinearRuneFissure(lich.getYRot(), 9.0, 1.15F);
         }
-        if (actionTick >= 20 && actionTick <= 27) {
-            dealArcMelee(5.2, 85.0, 1.45F, 0.65, true, false);
+        if (action.isActive(actionTick)) {
+            dealArcMelee(4.5, 65.0, 1.45F, 0.65, true, false);
+            if (actionTick == action.activeStartTick) spawnLinearRuneFissure(committedYaw, 9.0, 1.15F);
         }
     }
 
@@ -887,7 +1087,7 @@ public final class LichCombat {
     }
 
     private void tickGroundStomp() {
-        if (actionTick == 12) {
+        if (actionTick == action.activeStartTick) {
             lich.playSound(SoundEvents.RAVAGER_ROAR, 0.85F, 0.72F);
             lich.playSound(SoundEvents.GENERIC_EXPLODE, 0.85F, 1.25F);
             dealRadialShockwave(4.8, 0.95F, 0.85, 0.45, false);
@@ -937,52 +1137,37 @@ public final class LichCombat {
     }
 
     private void tickDragUppercut(LivingEntity target) {
-        if (target != null && actionTick < 14) {
-            faceTarget(target, 16.0F);
-        }
-        if (actionTick == 14) {
+        if (actionTick == action.activeStartTick) {
             lungeForward(target, 0.75);
             lich.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.4F, 0.68F);
         }
-        if (actionTick >= 14 && actionTick <= 20) {
-            dealArcMelee(5.2, 130.0, 1.25F, 0.65, false, true);
+        if (action.isActive(actionTick)) {
+            dealArcMelee(4.8, 80.0, 1.25F, 0.65, false, true);
         }
-        if (actionTick == 22 && target != null && edgeDistanceTo(target) <= 5.0
-                && lich.getRandom().nextFloat() < (phase >= 3 ? 0.85F : 0.70F)) {
-            startAction(LichAction.P2_COMBO_FRENZY);
-        }
+        if (actionTick == 22) followUp(target, LichAction.P2_COMBO_FRENZY, 5.0, phase >= 3 ? 0.85F : 0.70F);
     }
 
     private void tickComboFrenzy(LivingEntity target) {
-        // Hit 1: quick reverse backhand (ticks 5-9)
-        if (target != null && (actionTick < 5 || (actionTick >= 11 && actionTick < 19))) {
-            faceTarget(target, 16.0F);
-        }
-        if (actionTick == 5) {
+        if (actionTick == action.activeStartTick) {
             struckThisWindow.clear();
             lungeForward(target, 0.55);
             lich.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.35F, 0.95F);
         }
-        if (actionTick >= 5 && actionTick <= 9) {
+        if (action.isActive(actionTick) && actionTick <= action.activeEndTick) {
             dealArcMelee(5.0, 140.0, 1.05F, 0.45, false, false);
         }
-        // Hit 2: brutal overhead slam finisher (ticks 19-25)
-        if (actionTick == 19) {
+        if (actionTick == 21) {
             struckThisWindow.clear();
             lungeForward(target, 0.65);
             lich.playSound(SoundEvents.GENERIC_EXPLODE, 1.0F, 1.05F);
-            spawnLinearRuneFissure(lich.getYRot(), 8.0, 1.20F);
         }
-        if (actionTick >= 19 && actionTick <= 25) {
-            dealArcMelee(5.4, 105.0, 1.45F, 0.75, true, false);
+        if (actionTick >= 21 && action.isActive(actionTick)) {
+            dealArcMelee(4.8, 70.0, 1.45F, 0.75, true, false);
+            if (actionTick == 21) spawnLinearRuneFissure(committedYaw, 8.0, 1.20F);
         }
     }
 
     private void tickLeapSlam(LivingEntity target) {
-        if (target != null && actionTick < 11) {
-            faceTarget(target, 16.0F);
-            leapTarget = target.position();
-        }
         if (actionTick == 10 && !leapLaunched) {
             leapLaunched = true;
             Vec3 to = leapTarget.subtract(lich.position());
@@ -996,7 +1181,7 @@ public final class LichCombat {
             lich.setDeltaMovement(dir.x * horizSpeed, upVel, dir.z * horizSpeed);
             lich.playSound(SoundEvents.ENDER_DRAGON_FLAP, 1.0F, 0.75F);
         }
-        if (actionTick == 26) {
+        if (actionTick == action.activeStartTick) {
             lich.setDeltaMovement(0, -0.65, 0);
             lich.playSound(SoundEvents.GENERIC_EXPLODE, 1.25F, 0.85F);
             dealRadialShockwave(5.6, 1.45F, 0.90, 0.48, true);
@@ -1007,20 +1192,17 @@ public final class LichCombat {
     }
 
     private void tickDelayedExecution(LivingEntity target) {
-        if (target != null && actionTick < 29) {
-            faceTarget(target, 10.0F);
-        }
         if (actionTick >= 14 && actionTick <= 29 && actionTick % 3 == 0 && lich.level() instanceof ServerLevel sl) {
             sl.sendParticles(ParticleTypes.CRIMSON_SPORE, lich.getX(), lich.getY() + 3.1, lich.getZ(), 8, 0.45, 0.45, 0.45, 0.05);
         }
-        if (actionTick == 31) {
+        if (actionTick == action.activeStartTick) {
             lungeForward(target, 0.85);
             lich.playSound(SoundEvents.WARDEN_ATTACK_IMPACT, 1.2F, 0.72F);
             lich.playSound(SoundEvents.GENERIC_EXPLODE, 1.05F, 0.85F);
-            spawnLinearRuneFissure(lich.getYRot(), 10.0, 1.35F);
         }
-        if (actionTick >= 31 && actionTick <= 38) {
-            dealArcMelee(5.8, 105.0, 1.75F, 0.90, true, false);
+        if (action.isActive(actionTick)) {
+            dealArcMelee(5.0, 76.0, 1.75F, 0.90, true, false);
+            if (actionTick == action.activeStartTick) spawnLinearRuneFissure(committedYaw, 10.0, 1.35F);
         }
     }
 
@@ -1045,7 +1227,7 @@ public final class LichCombat {
                 }
                 List<LivingEntity> inside = sl.getEntitiesOfClass(LivingEntity.class,
                         lich.getBoundingBox().inflate(6.2, 2.5, 6.2),
-                        e -> validTarget(e) && e.distanceTo(lich) <= 6.2);
+                        e -> validTarget(e) && e.distanceTo(lich) <= 6.2 && visible(e));
                 for (LivingEntity victim : inside) {
                     if (victim.hurt(lich.damageSources().magic(), 3.0F)) {
                         lich.heal(3.0F);
@@ -1074,6 +1256,713 @@ public final class LichCombat {
             lich.playSound(SoundEvents.GENERIC_EXPLODE, 1.3F, 0.72F);
             dealRadialShockwave(6.5, 1.35F, 0.95, 0.42, true);
         }
+    }
+
+    // ========================================================================
+    // GRAB & EXECUTION SYSTEM (anti-chained, multi-size, Spacebar counterplay)
+    // ========================================================================
+
+    private boolean isVictimGrabImmune(UUID uuid) {
+        Long until = grabImmunityExpiry.get(uuid);
+        return until != null && until > lich.level().getGameTime();
+    }
+
+    private void grantGrabImmunity(UUID uuid) {
+        grabImmunityExpiry.put(uuid, lich.level().getGameTime() + GRAB_VICTIM_IMMUNITY_TICKS);
+    }
+
+    private boolean tryStartGrab(LivingEntity target, double edgeDist, float chance) {
+        if (edgeDist > 3.1 || Math.abs(target.getY() - lich.getY()) > 2.2 || !visible(target)) {
+            return false;
+        }
+        GrabSizeClass size = classifyGrabSize(target.getBbWidth(), target.getBbHeight());
+        if (!canStartGrab(grabCooldown, isClone(), isVictimGrabImmune(target.getUUID()), size, lastPrimaryAttack)) {
+            return false;
+        }
+        if (lich.getRandom().nextFloat() >= chance) {
+            return false;
+        }
+        LichAction trigger = selectGrabTrigger(target.getBbWidth(), target.getBbHeight());
+        if (trigger == null) {
+            return false;
+        }
+        this.grabCooldown = phase >= 3 ? GRAB_COOLDOWN_P3 : GRAB_COOLDOWN_P1_P2;
+        this.grabVictimUuid = null;
+        this.grabHeavyStaggeredUuid = null;
+        this.grabSlamConnected = false;
+        this.grabHeavy = (trigger == LichAction.GRAB_SLAM_HEAVY);
+        this.grabBlinkTicks = 0;
+        this.grabWalkTicks = 0;
+        this.grabStruggleCount = 0;
+        startAction(trigger);
+        return true;
+    }
+
+    /** Deterministic grab initiator for opt-in visual validation fixtures (never called in normal gameplay). */
+    public boolean forceStartGrabForFixture(LivingEntity target) {
+        if (lich.level().isClientSide || isClone() || target == null || !target.isAlive()) {
+            return false;
+        }
+        LichAction trigger = selectGrabTrigger(target.getBbWidth(), target.getBbHeight());
+        if (trigger == null) {
+            return false;
+        }
+        faceTarget(target, 180.0F);
+        this.grabImmunityExpiry.remove(target.getUUID());
+        this.grabCooldown = phase >= 3 ? GRAB_COOLDOWN_P3 : GRAB_COOLDOWN_P1_P2;
+        this.grabVictimUuid = null;
+        this.grabHeavyStaggeredUuid = null;
+        this.grabSlamConnected = false;
+        this.grabHeavy = (trigger == LichAction.GRAB_SLAM_HEAVY);
+        this.grabBlinkTicks = 0;
+        this.grabWalkTicks = 0;
+        this.grabStruggleCount = 0;
+        startAction(trigger);
+        return true;
+    }
+
+    private void tickGrabSlam(@Nullable LivingEntity target) {
+        if (!grabSlamConnected) {
+            if (actionTick == 5) {
+                lich.playSound(SoundEvents.WARDEN_TENDRIL_CLICKS, 1.0F, 0.78F);
+                if (lich.level() instanceof ServerLevel sl) {
+                    sl.sendParticles(ParticleTypes.CRIMSON_SPORE, lich.getX(), lich.getY() + 2.1, lich.getZ(), 10, 0.45, 0.45, 0.45, 0.04);
+                }
+            }
+            if (actionTick == action.activeStartTick) {
+                lungeForward(target, 0.65);
+                lich.playSound(SoundEvents.RAVAGER_ATTACK, 1.15F, 0.78F);
+            }
+            if (action.isActive(actionTick)) {
+                if (canCatch(target, 2.35, 72.0)) {
+                    captureGrabVictim(target, false);
+                }
+            }
+            if (!grabSlamConnected && actionTick == action.activeEndTick) missGrab();
+            return;
+        }
+
+        LivingEntity victim = resolveGrabVictim();
+        if (victim == null) {
+            releaseGrab(false, false);
+            return;
+        }
+        facePosition(grabAnchor, 14.0F);
+        holdVictimAtAnchor(victim, grabAnchor, true);
+        if (actionTick == 36) {
+            beginGrabBlinkAndWalk(victim);
+        }
+    }
+
+    private void tickGrabSlamHeavy(@Nullable LivingEntity target) {
+        if (!grabSlamConnected) {
+            if (actionTick == 5) {
+                lich.playSound(SoundEvents.WARDEN_TENDRIL_CLICKS, 1.1F, 0.68F);
+                lich.playSound(SoundEvents.IRON_GOLEM_REPAIR, 0.85F, 0.65F);
+                if (lich.level() instanceof ServerLevel sl) {
+                    sl.sendParticles(ParticleTypes.CRIMSON_SPORE, lich.getX(), lich.getY() + 2.2, lich.getZ(), 14, 0.55, 0.5, 0.55, 0.05);
+                }
+            }
+            // Hit 1 (ticks 11-13): Two-handed horizontal crossguard battering-ram + high armored knee!
+            if (actionTick == 11) {
+                lungeForward(target, 0.68);
+                lich.playSound(SoundEvents.RAVAGER_ATTACK, 1.25F, 0.66F);
+                lich.playSound(SoundEvents.ANVIL_PLACE, 0.85F, 0.72F);
+            }
+            if (action.isActive(actionTick) && actionTick <= action.activeEndTick && grabHeavyStaggeredUuid == null) {
+                if (canCatch(target, 2.65, 78.0)) {
+                    LivingEntity hit1 = target;
+                    if (!hit1.hurt(lich.damageSources().mobAttack(lich),
+                            applyBrandAmplifier(hit1, (float) (BASE_ATTACK_DAMAGE * 0.65)))) return;
+                    grabHeavyStaggeredUuid = hit1.getUUID();
+                    hit1.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 26, 2));
+                    hit1.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 26, 1));
+                    hit1.setDeltaMovement(Vec3.ZERO);
+                    hit1.hurtMarked = true;
+                    if (lich.level() instanceof ServerLevel sl) {
+                        sl.sendParticles(ParticleTypes.CRIT, hit1.getX(), hit1.getY() + hit1.getBbHeight() * 0.55, hit1.getZ(), 16, 0.4, 0.4, 0.4, 0.14);
+                    }
+                }
+            }
+            // Hit 2 (ticks 20-22): Towering two-handed overhead hammer-slam flattening the rival titan!
+            if (actionTick == 20) {
+                lungeForward(target, 0.45);
+                lich.playSound(SoundEvents.WARDEN_ATTACK_IMPACT, 1.25F, 0.68F);
+                lich.playSound(SoundEvents.GENERIC_EXPLODE, 0.95F, 0.85F);
+            }
+            if (actionTick >= 20 && action.isActive(actionTick)) {
+                if (canCatch(target, 2.85, 82.0) && target.getUUID().equals(grabHeavyStaggeredUuid)) {
+                    captureGrabVictim(target, true);
+                }
+            }
+            if (!grabSlamConnected && actionTick == 22) missGrab();
+            return;
+        }
+
+        LivingEntity victim = resolveGrabVictim();
+        if (victim == null) {
+            releaseGrab(false, false);
+            return;
+        }
+        facePosition(grabAnchor, 14.0F);
+        holdVictimAtAnchor(victim, grabAnchor, true);
+        if (actionTick == 36) {
+            beginGrabBlinkAndWalk(victim);
+        }
+    }
+
+    private void missGrab() {
+        lich.setDeltaMovement(0, lich.getDeltaMovement().y, 0);
+        startAction(LichAction.GRAB_MISS);
+        lich.playSound(SoundEvents.IRON_GOLEM_STEP, 1.0F, 0.65F);
+    }
+
+    private boolean canCatch(@Nullable LivingEntity target, double maxEdgeDist, double coneDeg) {
+        return target != null && target.getUUID().equals(intendedTarget) && validTarget(target)
+                && !isVictimGrabImmune(target.getUUID())
+                && selectGrabTrigger(target.getBbWidth(), target.getBbHeight()) == action
+                && edgeDistanceTo(target) <= maxEdgeDist && isInFrontCone(target, coneDeg) && visible(target);
+    }
+
+    private void captureGrabVictim(LivingEntity victim, boolean heavy) {
+        double forwardDist = 2.95 + victim.getBbWidth() * 0.45;
+        Vec3 rawAnchor = lich.position().add(forwardVec(lich.getYRot()).scale(forwardDist));
+        Vec3 anchor = findExactFloorNear(rawAnchor.x, Math.min(lich.getY(), victim.getY()), rawAnchor.z);
+        if (!safeAnchor(victim, anchor)) return;
+        if (victim.isPassenger()) {
+            victim.stopRiding();
+        }
+        this.grabSlamConnected = true;
+        this.grabVictimUuid = victim.getUUID();
+        this.grabStruggleCount = 0;
+        this.lastGrabStruggleTick = lich.level().getGameTime() - GRAB_STRUGGLE_MIN_INTERVAL_TICKS;
+        grantGrabImmunity(victim.getUUID());
+
+        // Halt forward lunge immediately on impact and seat victim cleanly in front of Lich's leaning silhouette
+        // so both the towering ribcage AND glaring crowned skull stay framed (zero near-plane clipping!).
+        lich.setDeltaMovement(0.0, lich.getDeltaMovement().y, 0.0);
+        this.grabAnchor = anchor;
+
+        float impactDmg = applyBrandAmplifier(victim, (float) (BASE_ATTACK_DAMAGE * (heavy ? 0.85 : 0.55)));
+        if (victim instanceof Player p && p.isBlocking()) {
+            p.disableShield(true);
+            p.playSound(SoundEvents.SHIELD_BREAK, 1.0F, 0.85F);
+        }
+        victim.hurt(lich.damageSources().mobAttack(lich), impactDmg);
+        if (!victim.isAlive()) {
+            releaseGrab(false, false);
+            startAction(LichAction.GRAB_RECOVER);
+            return;
+        }
+        victim.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 45, 5));
+        victim.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 60, 1));
+        holdVictimAtAnchor(victim, grabAnchor, true);
+
+        lich.playSound(SoundEvents.WARDEN_ATTACK_IMPACT, 1.1F, heavy ? 0.68F : 0.86F);
+        if (lich.level() instanceof ServerLevel sl) {
+            sl.sendParticles(ParticleTypes.EXPLOSION, grabAnchor.x, grabAnchor.y + 0.5, grabAnchor.z, 1, 0, 0, 0, 0);
+            sl.sendParticles(ParticleTypes.WITCH, grabAnchor.x, grabAnchor.y + 0.8, grabAnchor.z, 14, 0.5, 0.4, 0.5, 0.08);
+            spawnBloodSpray(sl, grabAnchor.add(0, 0.65, 0), 10, 4, 0.35);
+        }
+        notifyGrabStage(victim, LichNetwork.GrabStage.SLAM, 0, false);
+    }
+
+    private void beginGrabBlinkAndWalk(LivingEntity victim) {
+        double oldX = lich.getX();
+        double oldY = lich.getY();
+        double oldZ = lich.getZ();
+        Vec3 spot = findValidRoomSpot(victim, 4.8, 6.2);
+        if (spot.distanceToSqr(lich.position()) < 4.0) {
+            spot = findValidRoomSpot(victim, 3.4, 4.8);
+        }
+        if (spot.distanceToSqr(lich.position()) >= 2.25) {
+            lich.teleportTo(spot.x, spot.y, spot.z);
+            lich.makeTeleportTrail(oldX, oldY, oldZ, spot.x, spot.y, spot.z);
+        }
+        lich.playSound(TFSounds.LICH_TELEPORT.get(), 1.2F, 0.80F);
+        facePosition(grabAnchor, 180.0F);
+        stopMovement();
+        this.grabBlinkTicks = 10;
+        this.grabWalkTicks = 0;
+        startAction(LichAction.GRAB_SLOW_WALK);
+        notifyGrabStage(victim, LichNetwork.GrabStage.BLINK, 0, false);
+    }
+
+    private void tickGrabSlowWalk() {
+        LivingEntity victim = resolveGrabVictim();
+        if (victim == null) {
+            finishAction();
+            return;
+        }
+        facePosition(grabAnchor, 18.0F);
+        holdVictimAtAnchor(victim, grabAnchor, true);
+
+        // Standalone 10-tick materialize beat after Twilight Blink before the slow stalk begins.
+        if (grabBlinkTicks > 0) {
+            grabBlinkTicks--;
+            stopMovement();
+            if (lich.level() instanceof ServerLevel sl) {
+                sl.sendParticles(ParticleTypes.PORTAL, lich.getX(), lich.getY() + 1.6, lich.getZ(), 10, 0.55, 0.9, 0.55, 0.08);
+                sl.sendParticles(ParticleTypes.WITCH, lich.getX(), lich.getY() + 1.2, lich.getZ(), 5, 0.45, 0.7, 0.45, 0.04);
+            }
+            if (grabBlinkTicks == 0) {
+                notifyGrabStage(victim, LichNetwork.GrabStage.WALK, 0, false);
+            }
+            return;
+        }
+
+        grabWalkTicks++;
+
+        Vec3 toAnchor = grabAnchor.subtract(lich.position());
+        double horizDist = Math.hypot(toAnchor.x, toAnchor.z);
+        // Exact alignment to the solved diagonal blade shaft (crater z=-64.6u = 2.34b) without purple tabard clipping camera!
+        double desiredStrikeDist = 2.16 + victim.getBbWidth() * 0.42;
+        int stridePhase = grabWalkTicks % 16;
+        if (horizDist > desiredStrikeDist - 0.08) {
+            Vec3 dir = new Vec3(toAnchor.x, 0, toAnchor.z).normalize();
+            // Heavy boot-cadence pulse: plant pause -> deliberate stride -> weight settle (eliminates skating!).
+            double stepSpeed = stridePhase <= 4 ? 0.048 : (stridePhase <= 12 ? 0.215 : 0.085);
+            lich.setDeltaMovement(dir.x * stepSpeed, lich.getDeltaMovement().y, dir.z * stepSpeed);
+        } else {
+            stopMovement();
+        }
+
+        // Menacing rhythmic heavy armor footfalls & low stone greatsword-drag scrape!
+        if (stridePhase == 1) {
+            lich.playSound(SoundEvents.IRON_GOLEM_STEP, 1.05F, 0.58F);
+            lich.playSound(SoundEvents.NETHERITE_BLOCK_STEP, 0.75F, 0.62F);
+        } else if (stridePhase == 7) {
+            lich.playSound(SoundEvents.GRINDSTONE_USE, 0.42F, 0.46F);
+        }
+        if (grabWalkTicks % 2 == 0 && lich.level() instanceof ServerLevel sl) {
+            float yawRad = (float) Math.toRadians(lich.yBodyRot);
+            double sx = lich.getX() - Math.cos(yawRad) * 1.15 + Math.sin(yawRad) * 1.45;
+            double sz = lich.getZ() - Math.sin(yawRad) * 1.15 - Math.cos(yawRad) * 1.45;
+            sl.sendParticles(phase >= 2 ? ParticleTypes.SOUL_FIRE_FLAME : ParticleTypes.WITCH,
+                    sx, lich.getY() + 0.12, sz, 2, 0.10, 0.04, 0.10, 0.02);
+            sl.sendParticles(ParticleTypes.FLAME, sx, lich.getY() + 0.08, sz, 1, 0.08, 0.03, 0.08, 0.02);
+        }
+
+        if ((grabWalkTicks >= 16 && horizDist <= desiredStrikeDist) || grabWalkTicks >= 52) {
+            stopMovement();
+            facePosition(grabAnchor, 180.0F);
+            startAction(LichAction.GRAB_PLANT);
+            notifyGrabStage(victim, LichNetwork.GrabStage.PLANT, 0, false);
+        }
+    }
+
+    private void tickGrabPlant() {
+        LivingEntity victim = resolveGrabVictim();
+        if (victim == null) {
+            if (actionTick >= 22) {
+                releaseGrab(false, false);
+                startAction(LichAction.GRAB_RECOVER);
+            } else {
+                finishAction();
+            }
+            return;
+        }
+        if (actionTick < 21) {
+            facePosition(grabAnchor, 16.0F);
+        }
+        holdVictimAtAnchor(victim, grabAnchor, true);
+
+        if (actionTick == 5) {
+            lich.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.2F, 0.60F);
+        }
+        if (actionTick == 12) {
+            lich.playSound(SoundEvents.TRIDENT_THROW, 1.1F, 0.62F);
+            lich.playSound(SoundEvents.BEACON_POWER_SELECT, 0.55F, 0.58F);
+            if (lich.level() instanceof ServerLevel sl) {
+                sl.sendParticles(ParticleTypes.END_ROD, lich.getX(), lich.getY() + 3.4, lich.getZ(), 12, 0.45, 0.4, 0.45, 0.06);
+            }
+        }
+        // Guillotine suspension apex (ticks 13..19): eerie crimson motes drifting down from overhead blade.
+        if (actionTick >= 13 && actionTick <= 19 && actionTick % 2 == 0 && lich.level() instanceof ServerLevel sl) {
+            sl.sendParticles(ParticleTypes.CRIMSON_SPORE, lich.getX(), lich.getY() + 3.5, lich.getZ(), 7, 0.35, 0.3, 0.35, 0.02);
+        }
+        // Tick 22 (1.10s): Cataclysmic 2H diagonal chest-impale impact!
+        if (actionTick == 22) {
+            Vec3 fwd = forwardVec(lich.getYRot());
+            Vec3 impaleSpot = findExactFloorNear(
+                    lich.getX() + fwd.x * (2.22 + victim.getBbWidth() * 0.38),
+                    lich.getY(),
+                    lich.getZ() + fwd.z * (2.22 + victim.getBbWidth() * 0.38));
+            if (!safeAnchor(victim, impaleSpot) || grabAnchor.distanceTo(impaleSpot) > 1.5) {
+                releaseGrabOnInterrupt(false);
+                missGrab();
+                return;
+            }
+            this.grabAnchor = impaleSpot;
+            holdVictimAtAnchor(victim, grabAnchor, true);
+
+            playHorrorSound(WonderlandSounds.FLESH_RIP, SoundEvents.PLAYER_ATTACK_CRIT, 1.45F, 0.88F);
+            lich.playSound(SoundEvents.WARDEN_ATTACK_IMPACT, 1.3F, 0.64F);
+            lich.playSound(SoundEvents.ANVIL_LAND, 0.95F, 0.54F);
+            applyGrabPulseDamage(victim, false, (float) (BASE_ATTACK_DAMAGE * 0.70));
+            applyGrabPulseDamage(victim, true, (float) (BASE_ATTACK_DAMAGE * 0.35));
+            applyNecroticBrand(victim);
+            if (lich.level() instanceof ServerLevel sl) {
+                NagaBloodStain.spawn(sl, grabAnchor);
+                spawnBloodSpray(sl, grabAnchor.add(0, 0.38, 0), 28, 12, 0.45);
+                sl.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, grabAnchor.x, grabAnchor.y + 0.22, grabAnchor.z, 16, 0.55, 0.16, 0.55, 0.05);
+                sl.sendParticles(ParticleTypes.CRIT, grabAnchor.x, grabAnchor.y + 0.38, grabAnchor.z, 14, 0.38, 0.22, 0.38, 0.12);
+            }
+        }
+    }
+
+    private void tickGrabExecute() {
+        LivingEntity victim = resolveGrabVictim();
+        if (victim != null && actionTick < 60) {
+            holdVictimAtAnchor(victim, grabAnchor, true);
+        }
+
+        // Stomp 1 (tick 15 impact, tick 18 visceral twist-grind): Crimson Blood/Wither crush
+        if (actionTick == 15) {
+            lich.playSound(SoundEvents.ANVIL_LAND, 1.10F, 0.56F);
+            lich.playSound(SoundEvents.WARDEN_ATTACK_IMPACT, 1.05F, 0.74F);
+            playHorrorSound(WonderlandSounds.WET_SQUELCH, SoundEvents.SLIME_SQUISH, 1.30F, 0.86F);
+            spawnStompVfx(1);
+            if (victim != null) {
+                applyGrabPulseDamage(victim, false, 3.2F);
+                applyGrabDebuffs(victim, 1);
+            }
+        } else if (actionTick == 18 && victim != null) {
+            playHorrorSound(WonderlandSounds.FLESH_TUG, SoundEvents.SLIME_SQUISH_SMALL, 1.15F, 0.82F);
+            if (lich.level() instanceof ServerLevel sl) {
+                spawnBloodSpray(sl, grabAnchor.add(0, 0.50, 0), 14, 6, 0.35);
+            }
+            applyGrabPulseDamage(victim, true, 2.8F);
+        } else if (actionTick == 20 && victim != null) {
+            applyGrabPulseDamage(victim, false, 2.4F);
+            applyGrabPulseDamage(victim, true, 2.2F);
+        }
+
+        // Stomp 2 (tick 23 rapid crush interrupting victim's gasp): Cyan Frost/Curse burst
+        if (actionTick == 23) {
+            lich.playSound(SoundEvents.ANVIL_LAND, 1.18F, 0.52F);
+            lich.playSound(SoundEvents.PLAYER_HURT_FREEZE, 1.2F, 0.72F);
+            lich.playSound(SoundEvents.GLASS_BREAK, 0.88F, 0.65F);
+            playHorrorSound(WonderlandSounds.WET_SQUELCH, SoundEvents.SLIME_SQUISH, 1.35F, 0.78F);
+            spawnStompVfx(2);
+            if (victim != null) {
+                applyGrabPulseDamage(victim, false, 3.6F);
+                applyGrabDebuffs(victim, 2);
+            }
+        } else if (actionTick == 25 && victim != null) {
+            applyGrabPulseDamage(victim, true, 3.4F);
+        } else if (actionTick == 27 && victim != null) {
+            applyGrabPulseDamage(victim, false, 2.8F);
+            applyGrabPulseDamage(victim, true, 2.6F);
+        }
+
+        // Stomp 3 looming knee suspension cue (tick 31) -> Cataclysmic Final Verdict Crush (tick 39)!
+        if (actionTick == 31) {
+            lich.playSound(SoundEvents.WARDEN_TENDRIL_CLICKS, 1.05F, 0.58F);
+        }
+        if (actionTick == 39) {
+            lich.playSound(SoundEvents.GENERIC_EXPLODE, 1.15F, 0.70F);
+            lich.playSound(SoundEvents.WITHER_BREAK_BLOCK, 1.15F, 0.68F);
+            playHorrorSound(WonderlandSounds.FLESH_RIP, SoundEvents.PLAYER_ATTACK_CRIT, 1.55F, 0.80F);
+            playHorrorSound(WonderlandSounds.WET_SQUELCH, SoundEvents.SLIME_SQUISH, 1.40F, 0.72F);
+            spawnStompVfx(3);
+            if (victim != null) {
+                applyGrabPulseDamage(victim, false, 4.8F);
+                applyGrabDebuffs(victim, 3);
+            }
+        } else if (actionTick == 41 && victim != null) {
+            applyGrabPulseDamage(victim, true, 4.2F);
+        } else if (actionTick == 43 && victim != null) {
+            applyGrabPulseDamage(victim, false, 3.4F);
+        } else if (actionTick == 45 && victim != null) {
+            applyGrabPulseDamage(victim, true, 4.0F);
+        }
+
+        // If victim died mid-execution, cleanly release client cinematic immediately while Lich finishes wrench-out.
+        if (grabVictimUuid != null && victim == null) {
+            releaseGrab(false, false);
+        }
+
+        // Two-beat viscous ribcage-catch tug (ticks 55, 58) -> Explosive rip-out & shove (tick 60)!
+        if (actionTick == 55) {
+            playHorrorSound(WonderlandSounds.FLESH_TUG, SoundEvents.SLIME_SQUISH, 1.35F, 0.84F);
+            if (lich.level() instanceof ServerLevel sl) {
+                spawnBloodSpray(sl, grabAnchor.add(0, 0.65, 0), 16, 6, 0.35);
+            }
+        } else if (actionTick == 58) {
+            lich.playSound(SoundEvents.GRINDSTONE_USE, 0.95F, 0.55F);
+            playHorrorSound(WonderlandSounds.FLESH_TUG, SoundEvents.SLIME_SQUISH, 1.40F, 0.76F);
+        } else if (actionTick == 60) {
+            playHorrorSound(WonderlandSounds.FLESH_RIP, SoundEvents.PLAYER_ATTACK_STRONG, 1.55F, 0.92F);
+            playHorrorSound(WonderlandSounds.WET_SQUELCH, SoundEvents.SLIME_SQUISH, 1.25F, 0.88F);
+            lich.playSound(SoundEvents.PLAYER_ATTACK_STRONG, 1.15F, 0.72F);
+            if (lich.level() instanceof ServerLevel sl) {
+                spawnBloodSpray(sl, grabAnchor.add(0, 0.75, 0), 34, 14, 0.55);
+            }
+            if (victim != null) {
+                Vec3 pushDir = forwardVec(lich.getYRot());
+                releaseGrab(false, false);
+                victim.push(pushDir.x * 0.78, 0.26, pushDir.z * 0.78);
+                victim.hurtMarked = true;
+            }
+        }
+    }
+
+    private void tickGrabRecover() {
+        stopMovement();
+        if (actionTick == 12) {
+            lich.playSound(SoundEvents.GRINDSTONE_USE, 1.0F, 0.72F);
+            playHorrorSound(WonderlandSounds.FLESH_RIP, SoundEvents.SLIME_SQUISH, 1.0F, 0.95F);
+        }
+    }
+
+    private void playHorrorSound(net.minecraftforge.registries.RegistryObject<SoundEvent> custom,
+                                 SoundEvent fallback, float volume, float pitch) {
+        SoundEvent se = custom.isPresent() ? custom.get() : fallback;
+        lich.level().playSound(null, grabAnchor.x, grabAnchor.y + 0.6, grabAnchor.z,
+                se, SoundSource.HOSTILE, volume, pitch);
+    }
+
+    private void spawnBloodSpray(ServerLevel sl, Vec3 origin, int droplets, int mist, double spread) {
+        if (WonderlandParticles.BLOOD_DROPLET.isPresent()) {
+            sl.sendParticles(WonderlandParticles.BLOOD_DROPLET.get(),
+                    origin.x, origin.y, origin.z, droplets, spread, spread * 0.65, spread, 0.16);
+        }
+        if (WonderlandParticles.BLOOD_MIST.isPresent()) {
+            sl.sendParticles(WonderlandParticles.BLOOD_MIST.get(),
+                    origin.x, origin.y - 0.15, origin.z, mist, spread * 1.15, 0.22, spread * 1.15, 0.03);
+        }
+    }
+
+    private void spawnStompVfx(int stompTier) {
+        if (!(lich.level() instanceof ServerLevel sl)) {
+            return;
+        }
+        int ringCount = stompTier == 3 ? 30 : (stompTier == 2 ? 22 : 16);
+        double radius = stompTier == 3 ? 2.4 : (stompTier == 2 ? 1.9 : 1.5);
+        for (int i = 0; i < ringCount; i++) {
+            double a = i * (Math.PI * 2.0 / ringCount);
+            double px = grabAnchor.x + Math.cos(a) * radius;
+            double pz = grabAnchor.z + Math.sin(a) * radius;
+            sl.sendParticles(stompTier == 2 ? ParticleTypes.SNOWFLAKE : ParticleTypes.SOUL_FIRE_FLAME,
+                    px, grabAnchor.y + 0.18, pz, 1, 0.08, 0.06, 0.08, 0.04);
+        }
+        spawnBloodSpray(sl, grabAnchor.add(0, 0.55, 0),
+                18 + stompTier * 14, 8 + stompTier * 6, 0.38 + stompTier * 0.12);
+        sl.sendParticles(ParticleTypes.WITCH, grabAnchor.x, grabAnchor.y + 0.6, grabAnchor.z,
+                8 + stompTier * 5, 0.55, 0.45, 0.55, 0.09);
+        if (stompTier == 3) {
+            NagaBloodStain.spawn(sl, grabAnchor);
+            sl.sendParticles(ParticleTypes.EXPLOSION, grabAnchor.x, grabAnchor.y + 0.5, grabAnchor.z, 1, 0, 0, 0, 0);
+            sl.sendParticles(ParticleTypes.END_ROD, grabAnchor.x, grabAnchor.y + 0.8, grabAnchor.z, 16, 0.6, 0.5, 0.6, 0.14);
+        }
+    }
+
+    private void applyGrabPulseDamage(LivingEntity victim, boolean magic, float rawAmount) {
+        if (!victim.isAlive()) {
+            return;
+        }
+        victim.invulnerableTime = 0;
+        float dmg = applyBrandAmplifier(victim, rawAmount);
+        DamageSource src = magic
+                ? lich.damageSources().indirectMagic(lich, lich)
+                : lich.damageSources().mobAttack(lich);
+        victim.hurt(src, dmg);
+        if (victim instanceof ServerPlayer player && player.isDeadOrDying()) {
+            CompanionSync.rememberLichGrabFailure(player);
+        }
+        victim.setDeltaMovement(Vec3.ZERO);
+        victim.hurtMarked = true;
+    }
+
+    /** Applies the Lich's escalating curse & necrotic debuff arsenal across the 3 boot stomps. */
+    private void applyGrabDebuffs(LivingEntity victim, int stompTier) {
+        if (!victim.isAlive()) {
+            return;
+        }
+        applyNecroticBrand(victim);
+        if (stompTier == 1) {
+            victim.addEffect(new MobEffectInstance(MobEffects.WITHER, 140, 0));
+            victim.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 160, 1));
+            victim.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 160, 0));
+            victim.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN, 160, 1));
+        } else if (stompTier == 2) {
+            victim.addEffect(new MobEffectInstance(MobEffects.POISON, 140, 0));
+            victim.addEffect(new MobEffectInstance(MobEffects.HUNGER, 180, 1));
+            victim.addEffect(new MobEffectInstance(MobEffects.UNLUCK, 200, 0));
+            // Keep ticksFrozen below vanilla's opaque blue powder-snow vignette threshold so blood & Lich stay crisp!
+            victim.setTicksFrozen(Math.max(victim.getTicksFrozen(), 42));
+        } else {
+            victim.addEffect(new MobEffectInstance(MobEffects.WITHER, 160, 1));
+            victim.addEffect(new MobEffectInstance(MobEffects.POISON, 140, 0));
+            victim.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 180, 1));
+            victim.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 180, 1));
+            victim.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN, 180, 1));
+            victim.addEffect(new MobEffectInstance(MobEffects.CONFUSION, 90, 0));
+            victim.addEffect(new MobEffectInstance(MobEffects.HUNGER, 200, 1));
+            victim.addEffect(new MobEffectInstance(MobEffects.UNLUCK, 240, 1));
+            victim.setTicksFrozen(Math.max(victim.getTicksFrozen(), 58));
+        }
+    }
+
+    /**
+     * Implicit Spacebar-mash escape handler (no UI/prompt by design).
+     * Validated strictly server-side with rate limiting so frantic mashing breaks free cleanly.
+     */
+    public void onGrabStruggle(ServerPlayer player) {
+        if (lich.level().isClientSide || !lich.isAlive() || grabVictimUuid == null) {
+            return;
+        }
+        if (!player.getUUID().equals(grabVictimUuid) || !action.isGrabAction() || action == LichAction.GRAB_RECOVER) {
+            return;
+        }
+        long now = lich.level().getGameTime();
+        if (!canAcceptStruggleTick(now, lastGrabStruggleTick)) {
+            return;
+        }
+        lastGrabStruggleTick = now;
+        grabStruggleCount++;
+
+        player.level().playSound(null, player.blockPosition(), SoundEvents.ARMOR_EQUIP_NETHERITE,
+                player.getSoundSource(), 0.55F, 0.90F + Math.min(0.45F, grabStruggleCount * 0.045F));
+        if (lich.level() instanceof ServerLevel sl) {
+            sl.sendParticles(ParticleTypes.CRIT, player.getX(), player.getY() + 0.9, player.getZ(), 3, 0.3, 0.2, 0.3, 0.06);
+        }
+
+        if (grabStruggleCount >= struggleThresholdFor(action)) {
+            boolean bladeAlreadyPlanted = (action == LichAction.GRAB_PLANT && actionTick >= 22)
+                    || (action == LichAction.GRAB_EXECUTE && actionTick < 56);
+
+            // Reward successful struggle with brief escape i-frames + crisp knock-free burst!
+            player.invulnerableTime = Math.max(player.invulnerableTime, 24);
+            player.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
+            Vec3 away = player.position().subtract(lich.position());
+            Vec3 flat = new Vec3(away.x, 0, away.z);
+            Vec3 dir = flat.lengthSqr() > 1.0E-4 ? flat.normalize() : forwardVec(lich.getYRot());
+            releaseGrab(true, false);
+            player.push(dir.x * 0.85, 0.28, dir.z * 0.85);
+            player.hurtMarked = true;
+
+            player.level().playSound(null, player.blockPosition(), SoundEvents.SHIELD_BLOCK,
+                    player.getSoundSource(), 1.15F, 1.35F);
+            player.level().playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_KNOCKBACK,
+                    player.getSoundSource(), 1.0F, 1.15F);
+            if (lich.level() instanceof ServerLevel sl) {
+                sl.sendParticles(ParticleTypes.END_ROD, player.getX(), player.getY() + 1.0, player.getZ(), 16, 0.45, 0.4, 0.45, 0.12);
+                sl.sendParticles(ParticleTypes.CRIT, player.getX(), player.getY() + 1.0, player.getZ(), 14, 0.4, 0.4, 0.4, 0.14);
+            }
+
+            if (bladeAlreadyPlanted) {
+                startAction(LichAction.GRAB_RECOVER);
+            } else {
+                this.action = LichAction.IDLE;
+                this.actionTick = 0;
+                this.sequence++;
+                this.decisionCooldown = 28;
+                this.dirtySync = true;
+            }
+        }
+    }
+
+    public void releaseGrabOnInterrupt(boolean escaped) {
+        if (grabVictimUuid != null) {
+            releaseGrab(escaped, true);
+        }
+    }
+
+    private void releaseGrab(boolean escaped, boolean fromInterrupt) {
+        UUID victimId = this.grabVictimUuid;
+        this.grabVictimUuid = null;
+        this.grabHeavyStaggeredUuid = null;
+        this.grabSlamConnected = false;
+        this.grabBlinkTicks = 0;
+        this.grabWalkTicks = 0;
+        this.grabStruggleCount = 0;
+        if (victimId == null) {
+            return;
+        }
+        grantGrabImmunity(victimId);
+        if (lich.level() instanceof ServerLevel sl) {
+            Entity e = sl.getEntity(victimId);
+            if (e instanceof ServerPlayer sp) {
+                if (!escaped && !fromInterrupt && (sp.isDeadOrDying()
+                        || action == LichAction.GRAB_EXECUTE && actionTick >= 60)) {
+                    CompanionSync.rememberLichGrabFailure(sp);
+                }
+                LichNetwork.sendGrabCinematic(sp, lich, LichNetwork.GrabStage.RELEASE, 0, grabHeavy, escaped);
+                if (fromInterrupt) {
+                    sp.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
+                }
+            }
+        }
+    }
+
+    private @Nullable LivingEntity resolveGrabVictim() {
+        if (grabVictimUuid == null || !(lich.level() instanceof ServerLevel sl)) {
+            return null;
+        }
+        Entity e = sl.getEntity(grabVictimUuid);
+        if (!(e instanceof LivingEntity living) || !validTarget(living)) {
+            return null;
+        }
+        if (living.distanceToSqr(lich) > 18.0 * 18.0 || !visible(living) || !safeAnchor(living, grabAnchor)) {
+            return null;
+        }
+        return living;
+    }
+
+    private boolean safeAnchor(LivingEntity victim, Vec3 anchor) {
+        Vec3 delta = anchor.subtract(victim.position());
+        AABB box = victim.getBoundingBox().move(delta);
+        if (Math.abs(delta.y) > 1.25 || !lich.level().noCollision(victim, box)
+                || lich.level().noCollision(victim, box.move(0, -0.15, 0))) return false;
+        return hasLineOfSight(victim.getBoundingBox().getCenter(), box.getCenter())
+                && hasLineOfSight(lich.position().add(0, 1.45, 0), box.getCenter());
+    }
+
+    private void holdVictimAtAnchor(LivingEntity victim, Vec3 anchor, boolean faceLich) {
+        victim.setDeltaMovement(Vec3.ZERO);
+        victim.fallDistance = 0.0F;
+        victim.hurtMarked = true;
+        if (victim instanceof Mob mob) {
+            mob.getNavigation().stop();
+            mob.setPos(anchor.x, anchor.y, anchor.z);
+            if (faceLich) {
+                double dx = lich.getX() - mob.getX();
+                double dz = lich.getZ() - mob.getZ();
+                float yaw = (float) (Mth.atan2(dz, dx) * (180.0 / Math.PI)) - 90.0F;
+                mob.setYRot(yaw);
+                mob.yBodyRot = yaw;
+                mob.yHeadRot = yaw;
+            }
+            mob.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 12, 6, false, false));
+        } else if (victim instanceof ServerPlayer sp) {
+            sp.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 12, 6, false, false));
+            if (sp.position().distanceToSqr(anchor) > 0.35 * 0.35) {
+                sp.connection.teleport(anchor.x, anchor.y, anchor.z, sp.getYRot(), sp.getXRot());
+            }
+        }
+    }
+
+    private void notifyGrabStage(LivingEntity victim, LichNetwork.GrabStage stage, int stageTick, boolean escaped) {
+        if (victim instanceof ServerPlayer sp) {
+            LichNetwork.sendGrabCinematic(sp, lich, stage, stageTick, grabHeavy, escaped);
+        }
+    }
+
+    private void facePosition(Vec3 pos, float maxTurnDeg) {
+        double dx = pos.x - lich.getX();
+        double dz = pos.z - lich.getZ();
+        float desired = (float) (Mth.atan2(dz, dx) * (180.0 / Math.PI)) - 90.0F;
+        float next = lich.getYRot() + Mth.clamp(Mth.wrapDegrees(desired - lich.getYRot()), -maxTurnDeg, maxTurnDeg);
+        lich.setYRot(next);
+        lich.yBodyRot = next;
+        lich.yHeadRot = next;
+    }
+
+    private static Vec3 forwardVec(float yawDeg) {
+        double rad = Math.toRadians(yawDeg);
+        return new Vec3(-Math.sin(rad), 0.0, Math.cos(rad));
     }
 
     private void tickExcaliburBeam(LivingEntity target) {
@@ -1131,14 +2020,15 @@ public final class LichCombat {
         Vec3 origin = lich.position().add(0, 1.45, 0);
         double rad = Math.toRadians(beamYaw);
         Vec3 fwd = new Vec3(-Math.sin(rad), 0, Math.cos(rad));
-        for (double d = 1.5; d <= 16.0; d += 1.25) {
+        double length = beamLength();
+        for (double d = 1.5; d <= length; d += 1.25) {
             Vec3 p = origin.add(fwd.scale(d));
             sl.sendParticles(ParticleTypes.END_ROD, p.x, p.y, p.z, 3, 0.35, 0.35, 0.35, 0.04);
             sl.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, p.x, p.y - 0.3, p.z, 2, 0.4, 0.2, 0.4, 0.03);
         }
         AABB box = lich.getBoundingBox().inflate(16.5, 3.5, 16.5);
         for (LivingEntity e : sl.getEntitiesOfClass(LivingEntity.class, box, this::validTarget)) {
-            if (isInsideBeam(origin, beamYaw, 16.5, 1.65, 2.8, e.position().add(0, e.getBbHeight() * 0.5, 0))) {
+            if (isInsideBeam(origin, beamYaw, length, 1.65, 2.8, e.getBoundingBox().getCenter()) && visible(e)) {
                 float dmg = applyBrandAmplifier(e, (float) (BASE_ATTACK_DAMAGE * 0.72));
                 if (e.hurt(lich.damageSources().indirectMagic(lich, lich), dmg)) {
                     applyNecroticBrand(e);
@@ -1164,32 +2054,49 @@ public final class LichCombat {
             if (lich.distanceTo(target) > range + target.getBbWidth() * 0.5) {
                 continue;
             }
-            if (!isInFrontCone(target, arcDeg)) {
+            if (!isInFrontCone(target, arcDeg) || !visible(target)) {
                 continue;
             }
             struckThisWindow.add(target.getUUID());
 
-            // Interactive Melee Shield-Parry: blocking a non-breaker swing chips Lich's Fortification Shield!
-            if (target instanceof Player player && player.isBlocking() && !shieldBreaker) {
-                Vec3 facing = player.getViewVector(1.0F);
-                Vec3 incoming = lich.position().subtract(player.position()).normalize();
-                if (facing.dot(incoming) > 0.25) {
-                    player.level().playSound(null, player.blockPosition(), SoundEvents.SHIELD_BLOCK,
-                            player.getSoundSource(), 1.1F, 1.25F);
-                    if (!isClone() && lich.getShieldStrength() > 0 && player.getTicksUsingItem() <= 9) {
-                        shatterShield(1, player, false);
+            DamageSource source = lich.damageSources().mobAttack(lich);
+            boolean main = target.getUUID().equals(intendedTarget);
+            boolean guarding = target instanceof Player && target.isDamageSourceBlocked(source);
+            if (guarding && !shieldBreaker) {
+                Player player = (Player) target;
+                player.level().playSound(null, player.blockPosition(), SoundEvents.SHIELD_BLOCK,
+                        player.getSoundSource(), 1.1F, 1.25F);
+                if (!isClone() && player.getTicksUsingItem() <= 9) {
+                    consecutiveBlocks = 0;
+                    shatterShield(1, player, false);
+                    if (action != LichAction.STAGGER) {
+                        startAction(LichAction.PARRY_RECOIL);
+                        lich.playSound(SoundEvents.ANVIL_LAND, 0.65F, 1.6F);
                     }
-                    continue;
+                    return;
                 }
+                if (main) {
+                    contact = Contact.BLOCK;
+                    long now = sl.getGameTime();
+                    consecutiveBlocks = player.getUUID().equals(guardTarget) && now < guardMemoryUntil
+                            ? Math.min(2, consecutiveBlocks + 1) : 1;
+                    guardTarget = player.getUUID();
+                    guardMemoryUntil = now + 240;
+                }
+                continue;
             }
 
             float dmg = applyBrandAmplifier(target, (float) (attackBase * damageMultiplier));
-            if (shieldBreaker && target instanceof Player player && player.isBlocking()) {
+            if (shieldBreaker && guarding && target instanceof Player player) {
                 player.disableShield(true);
                 player.playSound(SoundEvents.SHIELD_BREAK, 1.1F, 0.9F);
                 dmg *= 0.45F;
             }
-            if (target.hurt(lich.damageSources().mobAttack(lich), dmg)) {
+            if (target.hurt(source, dmg)) {
+                if (main) {
+                    contact = Contact.HIT;
+                    consecutiveBlocks = 0;
+                }
                 Vec3 push = target.position().subtract(lich.position());
                 Vec3 flat = new Vec3(push.x, 0, push.z);
                 if (flat.lengthSqr() > 1.0E-4) {
@@ -1211,9 +2118,10 @@ public final class LichCombat {
         double attackBase = lich.getAttributeValue(Attributes.ATTACK_DAMAGE);
         AABB box = lich.getBoundingBox().inflate(radius, 2.5, radius);
         for (LivingEntity target : sl.getEntitiesOfClass(LivingEntity.class, box, this::validTarget)) {
-            if (lich.distanceTo(target) > radius) {
+            if (lich.distanceTo(target) > radius || !visible(target)) {
                 continue;
             }
+            struckThisWindow.add(target.getUUID());
             float dmg = applyBrandAmplifier(target, (float) (attackBase * damageMultiplier));
             if (target.hurt(lich.damageSources().mobAttack(lich), dmg)) {
                 Vec3 push = target.position().subtract(lich.position());
@@ -1234,18 +2142,20 @@ public final class LichCombat {
         }
         double rad = Math.toRadians(yawDeg);
         Vec3 fwd = new Vec3(-Math.sin(rad), 0, Math.cos(rad));
-        Vec3 origin = lich.position();
+        Vec3 origin = lich.position().add(0, 0.25, 0);
+        length = clearLength(origin, fwd, length);
         for (double d = 1.6; d <= length; d += 1.15) {
             Vec3 p = origin.add(fwd.scale(d));
             sl.sendParticles(phase >= 2 ? ParticleTypes.SOUL_FIRE_FLAME : ParticleTypes.WITCH,
-                    p.x, p.y + 0.25, p.z, 5, 0.25, 0.25, 0.25, 0.06);
+                    p.x, p.y, p.z, 5, 0.25, 0.25, 0.25, 0.06);
         }
         AABB box = lich.getBoundingBox().inflate(length + 1.0, 2.5, length + 1.0);
         for (LivingEntity e : sl.getEntitiesOfClass(LivingEntity.class, box, this::validTarget)) {
             if (struckThisWindow.contains(e.getUUID())) {
                 continue;
             }
-            if (isInsideBeam(origin, yawDeg, length, 1.35, 2.2, e.position().add(0, 0.5, 0))) {
+            if (isInsideBeam(origin, yawDeg, length, 0.95, 2.2, e.position().add(0, 0.5, 0))
+                    && hasLineOfSight(origin, e.position().add(0, 0.5, 0))) {
                 struckThisWindow.add(e.getUUID());
                 float dmg = applyBrandAmplifier(e, (float) (BASE_ATTACK_DAMAGE * dmgMultiplier));
                 if (e.hurt(lich.damageSources().indirectMagic(lich, lich), dmg) && phase >= 2) {
@@ -1289,10 +2199,8 @@ public final class LichCombat {
         }
 
         // Deflecting an orb during Excalibur Beam charge cancels the ultimate and triggers full Stagger!
-        if (action == LichAction.EXCALIBUR_BEAM && actionTick < 53) {
-            if (lich.getShieldStrength() > 0) {
-                shatterShield(1, deflector, true);
-            }
+        if (action == LichAction.EXCALIBUR_BEAM && actionTick < action.activeStartTick) {
+            shatterShield(lich.getShieldStrength(), deflector, true);
             lich.hurtFromDeflectedResonance(deflector, 38.0F);
             triggerStagger();
             return;
@@ -1303,6 +2211,7 @@ public final class LichCombat {
             shatterShield(1, deflector, true);
         }
         lich.hurtFromDeflectedResonance(deflector, 24.0F);
+        if (action == LichAction.STAGGER || !lich.isAlive()) return;
         poiseDamage += 45.0F;
         if (action == LichAction.P1_RUNE_CAST || action == LichAction.RUNE_PLANT_EXTRACT
                 || poiseDamage >= POISE_STAGGER_THRESHOLD) {
@@ -1392,9 +2301,14 @@ public final class LichCombat {
             }
         }
 
-        // Poise stagger buildup when unshielded.
+        // Rescue hits build extra poise when an ally intervenes during a grab.
         if (lich.getShieldStrength() <= 0 && action != LichAction.STAGGER && action != LichAction.PHASE_TRANSITION) {
-            poiseDamage += actualDamage * 1.15F;
+            boolean allyRescue = action.isGrabAction() && grabVictimUuid != null
+                    && source.getEntity() != null && !grabVictimUuid.equals(source.getEntity().getUUID());
+            poiseDamage += actualDamage * (allyRescue ? 2.15F : 1.15F);
+            if (allyRescue) {
+                lich.playSound(SoundEvents.SHIELD_BLOCK, 0.85F, 1.35F);
+            }
             if (poiseDamage >= POISE_STAGGER_THRESHOLD) {
                 triggerStagger();
             }
@@ -1422,6 +2336,8 @@ public final class LichCombat {
     }
 
     public void triggerStagger() {
+        if (!lich.isAlive() || action == LichAction.STAGGER) return;
+        releaseGrabOnInterrupt(false);
         this.poiseDamage = 0.0F;
         startAction(LichAction.STAGGER);
         lich.playSound(SoundEvents.RAVAGER_STUNNED, 1.25F, 0.88F);
@@ -1469,6 +2385,22 @@ public final class LichCombat {
         return lich.position();
     }
 
+    private Vec3 findExactFloorNear(double x, double baseY, double z) {
+        Level level = lich.level();
+        int bx = Mth.floor(x);
+        int bz = Mth.floor(z);
+        int startY = Mth.floor(baseY) + 3;
+        for (int y = startY; y >= startY - 7; y--) {
+            BlockPos ground = new BlockPos(bx, y - 1, bz);
+            BlockPos feet = new BlockPos(bx, y, bz);
+            if (level.getBlockState(ground).isSolidRender(level, ground)
+                    && level.getBlockState(feet).getCollisionShape(level, feet).isEmpty()) {
+                return new Vec3(x, y, z);
+            }
+        }
+        return new Vec3(x, baseY, z);
+    }
+
     private Vec3 findFloorNear(double x, double baseY, double z) {
         Level level = lich.level();
         int bx = Mth.floor(x);
@@ -1498,6 +2430,20 @@ public final class LichCombat {
     private boolean hasLineOfSight(Vec3 from, Vec3 to) {
         return lich.level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, lich))
                 .getType() == HitResult.Type.MISS;
+    }
+
+    private boolean visible(LivingEntity target) {
+        return hasLineOfSight(lich.position().add(0, 1.45, 0), target.getBoundingBox().getCenter());
+    }
+
+    public double beamLength() {
+        return clearLength(lich.position().add(0, 1.45, 0), forwardVec(beamYaw), 16.5);
+    }
+
+    private double clearLength(Vec3 from, Vec3 direction, double length) {
+        Vec3 end = from.add(direction.scale(length));
+        return from.distanceTo(lich.level().clip(new ClipContext(from, end, ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE, lich)).getLocation());
     }
 
     private boolean hasLeapHeadroom() {

@@ -26,9 +26,9 @@ public final class NagaClient {
     }
 
     @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
-    public static final class Registration {
+    public static final class NagaRegistration {
         @SubscribeEvent
-        public static void renderers(EntityRenderersEvent.RegisterRenderers event) {
+        public static void registerNagaRenderers(EntityRenderersEvent.RegisterRenderers event) {
             event.registerEntityRenderer(NagaEntities.WONDERLAND_NAGA.get(), NagaGeoRenderer::new);
             event.registerEntityRenderer(NagaEntities.SCALE.get(), ResonantScaleRenderer::new);
             event.registerEntityRenderer(NagaEntities.REMNANT.get(), NagaRemnantRenderer::new);

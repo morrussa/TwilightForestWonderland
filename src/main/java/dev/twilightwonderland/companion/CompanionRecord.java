@@ -56,6 +56,8 @@ public final class CompanionRecord {
     private int archiveMask;
     private boolean futureIncidentSeen;
     private boolean calibrationHintShown;
+    private boolean lichGrabFailed;
+    private boolean lichGrabHintShown;
     private boolean oneHpInitialized;
     private float watchTempHpPool;
     private boolean pastRabbitMet;
@@ -173,6 +175,20 @@ public final class CompanionRecord {
 
     public void markCalibrationHintShown() {
         this.calibrationHintShown = true;
+    }
+
+    public boolean rememberLichGrabFailure() {
+        if (lichGrabFailed) return false;
+        lichGrabFailed = true;
+        return true;
+    }
+
+    public boolean hasLichGrabHint() {
+        return lichGrabFailed && !lichGrabHintShown;
+    }
+
+    public void markLichGrabHintShown() {
+        lichGrabHintShown = true;
     }
 
     public boolean oneHpInitialized() {
@@ -501,6 +517,8 @@ public final class CompanionRecord {
         tag.putInt("ArchiveMask", archiveMask);
         tag.putBoolean("FutureSeen", futureIncidentSeen);
         tag.putBoolean("CalHintShown", calibrationHintShown);
+        tag.putBoolean("LichGrabFailed", lichGrabFailed);
+        tag.putBoolean("LichGrabHintShown", lichGrabHintShown);
         tag.putBoolean("OneHpInit", oneHpInitialized);
         tag.putFloat("WatchTempHp", watchTempHpPool);
         tag.putBoolean("PastRabbitMet", pastRabbitMet);
@@ -580,6 +598,8 @@ public final class CompanionRecord {
         record.archiveMask = tag.getInt("ArchiveMask") & WonderlandArchiveBooks.ALL_FOLIOS_MASK;
         record.futureIncidentSeen = tag.getBoolean("FutureSeen");
         record.calibrationHintShown = tag.getBoolean("CalHintShown");
+        record.lichGrabFailed = tag.getBoolean("LichGrabFailed");
+        record.lichGrabHintShown = tag.getBoolean("LichGrabHintShown");
         record.oneHpInitialized = tag.getBoolean("OneHpInit");
         record.watchTempHpPool = Math.max(0.0F, tag.getFloat("WatchTempHp"));
         record.pastRabbitMet = tag.getBoolean("PastRabbitMet");

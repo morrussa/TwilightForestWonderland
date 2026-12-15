@@ -239,6 +239,17 @@ if (providers.gradleProperty('magicForestVisualTest').isPresent()) {
     }
 }
 
+// Isolated, opt-in visual capture for Wonderland Lich grab & execution cinematic (1st-person + observer 3rd-person).
+if (providers.gradleProperty('lichGrabVisualTest').isPresent()) {
+    sourceSets.main.java.srcDir('src/lichGrabVisualTest/java')
+    minecraft.runs.named('client') {
+        workingDir = layout.projectDirectory.dir('build/verification/lich-grab-visual')
+        systemProperty 'wonderland.lichGrabVisualTest', 'true'
+        systemProperty 'wonderland.lichGrabTag', providers.gradleProperty('lichGrabTag').getOrElse('pass1')
+        args '--width', '1280', '--height', '720'
+    }
+}
+
 // A missing property will result in an error. Properties are expanded using ${} Groovy notation.
 // When "copyIdeResources" is enabled, this will also run before the game launches in IDE environments.
 // See https://docs.gradle.org/current/dsl/org.gradle.language.jvm.tasks.ProcessResources.html
@@ -328,6 +339,7 @@ if (providers.gradleProperty('enableGameTests').isPresent()) {
     def gameTestDirectory = providers.gradleProperty('gameTestDir').orElse('run-gametest').get()
     def revolverOnly = providers.gradleProperty('revolverGameTests').isPresent()
     sourceSets.main.java.srcDir(revolverOnly ? 'src/gameTest/java'
+            : providers.gradleProperty('lichInteractionTests').isPresent() ? 'src/lichInteractionGameTest/java'
             : providers.gradleProperty('lichDuelTests').isPresent() ? 'src/lichDuelGameTest/java'
             : providers.gradleProperty('nagaDuelTests').isPresent() ? 'src/nagaDuelGameTest/java'
             : providers.gradleProperty('nagaPressureTests').isPresent() ? 'src/nagaPressureGameTest/java'

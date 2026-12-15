@@ -22,6 +22,7 @@ import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.biome.Biome;
@@ -324,6 +325,10 @@ public final class CompanionSync {
         return (int) Math.max(1L, (nextAllowed - now + 19L) / 20L);
     }
 
+    public static void rememberLichGrabFailure(ServerPlayer player) {
+        if (CompanionVessel.record(player).rememberLichGrabFailure()) CompanionVessel.writeSnapshot(player);
+    }
+
     public static void openDialogueMenu(ServerPlayer player, @Nullable WonderlandCompanion companion) {
         CompanionRecord rec = CompanionVessel.record(player);
         if (rec.embodiedAsRabbit()) {
@@ -339,7 +344,20 @@ public final class CompanionSync {
         }
 
         WonderlandCompanion live = resolveNearbyCompanion(player, companion);
-        CompanionDialogue.Reply greeting = CompanionDialogue.greeting(player, rec, live);
+        CompanionDialogue.Reply greeting;
+        if (rec.hasLichGrabHint() && player.isAlive() && !player.isSpectator() && !rec.sedated()
+                && (live == null || !live.sleepyDoze()) && player.getLastHurtByMob() == null
+                && player.getLastDamageSource() == null
+                && player.level().getEntitiesOfClass(Mob.class, player.getBoundingBox().inflate(48),
+                        mob -> mob.isAlive() && mob.getTarget() == player).isEmpty()) {
+            greeting = new CompanionDialogue.Reply(Component.translatable(
+                    "dialogue.twilight_wonderland.companion.lich_grab", Component.keybind("key.jump")),
+                    CompanionDialogue.Mood.NEUTRAL);
+            rec.markLichGrabHintShown();
+            CompanionVessel.commitChanges(player);
+        } else {
+            greeting = CompanionDialogue.greeting(player, rec, live);
+        }
         if (live != null) {
             live.wakeFromDoze();
             live.enterDialogueFocus(player, 140);
