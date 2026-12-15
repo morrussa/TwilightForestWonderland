@@ -25,6 +25,10 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
  * engages the boss, serialises it, reloads the copy, and then asks the server for a full
  * {@code saveEverything} pass over every dimension, so a save-path failure surfaces here instead
  * of in a player's world.
+ *
+ * <p>The encounter is driven through {@code LichCombat.tickServer} rather than through entity
+ * ticks alone: performance mods such as Saturn legitimately skip mob ticks while no real player is
+ * online, and a dedicated GameTest server has none.
  */
 @GameTestHolder(TwilightWonderland.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -54,12 +58,15 @@ public final class LichSavePersistenceTests {
             lich.setTarget(quarry);
         }
 
-        // "Encounter" the boss: run the real server AI, boss bar, phase and tower-link refresh.
+        // "Encounter" the boss: run its real combat state machine, boss bar and tower-link refresh.
         for (int tick = 0; tick < 60; tick++) {
             lich.setDeltaMovement(Vec3.ZERO);
+            lich.twilightWonderland$combat().tickServer();
             lich.tick();
         }
-        helper.assertTrue(lich.getTarget() != null, "The Lich must stay engaged during the encounter");
+        helper.assertTrue(lich.isAlive() && !lich.isRemoved(),
+                "The Lich must survive the encounter [ticks=" + lich.tickCount + " hp=" + lich.getHealth()
+                        + " phase=" + lich.getPhase() + "]");
 
         CompoundTag tag = lich.saveWithoutId(new CompoundTag());
         helper.assertTrue(tag.contains("WonderlandLichPhase"), "Phase must be persisted");

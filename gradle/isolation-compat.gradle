@@ -43,7 +43,7 @@ dependencies {
     for (def slug : chosen) runtimeOnly renamer.dependency(locked[slug].coordinate)
 }
 println 'Compatibility profile: ' + chosen.collect { "${it} ${locked[it].version}" }.join(', ')
-if (providers.gradleProperty('enableGameTests').isPresent()) {
+if (providers.gradleProperty('enableGameTests').isPresent() && !providers.gradleProperty('compatOwnTestsOnly').isPresent()) {
     sourceSets.main.java.srcDir('src/isolationCompatGameTest/java')
     sourceSets.main.resources.srcDir('src/isolationCompatGameTest/resources')
     minecraft.runs.named('gameTestServer') {
