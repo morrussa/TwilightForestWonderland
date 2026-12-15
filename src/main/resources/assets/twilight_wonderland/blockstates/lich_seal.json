@@ -1,0 +1,10 @@
+{
+  "multipart": [
+    {"when": {"lit": "false"}, "apply": {"model": "minecraft:block/chiseled_polished_blackstone"}},
+    {"when": {"lit": "true"}, "apply": {"model": "minecraft:block/ochre_froglight"}},
+    {"when": {"tier": "0"}, "apply": {"model": "twilight_wonderland:block/lich_seal"}},
+    {"when": {"tier": "1"}, "apply": {"model": "twilight_wonderland:block/lich_seal_ward"}},
+    {"when": {"tier": "2"}, "apply": {"model": "twilight_wonderland:block/lich_seal_drain"}},
+    {"when": {"tier": "3"}, "apply": {"model": "twilight_wonderland:block/lich_seal_crown"}}
+  ]
+}

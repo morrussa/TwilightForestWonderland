@@ -1,5 +1,8 @@
 package dev.twilightwonderland.combat.lich;
 
+import dev.twilightwonderland.WonderlandLevels;
+import dev.twilightwonderland.worldgen.LichSealBlock;
+import dev.twilightwonderland.worldgen.LichTower;
 import net.minecraft.advancements.Advancement;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -21,6 +24,7 @@ import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.SpawnGroupData;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
@@ -41,6 +45,8 @@ import twilightforest.entity.boss.Lich;
 import twilightforest.init.TFEntities;
 import twilightforest.init.TFSounds;
 
+import java.util.UUID;
+
 /**
  * Wonderland's standalone reworked Lich boss ({@code twilight_wonderland:wonderland_lich}).
  *
@@ -51,11 +57,15 @@ import twilightforest.init.TFSounds;
 public class WonderlandLich extends Lich implements GeoEntity {
     private static final ResourceLocation TF_PROGRESS_LICH = new ResourceLocation("twilightforest", "progress_lich");
     private static final int TICKS_BEFORE_HEALING = 600;
+    private static final UUID LOST_MEMORY = UUID.fromString("9acb3b64-6ec0-4c29-aa52-36a961bcaf0e");
 
     private LichCombat combat;
     private AnimatableInstanceCache animatableCache;
     private int ticksWithoutTarget;
     private boolean applyingResonanceDamage;
+    private int severedLinks;
+    private boolean checkedTower;
+    private boolean towerBoss;
 
     public WonderlandLich(EntityType<? extends WonderlandLich> type, Level level) {
         super(type, level);
@@ -124,6 +134,9 @@ public class WonderlandLich extends Lich implements GeoEntity {
 
     /** Called by {@link dev.twilightwonderland.mixin.LichMixin} instead of vanilla TF Lich's AI step. */
     public void tickWonderlandServerAi() {
+        if (!isShadowClone() && severedLinks != LichSealBlock.ALL && (!checkedTower || tickCount % 20 == 0)) {
+            refreshTowerLinks();
+        }
         LichCombat c = twilightWonderland$combat();
         c.tickServer();
         if (isShadowClone()) {
@@ -139,6 +152,40 @@ public class WonderlandLich extends Lich implements GeoEntity {
             }
         }
         updateBossBar(c);
+    }
+
+    private void refreshTowerLinks() {
+        if (!checkedTower) {
+            checkedTower = true;
+            towerBoss = level() instanceof ServerLevel server && WonderlandLevels.isWonderland(server)
+                    && isRestrictionPointValid(server.dimension())
+                    && server.structureManager().getStructureWithPieceAt(getRestrictionPoint().pos(), LichTower.KEY).isValid();
+        }
+        if (!towerBoss || !(level() instanceof ServerLevel server) || getRestrictionPoint() == null) return;
+        var home = getRestrictionPoint().pos();
+        if (!server.hasChunkAt(home)) return;
+        int added = LichSealBlock.severedAt(server, home) & ~severedLinks;
+        if ((added & LichSealBlock.MEMORY) != 0) {
+            var health = getAttribute(Attributes.MAX_HEALTH);
+            if (health != null && health.getModifier(LOST_MEMORY) == null) {
+                float fraction = getHealth() / getMaxHealth();
+                health.addPermanentModifier(new AttributeModifier(LOST_MEMORY, "Severed memory", -0.2,
+                        AttributeModifier.Operation.MULTIPLY_TOTAL));
+                setHealth(getMaxHealth() * fraction);
+            }
+        }
+        if ((added & LichSealBlock.WARD) != 0) {
+            setShieldStrength(Math.max(0, getShieldStrength() - (getPhase() == 3 ? 1 : 2)));
+        }
+        severedLinks |= added;
+    }
+
+    boolean wardSevered() {
+        return (severedLinks & LichSealBlock.WARD) != 0;
+    }
+
+    float siphonHealing(float amount) {
+        return (severedLinks & LichSealBlock.DRAIN) != 0 ? amount * 0.25F : amount;
     }
 
     private void updateBossBar(LichCombat c) {
@@ -312,11 +359,13 @@ public class WonderlandLich extends Lich implements GeoEntity {
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putInt("WonderlandLichPhase", twilightWonderland$combat().phase());
+        if (severedLinks != 0) tag.putInt("SeveredTowerLinks", severedLinks);
     }
 
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
+        severedLinks = tag.getInt("SeveredTowerLinks") & LichSealBlock.ALL;
         if (tag.contains("WonderlandLichPhase")) {
             twilightWonderland$combat().restorePhase(tag.getInt("WonderlandLichPhase"));
         }

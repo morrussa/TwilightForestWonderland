@@ -810,7 +810,7 @@ public final class LichCombat {
         this.phase = 3;
         this.phase3Reforged = true;
         this.shieldBreakHits = 0;
-        lich.setShieldStrength(PHASE3_REFORGE_SHIELDS);
+        lich.setShieldStrength(PHASE3_REFORGE_SHIELDS - (lich.wardSevered() ? 1 : 0));
         lich.playSound(SoundEvents.BEACON_ACTIVATE, 1.3F, 0.75F);
         lich.playSound(SoundEvents.ENDER_DRAGON_GROWL, 0.95F, 0.82F);
         if (lich.level() instanceof ServerLevel sl) {
@@ -1230,7 +1230,7 @@ public final class LichCombat {
                         e -> validTarget(e) && e.distanceTo(lich) <= 6.2 && visible(e));
                 for (LivingEntity victim : inside) {
                     if (victim.hurt(lich.damageSources().magic(), 3.0F)) {
-                        lich.heal(3.0F);
+                        lich.heal(lich.siphonHealing(3.0F));
                     }
                 }
             }
@@ -1250,7 +1250,7 @@ public final class LichCombat {
                 }
             }
             if (harvested > 0) {
-                lich.heal(harvested * 22.0F);
+                lich.heal(lich.siphonHealing(harvested * 22.0F));
                 lich.playSound(SoundEvents.WITHER_AMBIENT, 1.1F, 0.8F);
             }
             lich.playSound(SoundEvents.GENERIC_EXPLODE, 1.3F, 0.72F);

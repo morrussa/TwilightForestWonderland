@@ -2,6 +2,9 @@ package dev.twilightwonderland.mixin;
 
 import dev.twilightwonderland.combat.lich.LichInternalAccess;
 import dev.twilightwonderland.combat.lich.WonderlandLich;
+import dev.twilightwonderland.WonderlandLevels;
+import dev.twilightwonderland.worldgen.LichTower;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
@@ -14,6 +17,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import twilightforest.entity.boss.Lich;
+import twilightforest.util.LandmarkUtil;
 
 import java.util.List;
 
@@ -38,6 +42,15 @@ public abstract class LichMixin extends Monster implements LichInternalAccess {
     @Override
     public List<ServerPlayer> twilightWonderland$lichHurtBy() {
         return hurtBy;
+    }
+
+    // TF's die() only marks its own structure key. Also cover the vanilla boss config in a new tower.
+    @Inject(method = "die", at = @At("TAIL"))
+    private void twilightWonderland$conquerTower(CallbackInfo ci) {
+        Lich lich = (Lich) (Object) this;
+        if (level() instanceof ServerLevel level && WonderlandLevels.isWonderland(level) && !lich.isShadowClone()) {
+            LandmarkUtil.markStructureConquered(level, lich, LichTower.KEY, true);
+        }
     }
 
     @Inject(method = "customServerAiStep", at = @At("HEAD"), cancellable = true)

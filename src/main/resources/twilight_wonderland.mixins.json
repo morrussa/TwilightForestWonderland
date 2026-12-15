@@ -8,6 +8,8 @@
     "CompanionBiomesLayerMixin",
     "LegacyLandmarkPlacementsMixin",
     "FinalCastleGazeboMixin",
+    "TowerChunkAccessor",
+    "LichTowerSelectionMixin",
     "WonderlandNagaSpawnerMixin",
     "WonderlandLichSpawnerMixin",
     "NagaMixin",

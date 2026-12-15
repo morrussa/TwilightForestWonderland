@@ -45,7 +45,9 @@ import org.jetbrains.annotations.Nullable;
 import twilightforest.init.TFBiomes;
 import twilightforest.init.TFLandmark;
 import twilightforest.init.TFStructures;
+import twilightforest.util.LegacyLandmarkPlacements;
 import twilightforest.world.components.chunkgenerators.ChunkGeneratorTwilight;
+import twilightforest.world.components.structures.placements.BiomeForcedLandmarkPlacement;
 import twilightforest.world.registration.biomes.BiomeMaker;
 
 import java.util.ArrayList;
@@ -168,6 +170,8 @@ public final class WonderlandChunkGenerator extends ChunkGeneratorTwilight {
                                                                      BlockPos from, int radius, boolean skipKnown) {
         boolean uniqueCastle = !skipKnown && in(level) == this;
         Holder<Structure> castle = null;
+        Holder<Structure> tower = null;
+        boolean legacyTower = false;
         Holder<Structure> lighthouse = null;
         Holder<Structure> sunkenSanctum = null;
         Holder<Structure> jetty = null;
@@ -176,6 +180,10 @@ public final class WonderlandChunkGenerator extends ChunkGeneratorTwilight {
         var others = new ArrayList<Holder<Structure>>();
         for (Holder<Structure> structure : structures) {
             if (uniqueCastle && structure.is(TFStructures.FINAL_CASTLE)) castle = structure;
+            else if ((structure.is(LichTower.KEY) || structure.is(TFStructures.LICH_TOWER)) && in(level) == this) {
+                tower = level.registryAccess().registryOrThrow(Registries.STRUCTURE).getHolderOrThrow(LichTower.KEY);
+                legacyTower |= structure.is(TFStructures.LICH_TOWER);
+            }
             else if (structure.is(LakeLighthouseStructure.KEY)) lighthouse = structure;
             else if (structure.is(SunkenSanctumStructure.KEY)) sunkenSanctum = structure;
             else if (structure.is(PaperBoatJettyStructure.KEY)) jetty = structure;
@@ -183,12 +191,41 @@ public final class WonderlandChunkGenerator extends ChunkGeneratorTwilight {
             else if (structure.is(SunkenLakePoiStructure.KEY)) sunkenPoi = structure;
             else others.add(structure);
         }
-        if (castle == null && lighthouse == null && sunkenSanctum == null && jetty == null && swingMemorial == null && sunkenPoi == null) {
+        if (castle == null && tower == null && lighthouse == null && sunkenSanctum == null && jetty == null && swingMemorial == null && sunkenPoi == null) {
             return super.findNearestMapStructure(level, structures, from, radius, skipKnown);
         }
 
         var best = others.isEmpty() ? null
                 : super.findNearestMapStructure(level, HolderSet.direct(others), from, radius, skipKnown);
+        if (tower != null && level.structureManager().shouldGenerateStructures()) {
+            var original = level.registryAccess().registryOrThrow(Registries.STRUCTURE).getHolderOrThrow(TFStructures.LICH_TOWER);
+            var state = level.getChunkSource().getGeneratorState();
+            var placements = state.getPlacementsForStructure(original);
+            var centers = new ArrayList<ChunkPos>();
+            for (BlockPos pos : LegacyLandmarkPlacements.landmarkCenterScanner(from, (int) Math.ceil(Math.sqrt(radius)))) {
+                ChunkPos cp = new ChunkPos(pos);
+                if (placements.stream().anyMatch(p -> p instanceof BiomeForcedLandmarkPlacement forced
+                        && forced.isTFPlacementChunk(this, state, cp.x, cp.z) || p.isStructureChunk(state, cp.x, cp.z))) {
+                    centers.add(cp);
+                }
+            }
+            centers.sort(java.util.Comparator.comparingDouble(cp -> cp.getMiddleBlockPosition(from.getY()).distSqr(from)));
+            for (ChunkPos cp : centers) {
+                BlockPos center = cp.getMiddleBlockPosition(from.getY());
+                if (best != null && center.distSqr(from) >= best.getFirst().distSqr(from)) break;
+                ChunkAccess chunk = level.getChunkSource().getChunk(cp.x, cp.z, ChunkStatus.STRUCTURE_STARTS, true);
+                var match = tower;
+                StructureStart start = chunk.getStartForStructure(tower.value());
+                if (legacyTower && (start == null || !start.isValid())) {
+                    match = original;
+                    start = chunk.getStartForStructure(original.value());
+                }
+                if (start == null || !start.isValid() || (skipKnown && !start.canBeReferenced())) continue;
+                if (skipKnown) level.structureManager().addReference(start);
+                best = Pair.of(center.atY(start.getPieces().get(0).getBoundingBox().minY() + 6), match);
+                break;
+            }
+        }
         // These singletons have known coordinates even beyond TF's landmark search area.
         if (castle != null) {
             BlockPos location = finalRegion().castleLocation();

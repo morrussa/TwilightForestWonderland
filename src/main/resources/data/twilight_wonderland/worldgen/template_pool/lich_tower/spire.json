@@ -1,0 +1,15 @@
+{
+  "name": "twilight_wonderland:lich_tower/spire",
+  "fallback": "minecraft:empty",
+  "elements": [
+    {
+      "weight": 1,
+      "element": {
+        "location": "twilight_wonderland:lich_tower/spire",
+        "processors": "minecraft:empty",
+        "projection": "rigid",
+        "element_type": "minecraft:single_pool_element"
+      }
+    }
+  ]
+}

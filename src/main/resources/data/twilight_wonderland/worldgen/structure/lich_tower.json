@@ -1,0 +1,33 @@
+{
+  "type": "twilight_wonderland:lich_tower",
+  "start_pool": "twilight_wonderland:lich_tower/gate",
+  "biomes": "#twilightforest:valid_lich_tower_biomes",
+  "step": "top_layer_modification",
+  "terrain_adaptation": "none",
+  "adjust_structure_elevation": true,
+  "advancements_required": ["twilightforest:progress_naga"],
+  "chunk_clearance_radius": 2,
+  "allow_biome_surface_decorations": false,
+  "allow_biome_underground_decorations": true,
+  "ambient_spawns": [],
+  "water_spawns": [],
+  "labelled_monster_spawns": {"0": []},
+  "spawn_overrides": {"monster": {"bounding_box": "full", "spawns": []}},
+  "hint_mob": "twilightforest:kobold",
+  "hint_item": {
+    "id": "minecraft:written_book",
+    "Count": 1,
+    "tag": {
+      "author": "twilightforest.book.author",
+      "title": "twilightforest.book.lichtower",
+      "twilightforest:book": 1,
+      "generation": 3,
+      "pages": [
+        "{\"translate\":\"twilightforest.book.lichtower.1\"}",
+        "{\"translate\":\"twilightforest.book.lichtower.2\"}",
+        "{\"translate\":\"twilightforest.book.lichtower.3\"}",
+        "{\"translate\":\"twilightforest.book.lichtower.4\"}"
+      ]
+    }
+  }
+}
