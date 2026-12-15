@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "variant=0": {
+      "model": "twilight_wonderland:block/lich_chandelier_core"
+    },
+    "variant=1": {
+      "model": "twilight_wonderland:block/lich_chandelier_sconce"
+    }
+  }
+}

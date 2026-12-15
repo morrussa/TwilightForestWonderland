@@ -1,10 +1,100 @@
 {
-  "multipart": [
-    {"when": {"lit": "false"}, "apply": {"model": "minecraft:block/chiseled_polished_blackstone"}},
-    {"when": {"lit": "true"}, "apply": {"model": "minecraft:block/ochre_froglight"}},
-    {"when": {"tier": "0"}, "apply": {"model": "twilight_wonderland:block/lich_seal"}},
-    {"when": {"tier": "1"}, "apply": {"model": "twilight_wonderland:block/lich_seal_ward"}},
-    {"when": {"tier": "2"}, "apply": {"model": "twilight_wonderland:block/lich_seal_drain"}},
-    {"when": {"tier": "3"}, "apply": {"model": "twilight_wonderland:block/lich_seal_crown"}}
-  ]
+  "variants": {
+    "charges=0,lit=false,tier=0": {
+      "model": "twilight_wonderland:block/lich_seal_memory_sealed"
+    },
+    "charges=1,lit=false,tier=0": {
+      "model": "twilight_wonderland:block/lich_seal_memory_sealed"
+    },
+    "charges=2,lit=false,tier=0": {
+      "model": "twilight_wonderland:block/lich_seal_memory_sealed"
+    },
+    "charges=3,lit=false,tier=0": {
+      "model": "twilight_wonderland:block/lich_seal_memory_sealed"
+    },
+    "charges=0,lit=true,tier=0": {
+      "model": "twilight_wonderland:block/lich_seal_memory_severed"
+    },
+    "charges=1,lit=true,tier=0": {
+      "model": "twilight_wonderland:block/lich_seal_memory_severed"
+    },
+    "charges=2,lit=true,tier=0": {
+      "model": "twilight_wonderland:block/lich_seal_memory_severed"
+    },
+    "charges=3,lit=true,tier=0": {
+      "model": "twilight_wonderland:block/lich_seal_memory_severed"
+    },
+    "charges=0,lit=false,tier=1": {
+      "model": "twilight_wonderland:block/lich_seal_ward_severed"
+    },
+    "charges=1,lit=false,tier=1": {
+      "model": "twilight_wonderland:block/lich_seal_ward_1"
+    },
+    "charges=2,lit=false,tier=1": {
+      "model": "twilight_wonderland:block/lich_seal_ward_2"
+    },
+    "charges=3,lit=false,tier=1": {
+      "model": "twilight_wonderland:block/lich_seal_ward_3"
+    },
+    "charges=0,lit=true,tier=1": {
+      "model": "twilight_wonderland:block/lich_seal_ward_severed"
+    },
+    "charges=1,lit=true,tier=1": {
+      "model": "twilight_wonderland:block/lich_seal_ward_severed"
+    },
+    "charges=2,lit=true,tier=1": {
+      "model": "twilight_wonderland:block/lich_seal_ward_severed"
+    },
+    "charges=3,lit=true,tier=1": {
+      "model": "twilight_wonderland:block/lich_seal_ward_severed"
+    },
+    "charges=0,lit=false,tier=2": {
+      "model": "twilight_wonderland:block/lich_seal_drain_severed"
+    },
+    "charges=1,lit=false,tier=2": {
+      "model": "twilight_wonderland:block/lich_seal_drain_1"
+    },
+    "charges=2,lit=false,tier=2": {
+      "model": "twilight_wonderland:block/lich_seal_drain_2"
+    },
+    "charges=3,lit=false,tier=2": {
+      "model": "twilight_wonderland:block/lich_seal_drain_3"
+    },
+    "charges=0,lit=true,tier=2": {
+      "model": "twilight_wonderland:block/lich_seal_drain_severed"
+    },
+    "charges=1,lit=true,tier=2": {
+      "model": "twilight_wonderland:block/lich_seal_drain_severed"
+    },
+    "charges=2,lit=true,tier=2": {
+      "model": "twilight_wonderland:block/lich_seal_drain_severed"
+    },
+    "charges=3,lit=true,tier=2": {
+      "model": "twilight_wonderland:block/lich_seal_drain_severed"
+    },
+    "charges=0,lit=false,tier=3": {
+      "model": "twilight_wonderland:block/lich_seal_crown"
+    },
+    "charges=1,lit=false,tier=3": {
+      "model": "twilight_wonderland:block/lich_seal_crown"
+    },
+    "charges=2,lit=false,tier=3": {
+      "model": "twilight_wonderland:block/lich_seal_crown"
+    },
+    "charges=3,lit=false,tier=3": {
+      "model": "twilight_wonderland:block/lich_seal_crown"
+    },
+    "charges=0,lit=true,tier=3": {
+      "model": "twilight_wonderland:block/lich_seal_crown"
+    },
+    "charges=1,lit=true,tier=3": {
+      "model": "twilight_wonderland:block/lich_seal_crown"
+    },
+    "charges=2,lit=true,tier=3": {
+      "model": "twilight_wonderland:block/lich_seal_crown"
+    },
+    "charges=3,lit=true,tier=3": {
+      "model": "twilight_wonderland:block/lich_seal_crown"
+    }
+  }
 }

@@ -1,0 +1,28 @@
+{
+  "variants": {
+    "lit=false,tier=0": {
+      "model": "twilight_wonderland:block/scepter_conduit_violet_off"
+    },
+    "lit=true,tier=0": {
+      "model": "twilight_wonderland:block/scepter_conduit_violet_on"
+    },
+    "lit=false,tier=1": {
+      "model": "twilight_wonderland:block/scepter_conduit_cyan_off"
+    },
+    "lit=true,tier=1": {
+      "model": "twilight_wonderland:block/scepter_conduit_cyan_on"
+    },
+    "lit=false,tier=2": {
+      "model": "twilight_wonderland:block/scepter_conduit_crimson_off"
+    },
+    "lit=true,tier=2": {
+      "model": "twilight_wonderland:block/scepter_conduit_crimson_on"
+    },
+    "lit=false,tier=3": {
+      "model": "twilight_wonderland:block/scepter_conduit_gold_off"
+    },
+    "lit=true,tier=3": {
+      "model": "twilight_wonderland:block/scepter_conduit_gold_on"
+    }
+  }
+}

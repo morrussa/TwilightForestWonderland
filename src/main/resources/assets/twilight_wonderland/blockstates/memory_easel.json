@@ -1,0 +1,304 @@
+{
+  "variants": {
+    "art=0,facing=north,solved=false,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_0"
+    },
+    "art=0,facing=east,solved=false,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_0",
+      "y": 90
+    },
+    "art=0,facing=south,solved=false,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_0",
+      "y": 180
+    },
+    "art=0,facing=west,solved=false,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_0",
+      "y": 270
+    },
+    "art=0,facing=north,solved=true,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_0_solved"
+    },
+    "art=0,facing=east,solved=true,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_0_solved",
+      "y": 90
+    },
+    "art=0,facing=south,solved=true,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_0_solved",
+      "y": 180
+    },
+    "art=0,facing=west,solved=true,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_0_solved",
+      "y": 270
+    },
+    "art=0,facing=north,solved=false,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_0"
+    },
+    "art=0,facing=east,solved=false,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_0",
+      "y": 90
+    },
+    "art=0,facing=south,solved=false,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_0",
+      "y": 180
+    },
+    "art=0,facing=west,solved=false,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_0",
+      "y": 270
+    },
+    "art=0,facing=north,solved=true,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_0_solved"
+    },
+    "art=0,facing=east,solved=true,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_0_solved",
+      "y": 90
+    },
+    "art=0,facing=south,solved=true,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_0_solved",
+      "y": 180
+    },
+    "art=0,facing=west,solved=true,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_0_solved",
+      "y": 270
+    },
+    "art=1,facing=north,solved=false,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_1"
+    },
+    "art=1,facing=east,solved=false,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_1",
+      "y": 90
+    },
+    "art=1,facing=south,solved=false,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_1",
+      "y": 180
+    },
+    "art=1,facing=west,solved=false,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_1",
+      "y": 270
+    },
+    "art=1,facing=north,solved=true,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_1_solved"
+    },
+    "art=1,facing=east,solved=true,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_1_solved",
+      "y": 90
+    },
+    "art=1,facing=south,solved=true,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_1_solved",
+      "y": 180
+    },
+    "art=1,facing=west,solved=true,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_1_solved",
+      "y": 270
+    },
+    "art=1,facing=north,solved=false,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_1"
+    },
+    "art=1,facing=east,solved=false,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_1",
+      "y": 90
+    },
+    "art=1,facing=south,solved=false,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_1",
+      "y": 180
+    },
+    "art=1,facing=west,solved=false,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_1",
+      "y": 270
+    },
+    "art=1,facing=north,solved=true,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_1_solved"
+    },
+    "art=1,facing=east,solved=true,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_1_solved",
+      "y": 90
+    },
+    "art=1,facing=south,solved=true,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_1_solved",
+      "y": 180
+    },
+    "art=1,facing=west,solved=true,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_1_solved",
+      "y": 270
+    },
+    "art=2,facing=north,solved=false,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_2"
+    },
+    "art=2,facing=east,solved=false,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_2",
+      "y": 90
+    },
+    "art=2,facing=south,solved=false,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_2",
+      "y": 180
+    },
+    "art=2,facing=west,solved=false,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_2",
+      "y": 270
+    },
+    "art=2,facing=north,solved=true,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_2_solved"
+    },
+    "art=2,facing=east,solved=true,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_2_solved",
+      "y": 90
+    },
+    "art=2,facing=south,solved=true,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_2_solved",
+      "y": 180
+    },
+    "art=2,facing=west,solved=true,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_2_solved",
+      "y": 270
+    },
+    "art=2,facing=north,solved=false,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_2"
+    },
+    "art=2,facing=east,solved=false,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_2",
+      "y": 90
+    },
+    "art=2,facing=south,solved=false,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_2",
+      "y": 180
+    },
+    "art=2,facing=west,solved=false,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_2",
+      "y": 270
+    },
+    "art=2,facing=north,solved=true,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_2_solved"
+    },
+    "art=2,facing=east,solved=true,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_2_solved",
+      "y": 90
+    },
+    "art=2,facing=south,solved=true,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_2_solved",
+      "y": 180
+    },
+    "art=2,facing=west,solved=true,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_2_solved",
+      "y": 270
+    },
+    "art=3,facing=north,solved=false,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_3"
+    },
+    "art=3,facing=east,solved=false,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_3",
+      "y": 90
+    },
+    "art=3,facing=south,solved=false,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_3",
+      "y": 180
+    },
+    "art=3,facing=west,solved=false,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_3",
+      "y": 270
+    },
+    "art=3,facing=north,solved=true,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_3_solved"
+    },
+    "art=3,facing=east,solved=true,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_3_solved",
+      "y": 90
+    },
+    "art=3,facing=south,solved=true,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_3_solved",
+      "y": 180
+    },
+    "art=3,facing=west,solved=true,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_3_solved",
+      "y": 270
+    },
+    "art=3,facing=north,solved=false,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_3"
+    },
+    "art=3,facing=east,solved=false,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_3",
+      "y": 90
+    },
+    "art=3,facing=south,solved=false,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_3",
+      "y": 180
+    },
+    "art=3,facing=west,solved=false,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_3",
+      "y": 270
+    },
+    "art=3,facing=north,solved=true,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_3_solved"
+    },
+    "art=3,facing=east,solved=true,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_3_solved",
+      "y": 90
+    },
+    "art=3,facing=south,solved=true,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_3_solved",
+      "y": 180
+    },
+    "art=3,facing=west,solved=true,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_3_solved",
+      "y": 270
+    },
+    "art=4,facing=north,solved=false,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_4"
+    },
+    "art=4,facing=east,solved=false,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_4",
+      "y": 90
+    },
+    "art=4,facing=south,solved=false,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_4",
+      "y": 180
+    },
+    "art=4,facing=west,solved=false,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_4",
+      "y": 270
+    },
+    "art=4,facing=north,solved=true,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_4_solved"
+    },
+    "art=4,facing=east,solved=true,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_4_solved",
+      "y": 90
+    },
+    "art=4,facing=south,solved=true,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_4_solved",
+      "y": 180
+    },
+    "art=4,facing=west,solved=true,wall=false": {
+      "model": "twilight_wonderland:block/memory_easel_stand_4_solved",
+      "y": 270
+    },
+    "art=4,facing=north,solved=false,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_4"
+    },
+    "art=4,facing=east,solved=false,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_4",
+      "y": 90
+    },
+    "art=4,facing=south,solved=false,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_4",
+      "y": 180
+    },
+    "art=4,facing=west,solved=false,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_4",
+      "y": 270
+    },
+    "art=4,facing=north,solved=true,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_4_solved"
+    },
+    "art=4,facing=east,solved=true,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_4_solved",
+      "y": 90
+    },
+    "art=4,facing=south,solved=true,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_4_solved",
+      "y": 180
+    },
+    "art=4,facing=west,solved=true,wall=true": {
+      "model": "twilight_wonderland:block/memory_easel_wall_4_solved",
+      "y": 270
+    }
+  }
+}

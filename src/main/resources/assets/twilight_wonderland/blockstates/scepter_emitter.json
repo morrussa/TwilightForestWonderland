@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "twilight_wonderland:block/scepter_emitter"
+    },
+    "facing=east": {
+      "model": "twilight_wonderland:block/scepter_emitter",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "twilight_wonderland:block/scepter_emitter",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "twilight_wonderland:block/scepter_emitter",
+      "y": 270
+    }
+  }
+}

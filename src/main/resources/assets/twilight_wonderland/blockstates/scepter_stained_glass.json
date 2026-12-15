@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "tint=0": {
+      "model": "twilight_wonderland:block/scepter_stained_glass_twilight"
+    },
+    "tint=1": {
+      "model": "twilight_wonderland:block/scepter_stained_glass_violet"
+    },
+    "tint=2": {
+      "model": "twilight_wonderland:block/scepter_stained_glass_cyan"
+    },
+    "tint=3": {
+      "model": "twilight_wonderland:block/scepter_stained_glass_crimson"
+    },
+    "tint=4": {
+      "model": "twilight_wonderland:block/scepter_stained_glass_gold"
+    }
+  }
+}

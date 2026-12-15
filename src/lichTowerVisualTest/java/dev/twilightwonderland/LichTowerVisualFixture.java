@@ -100,21 +100,24 @@ public final class LichTowerVisualFixture {
         double ground = center.getY() + 1.0;
         LOGGER.info("LICH_TOWER_VISUAL center={} ground={} rot={} seals={}", center, ground, rot, seals);
         List<Shot> plan = new ArrayList<>();
-        Vec3 mid = new Vec3(x, ground + 42, z);
-        plan.add(shot("01_lich_tower_hero_southeast.png", x + 60, ground + 57, z + 60, mid, 100));
-        plan.add(shot("02_lich_tower_hero_northwest.png", x - 60, ground + 57, z - 60, mid, 95));
-        plan.add(shot("03_lich_tower_hero_southwest.png", x - 63, ground + 35, z + 58, new Vec3(x, ground + 30, z), 95));
-        // Gate hall, looking up the stair well toward the centre.
-        plan.add(shot("04_gate_hall.png", x, ground + 4.2, z + 9.5, new Vec3(x, ground + 5.5, z), 25));
-        // The three power rooms: look from the south of the central seal at each storey.
-        interior(plan, "05_archive_memory_seal.png", center, rot, seals.get(0), 0, 8.5, 2.1);
-        interior(plan, "06_gallery_ward_seal.png", center, rot, seals.get(1), 1.0, 5.0, 2.4);
-        interior(plan, "07_sanctuary_drain_seal.png", center, rot, seals.get(2), 0, 10.5, 2.5);
-        // Court: from its east landing side toward the crown, then a closer view of the crown dais.
-        Vec3 court = new Vec3(x, seals.get(3).getY() + 3.2, z);
-        plan.add(shot("08_court_crown_wide.png", x + local(rot, 15, 0).x, ground + 53, z + local(rot, 15, 0).z, court, 35));
-        plan.add(shot("09_court_crown_close.png", x + local(rot, 6, 0).x, seals.get(3).getY() + 2.0, z + local(rot, 6, 0).z,
-                new Vec3(x, seals.get(3).getY() + 1.0, z), 25));
+        Vec3 mid = new Vec3(x, ground + 48, z);
+        plan.add(shot("01_lich_tower_hero_southeast.png", x + 64, ground + 64, z + 64, mid, 140));
+        plan.add(shot("02_lich_tower_hero_northwest.png", x - 64, ground + 64, z - 64, mid, 100));
+        plan.add(shot("03_lich_tower_hero_southwest.png", x - 66, ground + 42, z + 62, new Vec3(x, ground + 38, z), 100));
+        // Gate hall: from south entrance arch looking toward central atrium & chandelier.
+        Vec3 gateOff = local(rot, 0, 8.2);
+        plan.add(shot("04_gate_hall.png", x + gateOff.x, ground + 3.6, z + gateOff.z, new Vec3(x, ground + 3.4, z), 30));
+        // The three trial storeys: framed to capture each floor's 3D puzzle props + central seal.
+        interior(plan, "05_archive_memory_seal.png", center, rot, seals.get(0), -6.2, 2.2, 2.5);
+        interior(plan, "06_gallery_ward_seal.png", center, rot, seals.get(1), -5.8, 6.8, 2.5);
+        interior(plan, "07_sanctuary_drain_seal.png", center, rot, seals.get(2), 6.2, 2.2, 2.5);
+        // Court: wide diagonal shot showing 31x31 birch+glass floor, portraits, chandelier, and crown altar.
+        Vec3 courtWide = local(rot, 12.0, 10.0);
+        plan.add(shot("08_court_crown_wide.png", x + courtWide.x, seals.get(3).getY() + 6.2, z + courtWide.z,
+                new Vec3(x, seals.get(3).getY() + 3.0, z), 35));
+        Vec3 courtClose = local(rot, 3.0, 3.0);
+        plan.add(shot("09_court_crown_close.png", x + courtClose.x, seals.get(3).getY() + 2.1, z + courtClose.z,
+                new Vec3(x, seals.get(3).getY() + 1.15, z), 25));
         shots = plan;
         observer = player;
         player.setGameMode(GameType.SPECTATOR);

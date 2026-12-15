@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "variant=0": {
+      "model": "twilight_wonderland:block/tower_ashlar"
+    },
+    "variant=1": {
+      "model": "twilight_wonderland:block/tower_ashlar_mossy"
+    },
+    "variant=2": {
+      "model": "twilight_wonderland:block/tower_ashlar_cracked"
+    }
+  }
+}

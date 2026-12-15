@@ -1,0 +1,58 @@
+{
+  "variants": {
+    "done=false,kind=0,level=0": {
+      "model": "twilight_wonderland:block/soul_valve_0"
+    },
+    "done=true,kind=0,level=0": {
+      "model": "twilight_wonderland:block/soul_valve_0"
+    },
+    "done=false,kind=1,level=0": {
+      "model": "twilight_wonderland:block/soul_valve_0"
+    },
+    "done=true,kind=1,level=0": {
+      "model": "twilight_wonderland:block/soul_valve_0"
+    },
+    "done=false,kind=2,level=0": {
+      "model": "twilight_wonderland:block/soul_valve_0"
+    },
+    "done=true,kind=2,level=0": {
+      "model": "twilight_wonderland:block/soul_valve_0"
+    },
+    "done=false,kind=0,level=1": {
+      "model": "twilight_wonderland:block/soul_valve_1"
+    },
+    "done=true,kind=0,level=1": {
+      "model": "twilight_wonderland:block/soul_valve_1"
+    },
+    "done=false,kind=1,level=1": {
+      "model": "twilight_wonderland:block/soul_valve_1"
+    },
+    "done=true,kind=1,level=1": {
+      "model": "twilight_wonderland:block/soul_valve_1"
+    },
+    "done=false,kind=2,level=1": {
+      "model": "twilight_wonderland:block/soul_valve_1"
+    },
+    "done=true,kind=2,level=1": {
+      "model": "twilight_wonderland:block/soul_valve_1"
+    },
+    "done=false,kind=0,level=2": {
+      "model": "twilight_wonderland:block/soul_valve_2"
+    },
+    "done=true,kind=0,level=2": {
+      "model": "twilight_wonderland:block/soul_valve_2"
+    },
+    "done=false,kind=1,level=2": {
+      "model": "twilight_wonderland:block/soul_valve_2"
+    },
+    "done=true,kind=1,level=2": {
+      "model": "twilight_wonderland:block/soul_valve_2"
+    },
+    "done=false,kind=2,level=2": {
+      "model": "twilight_wonderland:block/soul_valve_2"
+    },
+    "done=true,kind=2,level=2": {
+      "model": "twilight_wonderland:block/soul_valve_2"
+    }
+  }
+}

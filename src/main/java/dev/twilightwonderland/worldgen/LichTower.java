@@ -44,7 +44,6 @@ public final class LichTower extends LichTowerStructure {
 
     @SubscribeEvent
     public static void register(RegisterEvent event) {
-        event.register(Registries.BLOCK, new ResourceLocation(TwilightWonderland.MOD_ID, "lich_seal"), LichSealBlock::new);
         event.register(Registries.STRUCTURE_TYPE, ID, () -> TYPE);
     }
 

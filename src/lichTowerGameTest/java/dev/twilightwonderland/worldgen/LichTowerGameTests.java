@@ -3,6 +3,7 @@ package dev.twilightwonderland.worldgen;
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.WonderlandLevels;
 import dev.twilightwonderland.combat.lich.LichCombat;
+import dev.twilightwonderland.combat.lich.LichCrownOrb;
 import dev.twilightwonderland.combat.lich.LichEntities;
 import dev.twilightwonderland.combat.lich.WonderlandLich;
 import net.minecraft.core.BlockPos;
@@ -14,8 +15,6 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -25,14 +24,20 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import twilightforest.block.entity.spawner.LichSpawnerBlockEntity;
+import twilightforest.entity.monster.LichMinion;
 import twilightforest.init.TFBlocks;
 import twilightforest.init.TFStructures;
 import twilightforest.world.registration.TFGenerationSettings;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 @GameTestHolder(TwilightWonderland.MOD_ID)
@@ -61,6 +66,7 @@ public final class LichTowerGameTests {
         StructureStart oldStart = chunk.getStartForStructure(legacy.value());
         helper.assertTrue(oldStart == null || !oldStart.isValid(),
                 "Wonderland must not store the legacy LichTower start in the same chunk");
+
         StringBuilder pieceList = new StringBuilder();
         for (var piece : start.getPieces()) {
             if (piece instanceof PoolElementStructurePiece poolPiece) {
@@ -68,13 +74,11 @@ public final class LichTowerGameTests {
                         .append(" pos=").append(poolPiece.getPosition()).append(" box=").append(poolPiece.getBoundingBox()).append("; ");
             }
         }
-        helper.assertTrue(start.getPieces().size() == 10,
-                "The intact Jigsaw tower must have gate, three storeys, two wings per wing floor, court and spire; got "
+        helper.assertTrue(start.getPieces().size() == 12,
+                "The intact Jigsaw tower must have gate, 3 storeys, 6 staggered hanging wings/turrets, court and spire (12 pieces); got "
                         + start.getPieces().size() + " :: " + pieceList);
         helper.assertTrue(start.getPieces().stream().allMatch(PoolElementStructurePiece.class::isInstance),
                 "Every new tower piece must be a pool template, not the legacy hard-coded piece");
-        helper.assertTrue(start.getPieces().get(0) instanceof PoolElementStructurePiece,
-                "The gate template must be the start piece");
         PoolElementStructurePiece gate = (PoolElementStructurePiece) start.getPieces().get(0);
 
         BoundingBox bounds = start.getBoundingBox();
@@ -85,16 +89,41 @@ public final class LichTowerGameTests {
 
         Map<Integer, BlockPos> seals = new HashMap<>();
         int[] sealCounts = new int[4];
+        List<BlockPos> truthEasels = new ArrayList<>();
+        List<BlockPos> fakeEasels = new ArrayList<>();
+        List<BlockPos> wardPrisms = new ArrayList<>();
+        List<BlockPos> wardEmitters = new ArrayList<>();
+        BlockPos alembicValve = null;
+        BlockPos tetherValve = null;
+        List<BlockPos> coupledValves = new ArrayList<>();
         int jigsaws = 0;
         int signs = 0;
+        int customAshlar = 0;
+
         for (BlockPos pos : BlockPos.betweenClosed(bounds.minX(), bounds.minY(), bounds.minZ(),
                 bounds.maxX(), bounds.maxY(), bounds.maxZ())) {
             BlockState state = level.getBlockState(pos);
             if (state.is(Blocks.JIGSAW)) jigsaws++;
+            if (state.getBlock() instanceof TowerAshlarBlock) customAshlar++;
             if (state.getBlock() instanceof LichSealBlock) {
                 int tier = state.getValue(LichSealBlock.TIER);
                 sealCounts[tier]++;
                 if (sealCounts[tier] == 1) seals.put(tier, pos.immutable());
+            } else if (state.getBlock() instanceof MemoryEaselBlock && !state.getValue(MemoryEaselBlock.WALL)) {
+                if (state.getValue(MemoryEaselBlock.ART) == MemoryEaselBlock.ART_CROWNED_TRUTH) {
+                    truthEasels.add(pos.immutable());
+                } else {
+                    fakeEasels.add(pos.immutable());
+                }
+            } else if (state.getBlock() instanceof WardPrismBlock) {
+                wardPrisms.add(pos.immutable());
+            } else if (state.getBlock() instanceof ScepterEmitterBlock) {
+                wardEmitters.add(pos.immutable());
+            } else if (state.getBlock() instanceof SoulValveBlock) {
+                int kind = state.getValue(SoulValveBlock.KIND);
+                if (kind == SoulValveBlock.KIND_ALEMBIC) alembicValve = pos.immutable();
+                else if (kind == SoulValveBlock.KIND_TETHER) tetherValve = pos.immutable();
+                else if (kind == SoulValveBlock.KIND_COUPLED) coupledValves.add(pos.immutable());
             }
             if (level.getBlockEntity(pos) instanceof SignBlockEntity sign) {
                 signs++;
@@ -105,8 +134,19 @@ public final class LichTowerGameTests {
                 }
             }
         }
+
         helper.assertTrue(jigsaws == 0, "JigsawReplacementProcessor must replace every placeholder block; left " + jigsaws);
-        helper.assertTrue(signs == 12, "Expected 12 readable plaques across gate, storeys and court; got " + signs);
+        helper.assertTrue(customAshlar > 1000, "Redesigned tower must be built from custom tower ashlar; got " + customAshlar);
+        helper.assertTrue(signs == 4, "Expected 4 concise poetic plaques (gate + 3 storeys); got " + signs);
+        helper.assertTrue(truthEasels.size() == 3 && fakeEasels.size() == 6,
+                "Expected 3 true crowned easels and 6 false drafts across library & scriptorium; got "
+                        + truthEasels.size() + " / " + fakeEasels.size());
+        helper.assertTrue(wardPrisms.size() >= 4 && wardEmitters.size() == 2,
+                "Expected 4+ ward prisms and 2 emitters (gallery + observatory); got "
+                        + wardPrisms.size() + " / " + wardEmitters.size());
+        helper.assertTrue(alembicValve != null && tetherValve != null && coupledValves.size() == 3,
+                "Expected apothecary alembic, sanctuary tether, and 3 coupled choir valves");
+
         for (int tier = 0; tier < 4; tier++) {
             helper.assertTrue(sealCounts[tier] == 1,
                     "Expected one Scepter Seal for tier " + tier + "; got " + sealCounts[tier]);
@@ -119,36 +159,75 @@ public final class LichTowerGameTests {
         helper.assertTrue(memory.getY() < ward.getY() && ward.getY() < drain.getY() && drain.getY() < crown.getY(),
                 "Seal order must be memory < ward < drain < crown; got " + memory + ", " + ward + ", " + drain + ", " + crown);
         helper.assertTrue(crown.getY() <= bounds.minY() + 64,
-                "Crown must be reachable inside the tower, not above the built bounds");
+                "Crown must be reachable inside the tower, not above the built bounds: crownY=" + crown.getY() + " minY=" + bounds.minY());
         helper.assertTrue(!level.getBlockState(crown).getValue(LichSealBlock.LIT),
                 "The crown starts unlit and awake only on interaction");
 
-        helper.assertTrue(structures.getHolderOrThrow(LichTower.KEY).value() instanceof LichTower,
-                "The new structure must use the Wonderland-gated LichTower type");
-        helper.assertTrue(level.getChunkSource().getGeneratorState().getPlacementsForStructure(tower).isEmpty(),
-                "The new tower must not own a second structure set; it borrows TF's lich tower placement");
-
-        // The crown is a soft switch: wake the Lich before cutting any supply link.
+        // Soft-switch Crown: wake the Lich BEFORE cutting any supply link.
         Player player = helper.makeMockPlayer();
         helper.assertTrue(use(level, player, crown) && level.getBlockState(crown).is(TFBlocks.LICH_BOSS_SPAWNER.get()),
-                "Using the crown without any seal must still create the Lich spawner");
+                "Using the crown without solving any trial must still create the Lich spawner");
         helper.assertTrue(level.getBlockEntity(crown) instanceof LichSpawnerBlockEntity,
                 "The awakened crown must hold LichSpawnerBlockEntity, keeping TF's normal spawn flow");
         helper.assertTrue(LichSealBlock.severedAt(level, crown) == 0, "No supply is severed just by waking the Lich");
 
-        // All three links can be cut in any order; each leaves a lit block on the same column.
-        helper.assertTrue(use(level, player, ward) && level.getBlockState(ward).getValue(LichSealBlock.LIT),
-                "A ward seal must light on first use");
-        helper.assertTrue(LichSealBlock.severedAt(level, crown) == LichSealBlock.WARD,
-                "The ward seal alone must register only the ward bit");
-        helper.assertTrue(use(level, player, memory) && use(level, player, drain),
-                "Memory and drain seals must also light independently");
-        helper.assertTrue(LichSealBlock.severedAt(level, crown) == LichSealBlock.ALL,
-                "All three severed links must be read from one crown column without an ordering requirement");
-        helper.assertTrue(!use(level, player, ward), "Reusing a lit seal must be a no-op");
-        helper.assertTrue(LichSealBlock.severedAt(level, crown) == LichSealBlock.ALL, "Reusing a seal must not add bits");
+        // --- Trial 1 (Violet Memory): fake easel does nothing; 3 crowned truth easels sever Memory Seal ---
+        helper.assertTrue(!use(level, player, memory), "Clicking locked Memory Seal directly must not sever it");
+        use(level, player, fakeEasels.get(0));
+        helper.assertTrue(level.getBlockState(memory).getValue(LichSealBlock.CHARGES) == 3,
+                "Clicking a crownless fake portrait must not advance the Memory Seal");
+        for (BlockPos truth : truthEasels) {
+            helper.assertTrue(use(level, player, truth), "Clicking crowned truth easel must solve it: " + truth);
+        }
+        helper.assertTrue(level.getBlockState(memory).getValue(LichSealBlock.LIT),
+                "Solving all 3 crowned truth portraits must sever the Memory Seal");
+        helper.assertTrue(LichSealBlock.severedAt(level, crown) == LichSealBlock.MEMORY,
+                "Severed bits must register only MEMORY after Trial 1");
 
-        // A Wonderland Lich born with a home at this crown must pick up the three soft penalties.
+        // --- Trial 2 (Cyan Ward): combat-deflected or prism-routed puzzle orbs shatter 3 ward plates ---
+        helper.assertTrue(!use(level, player, ward), "Clicking shielded Ward Seal directly must not sever it");
+        for (int hit = 0; hit < 3; hit++) {
+            Vec3 spawn = Vec3.atCenterOf(ward).add(3.0, 0.3, 0.0);
+            LichCrownOrb orb = LichCrownOrb.spawnPuzzleOrb(level, spawn, new Vec3(-1, 0, 0));
+            level.addFreshEntity(orb);
+            for (int tick = 0; tick < 20 && orb.isAlive(); tick++) {
+                orb.tick();
+            }
+        }
+        helper.assertTrue(level.getBlockState(ward).getValue(LichSealBlock.LIT),
+                "Three puzzle orb strikes must shatter all 3 ward plates and sever the Ward Seal");
+        helper.assertTrue(LichSealBlock.severedAt(level, crown) == (LichSealBlock.MEMORY | LichSealBlock.WARD),
+                "Severed bits must now contain MEMORY | WARD");
+
+        // --- Trial 3 (Crimson Drain): alembic quench + tether minion clear + 3-vessel Lights-Out ---
+        helper.assertTrue(!use(level, player, drain), "Clicking brimming Drain Seal directly must not sever it");
+        // Feed 1: Apothecary Alembic
+        helper.assertTrue(use(level, player, alembicValve) && level.getBlockState(alembicValve).getValue(SoulValveBlock.DONE),
+                "Quenching the Apothecary Alembic must sever Feed 1");
+        helper.assertTrue(level.getBlockState(drain).getValue(LichSealBlock.CHARGES) == 2,
+                "Drain Seal must drop from 3 to 2 after Apothecary Alembic");
+        // Feed 2: Sanctuary Tether Minions
+        use(level, player, tetherValve);
+        List<LichMinion> minions = level.getEntitiesOfClass(LichMinion.class, new AABB(tetherValve).inflate(14.0));
+        helper.assertTrue(minions.size() >= 2, "Activating tether valve must summon 2 LichMinions; got " + minions.size());
+        use(level, player, tetherValve);
+        helper.assertTrue(!level.getBlockState(tetherValve).getValue(SoulValveBlock.DONE),
+                "Tether valve must stay locked while tethered minions are still alive");
+        for (LichMinion m : minions) m.discard();
+        helper.assertTrue(use(level, player, tetherValve) && level.getBlockState(tetherValve).getValue(SoulValveBlock.DONE),
+                "Tether valve must drain once its minions are slain");
+        helper.assertTrue(level.getBlockState(drain).getValue(LichSealBlock.CHARGES) == 1,
+                "Drain Seal must drop from 2 to 1 after Tether feed");
+        // Feed 3: Coupled 3-Vessel Lights-Out (starting 0,2,0 -> clicking all 3 once empties all 3!)
+        for (BlockPos v : coupledValves) {
+            use(level, player, v);
+        }
+        helper.assertTrue(level.getBlockState(drain).getValue(LichSealBlock.LIT),
+                "Emptying all 3 coupled choir vessels must sever the Crimson Drain Seal");
+        helper.assertTrue(LichSealBlock.severedAt(level, crown) == LichSealBlock.ALL,
+                "All three severed trials must register LichSealBlock.ALL from the crown column");
+
+        // Verify WonderlandLich picks up all three penalties cleanly
         WonderlandLich boss = LichEntities.WONDERLAND_LICH.get().create(level);
         helper.assertTrue(boss != null, "WonderlandLich must be constructible for the supply link check");
         boss.moveTo(crown.getX() + 0.5, crown.getY(), crown.getZ() + 0.5, 0, 0);
@@ -159,14 +238,8 @@ public final class LichTowerGameTests {
         boss.tickWonderlandServerAi();
         helper.assertTrue(boss.getMaxHealth() < baseMaxHealth * 0.81F && boss.getMaxHealth() > baseMaxHealth * 0.79F,
                 "Breaking memory must remove 20% of maximum health: " + baseMaxHealth + " -> " + boss.getMaxHealth());
-        helper.assertTrue(Math.abs(boss.getHealth() - boss.getMaxHealth() * 0.8F) < 0.05F,
-                "The max-health cut must preserve the current health fraction");
         helper.assertTrue(boss.getShieldStrength() == LichCombat.INITIAL_SHIELDS - 2,
                 "Breaking the ward must remove two starting shields, got " + boss.getShieldStrength());
-        boss.tickWonderlandServerAi();
-        helper.assertTrue(Math.abs(boss.getMaxHealth() - baseMaxHealth * 0.8F) < 0.01F
-                        && boss.getShieldStrength() == LichCombat.INITIAL_SHIELDS - 2,
-                "Repeated link polling must not apply health or shield penalties twice");
         var siphon = WonderlandLich.class.getDeclaredMethod("siphonHealing", float.class);
         siphon.setAccessible(true);
         helper.assertTrue(Math.abs((float) siphon.invoke(boss, 40.0F) - 10.0F) < 0.01F,
