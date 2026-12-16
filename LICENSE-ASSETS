@@ -22,7 +22,7 @@ Exceptions:
 - Java source code and build scripts are licensed under GPL-3.0-only. See the
   LICENSE file.
 - Third-party content retains its original license:
-  - White Rabbit non-verbal vocalizations (`sounds/rabbit/*`) are processed from CC0 1.0 Public Domain packs on OpenGameArt.org: "Voice Clip Packs for Visual Novels and RPGs" (Crelam) and "Female RPG Voice Starter Pack" (Cethiel).
+  - White Rabbit non-verbal vocalizations (`sounds/rabbit/*`) are processed (mixed to mono, loudness-normalized, re-encoded as Ogg Vorbis) from free voice material by すぱるな瀟洒 / ボイス素材屋～すぱらんど (https://soalunashosya.jimdofree.com/). Free for personal and commercial use, R-rated works permitted, credit optional; raw material redistribution is prohibited.
   - Horror flesh, heartbeat, and breath foley (`sounds/horror/flesh_*`, `wet_squelch_*`, `syringe_pierce`, `heartbeat_close`, `chest_clock_pulse`, `rear_breath`) are processed from CC0 1.0 Public Domain works on OpenGameArt.org ("Ripping Into Meat", "Slimy monster or murder sounds(9)", "Heartbeat sounds" by estevinho, "Ghost breath" by Pixel Processor).
 - Minecraft, Minecraft Forge, GeckoLib, Curios, Pehkui and The Twilight Forest
   are not covered by this license and are not bundled with the mod.
