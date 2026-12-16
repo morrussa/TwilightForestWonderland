@@ -2,7 +2,6 @@ package dev.twilightwonderland.lake;
 
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.client.lake.PastRabbitStrangleTimeline;
-import dev.twilightwonderland.companion.CompanionDialogue;
 import dev.twilightwonderland.companion.CompanionNetwork;
 import dev.twilightwonderland.companion.CompanionRecord;
 import dev.twilightwonderland.companion.CompanionSync;
@@ -941,10 +940,9 @@ public final class PastRabbitEntity extends PathfinderMob implements GeoEntity {
         return hit.getType() == HitResult.Type.MISS || hit.getLocation().distanceToSqr(target) < 0.36D;
     }
 
-    /** Presents Past Rabbit prose inside the mod's dialogue box; she never speaks through chat. */
+    /** Presents Past Rabbit prose in the fixed whisper strip; she never speaks through chat or a modal box. */
     private void narrate(ServerPlayer viewer, Component line) {
-        CompanionNetwork.sendRabbitNarration(viewer, CompanionNetwork.DialogueSpeaker.PAST_RABBIT,
-                line, CompanionDialogue.Mood.NEUTRAL);
+        CompanionNetwork.sendRabbitWhisper(viewer, CompanionNetwork.DialogueSpeaker.PAST_RABBIT, line);
     }
 
     private void emitBubbles(ServerPlayer viewer, int count) {

@@ -723,8 +723,8 @@ public final class CompanionSync {
     }
 
     /**
-     * @param allowDialogueBox true only when the player deliberately opened/answered the White Rabbit's
-     *                         conversation; ambient progression must never pop the modal dialogue box.
+     * @param allowDialogueBox true only when the player deliberately opened the White Rabbit's
+     *                         conversation; ambient progression only whispers when she is present.
      */
     private static boolean tryDeliverLateCalibrationHint(ServerPlayer player, boolean allowDialogueBox) {
         CompanionRecord rec = CompanionVessel.record(player);
@@ -735,12 +735,8 @@ public final class CompanionSync {
         CompanionVessel.commitChanges(player);
         Component line = Component.translatable("dialogue.twilight_wonderland.companion.calibration_affection_hint")
                 .withStyle(ChatFormatting.GRAY);
-        if (companion != null) {
-            CompanionNetwork.sendRabbitSpeech(player, companion, line);
-        } else {
-            CompanionNetwork.sendRabbitNarration(player, CompanionNetwork.DialogueSpeaker.WHITE_RABBIT,
-                    line, CompanionDialogue.moodForSpeech(line));
-        }
+        // Non-modal by construction: updates the open conversation in place, otherwise lands in the whisper strip.
+        sendRabbitLine(player, companion, line);
         return true;
     }
 
@@ -763,20 +759,23 @@ public final class CompanionSync {
         sendRabbitLine(player, null, speech);
     }
 
-    /** Non-blocking in-world speech only: never opens the modal dialogue box. */
+    /** Non-blocking speech only when she is present in the world; never opens a screen. */
     public static boolean sendRabbitBubble(ServerPlayer player, @Nullable WonderlandCompanion companion, Component speech) {
         WonderlandCompanion speaker = companion != null ? companion : CompanionVessel.active(player);
         return CompanionNetwork.sendRabbitSpeech(player, speaker, speech);
     }
 
+    /**
+     * Non-blocking voice line for the White Rabbit: an overhead bubble when she is manifested (or updates
+     * the open conversation in place), otherwise the fixed watch-whisper strip. Never opens a modal screen
+     * and never falls back to chat.
+     */
     public static void sendRabbitLine(ServerPlayer player, @Nullable WonderlandCompanion companion, Component speech) {
         WonderlandCompanion speaker = companion != null ? companion : CompanionVessel.active(player);
         if (CompanionNetwork.sendRabbitSpeech(player, speaker, speech)) return;
         // No manifested rabbit can carry a world bubble (watch-internal whisper, aftermath line,
-        // isolation warning while she is still resolving, etc.). Keep her voice inside our own
-        // dialogue box instead of ever mirroring it into the chat channel.
-        CompanionNetwork.sendRabbitNarration(player, CompanionNetwork.DialogueSpeaker.WHITE_RABBIT,
-                speech, CompanionDialogue.moodForSpeech(speech));
+        // isolation warning while she is still resolving, etc.): use the watch-whisper strip.
+        CompanionNetwork.sendRabbitWhisper(player, CompanionNetwork.DialogueSpeaker.WHITE_RABBIT, speech);
     }
 
     private CompanionSync() {}

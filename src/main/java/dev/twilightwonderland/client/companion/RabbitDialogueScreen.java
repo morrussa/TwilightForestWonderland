@@ -27,9 +27,10 @@ import java.util.Deque;
 import java.util.List;
 
 /**
- * Live 3D gothic visual-novel dialogue & non-combat interaction overlay for the Zero-Hour White Rabbit.
- * Inspired by TouhouLittleMaid's in-world AIChatScreen and HeartPact's live interaction UI:
- * keeps the 3D world unobstructed so the player talks face-to-face with her live animations and expressions.
+ * Player-initiated dialogue and reading surfaces for the Zero-Hour White Rabbit:
+ * COMPANION is the live 3D face-to-face conversation overlay (topics + tactile actions),
+ * NARRATION is the compact reading panel for deliberately used records.
+ * Unsolicited lines never open this screen; they belong to {@link RabbitWhisperHud}.
  */
 public final class RabbitDialogueScreen extends Screen {
     private static final int COL_BG = 0xDE141020;
@@ -40,21 +41,15 @@ public final class RabbitDialogueScreen extends Screen {
     private static final int COL_TEXT_MUTED = 0xFFB0A6C4;
     private static final int MAX_HISTORY = 6;
     private static final int MAX_SPEECH_LINES = 6;
-    /** How long a narration line stays before a later unsolicited line replaces it in place. */
-    private static final int NARRATION_SWAP_MIN_AGE_TICKS = 40;
-    /** Readable beat before a queued narration line advances on its own. */
-    private static final int NARRATION_HOLD_TICKS = 40;
 
     private OpenDialoguePacket state;
     private final Deque<Component> history = new ArrayDeque<>();
-    private final Deque<OpenDialoguePacket> narrationQueue = new ArrayDeque<>();
     private String fullSpeechText = "";
     private float revealedChars;
     private float openAlpha;
     private boolean showHistory;
     private int localCooldownSec;
     private int cooldownSubTicks;
-    private int narrationAgeTicks;
 
     public RabbitDialogueScreen(OpenDialoguePacket initialState) {
         super(Component.translatable("gui.twilight_wonderland.dialogue.title"));
@@ -67,35 +62,48 @@ public final class RabbitDialogueScreen extends Screen {
         Minecraft mc = Minecraft.getInstance();
         if (mc.screen instanceof RabbitDialogueScreen active) {
             active.offerState(packet);
-        } else if (packet.openIfClosed()) {
+            return;
+        }
+        if (packet.mayOpenScreen()) {
             mc.setScreen(new RabbitDialogueScreen(packet));
+            return;
+        }
+        // Unsolicited narration never takes over the screen: deflect it to the fixed whisper strip.
+        if (packet.isNarration()) {
+            RabbitWhisperHud.receiveNarration(packet.speaker(), packet.speech(), packet.moodOrdinal());
         }
     }
 
+    /** A White Rabbit line arriving while the conversation is open updates her spoken line in place. */
+    public static boolean offerWhisperToOpenScreen(Component speech) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.screen instanceof RabbitDialogueScreen active && active.isCompanionPresentation()) {
+            active.offerSpokenLine(speech, (byte) CompanionDialogue.moodForSpeech(speech).ordinal());
+            return true;
+        }
+        return false;
+    }
+
     private void offerState(OpenDialoguePacket next) {
-        if (next.presentation() == DialoguePresentation.NARRATION) {
-            if (state.presentation() == DialoguePresentation.COMPANION) {
-                if (next.speaker() == DialogueSpeaker.WHITE_RABBIT) {
-                    // A watch whisper arrived while the player is already in the companion screen:
-                    // update her spoken line in place instead of replacing the interaction panel.
-                    if (!fullSpeechText.isBlank()) pushHistory(this.state.speech());
-                    this.state = this.state.withSpeech(next.speech(), next.moodOrdinal());
-                    this.narrationAgeTicks = 0;
-                    applySpeech(next.speech(), true);
-                    rebuildWidgets();
-                }
-                return;
-            }
-            if (narrationAgeTicks < NARRATION_SWAP_MIN_AGE_TICKS || !narrationQueue.isEmpty()) {
-                narrationQueue.addLast(next);
-                rebuildWidgets();
-                return;
-            }
-            updateState(next);
+        if (!isCompanionPresentation()) {
+            // Reading panel: a newer page simply replaces the current one; no queue, no auto-advance.
+            if (next.isNarration()) updateState(next);
             return;
         }
-        narrationQueue.clear();
+        if (next.isNarration()) {
+            if (next.speaker() == DialogueSpeaker.WHITE_RABBIT) {
+                offerSpokenLine(next.speech(), next.moodOrdinal());
+            }
+            return;
+        }
         updateState(next);
+    }
+
+    private void offerSpokenLine(Component speech, byte moodOrdinal) {
+        if (!fullSpeechText.isBlank()) pushHistory(this.state.speech());
+        this.state = this.state.withSpeech(speech, moodOrdinal);
+        applySpeech(speech, true);
+        rebuildWidgets();
     }
 
     private void updateState(OpenDialoguePacket next) {
@@ -105,18 +113,8 @@ public final class RabbitDialogueScreen extends Screen {
         this.state = next;
         this.localCooldownSec = next.calibrateCooldownSec();
         this.cooldownSubTicks = 0;
-        this.narrationAgeTicks = 0;
         applySpeech(next.speech(), true);
         rebuildWidgets();
-    }
-
-    private void advanceNarration() {
-        OpenDialoguePacket next = narrationQueue.pollFirst();
-        if (next != null) {
-            updateState(next);
-        } else if (!isCompanionPresentation()) {
-            onClose();
-        }
     }
 
     private boolean isCompanionPresentation() {
@@ -139,6 +137,7 @@ public final class RabbitDialogueScreen extends Screen {
     @Override
     protected void init() {
         super.init();
+        RabbitWhisperHud.clear();
         rebuildWidgets();
     }
 
@@ -300,37 +299,13 @@ public final class RabbitDialogueScreen extends Screen {
     }
 
     private void addNarrationWidgets(int boxX, int boxY, int boxW, int boxH) {
-        int histW = 36;
-        addRenderableWidget(new GothicPillButton(
-                boxX + boxW - histW - 6, boxY + 4, histW, 13,
-                Component.translatable(showHistory
-                        ? "gui.twilight_wonderland.dialogue.btn.history_hide"
-                        : "gui.twilight_wonderland.dialogue.btn.history"),
-                showHistory ? 0xFFD9B675 : 0xFF8C82A0,
-                true,
-                () -> {
-                    showHistory = !showHistory;
-                    rebuildWidgets();
-                },
-                null));
-
-        Component closeLabel = Component.translatable(narrationQueue.isEmpty()
-                ? "gui.twilight_wonderland.dialogue.btn.close"
-                : "gui.twilight_wonderland.dialogue.btn.next");
+        Component closeLabel = Component.translatable("gui.twilight_wonderland.dialogue.btn.close");
         int closeW = Math.max(54, font.width(closeLabel) + 16);
         int stripY = boxY + boxH - 21;
         addRenderableWidget(new GothicPillButton(
                 boxX + boxW - closeW - 8, stripY, closeW, 16,
                 closeLabel,
-                0xFFC5A467, true,
-                () -> {
-                    if (!narrationQueue.isEmpty()) {
-                        advanceNarration();
-                    } else {
-                        onClose();
-                    }
-                },
-                null));
+                0xFFC5A467, true, this::onClose, null));
     }
 
     private int addFooterPill(
@@ -351,13 +326,6 @@ public final class RabbitDialogueScreen extends Screen {
         openAlpha = Math.min(1.0F, openAlpha + 0.18F);
         if (revealedChars < fullSpeechText.length()) {
             revealedChars = Math.min(fullSpeechText.length(), revealedChars + 2.4F);
-        }
-        if (!isCompanionPresentation()) {
-            narrationAgeTicks++;
-            if (!narrationQueue.isEmpty() && revealedChars >= fullSpeechText.length()
-                    && narrationAgeTicks >= NARRATION_HOLD_TICKS) {
-                advanceNarration();
-            }
         }
         if (localCooldownSec > 0) {
             cooldownSubTicks++;
@@ -485,9 +453,9 @@ public final class RabbitDialogueScreen extends Screen {
         }
 
         // Subtle animated caret once line finishes typing
-        if (visibleCount >= fullSpeechText.length() && (System.currentTimeMillis() / 420L) % 2L == 0L) {
-            String caret = !companionPresentation && !narrationQueue.isEmpty() ? "▼" : "▸";
-            graphics.drawString(font, caret, boxX + boxW - 14, boxY + boxH - 32, accent, false);
+        if (companionPresentation && visibleCount >= fullSpeechText.length()
+                && (System.currentTimeMillis() / 420L) % 2L == 0L) {
+            graphics.drawString(font, "▸", boxX + boxW - 14, boxY + boxH - 32, accent, false);
         }
 
         // Subtle divider above footer action strip
@@ -562,15 +530,9 @@ public final class RabbitDialogueScreen extends Screen {
         if (super.mouseClicked(mouseX, mouseY, button)) {
             return true;
         }
-        if (button == 0) {
-            if (revealedChars < fullSpeechText.length()) {
-                revealedChars = fullSpeechText.length();
-                return true;
-            }
-            if (!isCompanionPresentation() && !narrationQueue.isEmpty()) {
-                advanceNarration();
-                return true;
-            }
+        if (button == 0 && revealedChars < fullSpeechText.length()) {
+            revealedChars = fullSpeechText.length();
+            return true;
         }
         return false;
     }
@@ -587,11 +549,7 @@ public final class RabbitDialogueScreen extends Screen {
                 return true;
             }
             if (!isCompanionPresentation()) {
-                if (!narrationQueue.isEmpty()) {
-                    advanceNarration();
-                } else {
-                    onClose();
-                }
+                onClose();
                 return true;
             }
         }

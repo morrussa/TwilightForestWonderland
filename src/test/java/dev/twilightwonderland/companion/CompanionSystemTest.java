@@ -243,25 +243,35 @@ class CompanionSystemTest {
     void rabbitSpeechPacketsPreserveSpeakerAndLocalizableComponent() {
         var companion = new CompanionNetwork.RabbitSpeechPacket(318,
                 UUID.fromString("a5c40ec4-8a98-43e2-be5a-dbc8e04c1785"),
+                CompanionNetwork.WhisperSpeaker.COMPANION,
                 Component.translatable("dialogue.twilight_wonderland.companion.murmur_high")
                         .withStyle(ChatFormatting.GRAY), 100, false);
         var messenger = new CompanionNetwork.RabbitSpeechPacket(420,
                 UUID.fromString("4f4396a3-ad42-4380-9e70-1796d03db2aa"),
+                CompanionNetwork.WhisperSpeaker.MESSENGER,
                 Component.translatable("dialogue.twilight_wonderland.rabbit.0")
                         .withStyle(ChatFormatting.WHITE), MessengerLifecycle.LINE_TICKS, false);
         var order = new CompanionNetwork.RabbitSpeechPacket(companion.entityId(), companion.entityUuid(),
+                CompanionNetwork.WhisperSpeaker.COMPANION,
                 Component.translatable("message.twilight_wonderland.companion_order.focus",
                         Component.translatable("entity.minecraft.zombie")).withStyle(ChatFormatting.LIGHT_PURPLE), 60, true);
+        var watch = new CompanionNetwork.RabbitSpeechPacket(-1, new UUID(0L, 0L),
+                CompanionNetwork.WhisperSpeaker.WATCH,
+                Component.translatable("dialogue.twilight_wonderland.companion.past_strangled_resonance")
+                        .withStyle(ChatFormatting.DARK_RED, ChatFormatting.ITALIC),
+                CompanionDialogue.whisperDurationTicks(Component.literal("嘘……")), false);
 
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         try {
             CompanionNetwork.RabbitSpeechPacket.encode(companion, buf);
             CompanionNetwork.RabbitSpeechPacket.encode(messenger, buf);
             CompanionNetwork.RabbitSpeechPacket.encode(order, buf);
-            for (var expected : List.of(companion, messenger, order)) {
+            CompanionNetwork.RabbitSpeechPacket.encode(watch, buf);
+            for (var expected : List.of(companion, messenger, order, watch)) {
                 var decoded = CompanionNetwork.RabbitSpeechPacket.decode(buf);
                 assertEquals(expected.entityId(), decoded.entityId());
                 assertEquals(expected.entityUuid(), decoded.entityUuid());
+                assertEquals(expected.speaker(), decoded.speaker());
                 assertEquals(expected.durationTicks(), decoded.durationTicks());
                 assertEquals(expected.actionBarFallback(), decoded.actionBarFallback());
                 assertInstanceOf(TranslatableContents.class, decoded.text().getContents());
@@ -271,6 +281,15 @@ class CompanionSystemTest {
         } finally {
             buf.release();
         }
+    }
+
+    @Test
+    void whisperDurationStaysReadableAndBounded() {
+        assertEquals(80, CompanionDialogue.whisperDurationTicks(null));
+        assertEquals(80, CompanionDialogue.whisperDurationTicks(Component.literal("短")));
+        int prose = CompanionDialogue.whisperDurationTicks(Component.literal("字".repeat(50)));
+        assertTrue(prose > 120 && prose < 200, "Long prose should linger longer but stay bounded");
+        assertEquals(200, CompanionDialogue.whisperDurationTicks(Component.literal("字".repeat(400))));
     }
 
     @Test

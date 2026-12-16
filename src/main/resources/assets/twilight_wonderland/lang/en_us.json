@@ -648,6 +648,7 @@
   "gui.twilight_wonderland.dialogue.speaker.past_rabbit": "Past Rabbit · 23:59",
   "gui.twilight_wonderland.dialogue.speaker.inner_voice": "Inner Voice",
   "gui.twilight_wonderland.dialogue.speaker.record": "Waterlogged Ward-115 Record",
+  "gui.twilight_wonderland.whisper.speaker.messenger": "Rabbit Messenger",
   "gui.twilight_wonderland.dialogue.meta": "%s (%s%%) · Pages %s/%s",
   "gui.twilight_wonderland.dialogue.btn.history": "Log",
   "gui.twilight_wonderland.dialogue.btn.history_hide": "Hide",

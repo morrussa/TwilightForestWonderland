@@ -47,20 +47,31 @@ class CompanionDialogueTest {
             CompanionNetwork.OpenDialoguePacket.encode(open, buf);
             var decoded = CompanionNetwork.OpenDialoguePacket.decode(buf);
             assertEquals(open, decoded);
+            assertTrue(decoded.mayOpenScreen(), "Player-initiated conversation opens the dialogue screen");
             assertEquals(0, buf.readableBytes());
 
             buf.clear();
-            var pastLine = CompanionNetwork.OpenDialoguePacket.narration(
+            var pastLine = CompanionNetwork.OpenDialoguePacket.whisper(
                     CompanionNetwork.DialogueSpeaker.PAST_RABBIT,
                     Component.translatable("message.twilight_wonderland.past_rabbit.trace_time")
                             .withStyle(ChatFormatting.AQUA, ChatFormatting.ITALIC),
-                    (byte) CompanionDialogue.Mood.NEUTRAL.ordinal(),
-                    true);
+                    (byte) CompanionDialogue.Mood.NEUTRAL.ordinal());
             CompanionNetwork.OpenDialoguePacket.encode(pastLine, buf);
             var decodedPast = CompanionNetwork.OpenDialoguePacket.decode(buf);
             assertEquals(pastLine, decodedPast);
             assertTrue(decodedPast.isNarration());
             assertEquals(CompanionNetwork.DialogueSpeaker.PAST_RABBIT, decodedPast.speaker());
+            assertFalse(decodedPast.mayOpenScreen(), "Past Rabbit prose must never take over the screen");
+            assertEquals(0, buf.readableBytes());
+
+            buf.clear();
+            var reading = CompanionNetwork.OpenDialoguePacket.readingRecord(
+                    Component.literal("115 record"), (byte) CompanionDialogue.Mood.NEUTRAL.ordinal());
+            CompanionNetwork.OpenDialoguePacket.encode(reading, buf);
+            var decodedReading = CompanionNetwork.OpenDialoguePacket.decode(buf);
+            assertTrue(decodedReading.isNarration());
+            assertTrue(decodedReading.mayOpenScreen(), "Deliberate record reading opens the reading panel");
+            assertEquals(CompanionNetwork.DialogueSpeaker.RECORD, decodedReading.speaker());
             assertEquals(0, buf.readableBytes());
         } finally {
             buf.release();
@@ -79,17 +90,24 @@ class CompanionDialogueTest {
                 Component.literal("plain").withStyle(ChatFormatting.WHITE)));
         assertEquals(CompanionDialogue.Mood.NEUTRAL, CompanionDialogue.moodForSpeech(null));
 
-        var inner = CompanionNetwork.OpenDialoguePacket.narration(
+        var inner = CompanionNetwork.OpenDialoguePacket.whisper(
                 CompanionNetwork.DialogueSpeaker.INNER_VOICE,
                 Component.literal("...you only meant to touch her."),
-                (byte) CompanionDialogue.Mood.NEUTRAL.ordinal(), true);
+                (byte) CompanionDialogue.Mood.NEUTRAL.ordinal());
         assertTrue(inner.isNarration());
         assertEquals(CompanionNetwork.DialoguePresentation.NARRATION, inner.presentation());
         assertEquals(CompanionNetwork.DialogueSpeaker.INNER_VOICE, inner.speaker());
         assertEquals(-1, inner.entityId());
         assertFalse(inner.manifested());
         assertFalse(inner.canSummon());
-        assertTrue(inner.openIfClosed());
+        assertFalse(inner.openIfClosed());
+        assertFalse(inner.mayOpenScreen(), "Unsolicited inner voice must stay non-modal");
+
+        // Even a mislabelled narration packet with openIfClosed=true stays non-modal unless it is a record reading.
+        var mislabelled = CompanionNetwork.OpenDialoguePacket.narration(
+                CompanionNetwork.DialogueSpeaker.PAST_RABBIT,
+                Component.literal("prose"), (byte) CompanionDialogue.Mood.NEUTRAL.ordinal(), true);
+        assertFalse(mislabelled.mayOpenScreen(), "Only conversations and record readings may take over the screen");
 
         var advanced = inner.withSpeech(Component.literal("next"),
                 (byte) CompanionDialogue.Mood.UNCANNY.ordinal());

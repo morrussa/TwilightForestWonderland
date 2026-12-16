@@ -2,7 +2,6 @@ package dev.twilightwonderland.lake;
 
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.WonderlandLevels;
-import dev.twilightwonderland.companion.CompanionDialogue;
 import dev.twilightwonderland.companion.CompanionNetwork;
 import dev.twilightwonderland.companion.CompanionRecord;
 import dev.twilightwonderland.companion.CompanionSync;
@@ -161,11 +160,11 @@ public final class PastRabbitEncounters {
         if (data.contains(STRANGLE_WHISPER_AT) && now >= data.getLong(STRANGLE_WHISPER_AT)) {
             data.remove(STRANGLE_WHISPER_AT);
             dirty = true;
-            // The player's own shaken inner voice opens the custom dialogue box instead of the action bar.
-            CompanionNetwork.sendRabbitNarration(player, CompanionNetwork.DialogueSpeaker.INNER_VOICE,
+            // The player's own shaken inner voice answers in the fixed whisper strip: non-modal and
+            // short-lived, so the post-cinematic scene keeps playing unobstructed.
+            CompanionNetwork.sendRabbitWhisper(player, CompanionNetwork.DialogueSpeaker.INNER_VOICE,
                     Component.translatable("message.twilight_wonderland.past_rabbit.strangle_aftermath_self")
-                            .withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC),
-                    CompanionDialogue.Mood.NEUTRAL);
+                            .withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
         }
 
         if (data.contains(STRANGLE_VOICE_AT) && now >= data.getLong(STRANGLE_VOICE_AT)) {
@@ -187,12 +186,11 @@ public final class PastRabbitEncounters {
                 player.playNotifySound(WonderlandSounds.RABBIT_BREATH.get(), SoundSource.PLAYERS, 0.54F, 0.94F);
             }
 
-            // Her voice comes from the hijacked chest, so it always belongs to our dialogue box,
-            // never to Minecraft's chat feed.
-            CompanionNetwork.sendRabbitNarration(player, CompanionNetwork.DialogueSpeaker.WHITE_RABBIT,
+            // Her voice comes from the hijacked chest: it answers in the watch-whisper strip,
+            // never in Minecraft's chat feed and never as a modal box over the scene.
+            CompanionNetwork.sendRabbitWhisper(player, CompanionNetwork.DialogueSpeaker.WHITE_RABBIT,
                     Component.translatable("dialogue.twilight_wonderland.companion.past_strangled_resonance")
-                            .withStyle(ChatFormatting.DARK_RED, ChatFormatting.ITALIC),
-                    CompanionDialogue.Mood.UNCANNY);
+                            .withStyle(ChatFormatting.DARK_RED, ChatFormatting.ITALIC));
             if (newTier > 0) {
                 CompanionSync.announceCalibrationRankUp(player, CompanionVessel.active(player), newTier);
             }
@@ -238,10 +236,9 @@ public final class PastRabbitEncounters {
         }
         player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.30F, 0.72F);
 
-        CompanionNetwork.sendRabbitNarration(player, CompanionNetwork.DialogueSpeaker.WHITE_RABBIT,
+        CompanionNetwork.sendRabbitWhisper(player, CompanionNetwork.DialogueSpeaker.WHITE_RABBIT,
                 Component.translatable("dialogue.twilight_wonderland.companion.past_slain_applause")
-                        .withStyle(ChatFormatting.DARK_RED, ChatFormatting.ITALIC),
-                CompanionDialogue.Mood.UNCANNY);
+                        .withStyle(ChatFormatting.DARK_RED, ChatFormatting.ITALIC));
         if (newTier > 0) {
             CompanionSync.announceCalibrationRankUp(player, CompanionVessel.active(player), newTier);
         }

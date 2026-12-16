@@ -214,10 +214,9 @@ public final class CompanionVessel {
             var tickSound = PocketWatchSounds.TICK.isPresent()
                     ? PocketWatchSounds.TICK.get() : SoundEvents.UI_BUTTON_CLICK.value();
             player.playNotifySound(tickSound, SoundSource.PLAYERS, 0.45F, 0.62F);
-            CompanionNetwork.sendRabbitNarration(player, CompanionNetwork.DialogueSpeaker.INNER_VOICE,
+            CompanionNetwork.sendRabbitWhisper(player, CompanionNetwork.DialogueSpeaker.INNER_VOICE,
                     Component.translatable("message.twilight_wonderland.embodied_watch_empty")
-                            .withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.ITALIC),
-                    CompanionDialogue.Mood.NEUTRAL);
+                            .withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.ITALIC));
             return null;
         }
         if (rec.rewinding() && !player.getAbilities().instabuild) {

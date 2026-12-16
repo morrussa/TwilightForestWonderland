@@ -2,7 +2,6 @@ package dev.twilightwonderland.lake;
 
 import dev.twilightwonderland.companion.CompanionDialogue;
 import dev.twilightwonderland.companion.CompanionNetwork;
-import dev.twilightwonderland.companion.CompanionNetwork.DialogueSpeaker;
 import dev.twilightwonderland.companion.CompanionSync;
 import dev.twilightwonderland.companion.CompanionVessel;
 import dev.twilightwonderland.companion.WonderlandCompanion;
@@ -67,13 +66,14 @@ public final class SoakedCaseNoteItem extends Item {
             int v = variant(stack);
             boolean lowSen = PlayerSen.get(serverPlayer) <= WonderlandConfig.LOW_SEN_THRESHOLD.get();
             String suffix = lowSen ? ".low" : ".high";
-            // Reading is a deliberate act: show the record in our own dialogue box, never in chat.
+            // Reading is a deliberate act, so it is allowed to open the compact reading panel;
+            // transient whispers and prose never do.
             Component page = Component.literal(
                     Component.translatable("note.twilight_wonderland.lake." + v + ".header").getString()
                             + "\n\n"
                             + Component.translatable("note.twilight_wonderland.lake." + v + suffix).getString())
                     .withStyle(lowSen ? ChatFormatting.DARK_PURPLE : ChatFormatting.GRAY, ChatFormatting.ITALIC);
-            CompanionNetwork.sendRabbitNarration(serverPlayer, DialogueSpeaker.RECORD, page,
+            CompanionNetwork.sendRecordReading(serverPlayer, page,
                     lowSen ? CompanionDialogue.Mood.UNCANNY : CompanionDialogue.Mood.NEUTRAL);
             serverPlayer.playNotifySound(SoundEvents.BOOK_PAGE_TURN, SoundSource.PLAYERS, 0.8F, lowSen ? 0.72F : 1.05F);
 

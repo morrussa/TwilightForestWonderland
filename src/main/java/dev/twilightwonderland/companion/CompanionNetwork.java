@@ -5,7 +5,7 @@ import dev.twilightwonderland.client.companion.ClientCompanionState;
 import dev.twilightwonderland.client.companion.ClientRabbitBodyState;
 import dev.twilightwonderland.client.companion.RabbitDialogueScreen;
 import dev.twilightwonderland.client.companion.RabbitHugCinematicClient;
-import dev.twilightwonderland.client.companion.RabbitSpeechBubbles;
+import dev.twilightwonderland.client.companion.RabbitWhisperHud;
 import dev.twilightwonderland.messenger.RabbitMessenger;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
@@ -30,7 +30,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 public final class CompanionNetwork {
-    private static final String VERSION = "11";
+    private static final String VERSION = "12";
     private static final int DEFAULT_RABBIT_SPEECH_TICKS = 100;
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(TwilightWonderland.MOD_ID, "companion"),
@@ -76,12 +76,23 @@ public final class CompanionNetwork {
     }
 
     /**
-     * COMPANION is the full interactive face-to-face screen (topics + tactile actions).
-     * NARRATION is the compact dialogue box for one-off whispers, Past Rabbit prose and inner monologue.
+     * COMPANION is the player-initiated face-to-face conversation screen (topics + tactile actions).
+     * NARRATION is the compact reading panel used only for deliberate record reading; transient
+     * whispers and prose never use it.
      */
     public enum DialoguePresentation {
         COMPANION,
         NARRATION
+    }
+
+    /** Who is speaking in the fixed, non-modal whisper strip (never a world-space bubble). */
+    public enum WhisperSpeaker {
+        COMPANION,
+        MESSENGER,
+        WATCH,
+        PAST_RABBIT,
+        INNER_VOICE,
+        RECORD
     }
 
     public static void register() {
@@ -145,13 +156,31 @@ public final class CompanionNetwork {
     }
 
     /**
-     * Presents a rabbit line through the mod's own dialogue box. Never routes dialogue through chat.
-     * Unsolicited lines (watch whispers, Past Rabbit prose, inner voices, strangle aftermath) use the
-     * compact narration presentation; the next explicit conversation still opens the full companion screen.
+     * Presents a single unsolicited line (watch whisper, Past Rabbit prose, inner voice, aftermath)
+     * in the fixed whisper strip. Never routes dialogue through chat and never opens a screen:
+     * only a player-initiated conversation or deliberate record reading may take over the screen.
      */
-    public static boolean sendRabbitNarration(ServerPlayer player, DialogueSpeaker speaker, Component speech,
-                                              CompanionDialogue.Mood mood) {
-        return sendOpenDialogue(player, OpenDialoguePacket.narration(speaker, speech, (byte) mood.ordinal(), true));
+    public static boolean sendRabbitWhisper(ServerPlayer player, DialogueSpeaker speaker, Component speech) {
+        if (player instanceof FakePlayer || player.connection == null
+                || !player.connection.connection.isConnected()) return false;
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
+                new RabbitSpeechPacket(-1, new UUID(0L, 0L), mapWhisperSpeaker(speaker), speech,
+                        CompanionDialogue.whisperDurationTicks(speech), false));
+        return true;
+    }
+
+    /** Deliberate reading of a salvaged record: the only narration that opens the compact reading panel. */
+    public static boolean sendRecordReading(ServerPlayer player, Component page, CompanionDialogue.Mood mood) {
+        return sendOpenDialogue(player, OpenDialoguePacket.readingRecord(page, (byte) mood.ordinal()));
+    }
+
+    private static WhisperSpeaker mapWhisperSpeaker(DialogueSpeaker speaker) {
+        return switch (speaker) {
+            case WHITE_RABBIT -> WhisperSpeaker.WATCH;
+            case PAST_RABBIT -> WhisperSpeaker.PAST_RABBIT;
+            case INNER_VOICE -> WhisperSpeaker.INNER_VOICE;
+            case RECORD -> WhisperSpeaker.RECORD;
+        };
     }
 
     private static void requireRequestId(long requestId) {
@@ -208,9 +237,12 @@ public final class CompanionNetwork {
         ServerLevel level = player.serverLevel();
         // Fork levels share a dimension key; the exact level and its live entity must match.
         if (!owned || speaker.level() != level || level.getEntity(speaker.getId()) != speaker) return false;
+        WhisperSpeaker channelSpeaker = speaker instanceof WonderlandCompanion
+                ? WhisperSpeaker.COMPANION : WhisperSpeaker.MESSENGER;
         if (!(player instanceof FakePlayer) && player.connection != null && player.connection.connection.isConnected()) {
             CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
-                    new RabbitSpeechPacket(speaker.getId(), speaker.getUUID(), text, durationTicks, actionBarFallback));
+                    new RabbitSpeechPacket(speaker.getId(), speaker.getUUID(), channelSpeaker, text,
+                            durationTicks, actionBarFallback));
             return true;
         }
         return !actionBarFallback;
@@ -428,23 +460,26 @@ public final class CompanionNetwork {
         }
     }
 
-    record RabbitSpeechPacket(int entityId, UUID entityUuid, Component text, int durationTicks, boolean actionBarFallback) {
+    record RabbitSpeechPacket(int entityId, UUID entityUuid, WhisperSpeaker speaker, Component text,
+                              int durationTicks, boolean actionBarFallback) {
         static void encode(RabbitSpeechPacket msg, FriendlyByteBuf buf) {
             buf.writeVarInt(msg.entityId);
             buf.writeUUID(msg.entityUuid);
+            buf.writeEnum(msg.speaker);
             buf.writeComponent(msg.text);
             buf.writeVarInt(msg.durationTicks);
             buf.writeBoolean(msg.actionBarFallback);
         }
 
         static RabbitSpeechPacket decode(FriendlyByteBuf buf) {
-            return new RabbitSpeechPacket(buf.readVarInt(), buf.readUUID(), buf.readComponent(), buf.readVarInt(), buf.readBoolean());
+            return new RabbitSpeechPacket(buf.readVarInt(), buf.readUUID(), buf.readEnum(WhisperSpeaker.class),
+                    buf.readComponent(), buf.readVarInt(), buf.readBoolean());
         }
 
         static void handle(RabbitSpeechPacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
             NetworkEvent.Context ctx = ctxSupplier.get();
             ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
-                    () -> () -> RabbitSpeechBubbles.add(msg.entityId, msg.entityUuid, msg.text,
+                    () -> () -> RabbitWhisperHud.receive(msg.entityId, msg.entityUuid, msg.speaker, msg.text,
                             msg.durationTicks, msg.actionBarFallback)));
             ctx.setPacketHandled(true);
         }
@@ -501,7 +536,10 @@ public final class CompanionNetwork {
                     speech, moodOrdinal, openIfClosed, DialogueSpeaker.WHITE_RABBIT, DialoguePresentation.COMPANION);
         }
 
-        /** Compact, non-interactive dialogue box entry for a single rabbit line. */
+        /**
+         * Compact narration entry. Never opens the screen unless the player deliberately initiated the
+         * reading ({@link #readingRecord}); see {@link #mayOpenScreen()}.
+         */
         public static OpenDialoguePacket narration(DialogueSpeaker speaker, Component speech, byte moodOrdinal,
                                                    boolean openIfClosed) {
             return new OpenDialoguePacket(
@@ -515,6 +553,22 @@ public final class CompanionNetwork {
                     openIfClosed,
                     speaker,
                     DialoguePresentation.NARRATION);
+        }
+
+        /** Non-modal narration: can update an already-open conversation but never takes over the screen. */
+        public static OpenDialoguePacket whisper(DialogueSpeaker speaker, Component speech, byte moodOrdinal) {
+            return narration(speaker, speech, moodOrdinal, false);
+        }
+
+        /** Deliberate record reading: the only narration presentation allowed to open the reading panel. */
+        public static OpenDialoguePacket readingRecord(Component page, byte moodOrdinal) {
+            return narration(DialogueSpeaker.RECORD, page, moodOrdinal, true);
+        }
+
+        /** Only a player-initiated conversation or a deliberate record reading may take over the screen. */
+        public boolean mayOpenScreen() {
+            return openIfClosed
+                    && (presentation == DialoguePresentation.COMPANION || speaker == DialogueSpeaker.RECORD);
         }
 
         public OpenDialoguePacket withSpeech(Component nextSpeech, byte nextMoodOrdinal) {

@@ -360,6 +360,12 @@ public final class CompanionDialogue {
         return PlayerSen.get(player) <= WonderlandConfig.LOW_SEN_THRESHOLD.get();
     }
 
+    /** Reading time for a whisper strip line: ~65 ticks base, longer for prose, clamped to 4–10 seconds. */
+    public static int whisperDurationTicks(@Nullable Component speech) {
+        String plain = speech == null ? "" : speech.getString();
+        return Math.max(80, Math.min(200, 65 + plain.length() * 2));
+    }
+
     public static void clearHistory(UUID playerId) {
         RECENT_KEYS.remove(playerId);
         ALICE_LORE_CURSOR.remove(playerId);
