@@ -222,13 +222,11 @@ public final class CompanionTasks {
             CompanionVessel.commitChanges(owner);
             companion.gestureTalk(60);
             owner.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, 0.65F, resetPending ? 0.75F : 1.15F);
-            owner.sendSystemMessage(Component.translatable("entity.twilight_wonderland.alice_companion")
-                    .withStyle(ChatFormatting.LIGHT_PURPLE)
-                    .append(Component.literal("：").withStyle(ChatFormatting.GRAY))
-                    .append(Component.translatable(resetPending
+            CompanionSync.sendRabbitLine(owner, companion,
+                    Component.translatable(resetPending
                             ? "message.twilight_wonderland.companion_warn_reset"
                             : "message.twilight_wonderland.companion_warn_fork")
-                            .withStyle(resetPending ? ChatFormatting.GOLD : ChatFormatting.WHITE)));
+                            .withStyle(resetPending ? ChatFormatting.GOLD : ChatFormatting.WHITE));
         }
     }
 

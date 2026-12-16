@@ -539,8 +539,9 @@ public final class CompanionGameTests {
         inForest.tickCount = 40;
         CompanionTasks.GUIDE.tick(inForest, owner);
         region.resetPending = oldPending;
-        helper.assertTrue(!owner.messages.isEmpty(),
-                "Guide task must warn owner when region is marked resetPending for chunk overwrite");
+        helper.assertTrue(inForest.talkTicks() >= 60
+                        && owner.messages.stream().noneMatch(CompanionGameTests::isRabbitChat),
+                "Guide task must warn owner via the custom speech path, never rabbit chat");
 
         // 3. ForkLevel transition follows owner cleanly without stranding previous entity
         UUID forkBranchId = UUID.randomUUID();
@@ -704,6 +705,10 @@ public final class CompanionGameTests {
         companion.interact(owner, InteractionHand.MAIN_HAND);
         helper.assertTrue(sweets.getCount() == 2,
                 "Immediate second click during savoring cooldown must not waste player's food");
+        helper.assertTrue(!containsSystemText(owner, "message.twilight_wonderland.archive_recorded")
+                        && !containsSystemText(owner, "message.twilight_wonderland.companion_healed")
+                        && !containsSystemText(owner, "message.twilight_wonderland.calibration_rank_up"),
+                "Archive/HP/calibration tickers must be silent instead of spamming chat or action bar");
 
         // 3. Advance to Calibration Lv.3 and trigger low-SEN dial stare (does not force SEN up, activates boost)
         rec.setBond(CompanionRecord.CALIBRATION_LV3);
@@ -713,14 +718,15 @@ public final class CompanionGameTests {
                 "Calibration Lv.3 action must execute");
         helper.assertTrue(PlayerSen.get(owner) == 12 && rec.syncBoostTicks() > 0,
                 "Lv.3 low-SEN stare respects low SEN and grants outer-god combat surge");
-        helper.assertTrue(owner.messages.stream().noneMatch(CompanionGameTests::isRabbitChat),
-                "A visible rabbit does not duplicate calibration dialogue in chat");
+        helper.assertTrue(owner.messages.stream().noneMatch(CompanionGameTests::isRabbitChat)
+                        && !containsSystemText(owner, "message.twilight_wonderland.calibration_rank_up"),
+                "A visible rabbit uses speech bubbles and never duplicates calibration tickers in chat");
 
         CompanionVessel.recall(owner, true);
         owner.messages.clear();
         helper.assertTrue(CompanionSync.askWonderlandLore(owner)
-                        && owner.messages.stream().anyMatch(CompanionGameTests::isRabbitChat),
-                "An explicit lore request without a visible rabbit still has a chat reply");
+                        && owner.messages.stream().noneMatch(CompanionGameTests::isRabbitChat),
+                "Lore asked through the watch must use the custom dialogue box, never rabbit chat");
         clearPlatform(level, center);
         helper.succeed();
     }
@@ -728,6 +734,25 @@ public final class CompanionGameTests {
     private static boolean isRabbitChat(Component message) {
         return message.getContents() instanceof TranslatableContents text
                 && text.getKey().equals("entity.twilight_wonderland.alice_companion");
+    }
+
+    private static boolean containsSystemText(CompanionTestPlayer player, String key) {
+        if (player.messages.stream().anyMatch(message -> hasTranslatableKey(message, key))) return true;
+        for (Packet<?> packet : player.packets) {
+            if (packet instanceof ClientboundSystemChatPacket chat && hasTranslatableKey(chat.content(), key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasTranslatableKey(Component message, String key) {
+        if (!(message.getContents() instanceof TranslatableContents text)) return false;
+        if (text.getKey().equals(key)) return true;
+        for (Object arg : text.getArgs()) {
+            if (arg instanceof Component nested && hasTranslatableKey(nested, key)) return true;
+        }
+        return false;
     }
 
     @GameTest(template = "empty", timeoutTicks = 100)

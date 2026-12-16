@@ -305,22 +305,18 @@
   "message.twilight_wonderland.calibration_rank_up": "校准度提升：%s",
   "message.twilight_wonderland.calibration_too_low": "校准度不足 15。",
   "message.twilight_wonderland.calibration_cooldown": "冷却中（%s秒）",
-
   "dialogue.twilight_wonderland.future_pollution.0": "主人……别回头。身后那串脚印不是你的。",
   "dialogue.twilight_wonderland.future_pollution.1": "为什么不肯停在 00:00？为什么还要往前走？",
   "dialogue.twilight_wonderland.future_pollution.2": "表盖合不上了。主人，你到底是谁？",
   "dialogue.twilight_wonderland.future_pollution.3": "上一轮你也是这么说的。然后你又忘干净了。",
   "dialogue.twilight_wonderland.future_pollution.4": "吃药也没用，主人。森林外面没有明天。",
   "dialogue.twilight_wonderland.future_pollution.5": "看着我。别再找爱丽丝了，主人。",
-
   "dialogue.twilight_wonderland.companion.survived_future": "撑过那十分钟了，也没把我摘下来……主人，您真固执。",
   "dialogue.twilight_wonderland.companion.sedative_calm": "扎针的手真稳啊，主人。可惜药只能让人暂时听不见。",
-
   "dialogue.twilight_wonderland.companion.murmur_high": "秒针没动，您却一直在走。",
   "dialogue.twilight_wonderland.companion.murmur_low": "雾太厚了，主人。别盯着树影看，它们也在看您。",
   "dialogue.twilight_wonderland.companion.murmur_covenant3_high": "要是时间一直停在 00:00，您会怪我吗？",
   "dialogue.twilight_wonderland.companion.murmur_covenant3_low": "别理雾里那只笑个不停的猫。陪您走到尽头的，只有我。",
-
   "dialogue.twilight_wonderland.companion.satchel_whisper_link": "  ❖ ［和白兔说话 · %s］",
   "dialogue.twilight_wonderland.companion.satchel_whisper_hover": "点击打开对话",
   "dialogue.twilight_wonderland.companion.menu_header": "—— 白兔 · %s（%s/%s · 残页 %s/%s）——",
@@ -332,7 +328,6 @@
   "dialogue.twilight_wonderland.companion.greet_low.lv1": "雾里有人在喊那个名字。别回头答应，主人。",
   "dialogue.twilight_wonderland.companion.greet_low.lv2": "颜色剥落下来了呢。这才是林子本来的样子。",
   "dialogue.twilight_wonderland.companion.greet_low.lv3": "连我的影子都长出多余的折痕了……别急着打药，主人。多看我一会儿。",
-
   "dialogue.twilight_wonderland.companion.choice_lore": "［问问这里］",
   "dialogue.twilight_wonderland.companion.choice_lore_hover": "询问附近与森林的情况",
   "dialogue.twilight_wonderland.companion.choice_calibrate.lv0": "［校准度不足（需 15）］",
@@ -343,36 +338,30 @@
   "dialogue.twilight_wonderland.companion.choice_calibrate_hover.lv1": "低 SEN 时 +8 SEN；高 SEN 时 12 秒夜视（冷却 45 秒）",
   "dialogue.twilight_wonderland.companion.choice_calibrate_hover.lv2": "清除 1 个普通负面状态，无法解除失控（冷却 60 秒）",
   "dialogue.twilight_wonderland.companion.choice_calibrate_hover.lv3": "高 SEN 回血并抗性；低 SEN 20 秒强化攻势（冷却 90 秒）",
-
   "dialogue.twilight_wonderland.companion.feed.drink_me": "喂我喝这个？主人，您是想看看表盘底下藏着什么吗？",
   "dialogue.twilight_wonderland.companion.feed.lv0": "收下了。虽然我尝不出甜味。",
   "dialogue.twilight_wonderland.companion.feed.lv1": "谢谢主人。……我不讨厌这样。",
   "dialogue.twilight_wonderland.companion.feed.lv2": "嗯，咽下去了。甜得让人想起七月的茶桌。",
   "dialogue.twilight_wonderland.companion.feed.lv3": "每次递点心给我，我都差点以为，您是真心想留在这里。",
-
   "dialogue.twilight_wonderland.companion.rank_up.lv1": "顺手多了。眼前的雾太重时，叫我就好。",
   "dialogue.twilight_wonderland.companion.rank_up.lv2": "记住您的脉搏了。寻常毒雾，我能替您拂去。",
   "dialogue.twilight_wonderland.companion.rank_up.lv3": "指针和您同拍了。这一轮，我陪您走到最后。",
   "dialogue.twilight_wonderland.companion.calibration_affection_hint": "表背刻着「校准度」的那一格……底下原本写的是「好感」。我拿指甲划掉了。",
   "dialogue.twilight_wonderland.companion.lich_grab": "上回在塔里，我一直在替你数拍子。下次巫妖再按住你，跟着我，嗒、嗒、嗒……一下下地按「%s」往上挣，别按住不放。",
-
   "dialogue.twilight_wonderland.calibrate.lv1": "杂音压低了。刚才那棵树好像眨了眼，当没看见吧。",
   "dialogue.twilight_wonderland.calibrate.lv2.cleansed": "擦掉一层脏东西了。表里漏出来的，另算。",
   "dialogue.twilight_wonderland.calibrate.lv2.quiet": "身上很干净。只是时间有点发潮。",
   "dialogue.twilight_wonderland.calibrate.lv3.high": "喘口气吧。在 00:00 里，外面够不着您。",
   "dialogue.twilight_wonderland.calibrate.lv3.low": "既然不打算清醒，就借您二十秒吧，主人。——别闭眼。",
-
   "dialogue.twilight_wonderland.companion.reversal.naga": "庭院那条蛇安静了。这份回礼，您收好。",
   "dialogue.twilight_wonderland.companion.reversal.lich": "塔里那具枯骨画了百张爱丽丝，一张也没画对。小心脚下，主人。",
   "dialogue.twilight_wonderland.companion.reversal.labyrinth": "地窖和火沼都静下来了。",
   "dialogue.twilight_wonderland.companion.reversal.ur_ghast": "高塔空了。",
   "dialogue.twilight_wonderland.companion.reversal.glacier": "镜子碎了。",
   "dialogue.twilight_wonderland.companion.reversal.highlands": "都翻完了。去白城看看吧，主人。",
-
   "dialogue.twilight_wonderland.companion.biome.nameless_woods": "黑林留不住名字。连爱丽丝也会被吃掉。",
   "dialogue.twilight_wonderland.companion.biome.winterbell_mirror": "别盯着冰镜看。里头照出来的，不是您。",
   "dialogue.twilight_wonderland.companion.biome.white_castle": "整片林子只有这一座白城。上去看看吧，主人。",
-
   "dialogue.twilight_wonderland.companion.ask_biome.riverbank": "那条河是哭出来的。水底沉着旧鞋和湿透的纸船，没有鱼。",
   "dialogue.twilight_wonderland.companion.ask_biome.spore_woods": "大蘑菇下飘着水烟。若有人问「你是谁」，别答。",
   "dialogue.twilight_wonderland.companion.ask_biome.painted_garden": "老绵羊在镜子那边开过铺子。凑齐彩毛，它会给赏赐。",
@@ -386,7 +375,6 @@
   "dialogue.twilight_wonderland.companion.ask_progress.midgame": "翻过一半了。越往前，表壳越紧。",
   "dialogue.twilight_wonderland.companion.ask_progress.outer_god": "别问我从哪来，主人。我只是守着这只表，看戏台还能演几场。",
   "dialogue.twilight_wonderland.companion.ask_progress.endgame": "全翻完了。白城顶上没有女孩——只有我还在您身边。",
-
   "whisper.twilight_wonderland.biome.riverbank.high": "河水很凉。岸边像刚有人合上一本书。",
   "whisper.twilight_wonderland.biome.riverbank.low": "河水带着咸味。水底沉着旧鞋、蓝丝带，还有折成小船的旧纸页。",
   "whisper.twilight_wonderland.biome.spore_woods.high": "大蘑菇下飘着蓝灰色的烟。",
@@ -405,12 +393,10 @@
   "whisper.twilight_wonderland.biome.briar_court.low": "黑荆棘上挂着碎布与断掉的表链。你脚下每一寸，都踩着旧脚印。",
   "whisper.twilight_wonderland.biome.white_castle.high": "很安静。整片森林只有这一座白城。",
   "whisper.twilight_wonderland.biome.white_castle.low": "连风都停在城墙外。纯白的走廊空无一人，砖缝里刻满了同一个名字。",
-
   "gazebo.twilight_wonderland.line1": "……爱丽丝不在王座上。",
   "gazebo.twilight_wonderland.line2": "纯白亭阁空无一物，只有地砖中央一摊干涸的茶渍。",
   "gazebo.twilight_wonderland.line3": "别找了，主人。爱丽丝早就碎在过去的轮回里了。",
   "gazebo.twilight_wonderland.line4": "这片停在 00:00 的森林，从来没有出口。翻回第零页吧。",
-
   "tooltip.twilight_wonderland.folio.hint": "可阅读 · 右键交给白兔收录",
   "book.twilight_wonderland.folio.rabbit_hole.title": "病历 00",
   "tooltip.twilight_wonderland.folio.rabbit_hole": "井底拾得的潮湿纸页。",
@@ -418,42 +404,36 @@
   "book.twilight_wonderland.folio.rabbit_hole.page2": "问：既然林子令人作呕，为何不原路攀回？\n\n答：喝一口，便看见树影里那排笑脸；吃一口，便还能假装此刻仍是七月的郊游。",
   "book.twilight_wonderland.folio.rabbit_hole.page3": "末页被撕去大半，背面用铅笔划得很深：\n\n「别信她。若有人下来找我，千万别收下那只停在 00:00 的怀表。」",
   "dialogue.twilight_wonderland.companion.folio.rabbit_hole": "连井底发霉的旧页都被您翻出来了。……可惜，表已经扣上了。",
-
   "book.twilight_wonderland.folio.tea_party.title": "六点钟",
   "tooltip.twilight_wonderland.folio.tea_party": "沾着冷茶渍的请柬。",
   "book.twilight_wonderland.folio.tea_party.page1": "茶桌总多出一把空椅，可谁走近，都会听见齐声呼喊：\n「没地方了！没地方了！」\n\n帽匠说，有人唱错了童谣、惹恼了时间，钟便从此停在六点。",
   "book.twilight_wonderland.folio.tea_party.page2": "没空洗杯子，大家只好一圈圈往旁边的脏杯子挪座。\n\n睡鼠在茶壶里迷糊着说漏了嘴：时间并没生气——是白兔趁大家打盹，撬走了钟楼的秒针。",
   "book.twilight_wonderland.folio.tea_party.page3": "它没能说出第二句。\n\n白兔笑着按住了壶盖，直到瓷壁里再没有抓挠声。",
   "dialogue.twilight_wonderland.companion.folio.tea_party": "睡鼠话太多。秒针留在那张发霉的茶桌上，太可惜了。",
-
   "book.twilight_wonderland.folio.duchess_soup.title": "地下厨房",
   "tooltip.twilight_wonderland.folio.duchess_soup": "混着胡椒味的残页。",
   "book.twilight_wonderland.folio.duchess_soup.page1": "地窖终年飘着呛人的胡椒。蘑菇、生肉和没写完的草稿全倒进同一口锅里熬着。\n\n公爵夫人一边用力摇晃摇篮，一边哼着走调的摇篮曲。",
   "book.twilight_wonderland.folio.duchess_soup.page2": "「长女演恶兽，次女演疯鸟，最小的切碎了，喂火沼里那条喊饿的母龙……」\n\n掀开潮湿的蓝布襁褓，里头没有金发女孩，只有一头长满红菌的牛犊，正啃着银匙。",
   "book.twilight_wonderland.folio.duchess_soup.page3": "只要故事不肯收尾，林子里任何一团会喘气的肉，都能划掉原名，改写成「爱丽丝」。",
   "dialogue.twilight_wonderland.companion.folio.duchess_soup": "一群劣质演员，抢一个早已空掉的名字。",
-
   "book.twilight_wonderland.folio.spire_portrait.title": "尖塔画稿",
   "tooltip.twilight_wonderland.folio.spire_portrait": "背面写满错乱算术的手稿。",
   "book.twilight_wonderland.folio.spire_portrait.page1": "四乘五等于十二，四乘六等于十三，四乘七等于……\n\n照这样算下去，我永远到不了二十，永远回不去那个七月的午后。\n\n画布堆到塔顶，却没有一张画得出她的眼睛。",
   "book.twilight_wonderland.folio.spire_portrait.page2": "长大的女孩，就不再是爱丽丝了。\n\n为了留住她，我戴上不死的金冠，把整片林子封进画框。\n\n每当我画废一卷，那位长着白兔耳的图书管理员，总会准时送来新的白纸。",
   "book.twilight_wonderland.folio.spire_portrait.page3": "今早对镜扶正王冠，镜里只剩一具没了嘴唇的枯骨。\n\n门外响起了蛇鳞碎裂结界的声音。管理员小姐，你这次领上楼的新客人，还记得她的脸吗？",
   "dialogue.twilight_wonderland.companion.folio.spire_portrait": "我只是顺手递过几卷白纸。谁知道一具枯骨能画几百年。",
-
   "book.twilight_wonderland.folio.red_trial.title": "红心审庭",
   "tooltip.twilight_wonderland.folio.red_trial": "暗黑高塔里的庭审记录。",
   "book.twilight_wonderland.folio.red_trial.page1": "「先宣判，后裁决！先砍头，后问罪！」\n\n地下棋盘上只剩六具空荡的铁甲，仍按着旧令巡行：凡摘白玫瑰者，凡直呼其名者，一律斩首。",
   "book.twilight_wonderland.folio.red_trial.page2": "斩断的哭声无处可去，顺着管道抽上黑林木塔，在蒸汽里凝成一尊流淌血泪的苍白巨灵。\n\n号角吹响时，我趁乱掀开了审判席前的红绒帘——",
   "book.twilight_wonderland.folio.red_trial.page3": "王座上没有红心王后。\n\n只有一只雪白长耳的兔子少女坐在高椅上晃着脚，低头看着一只停在 00:00 的怀表。",
   "dialogue.twilight_wonderland.companion.folio.red_trial": "椅子空着也是空着，坐上去念几句判词，权当消遣。",
-
   "book.twilight_wonderland.folio.looking_glass.title": "人偶台账 02",
   "tooltip.twilight_wonderland.folio.looking_glass": "夹在冰砖里的旧单据。",
   "book.twilight_wonderland.folio.looking_glass.page1": "镜面工坊 · 02 批\n\n02-A：泪流不止，沉入泪水湖。\n02-B：数次试图沿阶逃离，交雪窟拆解。\n02-C：开始追问 00:00 之前的事，已抹除。",
   "book.twilight_wonderland.folio.looking_glass.page2": "02-D（封存于冰宫顶层）：最像原件的一具。封住口后，隔着风雪几乎与记忆里别无二致。\n\n缺陷：胸腔是空的，留不住跳动的东西。",
   "book.twilight_wonderland.folio.looking_glass.page3": "单据末尾盖着一枚干涸的红蜡兔耳印：\n\n「都不合用。这一轮，还是由我亲自折进表壳里吧。—— Node」",
   "dialogue.twilight_wonderland.companion.folio.looking_glass": "瓷偶太死板了。不如缩进表壳里，贴着您听戏。",
-
   "book.twilight_wonderland.folio.going_to_alice.title": "致下一轮的你",
   "tooltip.twilight_wonderland.folio.going_to_alice": "墨迹尚未干透的信。",
   "book.twilight_wonderland.folio.going_to_alice.page1": "正在去往爱丽丝身边的你：\n\n读到这里时，荆棘多半已烧成白灰。\n\n你斩过巨蛇、枯骨、多首兽、泣血的恶魂与冰镜里的仿品，一路走到了这座唯一的白城。",
@@ -462,7 +442,6 @@
   "book.twilight_wonderland.folio.going_to_alice.page4": "踏上去吧。或者，再翻回第零页。\n\n反正下一次醒来，你还是会问出同一句话：\n\n「爱丽丝在哪里？」\n\n—— 上一轮的你",
   "dialogue.twilight_wonderland.companion.folio.going_to_alice": "都看完了？白城是空的。……您生气了吗，主人？",
   "dialogue.twilight_wonderland.companion.archive_complete": "七页齐了。故事本来就没有结局，指针也还在 00:00。……不过，只要您还肯走，我就还陪着您。",
-
   "tooltip.twilight_wonderland.tf_lore.naga": "庭院巨蛇褪下的鳞片。",
   "tooltip.twilight_wonderland.tf_lore.naga.low": "像一条在草丛里泡烂的蓝发带。",
   "tooltip.twilight_wonderland.tf_lore.lich": "尖塔死王的金冠。",
@@ -652,7 +631,6 @@
   "gui.twilight_wonderland.companion.btn.recall_short": "收回",
   "dialogue.twilight_wonderland.companion.choice_hug": "［拥抱］",
   "message.twilight_wonderland.timestop_disabled": "服务器已关闭球形时间暂停。",
-  "key.categories.twilight_wonderland": "暮色仙境",
   "key.twilight_wonderland.talk_rabbit": "与白兔交谈",
   "hud.twilight_wonderland.rabbit_prompt.sit": "歇息",
   "hud.twilight_wonderland.rabbit_prompt.follow": "跟随",
@@ -667,9 +645,14 @@
   "gui.twilight_wonderland.dialogue.title": "零时交谈",
   "gui.twilight_wonderland.dialogue.speaker.live": "白兔",
   "gui.twilight_wonderland.dialogue.speaker.watch": "怀表低语 · 白兔",
+  "gui.twilight_wonderland.dialogue.speaker.past_rabbit": "过去兔 · 23:59",
+  "gui.twilight_wonderland.dialogue.speaker.inner_voice": "内心",
+  "gui.twilight_wonderland.dialogue.speaker.record": "浸水的 115 号病历",
   "gui.twilight_wonderland.dialogue.meta": "%s（%s%%）· 残页 %s/%s",
   "gui.twilight_wonderland.dialogue.btn.history": "记录",
   "gui.twilight_wonderland.dialogue.btn.history_hide": "收起",
+  "gui.twilight_wonderland.dialogue.btn.close": "合上 [Esc]",
+  "gui.twilight_wonderland.dialogue.btn.next": "下一句 [空格]",
   "gui.twilight_wonderland.dialogue.history_title": "刚才的话",
   "gui.twilight_wonderland.dialogue.history_empty": "指针刚停稳，还没有旧话。",
   "gui.twilight_wonderland.dialogue.topic.place": "问问这里",
@@ -895,5 +878,7 @@
   "dialogue.twilight_wonderland.companion.pat.past_strangled": "手怎么这么凉？……刚才按在妹妹脖子上、隔着缝线数她最后几口气的时候，您的手心明明烫得要命呀。",
   "dialogue.twilight_wonderland.companion.feed.past_strangled": "真甜。……对了，您刚才压在她身上时，有没有觉得她那双眼睛特别像镜子？像极了您不肯照的那一面。",
   "dialogue.twilight_wonderland.companion.recalled_past_strangled": "再借一次我的身子吧，主人。反正您已经习惯用这双手弄脏自己了，不是吗？",
-  "message.twilight_wonderland.overworld_bleed.past": "（枕头边湿了一小块，带着咸味与泥土气。铜表还卡在 23:59，像有人在耐心地等你先睁开眼。）"
+  "message.twilight_wonderland.overworld_bleed.past": "（枕头边湿了一小块，带着咸味与泥土气。铜表还卡在 23:59，像有人在耐心地等你先睁开眼。）",
+  "message.twilight_wonderland.past_rabbit.corpse_loot": "（你从她僵冷的衣襟里摸出四颗泪盐结晶。缝线下的喉管随着你的动作轻轻陷下去，像还在等你松手。）",
+  "message.twilight_wonderland.past_rabbit.corpse_empty": "（她的衣襟已经空了。只有那道缝线还横在惨白的颈子上，被你的指温焐得微微发软。）"
 }

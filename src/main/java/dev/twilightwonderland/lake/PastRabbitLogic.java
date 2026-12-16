@@ -18,10 +18,13 @@ public final class PastRabbitLogic {
 
     public static final int STRANGLE_BOND_GAIN = 20;
     public static final int STRANGLE_SEN_DROP = 35;
-    /** 3.0s after the 10.8s (216t) cinematic ends, measured from the 7.4s (148t) kill-settle tick: (216-148)+60 = 128t. */
-    public static final int STRANGLE_WHISPER_DELAY_TICKS = 128;
-    /** 4.0s after the self-whisper: White Rabbit's resonance from inside the player's own chest/throat. */
-    public static final int STRANGLE_VOICE_DELAY_TICKS = 208;
+    /**
+     * 3.0s after the 18.40s (368t) cinematic ends, measured from the 13.80s (276t) kill-settle tick:
+     * the remaining (368 - 276) = 92 ticks of cinematic + 60 ticks of dead silence = 152 ticks.
+     */
+    public static final int STRANGLE_WHISPER_DELAY_TICKS = 152;
+    /** 4.0s after the self-whisper: 152 + 80 = 232 ticks after the kill-settle tick (7s after the cutscene). */
+    public static final int STRANGLE_VOICE_DELAY_TICKS = 232;
 
     public static final int PAST_WATCH_MUTE_TICKS = 1200;     // 60 seconds outside 00:00
     public static final int PAST_WATCH_COOLDOWN_TICKS = 2400; // 120 seconds cooldown

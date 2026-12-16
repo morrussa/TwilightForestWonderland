@@ -3,6 +3,8 @@ package dev.twilightwonderland.client.companion;
 import dev.twilightwonderland.companion.CompanionDialogue;
 import dev.twilightwonderland.companion.CompanionNetwork;
 import dev.twilightwonderland.companion.CompanionNetwork.DialogueAction;
+import dev.twilightwonderland.companion.CompanionNetwork.DialoguePresentation;
+import dev.twilightwonderland.companion.CompanionNetwork.DialogueSpeaker;
 import dev.twilightwonderland.companion.CompanionNetwork.OpenDialoguePacket;
 import dev.twilightwonderland.companion.CompanionRecord;
 import dev.twilightwonderland.companion.CompanionSync;
@@ -37,15 +39,22 @@ public final class RabbitDialogueScreen extends Screen {
     private static final int COL_TEXT_MAIN = 0xFFF4ECDC;
     private static final int COL_TEXT_MUTED = 0xFFB0A6C4;
     private static final int MAX_HISTORY = 6;
+    private static final int MAX_SPEECH_LINES = 6;
+    /** How long a narration line stays before a later unsolicited line replaces it in place. */
+    private static final int NARRATION_SWAP_MIN_AGE_TICKS = 40;
+    /** Readable beat before a queued narration line advances on its own. */
+    private static final int NARRATION_HOLD_TICKS = 40;
 
     private OpenDialoguePacket state;
     private final Deque<Component> history = new ArrayDeque<>();
+    private final Deque<OpenDialoguePacket> narrationQueue = new ArrayDeque<>();
     private String fullSpeechText = "";
     private float revealedChars;
     private float openAlpha;
     private boolean showHistory;
     private int localCooldownSec;
     private int cooldownSubTicks;
+    private int narrationAgeTicks;
 
     public RabbitDialogueScreen(OpenDialoguePacket initialState) {
         super(Component.translatable("gui.twilight_wonderland.dialogue.title"));
@@ -57,10 +66,36 @@ public final class RabbitDialogueScreen extends Screen {
     public static void receiveState(OpenDialoguePacket packet) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.screen instanceof RabbitDialogueScreen active) {
-            active.updateState(packet);
+            active.offerState(packet);
         } else if (packet.openIfClosed()) {
             mc.setScreen(new RabbitDialogueScreen(packet));
         }
+    }
+
+    private void offerState(OpenDialoguePacket next) {
+        if (next.presentation() == DialoguePresentation.NARRATION) {
+            if (state.presentation() == DialoguePresentation.COMPANION) {
+                if (next.speaker() == DialogueSpeaker.WHITE_RABBIT) {
+                    // A watch whisper arrived while the player is already in the companion screen:
+                    // update her spoken line in place instead of replacing the interaction panel.
+                    if (!fullSpeechText.isBlank()) pushHistory(this.state.speech());
+                    this.state = this.state.withSpeech(next.speech(), next.moodOrdinal());
+                    this.narrationAgeTicks = 0;
+                    applySpeech(next.speech(), true);
+                    rebuildWidgets();
+                }
+                return;
+            }
+            if (narrationAgeTicks < NARRATION_SWAP_MIN_AGE_TICKS || !narrationQueue.isEmpty()) {
+                narrationQueue.addLast(next);
+                rebuildWidgets();
+                return;
+            }
+            updateState(next);
+            return;
+        }
+        narrationQueue.clear();
+        updateState(next);
     }
 
     private void updateState(OpenDialoguePacket next) {
@@ -70,8 +105,22 @@ public final class RabbitDialogueScreen extends Screen {
         this.state = next;
         this.localCooldownSec = next.calibrateCooldownSec();
         this.cooldownSubTicks = 0;
+        this.narrationAgeTicks = 0;
         applySpeech(next.speech(), true);
         rebuildWidgets();
+    }
+
+    private void advanceNarration() {
+        OpenDialoguePacket next = narrationQueue.pollFirst();
+        if (next != null) {
+            updateState(next);
+        } else if (!isCompanionPresentation()) {
+            onClose();
+        }
+    }
+
+    private boolean isCompanionPresentation() {
+        return state.presentation() == DialoguePresentation.COMPANION;
     }
 
     private void applySpeech(Component speech, boolean animate) {
@@ -101,6 +150,11 @@ public final class RabbitDialogueScreen extends Screen {
         int boxH = dialogueBoxHeight();
         int boxX = (width - boxW) / 2;
         int boxY = height - boxH - 14;
+
+        if (!isCompanionPresentation()) {
+            addNarrationWidgets(boxX, boxY, boxW, boxH);
+            return;
+        }
 
         // 1. Right-side floating conversational topic cards (above the dialogue box)
         int cardW = Math.min(156, Math.max(122, boxW / 2 - 8));
@@ -245,6 +299,40 @@ public final class RabbitDialogueScreen extends Screen {
         }
     }
 
+    private void addNarrationWidgets(int boxX, int boxY, int boxW, int boxH) {
+        int histW = 36;
+        addRenderableWidget(new GothicPillButton(
+                boxX + boxW - histW - 6, boxY + 4, histW, 13,
+                Component.translatable(showHistory
+                        ? "gui.twilight_wonderland.dialogue.btn.history_hide"
+                        : "gui.twilight_wonderland.dialogue.btn.history"),
+                showHistory ? 0xFFD9B675 : 0xFF8C82A0,
+                true,
+                () -> {
+                    showHistory = !showHistory;
+                    rebuildWidgets();
+                },
+                null));
+
+        Component closeLabel = Component.translatable(narrationQueue.isEmpty()
+                ? "gui.twilight_wonderland.dialogue.btn.close"
+                : "gui.twilight_wonderland.dialogue.btn.next");
+        int closeW = Math.max(54, font.width(closeLabel) + 16);
+        int stripY = boxY + boxH - 21;
+        addRenderableWidget(new GothicPillButton(
+                boxX + boxW - closeW - 8, stripY, closeW, 16,
+                closeLabel,
+                0xFFC5A467, true,
+                () -> {
+                    if (!narrationQueue.isEmpty()) {
+                        advanceNarration();
+                    } else {
+                        onClose();
+                    }
+                },
+                null));
+    }
+
     private int addFooterPill(
             int x, int y, int w, int h, int gap,
             Component label, int accent, boolean enabled,
@@ -263,6 +351,13 @@ public final class RabbitDialogueScreen extends Screen {
         openAlpha = Math.min(1.0F, openAlpha + 0.18F);
         if (revealedChars < fullSpeechText.length()) {
             revealedChars = Math.min(fullSpeechText.length(), revealedChars + 2.4F);
+        }
+        if (!isCompanionPresentation()) {
+            narrationAgeTicks++;
+            if (!narrationQueue.isEmpty() && revealedChars >= fullSpeechText.length()
+                    && narrationAgeTicks >= NARRATION_HOLD_TICKS) {
+                advanceNarration();
+            }
         }
         if (localCooldownSec > 0) {
             cooldownSubTicks++;
@@ -290,53 +385,90 @@ public final class RabbitDialogueScreen extends Screen {
             renderHistoryDrawer(graphics, boxX, boxY - 8, Math.min(boxW - 166, 250));
         }
 
-        // Main gothic dialogue panel
+        // Main gothic dialogue panel — companion gold/uncanny, Past Rabbit sea-slate, inner voice mauve.
         CompanionDialogue.Mood mood = CompanionDialogue.Mood.byOrdinal(state.moodOrdinal());
-        boolean lowSen = state.sen() <= state.lowSenThreshold();
+        boolean companionPresentation = isCompanionPresentation();
+        boolean lowSen = companionPresentation && state.sen() <= state.lowSenThreshold();
         boolean uncanny = mood == CompanionDialogue.Mood.UNCANNY;
-        int accent = uncanny ? 0xFFB83A4E : (lowSen ? 0xFFA379E8 : mood.accentColor());
-        int frameBorder = uncanny ? 0xFF8E2438 : COL_BORDER_GOLD;
+        int accent;
+        int frameBorder;
+        int outerFrame;
+        int panelFill;
+        int headerFill;
+        int headerRule;
+        int bodyTextColor;
+        if (!companionPresentation && (state.speaker() == DialogueSpeaker.PAST_RABBIT
+                || state.speaker() == DialogueSpeaker.RECORD)) {
+            accent = 0xFF7FBFC4;
+            frameBorder = 0xFF4C7C84;
+            outerFrame = 0xEB081216;
+            panelFill = 0xE00B1418;
+            headerFill = 0xEE12222A;
+            headerRule = 0xFF3D646A;
+            bodyTextColor = 0xFFE6F2EF;
+        } else if (!companionPresentation && state.speaker() == DialogueSpeaker.INNER_VOICE) {
+            accent = 0xFFB0A6C4;
+            frameBorder = 0xFF5F5578;
+            outerFrame = 0xEB0B0912;
+            panelFill = 0xE0120F1C;
+            headerFill = 0xEE181426;
+            headerRule = 0xFF4A4169;
+            bodyTextColor = 0xFFE9E2F2;
+        } else {
+            accent = uncanny ? 0xFFB83A4E : (lowSen ? 0xFFA379E8 : mood.accentColor());
+            frameBorder = uncanny ? 0xFF8E2438 : COL_BORDER_GOLD;
+            outerFrame = uncanny ? 0xEB140509 : 0xE00A0710;
+            panelFill = uncanny ? 0xE2180A12 : COL_BG;
+            headerFill = uncanny ? 0xEE240D18 : COL_BG_HEADER;
+            headerRule = uncanny ? 0xFF6B1E2E : COL_BORDER_DIM;
+            bodyTextColor = COL_TEXT_MAIN;
+        }
 
-        graphics.fill(boxX - 1, boxY - 1, boxX + boxW + 1, boxY + boxH + 1, uncanny ? 0xEB140509 : 0xE00A0710);
+        graphics.fill(boxX - 1, boxY - 1, boxX + boxW + 1, boxY + boxH + 1, outerFrame);
         drawBorder(graphics, boxX, boxY, boxW, boxH, frameBorder);
-        graphics.fill(boxX + 1, boxY + 1, boxX + boxW - 1, boxY + boxH - 1, uncanny ? 0xE2180A12 : COL_BG);
+        graphics.fill(boxX + 1, boxY + 1, boxX + boxW - 1, boxY + boxH - 1, panelFill);
 
         // Header bar inside dialogue box
-        graphics.fill(boxX + 1, boxY + 1, boxX + boxW - 1, boxY + 20, uncanny ? 0xEE240D18 : COL_BG_HEADER);
-        graphics.fill(boxX + 1, boxY + 20, boxX + boxW - 1, boxY + 21, uncanny ? 0xFF6B1E2E : COL_BORDER_DIM);
+        graphics.fill(boxX + 1, boxY + 1, boxX + boxW - 1, boxY + 20, headerFill);
+        graphics.fill(boxX + 1, boxY + 20, boxX + boxW - 1, boxY + 21, headerRule);
 
-        // Speaker name + mood glyph + compact calibration & status strip
-        Component speaker = Component.translatable(state.manifested()
-                ? "gui.twilight_wonderland.dialogue.speaker.live"
-                : "gui.twilight_wonderland.dialogue.speaker.watch");
+        // Speaker name + mood glyph + compact calibration & status strip (companion only)
+        Component speaker = speakerLabel();
         int headerX = boxX + 8;
-        int jitterX = uncanny && (System.currentTimeMillis() / 90L) % 11L == 0L ? 1 : 0;
+        int jitterX = uncanny && companionPresentation && (System.currentTimeMillis() / 90L) % 11L == 0L ? 1 : 0;
         graphics.drawString(font, speaker, headerX + jitterX, boxY + 6, uncanny ? 0xFFF2C8D0 : COL_TEXT_MAIN, true);
         headerX += font.width(speaker) + 6;
 
-        String glyph = uncanny && (System.currentTimeMillis() / 160L) % 9L == 0L ? "00:00" : mood.glyph();
-        graphics.drawString(font, glyph, headerX, boxY + 6, accent, false);
-        headerX += font.width(glyph) + 8;
+        if (companionPresentation) {
+            String glyph = uncanny && (System.currentTimeMillis() / 160L) % 9L == 0L ? "00:00" : mood.glyph();
+            graphics.drawString(font, glyph, headerX, boxY + 6, accent, false);
+            headerX += font.width(glyph) + 8;
 
-        int tier = CompanionRecord.covenantLevelForBond(state.bond());
-        Component meta = Component.translatable(
-                "gui.twilight_wonderland.dialogue.meta",
-                Component.translatable(CompanionSync.calibrationTitleKey(tier)),
-                state.bond(),
-                state.archiveCount(),
-                WonderlandArchiveBooks.Folio.values().length);
-        graphics.drawString(font, meta, headerX, boxY + 6, COL_TEXT_MUTED, false);
+            int tier = CompanionRecord.covenantLevelForBond(state.bond());
+            Component meta = Component.translatable(
+                    "gui.twilight_wonderland.dialogue.meta",
+                    Component.translatable(CompanionSync.calibrationTitleKey(tier)),
+                    state.bond(),
+                    state.archiveCount(),
+                    WonderlandArchiveBooks.Folio.values().length);
+            graphics.drawString(font, meta, headerX, boxY + 6, COL_TEXT_MUTED, false);
 
-        // Compact HP & mode indicator right next to history button when manifested
-        if (state.manifested()) {
-            String hpMode = "%s · %d/%d".formatted(
-                    Component.translatable(state.taskKey()).getString(),
-                    Mth.ceil(state.companionHealth()),
-                    Mth.ceil(state.companionMaxHealth()));
-            int infoW = font.width(hpMode);
-            int rightEdge = boxX + boxW - 48;
-            if (rightEdge - infoW > headerX + font.width(meta) + 8) {
-                graphics.drawString(font, hpMode, rightEdge - infoW, boxY + 6, 0xFFD9C7B2, false);
+            // Compact HP & mode indicator right next to history button when manifested
+            if (state.manifested()) {
+                String hpMode = "%s · %d/%d".formatted(
+                        Component.translatable(state.taskKey()).getString(),
+                        Mth.ceil(state.companionHealth()),
+                        Mth.ceil(state.companionMaxHealth()));
+                int infoW = font.width(hpMode);
+                int rightEdge = boxX + boxW - 48;
+                if (rightEdge - infoW > headerX + font.width(meta) + 8) {
+                    graphics.drawString(font, hpMode, rightEdge - infoW, boxY + 6, 0xFFD9C7B2, false);
+                }
+            }
+        } else {
+            Component tag = narrationHeaderTag();
+            if (tag != null && !tag.getString().isBlank()) {
+                graphics.drawString(font, tag, headerX, boxY + 6, accent, false);
             }
         }
 
@@ -348,20 +480,44 @@ public final class RabbitDialogueScreen extends Screen {
         String shown = fullSpeechText.substring(0, visibleCount);
         Component styledShown = Component.literal(shown).withStyle(state.speech().getStyle());
         List<FormattedCharSequence> lines = font.split(styledShown, textMaxW);
-        int maxLines = 3;
-        for (int i = 0; i < Math.min(lines.size(), maxLines); i++) {
-            graphics.drawString(font, lines.get(i), textX, textY + i * (font.lineHeight + 2), COL_TEXT_MAIN, true);
+        for (int i = 0; i < Math.min(lines.size(), MAX_SPEECH_LINES); i++) {
+            graphics.drawString(font, lines.get(i), textX, textY + i * (font.lineHeight + 2), bodyTextColor, true);
         }
 
         // Subtle animated caret once line finishes typing
         if (visibleCount >= fullSpeechText.length() && (System.currentTimeMillis() / 420L) % 2L == 0L) {
-            graphics.drawString(font, "▸", boxX + boxW - 14, boxY + boxH - 32, COL_BORDER_GOLD, false);
+            String caret = !companionPresentation && !narrationQueue.isEmpty() ? "▼" : "▸";
+            graphics.drawString(font, caret, boxX + boxW - 14, boxY + boxH - 32, accent, false);
         }
 
         // Subtle divider above footer action strip
         graphics.fill(boxX + 6, boxY + boxH - 25, boxX + boxW - 6, boxY + boxH - 24, 0x66564739);
 
         super.render(graphics, mouseX, mouseY, partialTick);
+    }
+
+    private Component speakerLabel() {
+        if (isCompanionPresentation()) {
+            return Component.translatable(state.manifested()
+                    ? "gui.twilight_wonderland.dialogue.speaker.live"
+                    : "gui.twilight_wonderland.dialogue.speaker.watch");
+        }
+        return switch (state.speaker()) {
+            case WHITE_RABBIT -> Component.translatable("gui.twilight_wonderland.dialogue.speaker.watch");
+            case PAST_RABBIT -> Component.translatable("gui.twilight_wonderland.dialogue.speaker.past_rabbit");
+            case INNER_VOICE -> Component.translatable("gui.twilight_wonderland.dialogue.speaker.inner_voice");
+            case RECORD -> Component.translatable("gui.twilight_wonderland.dialogue.speaker.record");
+        };
+    }
+
+    @Nullable
+    private Component narrationHeaderTag() {
+        return switch (state.speaker()) {
+            case WHITE_RABBIT -> Component.literal("00:00");
+            case PAST_RABBIT -> Component.literal("23:59");
+            case INNER_VOICE -> null;
+            case RECORD -> Component.literal("115");
+        };
     }
 
     private void renderHistoryDrawer(GuiGraphics graphics, int x, int bottomY, int drawerW) {
@@ -406,9 +562,15 @@ public final class RabbitDialogueScreen extends Screen {
         if (super.mouseClicked(mouseX, mouseY, button)) {
             return true;
         }
-        if (button == 0 && revealedChars < fullSpeechText.length()) {
-            revealedChars = fullSpeechText.length();
-            return true;
+        if (button == 0) {
+            if (revealedChars < fullSpeechText.length()) {
+                revealedChars = fullSpeechText.length();
+                return true;
+            }
+            if (!isCompanionPresentation() && !narrationQueue.isEmpty()) {
+                advanceNarration();
+                return true;
+            }
         }
         return false;
     }
@@ -424,6 +586,17 @@ public final class RabbitDialogueScreen extends Screen {
                 revealedChars = fullSpeechText.length();
                 return true;
             }
+            if (!isCompanionPresentation()) {
+                if (!narrationQueue.isEmpty()) {
+                    advanceNarration();
+                } else {
+                    onClose();
+                }
+                return true;
+            }
+        }
+        if (!isCompanionPresentation()) {
+            return super.keyPressed(keyCode, scanCode, modifiers);
         }
         if (keyCode == GLFW.GLFW_KEY_1) {
             send(DialogueAction.ASK_PLACE);
@@ -458,7 +631,13 @@ public final class RabbitDialogueScreen extends Screen {
     }
 
     private int dialogueBoxHeight() {
-        return 86;
+        int textMaxW = dialogueBoxWidth() - 24;
+        int wrapped = fullSpeechText.isBlank() ? 1
+                : Math.max(1, font.split(Component.literal(fullSpeechText), textMaxW).size());
+        int shown = Math.min(MAX_SPEECH_LINES, wrapped);
+        int bodyHeight = shown * (font.lineHeight + 2);
+        int minimum = isCompanionPresentation() ? 86 : 64;
+        return Math.max(minimum, 27 + bodyHeight + 26);
     }
 
     private static int scaleAlpha(int argb, float factor) {

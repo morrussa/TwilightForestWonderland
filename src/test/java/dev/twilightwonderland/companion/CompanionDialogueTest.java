@@ -41,14 +41,61 @@ class CompanionDialogueTest {
                     Component.translatable("dialogue.twilight_wonderland.companion.chat.close.0")
                             .withStyle(ChatFormatting.LIGHT_PURPLE),
                     (byte) CompanionDialogue.Mood.BLUSH.ordinal(),
-                    true);
+                    true,
+                    CompanionNetwork.DialogueSpeaker.WHITE_RABBIT,
+                    CompanionNetwork.DialoguePresentation.COMPANION);
             CompanionNetwork.OpenDialoguePacket.encode(open, buf);
             var decoded = CompanionNetwork.OpenDialoguePacket.decode(buf);
             assertEquals(open, decoded);
             assertEquals(0, buf.readableBytes());
+
+            buf.clear();
+            var pastLine = CompanionNetwork.OpenDialoguePacket.narration(
+                    CompanionNetwork.DialogueSpeaker.PAST_RABBIT,
+                    Component.translatable("message.twilight_wonderland.past_rabbit.trace_time")
+                            .withStyle(ChatFormatting.AQUA, ChatFormatting.ITALIC),
+                    (byte) CompanionDialogue.Mood.NEUTRAL.ordinal(),
+                    true);
+            CompanionNetwork.OpenDialoguePacket.encode(pastLine, buf);
+            var decodedPast = CompanionNetwork.OpenDialoguePacket.decode(buf);
+            assertEquals(pastLine, decodedPast);
+            assertTrue(decodedPast.isNarration());
+            assertEquals(CompanionNetwork.DialogueSpeaker.PAST_RABBIT, decodedPast.speaker());
+            assertEquals(0, buf.readableBytes());
         } finally {
             buf.release();
         }
+    }
+
+    @Test
+    void narrationSpeechMoodAndPacketFactoryStayConsistent() {
+        assertEquals(CompanionDialogue.Mood.UNCANNY, CompanionDialogue.moodForSpeech(
+                Component.literal("whisper").withStyle(ChatFormatting.DARK_RED)));
+        assertEquals(CompanionDialogue.Mood.BLUSH, CompanionDialogue.moodForSpeech(
+                Component.literal("blush").withStyle(ChatFormatting.LIGHT_PURPLE)));
+        assertEquals(CompanionDialogue.Mood.HAPPY, CompanionDialogue.moodForSpeech(
+                Component.literal("happy").withStyle(ChatFormatting.AQUA)));
+        assertEquals(CompanionDialogue.Mood.NEUTRAL, CompanionDialogue.moodForSpeech(
+                Component.literal("plain").withStyle(ChatFormatting.WHITE)));
+        assertEquals(CompanionDialogue.Mood.NEUTRAL, CompanionDialogue.moodForSpeech(null));
+
+        var inner = CompanionNetwork.OpenDialoguePacket.narration(
+                CompanionNetwork.DialogueSpeaker.INNER_VOICE,
+                Component.literal("...you only meant to touch her."),
+                (byte) CompanionDialogue.Mood.NEUTRAL.ordinal(), true);
+        assertTrue(inner.isNarration());
+        assertEquals(CompanionNetwork.DialoguePresentation.NARRATION, inner.presentation());
+        assertEquals(CompanionNetwork.DialogueSpeaker.INNER_VOICE, inner.speaker());
+        assertEquals(-1, inner.entityId());
+        assertFalse(inner.manifested());
+        assertFalse(inner.canSummon());
+        assertTrue(inner.openIfClosed());
+
+        var advanced = inner.withSpeech(Component.literal("next"),
+                (byte) CompanionDialogue.Mood.UNCANNY.ordinal());
+        assertEquals(CompanionNetwork.DialogueSpeaker.INNER_VOICE, advanced.speaker());
+        assertEquals("next", advanced.speech().getString());
+        assertEquals((byte) CompanionDialogue.Mood.UNCANNY.ordinal(), advanced.moodOrdinal());
     }
 
     @Test

@@ -1,5 +1,6 @@
 package dev.twilightwonderland.client.lake;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.client.audio.WonderlandAudioDirector;
@@ -18,6 +19,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
+import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.core.animation.AnimationState;
 import software.bernie.geckolib.model.GeoModel;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
@@ -45,6 +47,7 @@ public final class PastRabbitRenderer extends GeoEntityRenderer<PastRabbitEntity
     private static final ResourceLocation ANIMATION =
             new ResourceLocation(TwilightWonderland.MOD_ID, "animations/sea_bunny.animation.json");
 
+    private static final String[] LOOK_BONES = {"Waist", "Body", "Head"};
     private static final Map<PastRabbitEntity, ClientDreadState> VIEW_STATES = new WeakHashMap<>();
 
     private static final class ClientDreadState {
@@ -84,8 +87,13 @@ public final class PastRabbitRenderer extends GeoEntityRenderer<PastRabbitEntity
                                             AnimationState<PastRabbitEntity> state) {
                 LocalPlayer viewer = Minecraft.getInstance().player;
                 if (viewer == null || !entity.belongsTo(viewer)) return;
-                // During the strangle cinematic, let animation.sea_bunny.strangled_pinned own Waist/Body/Head cleanly.
-                if (entity.isStrangling()) return;
+                // Pinned / corpse / dissolving poses are authored whole-body inside the animation or
+                // handled by the corpse despawn. Never layer the living look-back twist on top.
+                int poseNow = entity.poseState();
+                if (poseNow == PastRabbitEntity.POSE_STRANGLED || poseNow == PastRabbitEntity.POSE_SLAIN_CORPSE
+                        || entity.isCorpse() || entity.dissolving()) {
+                    return;
+                }
 
                 ClientDreadState ds = VIEW_STATES.get(entity);
                 if (ds == null) return;
@@ -140,7 +148,64 @@ public final class PastRabbitRenderer extends GeoEntityRenderer<PastRabbitEntity
             pose.scale(scale, scale, scale);
         }
         if (dissolve < 0.94F) {
-            super.render(entity, entity.anchorYaw(), partialTick, pose, buffers, light);
+            // GeoBones are persistent long-lived objects. Adding the look-back offset on top of
+            // bone.getRotY() without undoing it makes the offset accumulate every rendered frame
+            // (the 360° "spinning head" bug while she cowers). Snapshot the clean animation pose,
+            // apply the additive twist for this frame only, then restore it.
+            float[] clean = new float[9];
+            int idx = 0;
+            for (String boneName : LOOK_BONES) {
+                GeoBone bone = getGeoModel().getBone(boneName).orElse(null);
+                if (bone != null) {
+                    clean[idx++] = bone.getRotX();
+                    clean[idx++] = bone.getRotY();
+                    clean[idx++] = bone.getRotZ();
+                } else {
+                    idx += 3;
+                }
+            }
+            int poseNowWarm = entity.poseState();
+            boolean warmSkin = poseNowWarm == PastRabbitEntity.POSE_STRANGLED
+                    || poseNowWarm == PastRabbitEntity.POSE_SLAIN_CORPSE || entity.isCorpse();
+            if (warmSkin) {
+                float anchor = entity.anchorYaw();
+                entity.setYRot(anchor);
+                entity.yRotO = anchor;
+                entity.yBodyRot = anchor;
+                entity.yBodyRotO = anchor;
+                entity.yHeadRot = anchor;
+                entity.yHeadRotO = anchor;
+                float flush = poseNowWarm == PastRabbitEntity.POSE_STRANGLED
+                        ? PastRabbitStrangleCinematicClient.currentBlushWarmth()
+                        : 0.0F;
+                if (flush > 0.01F) {
+                    // Warm suffocation flush while her pulse still lingers, fading to pale porcelain on death
+                    RenderSystem.setShaderColor(
+                            1.0F + flush * 0.11F,
+                            1.0F - flush * 0.11F,
+                            1.0F - flush * 0.08F,
+                            1.0F);
+                } else {
+                    RenderSystem.setShaderColor(0.96F, 0.98F, 1.02F, 1.0F);
+                }
+            }
+            try {
+                super.render(entity, entity.anchorYaw(), partialTick, pose, buffers, light);
+            } finally {
+                if (warmSkin) {
+                    RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+                }
+                int restore = 0;
+                for (String boneName : LOOK_BONES) {
+                    GeoBone bone = getGeoModel().getBone(boneName).orElse(null);
+                    if (bone != null) {
+                        bone.setRotX(clean[restore]);
+                        bone.setRotY(clean[restore + 1]);
+                        bone.setRotZ(clean[restore + 2]);
+                    }
+                    restore += 3;
+                }
+            }
         }
         pose.popPose();
     }
@@ -156,8 +221,9 @@ public final class PastRabbitRenderer extends GeoEntityRenderer<PastRabbitEntity
 
         int pose = entity.poseState();
         boolean strangling = pose == PastRabbitEntity.POSE_STRANGLED;
-        boolean attentive = !strangling && (pose == PastRabbitEntity.POSE_SLOW_TURN || pose == PastRabbitEntity.POSE_THROAT_GESTURE);
-        boolean fearful = !strangling && (pose == PastRabbitEntity.POSE_RECOIL_EMBODIED || pose == PastRabbitEntity.POSE_STARTLED);
+        boolean lying = strangling || pose == PastRabbitEntity.POSE_SLAIN_CORPSE || entity.isCorpse();
+        boolean attentive = !lying && (pose == PastRabbitEntity.POSE_SLOW_TURN || pose == PastRabbitEntity.POSE_THROAT_GESTURE);
+        boolean fearful = !lying && (pose == PastRabbitEntity.POSE_RECOIL_EMBODIED || pose == PastRabbitEntity.POSE_STARTLED);
 
         Vec3 eye = entity.getEyePosition();
         Vec3 toViewer = viewer.getEyePosition().subtract(eye);
@@ -195,9 +261,10 @@ public final class PastRabbitRenderer extends GeoEntityRenderer<PastRabbitEntity
         ds.recoilShiftX = Mth.lerp(shiftAlpha, ds.recoilShiftX, targetShiftX);
         ds.recoilShiftZ = Mth.lerp(shiftAlpha, ds.recoilShiftZ, targetShiftZ);
 
-        // Force immediate sea_bunny_peeled.png reveal once hands clamp onto her stitched throat during strangulation
-        if (strangling) {
-            if (PastRabbitStrangleCinematicClient.isForcePeeled() || entity.strangleTicks() >= 41) {
+        // Force sea_bunny_peeled.png reveal at the exact cognitive-peel beat during strangulation
+        if (lying) {
+            int peelTick = Math.round(PastRabbitStrangleTimeline.BEAT2_PEEL_SEC * 20.0F);
+            if (strangling && (PastRabbitStrangleCinematicClient.isForcePeeled() || entity.strangleTicks() >= peelTick)) {
                 ds.peeled = true;
                 entity.setClientPeeled(true);
             }

@@ -8,10 +8,7 @@ import dev.twilightwonderland.sen.PlayerSen;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.HoverEvent;
-import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -46,11 +43,9 @@ public final class CompanionSync {
     private static final int CALIBRATE_LV1_CD = 900;  // 45s
     private static final int CALIBRATE_LV2_CD = 1200; // 60s
     private static final int CALIBRATE_LV3_CD = 1800; // 90s
-    private static final int WHISPER_HINT_COOLDOWN_TICKS = 3600;
 
     private static final Map<ServerPlayer, Long> NEXT_FEED_TICK = new WeakHashMap<>();
     private static final Map<ServerPlayer, Long> NEXT_CALIBRATE_TICK = new WeakHashMap<>();
-    private static final Map<ServerPlayer, Long> NEXT_SATCHEL_HINT_TICK = new WeakHashMap<>();
 
     public static String calibrationTitleKey(int level) {
         return "calibration.twilight_wonderland.tier." + Math.max(0, Math.min(3, level));
@@ -129,7 +124,7 @@ public final class CompanionSync {
                 Component msg = Component.translatable("message.twilight_wonderland.companion_savoring")
                         .withStyle(ChatFormatting.GRAY);
                 if (emitBubble) {
-                    player.displayClientMessage(msg, true);
+                    sendRabbitLine(player, companion, msg);
                 }
                 return new CompanionDialogue.Reply(msg, CompanionDialogue.Mood.NEUTRAL);
             }
@@ -190,13 +185,7 @@ public final class CompanionSync {
         }
         player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, 0.25F, 1.15F);
 
-        if (needsHeal) {
-            player.displayClientMessage(Component.translatable(
-                    "message.twilight_wonderland.companion_healed",
-                    (int) Math.ceil(companion.getHealth()),
-                    (int) companion.getMaxHealth()).withStyle(ChatFormatting.GRAY), true);
-        }
-
+        // Healing is visible on her health bar; never spam a numeric chat/action-bar notice.
         String lineKey = drinkMe
                 ? "dialogue.twilight_wonderland.companion.feed.drink_me"
                 : (pastStrangledFeed
@@ -227,14 +216,7 @@ public final class CompanionSync {
         player.playNotifySound(SoundEvents.BOOK_PAGE_TURN, SoundSource.PLAYERS, 0.85F, 0.9F);
         player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.5F, 0.8F);
 
-        if (newlyRecorded) {
-            player.sendSystemMessage(Component.translatable(
-                    "message.twilight_wonderland.archive_recorded",
-                    Component.translatable(folio.titleKey()),
-                    rec.archiveCount(),
-                    WonderlandArchiveBooks.Folio.values().length).withStyle(ChatFormatting.GRAY));
-        }
-
+        // No "archive recorded / bond +10" ticker: the page-turn, chime and her comment are enough.
         sendRabbitLine(player, companion, Component.translatable(folio.companionCommentKey())
                 .withStyle(ChatFormatting.WHITE));
 
@@ -270,21 +252,24 @@ public final class CompanionSync {
             companion.gestureTalk(70);
         }
         player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.55F, 0.85F);
-        if (newlyRecorded) {
-            int count = Integer.bitCount(mask | bit);
-            player.sendSystemMessage(Component.translatable(
-                    "message.twilight_wonderland.lake_note_recorded",
-                    count, dev.twilightwonderland.lake.SoakedCaseNoteItem.VARIANT_COUNT)
-                    .withStyle(ChatFormatting.AQUA));
+        // Silence the numeric archive ticker; only her in-character comment remains, and only when
+        // she is actually present (never pop a modal box for a bond change).
+        if (companion != null) {
+            sendRabbitLine(player, companion, Component.translatable(
+                            "dialogue.twilight_wonderland.companion.lake_note." + clamped)
+                    .withStyle(ChatFormatting.WHITE));
         }
-        sendRabbitLine(player, companion, Component.translatable("dialogue.twilight_wonderland.companion.lake_note." + clamped)
-                .withStyle(ChatFormatting.WHITE));
         if (newTier > 0) {
             announceCalibrationRankUp(player, companion, newTier);
         }
         tryDeliverLateCalibrationHint(player);
     }
 
+    /**
+     * A calibration tier-up is a stat change, not a conversation. Keep the chime/particles and,
+     * only if the rabbit is already manifested beside the player, one non-blocking overhead bubble.
+     * Never emit a "Calibration increased!" ticker and never pop the modal dialogue screen for it.
+     */
     public static void announceCalibrationRankUp(ServerPlayer player, @Nullable WonderlandCompanion companion, int tier) {
         if (companion != null) {
             companion.gestureTalk(70);
@@ -296,30 +281,11 @@ public final class CompanionSync {
         }
         player.playNotifySound(SoundEvents.CHAIN_PLACE, SoundSource.PLAYERS, 0.65F, 0.9F);
         player.playNotifySound(SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.7F, 1.15F);
-        player.sendSystemMessage(Component.translatable(
-                "message.twilight_wonderland.calibration_rank_up",
-                Component.translatable(calibrationTitleKey(tier))).withStyle(ChatFormatting.LIGHT_PURPLE));
-        sendRabbitLine(player, companion, Component.translatable("dialogue.twilight_wonderland.companion.rank_up.lv" + tier)
-                .withStyle(ChatFormatting.WHITE));
-    }
-
-    public static void maybeSendSatchelWhisperHint(ServerPlayer player) {
-        long now = player.serverLevel().getGameTime();
-        long next = NEXT_SATCHEL_HINT_TICK.getOrDefault(player, 0L);
-        if (now < next) return;
-        NEXT_SATCHEL_HINT_TICK.put(player, now + WHISPER_HINT_COOLDOWN_TICKS);
-
-        CompanionRecord rec = CompanionVessel.record(player);
-        Component link = Component.translatable(
-                "dialogue.twilight_wonderland.companion.satchel_whisper_link",
-                Component.translatable(calibrationTitleKey(rec.covenantLevel())))
-                .withStyle(Style.EMPTY
-                        .withColor(ChatFormatting.GRAY)
-                        .withUnderlined(true)
-                        .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/wonderland watch talk"))
-                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
-                                Component.translatable("dialogue.twilight_wonderland.companion.satchel_whisper_hover"))));
-        player.sendSystemMessage(link);
+        if (companion != null) {
+            CompanionNetwork.sendRabbitSpeech(player, companion,
+                    Component.translatable("dialogue.twilight_wonderland.companion.rank_up.lv" + tier)
+                            .withStyle(ChatFormatting.WHITE));
+        }
     }
 
     public static int remainingCalibrateCooldownSec(ServerPlayer player) {
@@ -396,21 +362,11 @@ public final class CompanionSync {
         }
         player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.24F, lowSen ? 0.82F : 1.15F);
 
-        if (pushDialogueState(player, live, greeting, true)) {
-            tryDeliverLateCalibrationHint(player);
-            return;
-        }
-
-        // Headless/non-client fallback for server console tests
-        int tier = rec.covenantLevel();
-        player.sendSystemMessage(Component.translatable(
-                "dialogue.twilight_wonderland.companion.menu_header",
-                Component.translatable(calibrationTitleKey(tier)),
-                rec.bond(), CompanionRecord.MAX_BOND,
-                rec.archiveCount(), WonderlandArchiveBooks.Folio.values().length)
-                .withStyle(ChatFormatting.DARK_GRAY));
-        sendRabbitLine(player, live, greeting.line());
-        tryDeliverLateCalibrationHint(player);
+        // The custom dialogue screen is the only dialogue surface for the White Rabbit. If the
+        // player has no client transport (server fixtures), simply skip presentation; never mirror
+        // her voice into chat.
+        pushDialogueState(player, live, greeting, true);
+        tryDeliverLateCalibrationHint(player, true);
     }
 
     public static void handleDialogueRequest(ServerPlayer player, CompanionNetwork.DialogueAction action) {
@@ -593,7 +549,9 @@ public final class CompanionSync {
                 treatName,
                 reply.line(),
                 (byte) reply.mood().ordinal(),
-                openIfClosed);
+                openIfClosed,
+                CompanionNetwork.DialogueSpeaker.WHITE_RABBIT,
+                CompanionNetwork.DialoguePresentation.COMPANION);
         return CompanionNetwork.sendOpenDialogue(player, packet);
     }
 
@@ -654,10 +612,10 @@ public final class CompanionSync {
 
         int tier = rec.covenantLevel();
         if (tier <= 0) {
-            Component lowMsg = Component.translatable("message.twilight_wonderland.calibration_too_low")
-                    .withStyle(ChatFormatting.GRAY);
             if (emitSpeech) {
-                player.displayClientMessage(lowMsg, true);
+                sendRabbitLine(player, CompanionVessel.active(player),
+                        Component.translatable("dialogue.twilight_wonderland.companion.calibrate_locked")
+                                .withStyle(ChatFormatting.GRAY));
                 return null;
             }
             return new CompanionDialogue.Reply(
@@ -669,10 +627,10 @@ public final class CompanionSync {
         long nextAllowed = NEXT_CALIBRATE_TICK.getOrDefault(player, 0L);
         if (now < nextAllowed) {
             int remSec = (int) Math.max(1L, (nextAllowed - now + 19L) / 20L);
-            Component cdMsg = Component.translatable("message.twilight_wonderland.calibration_cooldown", remSec)
-                    .withStyle(ChatFormatting.GRAY);
             if (emitSpeech) {
-                player.displayClientMessage(cdMsg, true);
+                sendRabbitLine(player, CompanionVessel.active(player),
+                        Component.translatable("dialogue.twilight_wonderland.companion.calibrate_cooldown", remSec)
+                                .withStyle(ChatFormatting.GRAY));
                 return null;
             }
             return new CompanionDialogue.Reply(
@@ -747,7 +705,7 @@ public final class CompanionSync {
         if (newTier > 0) {
             announceCalibrationRankUp(player, companion, newTier);
         }
-        tryDeliverLateCalibrationHint(player);
+        tryDeliverLateCalibrationHint(player, !emitSpeech);
         return new CompanionDialogue.Reply(spokenLine, mood);
     }
 
@@ -761,12 +719,28 @@ public final class CompanionSync {
     }
 
     public static boolean tryDeliverLateCalibrationHint(ServerPlayer player) {
+        return tryDeliverLateCalibrationHint(player, false);
+    }
+
+    /**
+     * @param allowDialogueBox true only when the player deliberately opened/answered the White Rabbit's
+     *                         conversation; ambient progression must never pop the modal dialogue box.
+     */
+    private static boolean tryDeliverLateCalibrationHint(ServerPlayer player, boolean allowDialogueBox) {
         CompanionRecord rec = CompanionVessel.record(player);
         if (!isEligibleForLateCalibrationHint(rec)) return false;
+        WonderlandCompanion companion = CompanionVessel.active(player);
+        if (companion == null && !allowDialogueBox) return false;
         rec.markCalibrationHintShown();
         CompanionVessel.commitChanges(player);
-        sendRabbitLine(player, Component.translatable("dialogue.twilight_wonderland.companion.calibration_affection_hint")
-                .withStyle(ChatFormatting.GRAY));
+        Component line = Component.translatable("dialogue.twilight_wonderland.companion.calibration_affection_hint")
+                .withStyle(ChatFormatting.GRAY);
+        if (companion != null) {
+            CompanionNetwork.sendRabbitSpeech(player, companion, line);
+        } else {
+            CompanionNetwork.sendRabbitNarration(player, CompanionNetwork.DialogueSpeaker.WHITE_RABBIT,
+                    line, CompanionDialogue.moodForSpeech(line));
+        }
         return true;
     }
 
@@ -789,13 +763,20 @@ public final class CompanionSync {
         sendRabbitLine(player, null, speech);
     }
 
+    /** Non-blocking in-world speech only: never opens the modal dialogue box. */
+    public static boolean sendRabbitBubble(ServerPlayer player, @Nullable WonderlandCompanion companion, Component speech) {
+        WonderlandCompanion speaker = companion != null ? companion : CompanionVessel.active(player);
+        return CompanionNetwork.sendRabbitSpeech(player, speaker, speech);
+    }
+
     public static void sendRabbitLine(ServerPlayer player, @Nullable WonderlandCompanion companion, Component speech) {
         WonderlandCompanion speaker = companion != null ? companion : CompanionVessel.active(player);
         if (CompanionNetwork.sendRabbitSpeech(player, speaker, speech)) return;
-        player.sendSystemMessage(Component.translatable("entity.twilight_wonderland.alice_companion")
-                .withStyle(ChatFormatting.LIGHT_PURPLE)
-                .append(Component.literal("：").withStyle(ChatFormatting.GRAY))
-                .append(speech));
+        // No manifested rabbit can carry a world bubble (watch-internal whisper, aftermath line,
+        // isolation warning while she is still resolving, etc.). Keep her voice inside our own
+        // dialogue box instead of ever mirroring it into the chat channel.
+        CompanionNetwork.sendRabbitNarration(player, CompanionNetwork.DialogueSpeaker.WHITE_RABBIT,
+                speech, CompanionDialogue.moodForSpeech(speech));
     }
 
     private CompanionSync() {}

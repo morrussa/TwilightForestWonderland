@@ -217,6 +217,9 @@ class PastRabbitHorrorTest {
                 "animation.sea_bunny.recoil_embodied",
                 "animation.sea_bunny.startled",
                 "animation.sea_bunny.strangled_pinned",
+                "animation.sea_bunny.slain_corpse",
+                "animation.sea_bunny.corpse_dissolve",
+                "animation.sea_bunny.slain_corpse_dissolve",
                 "animation.sea_bunny.dissolve",
                 "animation.sea_bunny.blink",
                 "animation.sea_bunny.blink_peeled"
@@ -253,6 +256,8 @@ class PastRabbitHorrorTest {
                 "message.twilight_wonderland.past_rabbit.after_grant",
                 "message.twilight_wonderland.past_rabbit.embodied_recoil",
                 "message.twilight_wonderland.past_rabbit.embodied_refuse",
+                "message.twilight_wonderland.past_rabbit.corpse_loot",
+                "message.twilight_wonderland.past_rabbit.corpse_empty",
                 "message.twilight_wonderland.past_rabbit.debug_summoned",
                 "message.twilight_wonderland.past_rabbit.debug_reset",
                 "dialogue.twilight_wonderland.companion.past_confrontation",
@@ -271,11 +276,70 @@ class PastRabbitHorrorTest {
                 "dialogue.twilight_wonderland.companion.pat.past_strangled",
                 "dialogue.twilight_wonderland.companion.feed.past_strangled",
                 "dialogue.twilight_wonderland.companion.recalled_past_strangled",
-                "message.twilight_wonderland.overworld_bleed.past"
+                "message.twilight_wonderland.overworld_bleed.past",
+                "gui.twilight_wonderland.dialogue.speaker.past_rabbit",
+                "gui.twilight_wonderland.dialogue.speaker.inner_voice",
+                "gui.twilight_wonderland.dialogue.speaker.record",
+                "gui.twilight_wonderland.dialogue.btn.close",
+                "gui.twilight_wonderland.dialogue.btn.next"
         );
         for (String key : requiredKeys) {
             assertTrue(zh.has(key), "Missing zh_cn key: " + key);
             assertTrue(en.has(key), "Missing en_us key: " + key);
+        }
+    }
+
+    @Test
+    void corpseEndsWithLimbsFlatApartAndNoSelfIntersection() throws Exception {
+        JsonObject anims = readJson("/assets/twilight_wonderland/animations/sea_bunny.animation.json")
+                .getAsJsonObject("animations");
+        for (String clip : List.of("animation.sea_bunny.strangled_pinned", "animation.sea_bunny.slain_corpse")) {
+            JsonObject bones = anims.getAsJsonObject(clip).getAsJsonObject("bones");
+            // GeckoLib 4 negates animation X/Y when baking rotation, so raw Waist X = -88 is the
+            // actual +88° supine lay (face up, head away from the player, back resting on the tiles).
+            JsonArray waist = lastVector(bones, "Waist", "rotation");
+            assertEquals(-88.0F, waist.get(0).getAsFloat(), 0.6F, clip + " waist must rest supine");
+            assertEquals(-15.52F, lastVector(bones, "Waist", "position").get(1).getAsFloat(), 0.05F,
+                    clip + " waist must rest on the porcelain");
+            // Arms rest limp beside her on the tiles, palms up: the shoulders relax open just a
+            // little (instead of folding the forearms through the torso/skirt) while the hands
+            // stay out on her own side of the body, clear of her face, throat and skirt.
+            JsonArray armR = lastVector(bones, "RightArm", "rotation");
+            JsonArray armL = lastVector(bones, "LeftArm", "rotation");
+            assertVector(new float[]{-4F, 0F, 16F}, armR, 0.6F, clip + " right arm should rest relaxed beside the body");
+            assertVector(new float[]{-6F, 2F, -20F}, armL, 0.6F, clip + " left arm should mirror the right");
+            JsonArray foreR = lastVector(bones, "RightForearm", "rotation");
+            JsonArray foreL = lastVector(bones, "LeftForearm", "rotation");
+            assertVector(new float[]{-6F, 0F, -14F}, foreR, 0.6F, clip + " right forearm droops outward, not across the belly");
+            assertVector(new float[]{-3F, -2F, 16F}, foreL, 0.6F, clip + " left forearm droops outward");
+            // Legs lie slightly apart with a soft, natural knee bend (no folded-through-body knees).
+            assertVector(new float[]{-4F, 6F, 5F}, lastVector(bones, "RightLeg", "rotation"), 0.6F, clip + " right leg");
+            assertVector(new float[]{-6F, -8F, -6F}, lastVector(bones, "LeftLeg", "rotation"), 0.6F, clip + " left leg");
+            assertEquals(6.0F, lastVector(bones, "RightShin", "rotation").get(0).getAsFloat(), 0.6F, clip + " right knee soft bend");
+            assertEquals(10.0F, lastVector(bones, "LeftShin", "rotation").get(0).getAsFloat(), 0.6F, clip + " left knee soft bend");
+        }
+    }
+
+    private static JsonArray lastVector(JsonObject bones, String bone, String path) {
+        JsonObject track = bones.getAsJsonObject(bone).getAsJsonObject(path);
+        double bestT = Double.NEGATIVE_INFINITY;
+        JsonArray result = null;
+        for (String key : track.keySet()) {
+            double t = Double.parseDouble(key);
+            if (t > bestT) {
+                bestT = t;
+                JsonObject frame = track.getAsJsonObject(key);
+                result = frame.has("post") ? frame.getAsJsonArray("post") : frame.getAsJsonArray();
+            }
+        }
+        assertNotNull(result, "Missing final keyframe " + bone + "." + path);
+        return result;
+    }
+
+    private static void assertVector(float[] expected, JsonArray actual, float eps, String message) {
+        assertEquals(expected.length, actual.size(), message);
+        for (int i = 0; i < expected.length; i++) {
+            assertEquals(expected[i], actual.get(i).getAsFloat(), eps, message + " component " + i);
         }
     }
 

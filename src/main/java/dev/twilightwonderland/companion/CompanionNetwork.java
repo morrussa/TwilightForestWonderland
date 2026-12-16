@@ -30,7 +30,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 public final class CompanionNetwork {
-    private static final String VERSION = "10";
+    private static final String VERSION = "11";
     private static final int DEFAULT_RABBIT_SPEECH_TICKS = 100;
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(TwilightWonderland.MOD_ID, "companion"),
@@ -67,6 +67,23 @@ public final class CompanionNetwork {
         HUG
     }
 
+    /** Who is speaking inside the mod's custom dialogue box. */
+    public enum DialogueSpeaker {
+        WHITE_RABBIT,
+        PAST_RABBIT,
+        INNER_VOICE,
+        RECORD
+    }
+
+    /**
+     * COMPANION is the full interactive face-to-face screen (topics + tactile actions).
+     * NARRATION is the compact dialogue box for one-off whispers, Past Rabbit prose and inner monologue.
+     */
+    public enum DialoguePresentation {
+        COMPANION,
+        NARRATION
+    }
+
     public static void register() {
         int id = 0;
         CHANNEL.registerMessage(id++, WatchCommandPacket.class, WatchCommandPacket::encode, WatchCommandPacket::decode,
@@ -89,7 +106,7 @@ public final class CompanionNetwork {
                 StartHugCinematicPacket::decode, StartHugCinematicPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(id++, DialogueRequestPacket.class, DialogueRequestPacket::encode,
                 DialogueRequestPacket::decode, DialogueRequestPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
-        CHANNEL.registerMessage(id, OpenDialoguePacket.class, OpenDialoguePacket::encode,
+        CHANNEL.registerMessage(id++, OpenDialoguePacket.class, OpenDialoguePacket::encode,
                 OpenDialoguePacket::decode, OpenDialoguePacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 
@@ -125,6 +142,16 @@ public final class CompanionNetwork {
                 || !player.connection.connection.isConnected()) return false;
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
         return true;
+    }
+
+    /**
+     * Presents a rabbit line through the mod's own dialogue box. Never routes dialogue through chat.
+     * Unsolicited lines (watch whispers, Past Rabbit prose, inner voices, strangle aftermath) use the
+     * compact narration presentation; the next explicit conversation still opens the full companion screen.
+     */
+    public static boolean sendRabbitNarration(ServerPlayer player, DialogueSpeaker speaker, Component speech,
+                                              CompanionDialogue.Mood mood) {
+        return sendOpenDialogue(player, OpenDialoguePacket.narration(speaker, speech, (byte) mood.ordinal(), true));
     }
 
     private static void requireRequestId(long requestId) {
@@ -460,7 +487,48 @@ public final class CompanionNetwork {
             Component treatName,
             Component speech,
             byte moodOrdinal,
-            boolean openIfClosed) {
+            boolean openIfClosed,
+            DialogueSpeaker speaker,
+            DialoguePresentation presentation) {
+        /** Backwards-compatible constructor: existing call sites address the live companion screen. */
+        public OpenDialoguePacket(
+                int entityId, boolean manifested, boolean seated, boolean canHug, boolean canSummon,
+                int bond, int archiveCount, int sen, int lowSenThreshold, int calibrateCooldownSec,
+                float companionHealth, float companionMaxHealth, String taskKey, Component treatName,
+                Component speech, byte moodOrdinal, boolean openIfClosed) {
+            this(entityId, manifested, seated, canHug, canSummon, bond, archiveCount, sen, lowSenThreshold,
+                    calibrateCooldownSec, companionHealth, companionMaxHealth, taskKey, treatName,
+                    speech, moodOrdinal, openIfClosed, DialogueSpeaker.WHITE_RABBIT, DialoguePresentation.COMPANION);
+        }
+
+        /** Compact, non-interactive dialogue box entry for a single rabbit line. */
+        public static OpenDialoguePacket narration(DialogueSpeaker speaker, Component speech, byte moodOrdinal,
+                                                   boolean openIfClosed) {
+            return new OpenDialoguePacket(
+                    -1, false, false, false, false,
+                    0, 0, 0, 0, 0,
+                    0.0F, 0.0F,
+                    "",
+                    Component.empty(),
+                    speech,
+                    moodOrdinal,
+                    openIfClosed,
+                    speaker,
+                    DialoguePresentation.NARRATION);
+        }
+
+        public OpenDialoguePacket withSpeech(Component nextSpeech, byte nextMoodOrdinal) {
+            return new OpenDialoguePacket(
+                    entityId, manifested, seated, canHug, canSummon,
+                    bond, archiveCount, sen, lowSenThreshold, calibrateCooldownSec,
+                    companionHealth, companionMaxHealth, taskKey, treatName,
+                    nextSpeech, nextMoodOrdinal, openIfClosed, speaker, presentation);
+        }
+
+        public boolean isNarration() {
+            return presentation == DialoguePresentation.NARRATION;
+        }
+
         public static void encode(OpenDialoguePacket msg, FriendlyByteBuf buf) {
             buf.writeVarInt(msg.entityId);
             buf.writeBoolean(msg.manifested);
@@ -479,6 +547,8 @@ public final class CompanionNetwork {
             buf.writeComponent(msg.speech);
             buf.writeByte(msg.moodOrdinal);
             buf.writeBoolean(msg.openIfClosed);
+            buf.writeEnum(msg.speaker);
+            buf.writeEnum(msg.presentation);
         }
 
         public static OpenDialoguePacket decode(FriendlyByteBuf buf) {
@@ -499,7 +569,9 @@ public final class CompanionNetwork {
                     buf.readComponent(),
                     buf.readComponent(),
                     buf.readByte(),
-                    buf.readBoolean());
+                    buf.readBoolean(),
+                    buf.readEnum(DialogueSpeaker.class),
+                    buf.readEnum(DialoguePresentation.class));
         }
 
         static void handle(OpenDialoguePacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {

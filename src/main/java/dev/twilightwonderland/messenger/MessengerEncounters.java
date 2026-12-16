@@ -77,12 +77,12 @@ public final class MessengerEncounters {
             player.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE.get(),
                     net.minecraft.sounds.SoundSource.NEUTRAL, 0.56F, 0.96F);
         }
-        player.sendSystemMessage(net.minecraft.network.chat.Component
-                .translatable("dialogue.twilight_wonderland.rabbit.parasite_latch")
-                .withStyle(net.minecraft.ChatFormatting.DARK_RED, net.minecraft.ChatFormatting.ITALIC));
-        player.displayClientMessage(net.minecraft.network.chat.Component
-                .translatable("message.twilight_wonderland.parasite_latch_bar")
-                .withStyle(net.minecraft.ChatFormatting.DARK_RED), true);
+        dev.twilightwonderland.companion.CompanionNetwork.sendRabbitNarration(player,
+                dev.twilightwonderland.companion.CompanionNetwork.DialogueSpeaker.WHITE_RABBIT,
+                net.minecraft.network.chat.Component
+                        .translatable("dialogue.twilight_wonderland.rabbit.parasite_latch")
+                        .withStyle(net.minecraft.ChatFormatting.DARK_RED, net.minecraft.ChatFormatting.ITALIC),
+                dev.twilightwonderland.companion.CompanionDialogue.Mood.UNCANNY);
     }
 
     /** Every terminal route uses the same server-side claim, including two hits in one tick. */

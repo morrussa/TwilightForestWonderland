@@ -74,6 +74,20 @@ public final class CompanionDialogue {
 
     public record TreatChoice(int inventorySlot, ItemStack stack) {}
 
+    /** Infers the dialogue-box mood from a line's colour so text-only callers stay consistent. */
+    public static Mood moodForSpeech(@Nullable Component speech) {
+        if (speech == null) return Mood.NEUTRAL;
+        var color = speech.getStyle().getColor();
+        if (color == null) return Mood.NEUTRAL;
+        int rgb = color.getValue();
+        if (rgb == ChatFormatting.DARK_RED.getColor() || rgb == ChatFormatting.DARK_PURPLE.getColor()) {
+            return Mood.UNCANNY;
+        }
+        if (rgb == ChatFormatting.LIGHT_PURPLE.getColor()) return Mood.BLUSH;
+        if (rgb == ChatFormatting.AQUA.getColor() || rgb == ChatFormatting.GOLD.getColor()) return Mood.HAPPY;
+        return Mood.NEUTRAL;
+    }
+
     /**
      * Picks the best contextual greeting when opening the dialogue screen.
      */

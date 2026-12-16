@@ -265,8 +265,11 @@ public final class RabbitMessenger extends PathfinderMob implements GeoEntity {
         if (!belongsTo(player)) return InteractionResult.PASS;
         if (level().isClientSide) return InteractionResult.SUCCESS;
         if (player instanceof ServerPlayer server) {
-            if (!beginConversation(server) && !talking() && !leaving())
-                server.displayClientMessage(Component.translatable("message.twilight_wonderland.rabbit_hostile"), true);
+            if (!beginConversation(server) && !talking() && !leaving()) {
+                CompanionNetwork.sendRabbitSpeech(server, this,
+                        Component.translatable("message.twilight_wonderland.rabbit_hostile")
+                                .withStyle(ChatFormatting.GRAY));
+            }
         }
         return InteractionResult.CONSUME;
     }

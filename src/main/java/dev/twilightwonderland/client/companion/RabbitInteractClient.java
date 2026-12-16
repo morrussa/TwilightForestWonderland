@@ -4,8 +4,10 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.client.guillotine.GuillotineCinematicClient;
 import dev.twilightwonderland.client.lake.PastRabbitStrangleCinematicClient;
+import dev.twilightwonderland.companion.CompanionDialogue;
 import dev.twilightwonderland.companion.CompanionNetwork;
 import dev.twilightwonderland.companion.CompanionNetwork.DialogueAction;
+import dev.twilightwonderland.companion.CompanionNetwork.DialogueSpeaker;
 import dev.twilightwonderland.companion.CompanionSync;
 import dev.twilightwonderland.companion.WonderlandCompanion;
 import dev.twilightwonderland.item.WonderlandItems;
@@ -70,8 +72,14 @@ public final class RabbitInteractClient {
                     ? dev.twilightwonderland.companion.PocketWatchSounds.TICK.get()
                     : net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK.value();
             player.playSound(tickSound, 0.45F, 0.62F);
-            player.displayClientMessage(Component.translatable("message.twilight_wonderland.embodied_watch_empty")
-                    .withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.ITALIC), true);
+            // A deliberate talk-key press is a conversation attempt, so the hollow-watch whisper
+            // belongs in our dialogue box rather than on the vanilla action bar.
+            RabbitDialogueScreen.receiveState(CompanionNetwork.OpenDialoguePacket.narration(
+                    DialogueSpeaker.INNER_VOICE,
+                    Component.translatable("message.twilight_wonderland.embodied_watch_empty")
+                            .withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.ITALIC),
+                    (byte) CompanionDialogue.Mood.NEUTRAL.ordinal(),
+                    true));
             return;
         }
 

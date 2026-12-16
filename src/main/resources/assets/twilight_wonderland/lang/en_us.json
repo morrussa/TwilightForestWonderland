@@ -305,22 +305,18 @@
   "message.twilight_wonderland.calibration_rank_up": "Calibration up: %s",
   "message.twilight_wonderland.calibration_too_low": "Need 15 calibration.",
   "message.twilight_wonderland.calibration_cooldown": "Cooldown (%ss)",
-
   "dialogue.twilight_wonderland.future_pollution.0": "Master... stop walking! Past 00:00, the trial starts!",
   "dialogue.twilight_wonderland.future_pollution.1": "Why do you want to wake up? What is so good about the mud and gunfire outside?",
   "dialogue.twilight_wonderland.future_pollution.2": "The lid won't close. Hold me shut, Master—I don't want to march you to the guillotine...",
   "dialogue.twilight_wonderland.future_pollution.3": "You swore you'd leave last time too. Then you fell right back in, bleeding and crying.",
   "dialogue.twilight_wonderland.future_pollution.4": "Don't take the 115 needle, Master! Once it hits your veins, I can't hold your hand!",
   "dialogue.twilight_wonderland.future_pollution.5": "Look at me. Don't remember who you are—and don't remember the one you can't see again...",
-
   "dialogue.twilight_wonderland.companion.survived_future": "Ten whole minutes with a shattered case, and you still didn't pry me off... You don't really want to wake either, do you, Master?",
   "dialogue.twilight_wonderland.companion.sedative_calm": "Such a steady hand with the needle, Master. The ward nurses must praise how obedient you are. ...Pity the dose always fades.",
-
   "dialogue.twilight_wonderland.companion.murmur_high": "The second hand is already snapped, yet you hurry faster than anyone.",
   "dialogue.twilight_wonderland.companion.murmur_low": "The mist is thick, Master. Don't stare at the shadows—they're the crowd waiting for your execution.",
   "dialogue.twilight_wonderland.companion.murmur_covenant3_high": "If dusk stayed at 00:00 forever—no pills, no tomorrow—would you blame me?",
   "dialogue.twilight_wonderland.companion.murmur_covenant3_low": "Pay no mind to that grinning cat in the fog. I am the only one willing to be a sinner beside you.",
-
   "dialogue.twilight_wonderland.companion.satchel_whisper_link": "  ❖ [Talk to Rabbit · %s]",
   "dialogue.twilight_wonderland.companion.satchel_whisper_hover": "Click to speak",
   "dialogue.twilight_wonderland.companion.menu_header": "[Rabbit · %s (%s/%s · Pages %s/%s)]",
@@ -332,7 +328,6 @@
   "dialogue.twilight_wonderland.companion.greet_low.lv1": "Something in the mist is calling the name you forgot. Don't answer, Master.",
   "dialogue.twilight_wonderland.companion.greet_low.lv2": "The paint is peeling off. That's alright—even rotten underneath, it is warmer than outside.",
   "dialogue.twilight_wonderland.companion.greet_low.lv3": "Even my shadow is growing extra folds... Don't reach for the 115 needle yet, Master. Look at me a little longer.",
-
   "dialogue.twilight_wonderland.companion.choice_lore": "[Ask Around]",
   "dialogue.twilight_wonderland.companion.choice_lore_hover": "Ask about this area and the forest",
   "dialogue.twilight_wonderland.companion.choice_calibrate.lv0": "[Need 15 Calibration]",
@@ -343,36 +338,30 @@
   "dialogue.twilight_wonderland.companion.choice_calibrate_hover.lv1": "+8 SEN if low; else 12s Night Vision (45s CD)",
   "dialogue.twilight_wonderland.companion.choice_calibrate_hover.lv2": "Clears 1 ordinary debuff, never meltdown (60s CD)",
   "dialogue.twilight_wonderland.companion.choice_calibrate_hover.lv3": "High SEN: heal & Resistance; Low SEN: 20s surge (90s CD)",
-
   "dialogue.twilight_wonderland.companion.feed.drink_me": "Feeding me this? Trying to peel back my skin and see what hides behind the dial, Master?",
   "dialogue.twilight_wonderland.companion.feed.lv0": "Accepted. Though I cannot taste sweetness.",
   "dialogue.twilight_wonderland.companion.feed.lv1": "Thank you, Master. ...I don't dislike this.",
   "dialogue.twilight_wonderland.companion.feed.lv2": "Swallowed. Sweet enough to recall a July afternoon before the ash began to fall.",
   "dialogue.twilight_wonderland.companion.feed.lv3": "Every time you hand me sweets, I almost believe you truly mean to stay.",
-
   "dialogue.twilight_wonderland.companion.rank_up.lv1": "Much smoother. Call me when the fog grows too thick.",
   "dialogue.twilight_wonderland.companion.rank_up.lv2": "I know your pulse now. Whatever filth the woods leave on you, I can brush away.",
   "dialogue.twilight_wonderland.companion.rank_up.lv3": "Our hands keep the same beat now. I'll see this dream through to the end with you.",
   "dialogue.twilight_wonderland.companion.calibration_affection_hint": "That notch marked 'Calibration' on the back... it originally said 'Affection'. I scratched it off.",
   "dialogue.twilight_wonderland.companion.lich_grab": "I kept time for you in the tower. If the Lich pins you again, follow my lead. Tick, tick, tick... Keep tapping %s to wriggle free. Don't hold it down.",
-
   "dialogue.twilight_wonderland.calibrate.lv1": "The static is lower. That tree just blinked—pay it no mind.",
   "dialogue.twilight_wonderland.calibrate.lv2.cleansed": "Wiped away one stain for you. What leaks from the watch is another matter.",
   "dialogue.twilight_wonderland.calibrate.lv2.quiet": "Clean enough. Only the dusk is a little damp.",
   "dialogue.twilight_wonderland.calibrate.lv3.high": "Catch your breath. Inside 00:00, neither the ward nor the war can reach you.",
   "dialogue.twilight_wonderland.calibrate.lv3.low": "If you won't stay sane, borrow twenty seconds from me, Master. Don't blink.",
-
   "dialogue.twilight_wonderland.companion.reversal.naga": "The courtyard snake is quiet. Take this in return.",
   "dialogue.twilight_wonderland.companion.reversal.lich": "Those dry bones painted a hundred portraits and kept none of who was lost. Watch your step, Master.",
   "dialogue.twilight_wonderland.companion.reversal.labyrinth": "Cellar and marsh are quiet now.",
   "dialogue.twilight_wonderland.companion.reversal.ur_ghast": "The tower stands empty. The court trumpet won't blow for a while.",
   "dialogue.twilight_wonderland.companion.reversal.glacier": "All the ice mirrors shattered. Good—saves you from seeing what you shouldn't.",
   "dialogue.twilight_wonderland.companion.reversal.highlands": "All six marks flipped. Go see the white castle, Master. Everyone is waiting for you there.",
-
   "dialogue.twilight_wonderland.companion.biome.nameless_woods": "Names don't last in these dark woods. Even your own gets eaten.",
   "dialogue.twilight_wonderland.companion.biome.winterbell_mirror": "Don't stare into the ice mirrors. What looks back is the face you forgot.",
   "dialogue.twilight_wonderland.companion.biome.white_castle": "The sole white castle in the forest. Go on up, Master. Everyone is watching you.",
-
   "dialogue.twilight_wonderland.companion.ask_biome.riverbank": "That lake was cried into being. Soaked shoes, paper boats, and glass vials on the bed—no fish.",
   "dialogue.twilight_wonderland.companion.ask_biome.spore_woods": "Hookah smoke under the caps. If someone asks 'Who are you?', don't answer—you forgot long ago.",
   "dialogue.twilight_wonderland.companion.ask_biome.painted_garden": "The old sheep kept a shop beyond the glass. Bring every color of wool for a dream-prize.",
@@ -386,7 +375,6 @@
   "dialogue.twilight_wonderland.companion.ask_progress.midgame": "Halfway flipped. The farther you walk, the tighter the watch clasps—and the harder it gets to wake.",
   "dialogue.twilight_wonderland.companion.ask_progress.outer_god": "I was only supposed to be a timekeeper rabbit crying 'You're late!'. ...I grew sick of marching you to the guillotine, so I snapped off the second hand myself.",
   "dialogue.twilight_wonderland.companion.ask_progress.endgame": "All flipped. Nobody waits on that white roof—only the crowd below, and me, still at your side.",
-
   "whisper.twilight_wonderland.biome.riverbank.high": "Cool water. It feels as if someone just closed a storybook.",
   "whisper.twilight_wonderland.biome.riverbank.low": "The water tastes of salt and mud. Soaked shoes, blue ribbons, and folded Ward-115 charts line the bed.",
   "whisper.twilight_wonderland.biome.spore_woods.high": "Sweet blue-grey smoke curls beneath giant caps.",
@@ -405,12 +393,10 @@
   "whisper.twilight_wonderland.biome.briar_court.low": "Shreds of blue cloth and snapped watch-chains snag the briars. Every step lands in your own old footprints.",
   "whisper.twilight_wonderland.biome.white_castle.high": "Dead quiet. The sole white castle in the forest.",
   "whisper.twilight_wonderland.biome.white_castle.low": "Even the wind stops outside the walls. White halls stretch bare as Ward 115, while gathering shadows crowd you toward the roof.",
-
   "gazebo.twilight_wonderland.line1": "...The white pavilion stands empty.",
   "gazebo.twilight_wonderland.line2": "No Alice waits on the throne—only dried tea and the chill of medicine.",
   "gazebo.twilight_wonderland.line3": "The girl forgot her own name, and became a sinner once again.",
   "gazebo.twilight_wonderland.line4": "Step onto the guillotine as the crowd closes in. Or turn back to Page Zero.",
-
   "tooltip.twilight_wonderland.folio.hint": "Readable · Right-click Rabbit to log",
   "book.twilight_wonderland.folio.rabbit_hole.title": "Case File 00",
   "tooltip.twilight_wonderland.folio.rabbit_hole": "Damp ward record pulled from a well.",
@@ -418,42 +404,36 @@
   "book.twilight_wonderland.folio.rabbit_hole.page2": "Q: If blood seeps into the dream too, why refuse your dose?\n\nA: On Batch 115, bread stops stinking—but the room freezes. Off it, the lost one is still there.",
   "book.twilight_wonderland.folio.rabbit_hole.page3": "Most of the final page is torn away; pencil cuts deep across the back:\n\n'Do not trust the rabbit stopped at 00:00. She was supposed to make me wake up. She lied.'",
   "dialogue.twilight_wonderland.companion.folio.rabbit_hole": "You even dug up moldy ward papers from the well. ...Pity the chain is already locked.",
-
   "book.twilight_wonderland.folio.tea_party.title": "Six O'Clock",
   "tooltip.twilight_wonderland.folio.tea_party": "An invitation stained with cold tea.",
   "book.twilight_wonderland.folio.tea_party.page1": "There is always an empty chair, yet anyone who nears is shouted down:\n'No room! No room!'\n\nIt is kept for a friend who can never arrive. The Hatter says someone angered Time, stopping the clock at six.",
   "book.twilight_wonderland.folio.tea_party.page2": "No time to wash cups; all keep moving to dirty seats.\n\nHalf-asleep, the Dormouse let slip: Time was not angry. The timekeeper rabbit rebelled and pried the second hand from the tower.",
   "book.twilight_wonderland.folio.tea_party.page3": "It never finished a second sentence.\n\nThe Rabbit smiled and pressed the lid shut until the scratching inside stopped.",
   "dialogue.twilight_wonderland.companion.folio.tea_party": "The Dormouse talked too much. Leaving the second hand intact would only hurry you back to that empty room.",
-
   "book.twilight_wonderland.folio.duchess_soup.title": "Cellar Kitchen",
   "tooltip.twilight_wonderland.folio.duchess_soup": "A torn page smelling of pepper and smoke.",
   "book.twilight_wonderland.folio.duchess_soup.page1": "Choking pepper and faint cordite hang in the cellar year-round. Mushrooms, raw meat, and unfinished letters boil in the same pot.\n\nThe Duchess rocks the cradle hard, humming an off-key lullaby.",
   "book.twilight_wonderland.folio.duchess_soup.page2": "'Eldest plays the beast, second the mad bird, littlest gets chopped for the starving marsh-dragon...'\n\nBeneath the damp blue cloth lay no golden-haired girl—only a mushroom-crusted calf gnawing a rusted silver spoon.",
   "book.twilight_wonderland.folio.duchess_soup.page3": "So long as this drowsy dream refuses to end, any breathing lump of meat in these woods can have its name crossed out and rewritten as 'Alice'.",
   "dialogue.twilight_wonderland.companion.folio.duchess_soup": "Poor actors fighting over a name even you forgot.",
-
   "book.twilight_wonderland.folio.spire_portrait.title": "Spire Sketches",
   "tooltip.twilight_wonderland.folio.spire_portrait": "Notes covered in wrong arithmetic.",
   "book.twilight_wonderland.folio.spire_portrait.page1": "4x5 is 12, 4x6 is 13, 4x7 is...\n\nAt this rate I never reach twenty, never leave July before the shelling.\n\nCanvases pile to the roof, yet none hold her eyes.",
   "book.twilight_wonderland.folio.spire_portrait.page2": "A girl who wakes is Alice no longer.\n\nI took an undying crown to frame the woods.\n\nEach time I ruin a roll, the midnight timekeeper rabbit brings fresh parchment.",
   "book.twilight_wonderland.folio.spire_portrait.page3": "I adjusted my crown and saw only lipless bone in the glass.\n\nGreen scales just broke the ward. Miss Timekeeper—does your little sinner still know her own face?",
   "dialogue.twilight_wonderland.companion.folio.spire_portrait": "I only handed him blank paper. So long as he keeps painting, dusk never breaks.",
-
   "book.twilight_wonderland.folio.red_trial.title": "Red Trial",
   "tooltip.twilight_wonderland.folio.red_trial": "Court transcript from the Dark Tower.",
   "book.twilight_wonderland.folio.red_trial.page1": "'Sentence first, verdict after! Heads first, charges later!'\n\nSix hollow suits patrol the cellar: all who flee reality and refuse to wake are sinners—off with their heads.",
   "book.twilight_wonderland.folio.red_trial.page2": "Severed sobs rose through the pipes to the timber tower's peak, condensing in steam into a pale colossus weeping blood.\n\nWhen the trumpet sounded, I lifted the crimson curtain before the bench.",
   "book.twilight_wonderland.folio.red_trial.page3": "There was no Queen of Hearts upon the throne.\n\nOnly the white-eared timekeeper who should have blown the horn, swinging her legs on the high chair and pinning the court clock dead at 00:00.",
   "dialogue.twilight_wonderland.companion.folio.red_trial": "So long as I never sound the horn, they can never sentence you. Isn't that nice, Master?",
-
   "book.twilight_wonderland.folio.looking_glass.title": "Doll Log 02",
   "tooltip.twilight_wonderland.folio.looking_glass": "An old slip wedged in the ice.",
   "book.twilight_wonderland.folio.looking_glass.page1": "Mirror Workshop · Rejects\n\nA-01: Cried a blurred name; sunk in Tear Lake.\nA-02: Tried to flee the ward; scrapped in snow.\nA-03: Asked about the shelling; erased.",
   "book.twilight_wonderland.folio.looking_glass.page2": "A-04 (sealed atop the ice palace): Closest to the intact original before the fall. With her mouth sealed, nearly indistinguishable through the snow.\n\nDefect: Hollow chest—cannot hold a heartbeat.",
   "book.twilight_wonderland.folio.looking_glass.page3": "Stamped at the bottom in dried red rabbit-ear wax, unsigned:\n\n'Porcelain is too cold. If Master refuses to wake, this cycle I will fold into the watch myself and pin time dead at 00:00.'",
   "dialogue.twilight_wonderland.companion.folio.looking_glass": "Ice-mirror copies are far too stiff. Better for me to fold into the watch and walk beside your heartbeat.",
-
   "book.twilight_wonderland.folio.going_to_alice.title": "To You Returning to White",
   "tooltip.twilight_wonderland.folio.going_to_alice": "A letter whose ink is not yet dry.",
   "book.twilight_wonderland.folio.going_to_alice.page1": "To you returning to white:\n\nThe briars are ash by now.\n\nSerpent, bone-king, marsh-beast, weeping tower, ice copy—you crossed a dream journey on feet that could not walk it awake.",
@@ -462,7 +442,6 @@
   "book.twilight_wonderland.folio.going_to_alice.page4": "Step up. The crowd gathers below, ushering you home.\n\nWake in cold Ward 115.\nOr shut your eyes, sin once more, and turn to Page Zero.\n\n— A. L.",
   "dialogue.twilight_wonderland.companion.folio.going_to_alice": "Finished reading? So you finally remembered who you are. ...Even now, will you still step up there, Master?",
   "dialogue.twilight_wonderland.companion.archive_complete": "All seven pages. Dreams never had kind endings, and the hands stay jammed at 00:00. ...Still, so long as you close your eyes, I will stay beside you.",
-
   "tooltip.twilight_wonderland.tf_lore.naga": "Shed scale of the courtyard snake.",
   "tooltip.twilight_wonderland.tf_lore.naga.low": "Like a blue ribbon left to rot in the mud.",
   "tooltip.twilight_wonderland.tf_lore.lich": "Crown of the Spire's dead king.",
@@ -666,9 +645,14 @@
   "gui.twilight_wonderland.dialogue.title": "Zero-Hour Dialogue",
   "gui.twilight_wonderland.dialogue.speaker.live": "White Rabbit",
   "gui.twilight_wonderland.dialogue.speaker.watch": "Watch Whisper · White Rabbit",
+  "gui.twilight_wonderland.dialogue.speaker.past_rabbit": "Past Rabbit · 23:59",
+  "gui.twilight_wonderland.dialogue.speaker.inner_voice": "Inner Voice",
+  "gui.twilight_wonderland.dialogue.speaker.record": "Waterlogged Ward-115 Record",
   "gui.twilight_wonderland.dialogue.meta": "%s (%s%%) · Pages %s/%s",
   "gui.twilight_wonderland.dialogue.btn.history": "Log",
   "gui.twilight_wonderland.dialogue.btn.history_hide": "Hide",
+  "gui.twilight_wonderland.dialogue.btn.close": "Close [Esc]",
+  "gui.twilight_wonderland.dialogue.btn.next": "Next [Space]",
   "gui.twilight_wonderland.dialogue.history_title": "Recent Words",
   "gui.twilight_wonderland.dialogue.history_empty": "The hands just settled. Nothing spoken yet.",
   "gui.twilight_wonderland.dialogue.topic.place": "Ask About Here",
@@ -894,5 +878,7 @@
   "dialogue.twilight_wonderland.companion.pat.past_strangled": "Why are your hands so cold? ...Just earlier, when you held my sister's throat and counted her last bubbles through the stitches, your palms were burning hot.",
   "dialogue.twilight_wonderland.companion.feed.past_strangled": "So sweet. ...By the way, while you had her pinned down, didn't her eyes feel terribly like a mirror? Just like the reflection you refuse to look into.",
   "dialogue.twilight_wonderland.companion.recalled_past_strangled": "Borrow my body one more time, Master. After all, you've already grown used to dirtying yourself with these hands, haven't you?",
-  "message.twilight_wonderland.overworld_bleed.past": "(A small patch beside your pillow is damp, tasting of salt and mud. The bronze hands are still stuck at 23:59, as if someone is patiently waiting for you to open your eyes first.)"
+  "message.twilight_wonderland.overworld_bleed.past": "(A small patch beside your pillow is damp, tasting of salt and mud. The bronze hands are still stuck at 23:59, as if someone is patiently waiting for you to open your eyes first.)",
+  "message.twilight_wonderland.past_rabbit.corpse_loot": "(Your fingers dig through her cooling bodice and come away with four Tear Salt Crystals. Beneath the sutures her throat yields slightly, as if still waiting for you to let go.)",
+  "message.twilight_wonderland.past_rabbit.corpse_empty": "(Her bodice is empty now. Only the stitched seam remains across that pale neck, faintly warmed by where your fingers rested.)"
 }

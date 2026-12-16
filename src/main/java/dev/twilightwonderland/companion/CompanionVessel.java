@@ -65,7 +65,6 @@ public final class CompanionVessel {
     public static final String CHARM_MIRROR_TAG = "CompanionMirror";
     public static final int SEDATION_DURATION_TICKS = 36000; // 30 minutes (default syringe)
     public static final int TABLET_SEDATION_DURATION_TICKS = 12000; // 10 minutes (default tablets)
-    private static final int POLLUTION_LINE_COUNT = 6;
 
     private static final SoundEvent[] PHANTOM_SOUNDS = {
             SoundEvents.WOODEN_DOOR_OPEN,
@@ -202,7 +201,6 @@ public final class CompanionVessel {
     @Nullable
     public static WonderlandCompanion manifest(ServerPlayer player, @Nullable Vec3 preferredPos) {
         if (!MessengerResources.packaged()) {
-            player.displayClientMessage(Component.translatable("message.twilight_wonderland.rabbit_assets_pending"), true);
             return null;
         }
         WonderlandCompanion existing = active(player);
@@ -216,8 +214,10 @@ public final class CompanionVessel {
             var tickSound = PocketWatchSounds.TICK.isPresent()
                     ? PocketWatchSounds.TICK.get() : SoundEvents.UI_BUTTON_CLICK.value();
             player.playNotifySound(tickSound, SoundSource.PLAYERS, 0.45F, 0.62F);
-            player.displayClientMessage(Component.translatable("message.twilight_wonderland.embodied_watch_empty")
-                    .withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.ITALIC), true);
+            CompanionNetwork.sendRabbitNarration(player, CompanionNetwork.DialogueSpeaker.INNER_VOICE,
+                    Component.translatable("message.twilight_wonderland.embodied_watch_empty")
+                            .withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.ITALIC),
+                    CompanionDialogue.Mood.NEUTRAL);
             return null;
         }
         if (rec.rewinding() && !player.getAbilities().instabuild) {
@@ -247,10 +247,6 @@ public final class CompanionVessel {
         companion.smoke(16);
         companion.gestureTalk(35);
         player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, 0.65F, 1.25F);
-        player.displayClientMessage(Component.translatable(
-                "message.twilight_wonderland.companion_manifested",
-                Component.translatable(companion.currentTask().translationKey()))
-                .withStyle(ChatFormatting.LIGHT_PURPLE), true);
         maybeDeliverPastRabbitConfrontation(player, rec, companion);
         return companion;
     }
@@ -319,11 +315,9 @@ public final class CompanionVessel {
                     player.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.RABBIT_BREATH.get(),
                             SoundSource.PLAYERS, 0.44F, 0.95F);
                 }
-                player.displayClientMessage(Component.translatable("dialogue.twilight_wonderland.companion.recalled_past_strangled")
-                        .withStyle(ChatFormatting.DARK_RED, ChatFormatting.ITALIC), true);
-            } else {
-                player.displayClientMessage(Component.translatable("message.twilight_wonderland.companion_recalled")
-                        .withStyle(ChatFormatting.GRAY), true);
+                CompanionSync.sendRabbitLine(player,
+                        Component.translatable("dialogue.twilight_wonderland.companion.recalled_past_strangled")
+                                .withStyle(ChatFormatting.DARK_RED, ChatFormatting.ITALIC));
             }
         }
         companion.discard();
@@ -353,9 +347,6 @@ public final class CompanionVessel {
         commitChanges(player);
         if (charm != null) syncCharmStack(charm, rec);
         player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, 0.55F, 1.35F);
-        player.displayClientMessage(Component.translatable(
-                "message.twilight_wonderland.companion_task_changed",
-                Component.translatable(task.translationKey())).withStyle(ChatFormatting.LIGHT_PURPLE), true);
         return task;
     }
 
@@ -643,8 +634,6 @@ public final class CompanionVessel {
                 drop.setNoPickUpDelay();
             }
         }
-        player.sendSystemMessage(Component.translatable("message.twilight_wonderland.command_watch_granted")
-                .withStyle(ChatFormatting.GOLD));
     }
 
     private static void announceLandingUnlock(ServerPlayer player, @Nullable WonderlandCompanion companion) {
@@ -652,9 +641,9 @@ public final class CompanionVessel {
             companion.gestureTalk(70);
         }
         player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.85F, 1.35F);
-        player.sendSystemMessage(Component.translatable("message.twilight_wonderland.pocket_watch_granted")
-                .withStyle(ChatFormatting.GOLD));
-        CompanionSync.sendRabbitLine(player, Component.translatable("dialogue.twilight_wonderland.companion.pocket_watch_gift")
+        // Unlock chatter belongs to no one: only a non-blocking bubble when she is already beside him.
+        CompanionSync.sendRabbitBubble(player, companion, Component.translatable(
+                        "dialogue.twilight_wonderland.companion.pocket_watch_gift")
                 .withStyle(ChatFormatting.LIGHT_PURPLE));
     }
 
@@ -731,10 +720,6 @@ public final class CompanionVessel {
         server.sendParticles(ParticleTypes.REVERSE_PORTAL, dest.x, dest.y + 0.6, dest.z, 14, 0.35, 0.4, 0.35, 0.05);
         server.playSound(null, BlockPos.containing(dest), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.85F, 1.4F);
         player.playNotifySound(SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 0.45F, 1.45F);
-        player.displayClientMessage(Component.translatable(companion.seated()
-                        ? "message.twilight_wonderland.pocket_watch_teleported"
-                        : "message.twilight_wonderland.pocket_watch_anchored")
-                .withStyle(ChatFormatting.AQUA), true);
         player.getCooldowns().addCooldown(watch, RabbitPocketWatchItem.COOLDOWN_TICKS);
         return true;
     }
@@ -778,12 +763,6 @@ public final class CompanionVessel {
 
         owner.playNotifySound(SoundEvents.ELDER_GUARDIAN_CURSE, SoundSource.HOSTILE, 0.45F, 0.65F);
         owner.playNotifySound(SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.8F, 0.55F);
-        int mins = Math.max(1, (baseCooldown + 1199) / 1200);
-        String msgKey = fromReviveArmor
-                ? "message.twilight_wonderland.watch_revive_shattered"
-                : "message.twilight_wonderland.companion_rewound";
-        owner.sendSystemMessage(Component.translatable(msgKey, mins)
-                .withStyle(ChatFormatting.DARK_RED));
     }
 
     public static void rewindFromLethalDamage(WonderlandCompanion companion) {
@@ -961,14 +940,8 @@ public final class CompanionVessel {
             }
         }
 
-        if (player.getRandom().nextFloat() < (deepPollution ? 0.65F : 0.45F)) {
-            int idx = player.getRandom().nextInt(POLLUTION_LINE_COUNT);
-            player.displayClientMessage(Component.translatable("dialogue.twilight_wonderland.future_pollution." + idx)
-                    .withStyle(ChatFormatting.DARK_RED), true);
-        } else {
-            player.displayClientMessage(Component.translatable("message.twilight_wonderland.future_leak_pulse")
-                    .withStyle(ChatFormatting.DARK_RED), true);
-        }
+        // No ambient chat/action-bar spam on every meltdown pulse: particles, sound design and
+        // status effects already carry the corruption without interrupting the player.
         return true;
     }
 
@@ -1002,10 +975,10 @@ public final class CompanionVessel {
                 int newTier = cleanBeforeFinish ? rec.addBond(8) : -1;
                 commitChanges(player);
                 player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.75F, 1.45F);
-                player.sendSystemMessage(Component.translatable("message.twilight_wonderland.companion_rewind_ready")
-                        .withStyle(ChatFormatting.LIGHT_PURPLE));
                 if (cleanBeforeFinish) {
-                    CompanionSync.sendRabbitLine(player, Component.translatable(
+                    // A recovery timer finishing must not hijack the player's screen: bubble only if
+                    // she is somehow out beside them, otherwise stay silent.
+                    CompanionSync.sendRabbitBubble(player, null, Component.translatable(
                             "dialogue.twilight_wonderland.companion.survived_future")
                             .withStyle(ChatFormatting.WHITE));
                 }
@@ -1083,8 +1056,6 @@ public final class CompanionVessel {
         } else if (wasInFork) {
             rec.setManifested(false);
             commitChanges(player);
-            player.displayClientMessage(Component.translatable("message.twilight_wonderland.companion_fork_recalled")
-                    .withStyle(ChatFormatting.GRAY), true);
         } else {
             rec.setManifested(false);
             commitChanges(player);

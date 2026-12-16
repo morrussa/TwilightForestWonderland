@@ -41,7 +41,7 @@ public final class CompanionOrders {
                 rabbit.stopCombat();
                 CompanionVessel.publishWatchState(player);
                 chime(player, 1.1F);
-                player.displayClientMessage(Component.translatable(MESSAGE + "regroup").withStyle(ChatFormatting.LIGHT_PURPLE), true);
+                feedback(player, rabbit, Component.translatable(MESSAGE + "regroup"), ChatFormatting.LIGHT_PURPLE);
                 yield true;
             }
             default -> throw new IllegalArgumentException("Not a tactical order: " + command);

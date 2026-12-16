@@ -294,8 +294,6 @@ public final class SevenCursesWatch {
             CompanionVessel.onContractEquipmentChanged(player);
             player.playNotifySound(SoundEvents.CHAIN_PLACE, SoundSource.PLAYERS, 0.85F, 0.75F);
             player.playNotifySound(SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.7F, 0.65F);
-            player.sendSystemMessage(Component.translatable("message.twilight_wonderland.watch_bound_forever")
-                    .withStyle(ChatFormatting.DARK_PURPLE));
             return true;
         }).orElse(false);
     }
@@ -787,9 +785,6 @@ public final class SevenCursesWatch {
         }
         player.playNotifySound(SoundEvents.GLASS_BREAK, SoundSource.PLAYERS, 0.95F, 0.65F);
         player.playNotifySound(SoundEvents.BEACON_DEACTIVATE, SoundSource.PLAYERS, 0.75F, 0.7F);
-        player.displayClientMessage(Component.translatable(
-                "message.twilight_wonderland.watch_phase_invuln",
-                Math.max(1, (phaseTicks + 19) / 20)).withStyle(ChatFormatting.AQUA), true);
         return true;
     }
 
@@ -836,8 +831,6 @@ public final class SevenCursesWatch {
                 player.setInvisible(false);
             }
             player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.6F, 0.8F);
-            player.displayClientMessage(Component.translatable("message.twilight_wonderland.watch_phase_ended")
-                    .withStyle(ChatFormatting.GRAY), true);
         }
 
         // Maintain Stage I (Naga) reversed 1-HP + temporary health conversion
@@ -981,12 +974,10 @@ public final class SevenCursesWatch {
                 if (reached > highestTier) highestTier = reached;
 
                 player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.8F, 1.55F);
-                player.sendSystemMessage(Component.translatable(
-                        "message.twilight_wonderland.watch_mark_reversed",
-                        Component.translatable(stage.defenseTooltipKey()))
-                        .withStyle(ChatFormatting.LIGHT_PURPLE));
-                CompanionSync.sendRabbitLine(player, Component.translatable(
-                        "dialogue.twilight_wonderland.companion.reversal." + stage.key())
+                // Progress reversal is a stat change: no chat ticker and no modal popup. If she is
+                // already out in the world, she reacts with a non-blocking overhead bubble.
+                CompanionSync.sendRabbitBubble(player, active, Component.translatable(
+                                "dialogue.twilight_wonderland.companion.reversal." + stage.key())
                         .withStyle(ChatFormatting.WHITE));
             }
         }

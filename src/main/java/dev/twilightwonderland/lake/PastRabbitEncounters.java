@@ -2,6 +2,8 @@ package dev.twilightwonderland.lake;
 
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.WonderlandLevels;
+import dev.twilightwonderland.companion.CompanionDialogue;
+import dev.twilightwonderland.companion.CompanionNetwork;
 import dev.twilightwonderland.companion.CompanionRecord;
 import dev.twilightwonderland.companion.CompanionSync;
 import dev.twilightwonderland.companion.CompanionVessel;
@@ -80,7 +82,11 @@ public final class PastRabbitEncounters {
 
         PastRabbitEntity existing = active(player.getUUID());
         if (existing != null) {
-            if (existing.isStrangling()) {
+            // Pinned, corpse and dissolving bodies own their own lifecycle. A slain Past Rabbit
+            // must remain until she has been looted (or ignored) and has left every viewer's sight;
+            // the generic vault/White-Rabbit dissolve rules must never erase her mid-scene.
+            if (existing.isStrangling() || existing.isCorpse() || existing.dissolving()
+                    || existing.poseState() == PastRabbitEntity.POSE_SLAIN_CORPSE) {
                 return;
             }
             boolean ownerAvailable = existing.level() == player.level()
@@ -155,10 +161,11 @@ public final class PastRabbitEncounters {
         if (data.contains(STRANGLE_WHISPER_AT) && now >= data.getLong(STRANGLE_WHISPER_AT)) {
             data.remove(STRANGLE_WHISPER_AT);
             dirty = true;
-            player.displayClientMessage(
+            // The player's own shaken inner voice opens the custom dialogue box instead of the action bar.
+            CompanionNetwork.sendRabbitNarration(player, CompanionNetwork.DialogueSpeaker.INNER_VOICE,
                     Component.translatable("message.twilight_wonderland.past_rabbit.strangle_aftermath_self")
                             .withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC),
-                    true);
+                    CompanionDialogue.Mood.NEUTRAL);
         }
 
         if (data.contains(STRANGLE_VOICE_AT) && now >= data.getLong(STRANGLE_VOICE_AT)) {
@@ -180,9 +187,12 @@ public final class PastRabbitEncounters {
                 player.playNotifySound(WonderlandSounds.RABBIT_BREATH.get(), SoundSource.PLAYERS, 0.54F, 0.94F);
             }
 
-            CompanionSync.sendRabbitLine(player,
+            // Her voice comes from the hijacked chest, so it always belongs to our dialogue box,
+            // never to Minecraft's chat feed.
+            CompanionNetwork.sendRabbitNarration(player, CompanionNetwork.DialogueSpeaker.WHITE_RABBIT,
                     Component.translatable("dialogue.twilight_wonderland.companion.past_strangled_resonance")
-                            .withStyle(ChatFormatting.DARK_RED, ChatFormatting.ITALIC));
+                            .withStyle(ChatFormatting.DARK_RED, ChatFormatting.ITALIC),
+                    CompanionDialogue.Mood.UNCANNY);
             if (newTier > 0) {
                 CompanionSync.announceCalibrationRankUp(player, CompanionVessel.active(player), newTier);
             }
@@ -195,7 +205,6 @@ public final class PastRabbitEncounters {
 
     /** Records the slaying of the Past Rabbit and schedules White Rabbit's eerie 4-second delayed applause. */
     public static void onPastRabbitSlain(ServerPlayer player) {
-        ACTIVE.remove(player.getUUID());
         CompanionRecord rec = CompanionVessel.record(player);
         rec.setPastRabbitMet(true);
         rec.setPastRabbitSlain(true);
@@ -229,9 +238,10 @@ public final class PastRabbitEncounters {
         }
         player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.30F, 0.72F);
 
-        CompanionSync.sendRabbitLine(player,
+        CompanionNetwork.sendRabbitNarration(player, CompanionNetwork.DialogueSpeaker.WHITE_RABBIT,
                 Component.translatable("dialogue.twilight_wonderland.companion.past_slain_applause")
-                        .withStyle(ChatFormatting.DARK_RED, ChatFormatting.ITALIC));
+                        .withStyle(ChatFormatting.DARK_RED, ChatFormatting.ITALIC),
+                CompanionDialogue.Mood.UNCANNY);
         if (newTier > 0) {
             CompanionSync.announceCalibrationRankUp(player, CompanionVessel.active(player), newTier);
         }
