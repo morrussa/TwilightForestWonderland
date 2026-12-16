@@ -8,6 +8,7 @@ Rather than relying on jumpscares or world-griefing gimmicks, **Twilight Wonderl
 
 ## Important warnings
 
+- **Age rating: 17+ / ESRB M (Mature 17+).** This mod is intended for mature players only. It contains intense psychological horror, graphic body horror and gore, on-screen death, and disturbing audio/visual content.
 - **Use a fresh world if upgrading from v0.2.0 or earlier.** Wonderland uses its own dimension (`twilight_wonderland:wonderland`); saves from before the dimension split are not migrated.
 - **Content warning:** This mod contains psychological horror, unsettling audio/visual anomalies, and body-horror elements. It may not be suitable for all players.
 
@@ -83,7 +84,7 @@ $env:JAVA_HOME = '<path to JDK 17>'
 .\build.ps1 build
 ```
 
-The release artifact is written to `build/libs/twilight_wonderland-0.7.0.jar`. Editable Blockbench models are in [`src/art/blockbench`](src/art/blockbench).
+The release artifact is written to `build/libs/twilight_wonderland-0.7.1.jar`. Editable Blockbench models are in [`src/art/blockbench`](src/art/blockbench).
 
 ## License
 
