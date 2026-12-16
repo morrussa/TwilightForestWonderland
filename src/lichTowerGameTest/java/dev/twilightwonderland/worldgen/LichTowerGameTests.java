@@ -7,6 +7,7 @@ import dev.twilightwonderland.combat.lich.LichCrownOrb;
 import dev.twilightwonderland.combat.lich.LichEntities;
 import dev.twilightwonderland.combat.lich.WonderlandLich;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.registries.Registries;
@@ -16,6 +17,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -35,10 +37,13 @@ import twilightforest.init.TFBlocks;
 import twilightforest.init.TFStructures;
 import twilightforest.world.registration.TFGenerationSettings;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @GameTestHolder(TwilightWonderland.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -163,6 +168,16 @@ public final class LichTowerGameTests {
         helper.assertTrue(!level.getBlockState(crown).getValue(LichSealBlock.LIT),
                 "The crown starts unlit and awake only on interaction");
 
+        BlockPos threshold = location.offset(new BlockPos(0, 1, 15).rotate(gate.getRotation()));
+        Set<BlockPos> walk = walkableFloor(level, threshold, bounds, crown.getY());
+        for (var group : List.of(truthEasels, fakeEasels, wardPrisms, wardEmitters, coupledValves,
+                List.of(memory, ward, drain, crown, alembicValve, tetherValve))) {
+            for (BlockPos target : group) {
+                helper.assertTrue(Direction.Plane.HORIZONTAL.stream().anyMatch(d -> walk.contains(target.relative(d))),
+                        "No walk from the gate to a clear tile beside " + level.getBlockState(target) + " at " + target);
+            }
+        }
+
         // Soft-switch Crown: wake the Lich BEFORE cutting any supply link.
         Player player = helper.makeMockPlayer();
         helper.assertTrue(use(level, player, crown) && level.getBlockState(crown).is(TFBlocks.LICH_BOSS_SPAWNER.get()),
@@ -251,6 +266,30 @@ public final class LichTowerGameTests {
                         .findNearestMapStructure(nativeLevel, HolderSet.direct(tower), BlockPos.ZERO, 80, false) == null,
                 "The original Twilight Forest dimension must never locate the Wonderland tower");
         helper.succeed();
+    }
+
+    // Only flat moves and stair transitions: no jumping onto furniture, mining or flying.
+    private static Set<BlockPos> walkableFloor(ServerLevel level, BlockPos start, BoundingBox bounds, int top) {
+        Set<BlockPos> floor = new HashSet<>();
+        ArrayDeque<BlockPos> queue = new ArrayDeque<>();
+        queue.add(start);
+        while (!queue.isEmpty()) {
+            BlockPos p = queue.removeFirst();
+            if (p.getY() < start.getY() || p.getY() > top || !bounds.isInside(p) || floor.contains(p)) continue;
+            if (!level.isEmptyBlock(p) || !level.isEmptyBlock(p.above())) continue;
+            BlockState base = level.getBlockState(p.below());
+            if (!(base.getBlock() instanceof StairBlock) && !base.isFaceSturdy(level, p.below(), Direction.UP)) continue;
+            floor.add(p);
+            for (Direction direction : Direction.Plane.HORIZONTAL) {
+                BlockPos next = p.relative(direction);
+                queue.add(next);
+                if (level.getBlockState(next).getBlock() instanceof StairBlock && level.isEmptyBlock(p.above(2))) {
+                    queue.add(next.above());
+                }
+                if (base.getBlock() instanceof StairBlock && level.isEmptyBlock(next.above())) queue.add(next.below());
+            }
+        }
+        return floor;
     }
 
     private static boolean use(ServerLevel level, Player player, BlockPos pos) {

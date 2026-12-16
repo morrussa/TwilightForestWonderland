@@ -104,6 +104,17 @@ public final class LichTowerVisualFixture {
         plan.add(shot("01_lich_tower_hero_southeast.png", x + 64, ground + 64, z + 64, mid, 140));
         plan.add(shot("02_lich_tower_hero_northwest.png", x - 64, ground + 64, z - 64, mid, 100));
         plan.add(shot("03_lich_tower_hero_southwest.png", x - 66, ground + 42, z + 62, new Vec3(x, ground + 38, z), 100));
+        Vec3 canopy = local(rot, -33, 78);
+        plan.add(shot("10_canopy.png", x + canopy.x, ground + 35, z + canopy.z, mid, 70));
+        Vec3 facade = local(rot, 32, 78);
+        plan.add(shot("13_clock.png", x + facade.x, ground + 47, z + facade.z, mid, 70));
+        Vec3 approach = local(rot, 5, 34);
+        plan.add(shot("11_approach.png", x + approach.x, ground + 3, z + approach.z,
+                new Vec3(x, ground + 12, z), 45));
+        Vec3 bridge = local(rot, -4, -13);
+        Vec3 desk = local(rot, -4, -27);
+        plan.add(shot("12_scriptorium.png", x + bridge.x, ground + 14, z + bridge.z,
+                new Vec3(x + desk.x, ground + 14, z + desk.z), 40));
         // Gate hall: from south entrance arch looking toward central atrium & chandelier.
         Vec3 gateOff = local(rot, 0, 8.2);
         plan.add(shot("04_gate_hall.png", x + gateOff.x, ground + 3.6, z + gateOff.z, new Vec3(x, ground + 3.4, z), 30));
@@ -112,7 +123,7 @@ public final class LichTowerVisualFixture {
         interior(plan, "06_gallery_ward_seal.png", center, rot, seals.get(1), -5.8, 6.8, 2.5);
         interior(plan, "07_sanctuary_drain_seal.png", center, rot, seals.get(2), 6.2, 2.2, 2.5);
         // Court: wide diagonal shot showing 31x31 birch+glass floor, portraits, chandelier, and crown altar.
-        Vec3 courtWide = local(rot, 12.0, 10.0);
+        Vec3 courtWide = local(rot, 10.0, 9.0);
         plan.add(shot("08_court_crown_wide.png", x + courtWide.x, seals.get(3).getY() + 6.2, z + courtWide.z,
                 new Vec3(x, seals.get(3).getY() + 3.0, z), 35));
         Vec3 courtClose = local(rot, 3.0, 3.0);
