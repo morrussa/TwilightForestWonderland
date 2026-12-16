@@ -446,9 +446,11 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
         CompanionRecord rec = CompanionVessel.record(owner);
         int sen = dev.twilightwonderland.sen.PlayerSen.get(owner);
         int lowThreshold = dev.twilightwonderland.config.WonderlandConfig.LOW_SEN_THRESHOLD.get();
-        boolean pastEarSlip = !wasDozing && !rec.sedated() && rec.pastRabbitMet()
+        boolean pastStrangledSlip = !wasDozing && !rec.sedated() && rec.pastRabbitStrangledInVessel()
+                && owner.getRandom().nextFloat() < (sen <= lowThreshold ? 0.32F : 0.18F);
+        boolean pastEarSlip = !wasDozing && !rec.sedated() && !pastStrangledSlip && rec.pastRabbitMet()
                 && owner.getRandom().nextFloat() < 0.22F;
-        boolean uncannySlip = pastEarSlip || (!wasDozing && !rec.sedated()
+        boolean uncannySlip = pastStrangledSlip || pastEarSlip || (!wasDozing && !rec.sedated()
                 && (sen <= lowThreshold + 15 || rec.reversedCount() > 0)
                 && owner.getRandom().nextFloat() < (sen <= lowThreshold ? 0.24F : 0.14F));
 
@@ -499,7 +501,10 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
 
         String key;
         CompanionDialogue.Mood mood;
-        if (pastEarSlip) {
+        if (pastStrangledSlip) {
+            key = "dialogue.twilight_wonderland.companion.pat.past_strangled";
+            mood = CompanionDialogue.Mood.UNCANNY;
+        } else if (pastEarSlip) {
             key = "dialogue.twilight_wonderland.companion.pat.past_slip";
             mood = CompanionDialogue.Mood.UNCANNY;
         } else if (uncannySlip) {

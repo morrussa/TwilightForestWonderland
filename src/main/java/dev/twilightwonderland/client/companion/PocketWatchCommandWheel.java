@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.client.companion.PocketWatchMotion.Phase;
 import dev.twilightwonderland.client.guillotine.GuillotineCinematicClient;
+import dev.twilightwonderland.client.lake.PastRabbitStrangleCinematicClient;
 import dev.twilightwonderland.companion.CompanionNetwork;
 import dev.twilightwonderland.companion.CompanionNetwork.FocusState;
 import dev.twilightwonderland.companion.CompanionNetwork.WatchCommand;
@@ -451,7 +452,8 @@ public final class PocketWatchCommandWheel {
         return mc.player != null && mc.player.isAlive() && !mc.player.isSpectator() && !mc.player.isUsingItem()
                 && mc.level != null && mc.screen == null && mc.getOverlay() == null && !mc.options.hideGui
                 && mc.isWindowActive() && mc.mouseHandler.isMouseGrabbed()
-                && !GuillotineCinematicClient.isLockingInput() && !RabbitHugCinematicClient.isLockingInput();
+                && !GuillotineCinematicClient.isLockingInput() && !RabbitHugCinematicClient.isLockingInput()
+                && !PastRabbitStrangleCinematicClient.isLockingInput();
     }
 
     private static void close() {

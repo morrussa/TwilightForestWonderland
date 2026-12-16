@@ -3,6 +3,7 @@ package dev.twilightwonderland.client.companion;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.client.guillotine.GuillotineCinematicClient;
+import dev.twilightwonderland.client.lake.PastRabbitStrangleCinematicClient;
 import dev.twilightwonderland.companion.CompanionNetwork;
 import dev.twilightwonderland.companion.CompanionNetwork.DialogueAction;
 import dev.twilightwonderland.companion.CompanionSync;
@@ -56,7 +57,8 @@ public final class RabbitInteractClient {
         LocalPlayer player = mc.player;
         if (player == null || mc.level == null || mc.screen != null || mc.getOverlay() != null) return;
         if (!player.isAlive() || player.isSpectator()) return;
-        if (GuillotineCinematicClient.isLockingInput() || RabbitHugCinematicClient.isLockingInput()) return;
+        if (GuillotineCinematicClient.isLockingInput() || RabbitHugCinematicClient.isLockingInput()
+                || PastRabbitStrangleCinematicClient.isLockingInput()) return;
         if (PocketWatchCommandWheel.showsWheel(mc)) return;
         if (!TALK_KEY.matches(event.getKey(), event.getScanCode())) return;
 
@@ -83,7 +85,8 @@ public final class RabbitInteractClient {
     public static void onRenderHud(RenderGuiEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.screen != null || mc.getOverlay() != null || mc.options.hideGui) return;
-        if (GuillotineCinematicClient.isLockingInput() || RabbitHugCinematicClient.isLockingInput()) return;
+        if (GuillotineCinematicClient.isLockingInput() || RabbitHugCinematicClient.isLockingInput()
+                || PastRabbitStrangleCinematicClient.isLockingInput()) return;
         if (PocketWatchCommandWheel.showsWheel(mc) || PocketWatchDragHandler.isDragging()) return;
 
         WonderlandCompanion companion = aimedOwnCompanion(mc);

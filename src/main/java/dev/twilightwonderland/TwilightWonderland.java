@@ -69,6 +69,7 @@ public final class TwilightWonderland {
         CompanionNetwork.register();
         dev.twilightwonderland.timestop.TimeStopNetwork.register();
         dev.twilightwonderland.lake.LakeSonarNetwork.register();
+        dev.twilightwonderland.lake.PastRabbitNetwork.register();
         HallucinationNetwork.register();
         WonderlandLootModifiers.LOOT_MODIFIERS.register(context.getModEventBus());
         dev.twilightwonderland.isolation.IsolationNetwork.register();

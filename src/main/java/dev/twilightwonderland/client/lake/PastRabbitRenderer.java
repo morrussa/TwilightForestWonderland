@@ -84,6 +84,8 @@ public final class PastRabbitRenderer extends GeoEntityRenderer<PastRabbitEntity
                                             AnimationState<PastRabbitEntity> state) {
                 LocalPlayer viewer = Minecraft.getInstance().player;
                 if (viewer == null || !entity.belongsTo(viewer)) return;
+                // During the strangle cinematic, let animation.sea_bunny.strangled_pinned own Waist/Body/Head cleanly.
+                if (entity.isStrangling()) return;
 
                 ClientDreadState ds = VIEW_STATES.get(entity);
                 if (ds == null) return;
@@ -153,8 +155,9 @@ public final class PastRabbitRenderer extends GeoEntityRenderer<PastRabbitEntity
         ds.lastFrameNanos = now;
 
         int pose = entity.poseState();
-        boolean attentive = pose == PastRabbitEntity.POSE_SLOW_TURN || pose == PastRabbitEntity.POSE_THROAT_GESTURE;
-        boolean fearful = pose == PastRabbitEntity.POSE_RECOIL_EMBODIED || pose == PastRabbitEntity.POSE_STARTLED;
+        boolean strangling = pose == PastRabbitEntity.POSE_STRANGLED;
+        boolean attentive = !strangling && (pose == PastRabbitEntity.POSE_SLOW_TURN || pose == PastRabbitEntity.POSE_THROAT_GESTURE);
+        boolean fearful = !strangling && (pose == PastRabbitEntity.POSE_RECOIL_EMBODIED || pose == PastRabbitEntity.POSE_STARTLED);
 
         Vec3 eye = entity.getEyePosition();
         Vec3 toViewer = viewer.getEyePosition().subtract(eye);
@@ -191,6 +194,15 @@ public final class PastRabbitRenderer extends GeoEntityRenderer<PastRabbitEntity
         float shiftAlpha = 1.0F - (float) Math.exp(-5.0F * dt);
         ds.recoilShiftX = Mth.lerp(shiftAlpha, ds.recoilShiftX, targetShiftX);
         ds.recoilShiftZ = Mth.lerp(shiftAlpha, ds.recoilShiftZ, targetShiftZ);
+
+        // Force immediate sea_bunny_peeled.png reveal once hands clamp onto her stitched throat during strangulation
+        if (strangling) {
+            if (PastRabbitStrangleCinematicClient.isForcePeeled() || entity.strangleTicks() >= 41) {
+                ds.peeled = true;
+                entity.setClientPeeled(true);
+            }
+            return ds;
+        }
 
         // 2. Per-tick audio silence & Low-SEN cognitive peel checks
         if (ds.lastTick == entity.tickCount) return ds;

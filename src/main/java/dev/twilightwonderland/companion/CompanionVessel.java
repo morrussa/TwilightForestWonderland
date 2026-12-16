@@ -256,6 +256,19 @@ public final class CompanionVessel {
     }
 
     private static void maybeDeliverPastRabbitConfrontation(ServerPlayer player, CompanionRecord rec, WonderlandCompanion companion) {
+        if (rec.pastRabbitStrangledInVessel() && rec.pastRabbitStrangleConfrontStep() == 0) {
+            rec.setPastRabbitStrangleConfrontStep(1);
+            commitChanges(player);
+            companion.gestureTalk(95);
+            if (dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE.isPresent()) {
+                player.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE.get(),
+                        SoundSource.NEUTRAL, 0.48F, 0.94F);
+            }
+            CompanionSync.sendRabbitLine(player, companion,
+                    Component.translatable("dialogue.twilight_wonderland.companion.past_strangle_confrontation")
+                            .withStyle(ChatFormatting.DARK_RED, ChatFormatting.ITALIC));
+            return;
+        }
         if (!rec.pastRabbitMet() || rec.pastRabbitSlain() || rec.pastRabbitConfronted()) return;
         // Wait until the player has left the deep sanctum vault and resurfaces / summons her
         boolean inVault = dev.twilightwonderland.WonderlandLevels.isWonderland(player.serverLevel())
@@ -301,8 +314,17 @@ public final class CompanionVessel {
         if (!silent) {
             companion.smoke(18);
             player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, 0.6F, 0.9F);
-            player.displayClientMessage(Component.translatable("message.twilight_wonderland.companion_recalled")
-                    .withStyle(ChatFormatting.GRAY), true);
+            if (rec.pastRabbitStrangledInVessel() && !rec.sedated() && player.getRandom().nextFloat() < 0.35F) {
+                if (dev.twilightwonderland.sound.WonderlandSounds.RABBIT_BREATH.isPresent()) {
+                    player.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.RABBIT_BREATH.get(),
+                            SoundSource.PLAYERS, 0.44F, 0.95F);
+                }
+                player.displayClientMessage(Component.translatable("dialogue.twilight_wonderland.companion.recalled_past_strangled")
+                        .withStyle(ChatFormatting.DARK_RED, ChatFormatting.ITALIC), true);
+            } else {
+                player.displayClientMessage(Component.translatable("message.twilight_wonderland.companion_recalled")
+                        .withStyle(ChatFormatting.GRAY), true);
+            }
         }
         companion.discard();
         commitChanges(player);

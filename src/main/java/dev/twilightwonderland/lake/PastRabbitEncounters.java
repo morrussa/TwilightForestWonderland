@@ -16,6 +16,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
@@ -41,6 +42,8 @@ import java.util.UUID;
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID)
 public final class PastRabbitEncounters {
     private static final String SLAY_APPLAUSE_AT = "pastRabbitApplauseAt";
+    private static final String STRANGLE_WHISPER_AT = "pastRabbitStrangleWhisperAt";
+    private static final String STRANGLE_VOICE_AT = "pastRabbitStrangleVoiceAt";
     private static final Map<UUID, PastRabbitEntity> ACTIVE = new HashMap<>();
 
     public static void tick(ServerPlayer player) {
@@ -49,6 +52,7 @@ public final class PastRabbitEncounters {
             return;
         }
         tickDelayedSlayApplause(player);
+        tickDelayedStrangleAftermath(player);
 
         if (player.tickCount % 20 != 0) return;
 
@@ -76,6 +80,9 @@ public final class PastRabbitEncounters {
 
         PastRabbitEntity existing = active(player.getUUID());
         if (existing != null) {
+            if (existing.isStrangling()) {
+                return;
+            }
             boolean ownerAvailable = existing.level() == player.level()
                     && existing.distanceToSqr(player) <= 28.0D * 28.0D;
             if (PastRabbitLogic.shouldDissolve(
@@ -114,6 +121,75 @@ public final class PastRabbitEncounters {
         PastRabbitEntity existing = active(player.getUUID());
         if (existing != null) {
             existing.beginSilentDissolve();
+        }
+    }
+
+    /**
+     * Records the vessel-hijack strangulation of Past Rabbit and schedules the two-stage aftermath:
+     * 1) ~3s post-cinematic cold realization whisper ("you only meant to touch her...")
+     * 2) 4s later, White Rabbit's resonance from inside the player's own chest/throat (-35 SEN, +20 bond).
+     */
+    public static void onPastRabbitStrangledInVessel(ServerPlayer player) {
+        CompanionRecord rec = CompanionVessel.record(player);
+        rec.setPastRabbitMet(true);
+        rec.setPastRabbitEmbodiedSeen(true);
+        rec.setPastRabbitSlain(true);
+        rec.setPastRabbitStrangledInVessel(true);
+        rec.setPastRabbitStrangleConfrontStep(0);
+        rec.setPastRabbitConfronted(true);
+        CompanionVessel.commitChanges(player);
+
+        long now = player.serverLevel().getGameTime();
+        var data = player.getPersistentData().getCompound(TwilightWonderland.MOD_ID);
+        data.remove(SLAY_APPLAUSE_AT);
+        data.putLong(STRANGLE_WHISPER_AT, now + PastRabbitLogic.STRANGLE_WHISPER_DELAY_TICKS);
+        data.putLong(STRANGLE_VOICE_AT, now + PastRabbitLogic.STRANGLE_VOICE_DELAY_TICKS);
+        player.getPersistentData().put(TwilightWonderland.MOD_ID, data);
+    }
+
+    private static void tickDelayedStrangleAftermath(ServerPlayer player) {
+        var data = player.getPersistentData().getCompound(TwilightWonderland.MOD_ID);
+        long now = player.serverLevel().getGameTime();
+        boolean dirty = false;
+
+        if (data.contains(STRANGLE_WHISPER_AT) && now >= data.getLong(STRANGLE_WHISPER_AT)) {
+            data.remove(STRANGLE_WHISPER_AT);
+            dirty = true;
+            player.displayClientMessage(
+                    Component.translatable("message.twilight_wonderland.past_rabbit.strangle_aftermath_self")
+                            .withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC),
+                    true);
+        }
+
+        if (data.contains(STRANGLE_VOICE_AT) && now >= data.getLong(STRANGLE_VOICE_AT)) {
+            data.remove(STRANGLE_VOICE_AT);
+            dirty = true;
+
+            CompanionRecord rec = CompanionVessel.record(player);
+            int newTier = rec.addBond(PastRabbitLogic.STRANGLE_BOND_GAIN);
+            CompanionVessel.commitChanges(player);
+            PlayerSen.set(player, Math.max(0, PlayerSen.get(player) - PastRabbitLogic.STRANGLE_SEN_DROP));
+
+            if (WonderlandSounds.RABBIT_GIGGLE_EERIE.isPresent()) {
+                player.playNotifySound(WonderlandSounds.RABBIT_GIGGLE_EERIE.get(), SoundSource.PLAYERS, 0.56F, 0.90F);
+            }
+            if (WonderlandSounds.CHEST_CLOCK_PULSE.isPresent()) {
+                player.playNotifySound(WonderlandSounds.CHEST_CLOCK_PULSE.get(), SoundSource.PLAYERS, 0.80F, 0.86F);
+            }
+            if (WonderlandSounds.RABBIT_BREATH.isPresent()) {
+                player.playNotifySound(WonderlandSounds.RABBIT_BREATH.get(), SoundSource.PLAYERS, 0.54F, 0.94F);
+            }
+
+            CompanionSync.sendRabbitLine(player,
+                    Component.translatable("dialogue.twilight_wonderland.companion.past_strangled_resonance")
+                            .withStyle(ChatFormatting.DARK_RED, ChatFormatting.ITALIC));
+            if (newTier > 0) {
+                CompanionSync.announceCalibrationRankUp(player, CompanionVessel.active(player), newTier);
+            }
+        }
+
+        if (dirty) {
+            player.getPersistentData().put(TwilightWonderland.MOD_ID, data);
         }
     }
 
@@ -231,14 +307,27 @@ public final class PastRabbitEncounters {
                         .then(Commands.literal("reset").executes(ctx -> {
                             ServerPlayer player = ctx.getSource().getPlayerOrException();
                             dissolveFor(player.getUUID());
+                            PastRabbitNetwork.sendAbortStrangle(player);
                             CompanionRecord rec = CompanionVessel.record(player);
                             rec.resetPastRabbitState();
                             CompanionVessel.commitChanges(player);
                             var data = player.getPersistentData().getCompound(TwilightWonderland.MOD_ID);
                             data.remove(SLAY_APPLAUSE_AT);
+                            data.remove(STRANGLE_WHISPER_AT);
+                            data.remove(STRANGLE_VOICE_AT);
                             player.getPersistentData().put(TwilightWonderland.MOD_ID, data);
                             player.sendSystemMessage(Component.translatable("message.twilight_wonderland.past_rabbit.debug_reset")
                                     .withStyle(ChatFormatting.GRAY));
+                            return 1;
+                        }))
+                        .then(Commands.literal("strangle_test").executes(ctx -> {
+                            ServerPlayer player = ctx.getSource().getPlayerOrException();
+                            CompanionVessel.setRabbitBodyDirectly(player, true);
+                            Vec3 forward = Vec3.directionFromRotation(0.0F, player.getYRot());
+                            Vec3 spot = player.position().add(forward.scale(2.0D));
+                            PastRabbitEntity spawned = spawnPersonal(player, spot, player.getYRot() + 180.0F, true);
+                            if (spawned == null) return 0;
+                            if (!spawned.beginVesselStrangle(player, ItemStack.EMPTY)) return 0;
                             return 1;
                         }))
                         .then(Commands.literal("status").executes(ctx -> {
@@ -247,6 +336,8 @@ public final class PastRabbitEncounters {
                             player.sendSystemMessage(Component.literal(
                                     "PastRabbit [met=" + rec.pastRabbitMet()
                                             + ", slain=" + rec.pastRabbitSlain()
+                                            + ", strangledInVessel=" + rec.pastRabbitStrangledInVessel()
+                                            + ", strangleConfrontStep=" + rec.pastRabbitStrangleConfrontStep()
                                             + ", embodiedSeen=" + rec.pastRabbitEmbodiedSeen()
                                             + ", watchClaimed=" + rec.pastWatchClaimed()
                                             + ", confronted=" + rec.pastRabbitConfronted()

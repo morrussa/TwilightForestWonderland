@@ -1,10 +1,13 @@
 package dev.twilightwonderland.lake;
 
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.client.lake.PastRabbitStrangleTimeline;
 import dev.twilightwonderland.companion.CompanionRecord;
+import dev.twilightwonderland.companion.CompanionSync;
 import dev.twilightwonderland.companion.CompanionVessel;
 import dev.twilightwonderland.sound.WonderlandSounds;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -17,9 +20,13 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
@@ -31,7 +38,9 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.network.NetworkHooks;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache;
@@ -59,6 +68,7 @@ public final class PastRabbitEntity extends PathfinderMob implements GeoEntity {
     public static final int POSE_RECOIL_EMBODIED = 3;
     public static final int POSE_DISSOLVING = 4;
     public static final int POSE_STARTLED = 5;
+    public static final int POSE_STRANGLED = 6;
 
     public static final int DISSOLVE_DURATION_TICKS = 32;
     private static final int GESTURE_DURATION_TICKS = 72;
@@ -80,12 +90,17 @@ public final class PastRabbitEntity extends PathfinderMob implements GeoEntity {
             SynchedEntityData.defineId(PastRabbitEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Float> ANCHOR_YAW =
             SynchedEntityData.defineId(PastRabbitEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Integer> STRANGLE_TICKS =
+            SynchedEntityData.defineId(PastRabbitEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> STRANGLE_SEQ =
+            SynchedEntityData.defineId(PastRabbitEntity.class, EntityDataSerializers.INT);
 
     private final AnimatableInstanceCache animationCache = GeckoLibUtil.createInstanceCache(this);
     private boolean debugSummoned;
     private boolean settled;
     private boolean greetedThisVisit;
     private boolean embodiedWarnedThisVisit;
+    private boolean strangleKillSettled;
     private int interactStep;
     private int interactCooldown;
     private int rushStartleCooldown;
@@ -94,6 +109,7 @@ public final class PastRabbitEntity extends PathfinderMob implements GeoEntity {
     private boolean clientPeeled;
     private int clientLastGestureSeq = -1;
     private int clientLastStartleSeq = -1;
+    private int clientLastStrangleSeq = -1;
 
     public PastRabbitEntity(EntityType<? extends PastRabbitEntity> type, Level level) {
         super(type, level);
@@ -125,6 +141,8 @@ public final class PastRabbitEntity extends PathfinderMob implements GeoEntity {
         entityData.define(STARTLE_SEQ, 0);
         entityData.define(DISSOLVE_TICKS, 0);
         entityData.define(ANCHOR_YAW, 0.0F);
+        entityData.define(STRANGLE_TICKS, 0);
+        entityData.define(STRANGLE_SEQ, 0);
     }
 
     public void bind(ServerPlayer player, float awayYaw, boolean debugSummoned) {
@@ -162,6 +180,86 @@ public final class PastRabbitEntity extends PathfinderMob implements GeoEntity {
 
     public boolean startled() {
         return poseState() == POSE_STARTLED;
+    }
+
+    public boolean isStrangling() {
+        return poseState() == POSE_STRANGLED;
+    }
+
+    public int strangleTicks() {
+        return entityData.get(STRANGLE_TICKS);
+    }
+
+    public int strangleSeq() {
+        return entityData.get(STRANGLE_SEQ);
+    }
+
+    /**
+     * Initiates the server-authoritative vessel-hijack strangulation sequence when the player,
+     * wearing White Rabbit's vessel, attempts any gentle/friendly interaction with Past Rabbit.
+     */
+    public boolean beginVesselStrangle(ServerPlayer owner, ItemStack offeredItem) {
+        if (owner == null || !belongsTo(owner) || !owner.isAlive() || owner.isSpectator()) return false;
+        if (settled || dissolving() || isStrangling()) return false;
+        if (!CompanionVessel.record(owner).embodiedAsRabbit()) return false;
+
+        Vec3 toPlayer = new Vec3(owner.getX() - getX(), 0.0D, owner.getZ() - getZ());
+        float facePlayerYaw = toPlayer.lengthSqr() > 1.0E-4D
+                ? (float) (Mth.atan2(toPlayer.z, toPlayer.x) * Mth.RAD_TO_DEG) - 90.0F
+                : Mth.wrapDegrees(owner.getYRot() + 180.0F);
+        entityData.set(ANCHOR_YAW, facePlayerYaw);
+        setYRot(facePlayerYaw);
+        setYBodyRot(facePlayerYaw);
+        setYHeadRot(facePlayerYaw);
+
+        entityData.set(GESTURE_TICKS, 0);
+        entityData.set(STARTLE_TICKS, 0);
+        entityData.set(STRANGLE_TICKS, 0);
+        entityData.set(STRANGLE_SEQ, strangleSeq() + 1);
+        entityData.set(POSE_STATE, POSE_STRANGLED);
+        strangleKillSettled = false;
+
+        // Goodwill slips out of the hijacked hand into the water (non-relic consumable/flower/feather only)
+        if (!offeredItem.isEmpty() && !owner.getAbilities().instabuild
+                && !offeredItem.is(WonderlandLakeContent.DROWNED_LOCKET.get())
+                && !offeredItem.is(WonderlandLakeContent.SOAKED_CASE_NOTE.get())
+                && !PastWatchItem.isPastRelic(offeredItem)) {
+            ItemStack droppedStack = offeredItem.split(1);
+            Vec3 side = Vec3.directionFromRotation(0.0F, facePlayerYaw + 90.0F);
+            ItemEntity slipped = new ItemEntity(level(),
+                    owner.getX() + side.x * 0.25D,
+                    owner.getY() + 0.85D,
+                    owner.getZ() + side.z * 0.25D,
+                    droppedStack);
+            slipped.setDeltaMovement(side.x * 0.06D, 0.02D, side.z * 0.06D);
+            slipped.setPickUpDelay(65);
+            slipped.setTarget(owner.getUUID());
+            level().addFreshEntity(slipped);
+            owner.inventoryMenu.broadcastChanges();
+        }
+
+        // Gently keep owner close to the wet tiles & protected from underwater suffocation during the cinematic
+        Vec3 front = Vec3.directionFromRotation(0.0F, facePlayerYaw);
+        Vec3 idealSpot = new Vec3(getX() + front.x * 0.92D, getY(), getZ() + front.z * 0.92D);
+        if (owner.distanceToSqr(this) > 2.25D * 2.25D && isSafeStandPos(idealSpot)) {
+            owner.teleportTo(owner.serverLevel(), idealSpot.x, idealSpot.y, idealSpot.z,
+                    Mth.wrapDegrees(facePlayerYaw + 180.0F), 22.0F);
+        }
+        owner.setDeltaMovement(Vec3.ZERO);
+        owner.hurtMarked = true;
+        owner.setAirSupply(owner.getMaxAirSupply());
+        owner.addEffect(new MobEffectInstance(MobEffects.WATER_BREATHING, 300, 0, true, false, false));
+        owner.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 240, 4, true, false, false));
+
+        emitBubbles(owner, 8);
+        PastRabbitNetwork.sendStartStrangle(owner, getId(), position(), facePlayerYaw, PastRabbitStrangleTimeline.DURATION_TICKS);
+        return true;
+    }
+
+    private boolean isSafeStandPos(Vec3 pos) {
+        BlockPos feet = BlockPos.containing(pos);
+        return !level().getBlockState(feet).isSuffocating(level(), feet)
+                && !level().getBlockState(feet.above()).isSuffocating(level(), feet.above());
     }
 
     public int gestureSeq() {
@@ -233,6 +331,10 @@ public final class PastRabbitEntity extends PathfinderMob implements GeoEntity {
         if (rushStartleCooldown > 0) rushStartleCooldown--;
 
         ServerPlayer owner = resolveRecipient();
+        if (isStrangling()) {
+            tickVesselStrangle(owner);
+            return;
+        }
         if (dissolving()) {
             int next = dissolveTicks() + 1;
             entityData.set(DISSOLVE_TICKS, next);
@@ -349,8 +451,21 @@ public final class PastRabbitEntity extends PathfinderMob implements GeoEntity {
             CompanionVessel.commitChanges(serverPlayer);
         }
 
-        // Silent panic if approached in White Rabbit's vessel
+        // Vessel hijack: if wearing White Rabbit's vessel and offering ANY gentle/friendly interaction,
+        // the vessel's muscle memory seizes control and forces the player to pin & strangle her.
         if (rec.embodiedAsRabbit()) {
+            ItemStack held = serverPlayer.getMainHandItem();
+            boolean friendly = PastRabbitLogic.isFriendlyVesselGesture(
+                    held.isEmpty(),
+                    held.is(ItemTags.FLOWERS),
+                    held.is(Items.FEATHER),
+                    CompanionSync.isCareItem(held),
+                    held.is(WonderlandLakeContent.DROWNED_LOCKET.get()),
+                    held.is(WonderlandLakeContent.SOAKED_CASE_NOTE.get()),
+                    PastWatchItem.isPastRelic(held));
+            if (friendly && beginVesselStrangle(serverPlayer, held)) {
+                return InteractionResult.CONSUME;
+            }
             emitBubbles(serverPlayer, 8);
             serverPlayer.playNotifySound(SoundEvents.BUBBLE_COLUMN_BUBBLE_POP, SoundSource.AMBIENT, 0.35F, 0.65F);
             serverPlayer.displayClientMessage(
@@ -419,7 +534,7 @@ public final class PastRabbitEntity extends PathfinderMob implements GeoEntity {
 
     @Override
     public boolean hurt(DamageSource source, float amount) {
-        if (settled || dissolving()) return false;
+        if (settled || dissolving() || isStrangling()) return false;
         if (source.getEntity() instanceof Player player && !belongsTo(player)) return false;
         if (source.getEntity() instanceof LivingEntity && !(source.getEntity() instanceof Player)) return false;
         boolean damaged = super.hurt(source, amount);
@@ -461,6 +576,73 @@ public final class PastRabbitEntity extends PathfinderMob implements GeoEntity {
             PastRabbitEncounters.onPastRabbitSlain(owner);
         }
         discard();
+    }
+
+    private void tickVesselStrangle(@Nullable ServerPlayer owner) {
+        boolean validOwner = owner != null && belongsTo(owner) && owner.isAlive()
+                && owner.level() == level() && !owner.isSpectator()
+                && CompanionVessel.record(owner).embodiedAsRabbit();
+        if (!validOwner) {
+            if (owner != null) {
+                PastRabbitNetwork.sendAbortStrangle(owner);
+            }
+            beginSilentDissolve();
+            return;
+        }
+
+        float baseYaw = anchorYaw();
+        setYRot(baseYaw);
+        setYBodyRot(baseYaw);
+        setYHeadRot(baseYaw);
+
+        // Stabilize player against underwater buoyancy drift & prevent drowning mid-scene
+        owner.setAirSupply(owner.getMaxAirSupply());
+        owner.setDeltaMovement(0.0D, Math.min(0.0D, owner.getDeltaMovement().y), 0.0D);
+        owner.hurtMarked = true;
+
+        int next = strangleTicks() + 1;
+        entityData.set(STRANGLE_TICKS, next);
+
+        Vec3 front = Vec3.directionFromRotation(0.0F, baseYaw);
+        double throatX = getX() - front.x * 0.20D;
+        double throatY = getY() + 0.34D;
+        double throatZ = getZ() - front.z * 0.20D;
+
+        if (level() instanceof ServerLevel server && owner.connection != null) {
+            if (next == 29) {
+                // Beat 1 slam onto the wet Ward-115 porcelain tiles
+                server.sendParticles(owner, ParticleTypes.BUBBLE_POP, true,
+                        throatX, throatY, throatZ, 14, 0.32D, 0.14D, 0.32D, 0.03D);
+                server.sendParticles(owner, ParticleTypes.SPLASH, true,
+                        throatX, throatY + 0.05D, throatZ, 12, 0.34D, 0.12D, 0.34D, 0.04D);
+            } else if (next >= 41 && next <= 136 && next % 6 == 0) {
+                // Fine desperate bubbles squeezing out through her stitched throat under pressure
+                int count = next < 98 ? 5 : 3;
+                server.sendParticles(owner, ParticleTypes.BUBBLE_POP, true,
+                        throatX, throatY, throatZ, count, 0.10D, 0.08D, 0.10D, 0.025D);
+            } else if (next == 138) {
+                // 6.90s final suture/cartilage snap -> surging plume of trapped air bubbles
+                server.sendParticles(owner, ParticleTypes.BUBBLE_POP, true,
+                        throatX, throatY, throatZ, 22, 0.18D, 0.16D, 0.18D, 0.04D);
+            }
+        }
+
+        // 7.40s (148 ticks): authoritative death settlement — drops only tear salt (Option A: 23:59 watch lost forever)
+        if (next == PastRabbitStrangleTimeline.KILL_SETTLE_TICKS && !strangleKillSettled) {
+            strangleKillSettled = true;
+            emitCollapseParticles(owner);
+            ItemEntity salt = spawnAtLocation(new ItemStack(WonderlandLakeContent.TEAR_SALT_CRYSTAL.get(), 4), 0.20F);
+            if (salt != null) {
+                salt.setTarget(owner.getUUID());
+                salt.setDefaultPickUpDelay();
+            }
+            PastRabbitEncounters.onPastRabbitStrangledInVessel(owner);
+        }
+
+        // 8.60s (172 ticks): after 1.2s of dead stillness, silently dissolve into salt & bubbles right before her eyes
+        if (next >= PastRabbitStrangleTimeline.DISSOLVE_START_TICKS) {
+            beginSilentDissolve();
+        }
     }
 
     private void emitBubbles(ServerPlayer viewer, int count) {
@@ -536,6 +718,15 @@ public final class PastRabbitEntity extends PathfinderMob implements GeoEntity {
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         controllers.add(new AnimationController<>(this, "body", 6, state -> {
             int pose = poseState();
+            if (pose == POSE_STRANGLED) {
+                int seq = strangleSeq();
+                if (seq != clientLastStrangleSeq) {
+                    clientLastStrangleSeq = seq;
+                    state.getController().forceAnimationReset();
+                }
+                return state.setAndContinue(RawAnimation.begin()
+                        .then("animation.sea_bunny.strangled_pinned", Animation.LoopType.HOLD_ON_LAST_FRAME));
+            }
             if (pose == POSE_DISSOLVING) {
                 return state.setAndContinue(RawAnimation.begin()
                         .then("animation.sea_bunny.dissolve", Animation.LoopType.HOLD_ON_LAST_FRAME));
@@ -568,7 +759,7 @@ public final class PastRabbitEntity extends PathfinderMob implements GeoEntity {
         }));
 
         controllers.add(new AnimationController<>(this, "blink", 0, state -> {
-            if (dissolving()) {
+            if (dissolving() || isStrangling()) {
                 return software.bernie.geckolib.core.object.PlayState.STOP;
             }
             String anim = clientPeeled ? "animation.sea_bunny.blink_peeled" : "animation.sea_bunny.blink";

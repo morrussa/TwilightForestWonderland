@@ -65,6 +65,8 @@ public final class CompanionRecord {
     private boolean pastRabbitEmbodiedSeen;
     private boolean pastWatchClaimed;
     private boolean pastRabbitConfronted;
+    private boolean pastRabbitStrangledInVessel;
+    private int pastRabbitStrangleConfrontStep;
     private int pastWatchMuteTicks;
     private long lastWarnedRegion = Long.MIN_VALUE;
     private boolean lastWarnedResetPending;
@@ -431,6 +433,23 @@ public final class CompanionRecord {
         this.pastRabbitConfronted = confronted;
     }
 
+    public boolean pastRabbitStrangledInVessel() {
+        return pastRabbitStrangledInVessel;
+    }
+
+    public void setPastRabbitStrangledInVessel(boolean strangled) {
+        this.pastRabbitStrangledInVessel = strangled;
+    }
+
+    /** 0 = not yet confronted, 1 = opening salt-water accusation heard, 2 = full two-part confrontation done. */
+    public int pastRabbitStrangleConfrontStep() {
+        return pastRabbitStrangleConfrontStep;
+    }
+
+    public void setPastRabbitStrangleConfrontStep(int step) {
+        this.pastRabbitStrangleConfrontStep = Mth.clamp(step, 0, 2);
+    }
+
     public int pastWatchMuteTicks() {
         return pastWatchMuteTicks;
     }
@@ -449,6 +468,8 @@ public final class CompanionRecord {
         this.pastRabbitEmbodiedSeen = false;
         this.pastWatchClaimed = false;
         this.pastRabbitConfronted = false;
+        this.pastRabbitStrangledInVessel = false;
+        this.pastRabbitStrangleConfrontStep = 0;
         this.pastWatchMuteTicks = 0;
     }
 
@@ -526,6 +547,8 @@ public final class CompanionRecord {
         tag.putBoolean("PastRabbitEmbodiedSeen", pastRabbitEmbodiedSeen);
         tag.putBoolean("PastWatchClaimed", pastWatchClaimed);
         tag.putBoolean("PastRabbitConfronted", pastRabbitConfronted);
+        tag.putBoolean("PastRabbitStrangledInVessel", pastRabbitStrangledInVessel);
+        tag.putInt("PastRabbitStrangleConfrontStep", pastRabbitStrangleConfrontStep);
         tag.putInt("PastWatchMuteTicks", pastWatchMuteTicks);
         tag.putLong("LastWarnedRegion", lastWarnedRegion);
         tag.putBoolean("LastWarnedReset", lastWarnedResetPending);
@@ -607,6 +630,8 @@ public final class CompanionRecord {
         record.pastRabbitEmbodiedSeen = tag.getBoolean("PastRabbitEmbodiedSeen");
         record.pastWatchClaimed = tag.getBoolean("PastWatchClaimed");
         record.pastRabbitConfronted = tag.getBoolean("PastRabbitConfronted");
+        record.pastRabbitStrangledInVessel = tag.getBoolean("PastRabbitStrangledInVessel");
+        record.pastRabbitStrangleConfrontStep = Mth.clamp(tag.getInt("PastRabbitStrangleConfrontStep"), 0, 2);
         record.pastWatchMuteTicks = Math.max(0, tag.getInt("PastWatchMuteTicks"));
         if (tag.contains("LastWarnedRegion", Tag.TAG_LONG)) {
             record.lastWarnedRegion = tag.getLong("LastWarnedRegion");

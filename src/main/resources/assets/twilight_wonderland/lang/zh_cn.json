@@ -887,5 +887,13 @@
   "dialogue.twilight_wonderland.companion.feed.past_slip": "好甜。……当年亲手缝住她嗓子的时候，她还在死死抓着您的裙角催您回家呢。真烦人呀，明明留在这里不好吗？",
   "dialogue.twilight_wonderland.companion.alice_lore.past_voice": "您……确实以为湖底那个 23:59 是为您好吗，啊，嗯，也许是立场不同吧。",
   "dialogue.twilight_wonderland.companion.alice_lore.past_embodied": "您套着我的壳子去湖底看我的妹妹了？嘻嘻嘻……难怪她吓得直捂喉咙。",
+  "dialogue.twilight_wonderland.companion.alice_lore.past_strangled": "当年我只缝了她的嗓子，留了她一口气沉在湖底。没想到最后替她合上眼的，竟然是穿着我裙子的您。……这下 23:59 彻底断气了，您可别怪我，动手的是您自己哦，主人。",
+  "message.twilight_wonderland.past_rabbit.strangle_aftermath_self": "……你刚才只是想碰碰她。可这双手不听你的。",
+  "dialogue.twilight_wonderland.companion.past_strangled_resonance": "嘘……别抖了，主人。您看，您用我的手掐下去的时候，力道比我当年还稳呢。",
+  "dialogue.twilight_wonderland.companion.past_strangle_confrontation": "您的袖口还带着咸水味呢，主人。……别藏手呀，借我的身子去见她，结果亲手把她按在瓷砖上掐断了气——您比我想的还要舍不得醒来呢。",
+  "dialogue.twilight_wonderland.companion.past_strangle_confrontation_followup": "嗯？您说您刚才只是想安慰她、想摸摸她的头？……嘻嘻，那真不巧。这副身子太记仇了，一碰见那张只会催人吃药的脸，指头就自己合上去了。",
+  "dialogue.twilight_wonderland.companion.pat.past_strangled": "手怎么这么凉？……刚才按在妹妹脖子上、隔着缝线数她最后几口气的时候，您的手心明明烫得要命呀。",
+  "dialogue.twilight_wonderland.companion.feed.past_strangled": "真甜。……对了，您刚才压在她身上时，有没有觉得她那双眼睛特别像镜子？像极了您不肯照的那一面。",
+  "dialogue.twilight_wonderland.companion.recalled_past_strangled": "再借一次我的身子吧，主人。反正您已经习惯用这双手弄脏自己了，不是吗？",
   "message.twilight_wonderland.overworld_bleed.past": "（枕头边湿了一小块，带着咸味与泥土气。铜表还卡在 23:59，像有人在耐心地等你先睁开眼。）"
 }

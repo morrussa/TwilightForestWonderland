@@ -197,7 +197,7 @@ public final class CompanionDialogue {
     public static Reply askAliceAndWatch(ServerPlayer player, CompanionRecord rec) {
         List<String> unlocked = buildAliceLoreKeys(
                 rec.covenantLevel(), rec.archiveMask(), rec.reversedCount(),
-                rec.pastRabbitMet(), rec.pastRabbitEmbodiedSeen());
+                rec.pastRabbitMet(), rec.pastRabbitEmbodiedSeen(), rec.pastRabbitStrangledInVessel());
         int cursor = ALICE_LORE_CURSOR.getOrDefault(player.getUUID(), 0);
         String key = unlocked.get(Math.floorMod(cursor, unlocked.size()));
         ALICE_LORE_CURSOR.put(player.getUUID(), cursor + 1);
@@ -217,6 +217,12 @@ public final class CompanionDialogue {
 
     public static List<String> buildAliceLoreKeys(
             int tier, int archiveMask, int reversedCount, boolean pastRabbitMet, boolean pastRabbitEmbodiedSeen) {
+        return buildAliceLoreKeys(tier, archiveMask, reversedCount, pastRabbitMet, pastRabbitEmbodiedSeen, false);
+    }
+
+    public static List<String> buildAliceLoreKeys(
+            int tier, int archiveMask, int reversedCount,
+            boolean pastRabbitMet, boolean pastRabbitEmbodiedSeen, boolean pastRabbitStrangledInVessel) {
         List<String> keys = new ArrayList<>();
         keys.add("dialogue.twilight_wonderland.companion.alice_lore.0");
         keys.add("dialogue.twilight_wonderland.companion.alice_lore.1");
@@ -234,6 +240,9 @@ public final class CompanionDialogue {
         }
         if (pastRabbitEmbodiedSeen) {
             keys.add("dialogue.twilight_wonderland.companion.alice_lore.past_embodied");
+        }
+        if (pastRabbitStrangledInVessel) {
+            keys.add("dialogue.twilight_wonderland.companion.alice_lore.past_strangled");
         }
         for (WonderlandArchiveBooks.Folio folio : WonderlandArchiveBooks.Folio.values()) {
             if ((archiveMask & folio.bit()) != 0) {

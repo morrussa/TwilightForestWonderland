@@ -16,6 +16,13 @@ public final class PastRabbitLogic {
     public static final int SLAY_SEN_DROP = 25;
     public static final int SLAY_APPLAUSE_DELAY_TICKS = 80; // 4 seconds after silent collapse
 
+    public static final int STRANGLE_BOND_GAIN = 20;
+    public static final int STRANGLE_SEN_DROP = 35;
+    /** 3.0s after the 10.8s (216t) cinematic ends, measured from the 7.4s (148t) kill-settle tick: (216-148)+60 = 128t. */
+    public static final int STRANGLE_WHISPER_DELAY_TICKS = 128;
+    /** 4.0s after the self-whisper: White Rabbit's resonance from inside the player's own chest/throat. */
+    public static final int STRANGLE_VOICE_DELAY_TICKS = 208;
+
     public static final int PAST_WATCH_MUTE_TICKS = 1200;     // 60 seconds outside 00:00
     public static final int PAST_WATCH_COOLDOWN_TICKS = 2400; // 120 seconds cooldown
 
@@ -146,5 +153,21 @@ public final class PastRabbitLogic {
      */
     public static boolean canGrantKeepsake(boolean alreadyClaimed, boolean hasLocket, int recordedLakeNotes) {
         return !alreadyClaimed && (hasLocket || recordedLakeNotes >= KEEPSAKE_MIN_LAKE_NOTES);
+    }
+
+    /**
+     * Pure check for whether an interaction while wearing the Zero-Hour White Rabbit's vessel counts as
+     * a gentle/friendly gesture (empty hand, crouching empty hand, flowers, feather, treats, locket,
+     * soaked case notes, or 23:59 relics) that triggers the vessel-hijack strangulation scene.
+     */
+    public static boolean isFriendlyVesselGesture(
+            boolean emptyHand,
+            boolean flower,
+            boolean feather,
+            boolean careItem,
+            boolean drownedLocket,
+            boolean soakedCaseNote,
+            boolean pastRelic) {
+        return emptyHand || flower || feather || careItem || drownedLocket || soakedCaseNote || pastRelic;
     }
 }

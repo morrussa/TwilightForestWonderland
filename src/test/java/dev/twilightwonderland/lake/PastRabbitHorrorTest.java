@@ -68,6 +68,14 @@ class PastRabbitHorrorTest {
         assertTrue(PastRabbitLogic.canGrantKeepsake(false, false, 2));
         assertEquals(15, PastRabbitLogic.SLAY_BOND_GAIN);
         assertEquals(25, PastRabbitLogic.SLAY_SEN_DROP);
+        assertEquals(20, PastRabbitLogic.STRANGLE_BOND_GAIN);
+        assertEquals(35, PastRabbitLogic.STRANGLE_SEN_DROP);
+
+        assertFalse(PastRabbitLogic.isFriendlyVesselGesture(false, false, false, false, false, false, false));
+        assertTrue(PastRabbitLogic.isFriendlyVesselGesture(true, false, false, false, false, false, false));
+        assertTrue(PastRabbitLogic.isFriendlyVesselGesture(false, true, false, false, false, false, false));
+        assertTrue(PastRabbitLogic.isFriendlyVesselGesture(false, false, false, true, false, false, false));
+        assertTrue(PastRabbitLogic.isFriendlyVesselGesture(false, false, false, false, true, false, false));
     }
 
     @Test
@@ -78,6 +86,8 @@ class PastRabbitHorrorTest {
         rec.setPastRabbitEmbodiedSeen(true);
         rec.setPastWatchClaimed(true);
         rec.setPastRabbitConfronted(true);
+        rec.setPastRabbitStrangledInVessel(true);
+        rec.setPastRabbitStrangleConfrontStep(1);
         rec.setPastWatchMuteTicks(3);
 
         CompoundTag saved = rec.save();
@@ -87,6 +97,8 @@ class PastRabbitHorrorTest {
         assertTrue(loaded.pastRabbitEmbodiedSeen());
         assertTrue(loaded.pastWatchClaimed());
         assertTrue(loaded.pastRabbitConfronted());
+        assertTrue(loaded.pastRabbitStrangledInVessel());
+        assertEquals(1, loaded.pastRabbitStrangleConfrontStep());
         assertTrue(loaded.pastWatchSilencing());
         assertEquals(3, loaded.pastWatchMuteTicks());
 
@@ -103,6 +115,8 @@ class PastRabbitHorrorTest {
         assertFalse(loaded.pastRabbitEmbodiedSeen());
         assertFalse(loaded.pastWatchClaimed());
         assertFalse(loaded.pastRabbitConfronted());
+        assertFalse(loaded.pastRabbitStrangledInVessel());
+        assertEquals(0, loaded.pastRabbitStrangleConfrontStep());
     }
 
     @Test
@@ -118,6 +132,10 @@ class PastRabbitHorrorTest {
         List<String> embodied = CompanionDialogue.buildAliceLoreKeys(0, 0, 0, true, true);
         assertTrue(embodied.contains("dialogue.twilight_wonderland.companion.alice_lore.past_voice"));
         assertTrue(embodied.contains("dialogue.twilight_wonderland.companion.alice_lore.past_embodied"));
+        assertFalse(embodied.contains("dialogue.twilight_wonderland.companion.alice_lore.past_strangled"));
+
+        List<String> strangled = CompanionDialogue.buildAliceLoreKeys(0, 0, 0, true, true, true);
+        assertTrue(strangled.contains("dialogue.twilight_wonderland.companion.alice_lore.past_strangled"));
     }
 
     @Test
@@ -198,6 +216,7 @@ class PastRabbitHorrorTest {
                 "animation.sea_bunny.throat_gesture",
                 "animation.sea_bunny.recoil_embodied",
                 "animation.sea_bunny.startled",
+                "animation.sea_bunny.strangled_pinned",
                 "animation.sea_bunny.dissolve",
                 "animation.sea_bunny.blink",
                 "animation.sea_bunny.blink_peeled"
@@ -244,6 +263,14 @@ class PastRabbitHorrorTest {
                 "dialogue.twilight_wonderland.companion.feed.past_slip",
                 "dialogue.twilight_wonderland.companion.alice_lore.past_voice",
                 "dialogue.twilight_wonderland.companion.alice_lore.past_embodied",
+                "dialogue.twilight_wonderland.companion.alice_lore.past_strangled",
+                "message.twilight_wonderland.past_rabbit.strangle_aftermath_self",
+                "dialogue.twilight_wonderland.companion.past_strangled_resonance",
+                "dialogue.twilight_wonderland.companion.past_strangle_confrontation",
+                "dialogue.twilight_wonderland.companion.past_strangle_confrontation_followup",
+                "dialogue.twilight_wonderland.companion.pat.past_strangled",
+                "dialogue.twilight_wonderland.companion.feed.past_strangled",
+                "dialogue.twilight_wonderland.companion.recalled_past_strangled",
                 "message.twilight_wonderland.overworld_bleed.past"
         );
         for (String key : requiredKeys) {

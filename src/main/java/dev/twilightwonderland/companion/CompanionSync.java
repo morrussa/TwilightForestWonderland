@@ -169,9 +169,11 @@ public final class CompanionSync {
                     companion.getX(), companion.getY() + 1.25, companion.getZ(),
                     4, 0.2, 0.2, 0.2, 0.01);
         }
-        boolean pastVoiceSlip = !drinkMe && rec.pastRabbitMet() && !rec.sedated()
+        boolean pastStrangledFeed = !drinkMe && rec.pastRabbitStrangledInVessel() && !rec.sedated()
+                && CompanionDialogue.isLowSen(player) && player.getRandom().nextFloat() < 0.28F;
+        boolean pastVoiceSlip = !drinkMe && !pastStrangledFeed && rec.pastRabbitMet() && !rec.sedated()
                 && player.getRandom().nextFloat() < 0.24F;
-        boolean uncannyFeed = drinkMe || pastVoiceSlip
+        boolean uncannyFeed = drinkMe || pastStrangledFeed || pastVoiceSlip
                 || (!rec.sedated() && CompanionDialogue.isLowSen(player) && player.getRandom().nextFloat() < 0.20F);
         if (uncannyFeed) {
             if (dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE.isPresent()) {
@@ -197,11 +199,13 @@ public final class CompanionSync {
 
         String lineKey = drinkMe
                 ? "dialogue.twilight_wonderland.companion.feed.drink_me"
+                : (pastStrangledFeed
+                ? "dialogue.twilight_wonderland.companion.feed.past_strangled"
                 : (pastVoiceSlip
                 ? "dialogue.twilight_wonderland.companion.feed.past_slip"
                 : (uncannyFeed
                 ? "dialogue.twilight_wonderland.companion.feed.uncanny." + player.getRandom().nextInt(2)
-                : "dialogue.twilight_wonderland.companion.feed.lv" + rec.covenantLevel()));
+                : "dialogue.twilight_wonderland.companion.feed.lv" + rec.covenantLevel())));
         Component replyLine = Component.translatable(lineKey).withStyle(uncannyFeed ? ChatFormatting.DARK_RED : ChatFormatting.WHITE);
         if (emitBubble) {
             sendRabbitLine(player, companion, replyLine);
@@ -345,7 +349,24 @@ public final class CompanionSync {
 
         WonderlandCompanion live = resolveNearbyCompanion(player, companion);
         CompanionDialogue.Reply greeting;
-        if (rec.hasLichGrabHint() && player.isAlive() && !player.isSpectator() && !rec.sedated()
+        boolean strangleConfront = false;
+        if (rec.pastRabbitStrangledInVessel() && rec.pastRabbitStrangleConfrontStep() < 2) {
+            strangleConfront = true;
+            if (rec.pastRabbitStrangleConfrontStep() == 0) {
+                rec.setPastRabbitStrangleConfrontStep(1);
+                greeting = new CompanionDialogue.Reply(
+                        Component.translatable("dialogue.twilight_wonderland.companion.past_strangle_confrontation")
+                                .withStyle(ChatFormatting.DARK_RED, ChatFormatting.ITALIC),
+                        CompanionDialogue.Mood.UNCANNY);
+            } else {
+                rec.setPastRabbitStrangleConfrontStep(2);
+                greeting = new CompanionDialogue.Reply(
+                        Component.translatable("dialogue.twilight_wonderland.companion.past_strangle_confrontation_followup")
+                                .withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.ITALIC),
+                        CompanionDialogue.Mood.BLUSH);
+            }
+            CompanionVessel.commitChanges(player);
+        } else if (rec.hasLichGrabHint() && player.isAlive() && !player.isSpectator() && !rec.sedated()
                 && (live == null || !live.sleepyDoze()) && player.getLastHurtByMob() == null
                 && player.getLastDamageSource() == null
                 && player.level().getEntitiesOfClass(Mob.class, player.getBoundingBox().inflate(48),
@@ -361,14 +382,17 @@ public final class CompanionSync {
         if (live != null) {
             live.wakeFromDoze();
             live.enterDialogueFocus(player, 140);
-            live.gestureTalk(60);
+            live.gestureTalk(strangleConfront ? 90 : 60);
         }
         boolean lowSen = CompanionDialogue.isLowSen(player);
-        var greetVoice = lowSen
+        var greetVoice = strangleConfront
+                ? dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GIGGLE_EERIE
+                : (lowSen
                 ? dev.twilightwonderland.sound.WonderlandSounds.RABBIT_BREATH
-                : dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GASP;
+                : dev.twilightwonderland.sound.WonderlandSounds.RABBIT_GASP);
         if (greetVoice.isPresent()) {
-            player.playNotifySound(greetVoice.get(), SoundSource.NEUTRAL, 0.42F, lowSen ? 0.94F : 1.02F);
+            player.playNotifySound(greetVoice.get(), SoundSource.NEUTRAL, strangleConfront ? 0.48F : 0.42F,
+                    strangleConfront ? 0.94F : (lowSen ? 0.94F : 1.02F));
         }
         player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.24F, lowSen ? 0.82F : 1.15F);
 
@@ -420,7 +444,17 @@ public final class CompanionSync {
                 pushDialogueState(player, active, CompanionDialogue.askPlace(player, rec), false);
             }
             case SMALL_TALK -> {
-                CompanionDialogue.Reply reply = CompanionDialogue.smallTalk(player, rec, active);
+                CompanionDialogue.Reply reply;
+                if (rec.pastRabbitStrangledInVessel() && rec.pastRabbitStrangleConfrontStep() == 1) {
+                    rec.setPastRabbitStrangleConfrontStep(2);
+                    CompanionVessel.commitChanges(player);
+                    reply = new CompanionDialogue.Reply(
+                            Component.translatable("dialogue.twilight_wonderland.companion.past_strangle_confrontation_followup")
+                                    .withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.ITALIC),
+                            CompanionDialogue.Mood.UNCANNY);
+                } else {
+                    reply = CompanionDialogue.smallTalk(player, rec, active);
+                }
                 if (active != null) {
                     active.gestureTalk(60);
                     if (reply.mood() == CompanionDialogue.Mood.HAPPY || reply.mood() == CompanionDialogue.Mood.BLUSH) {
@@ -494,10 +528,14 @@ public final class CompanionSync {
             case TOGGLE_MANIFEST -> {
                 if (active != null || CompanionVessel.active(player) != null) {
                     CompanionVessel.recall(player, false);
+                    boolean eerieRecall = rec.pastRabbitStrangledInVessel() && !rec.sedated()
+                            && player.getRandom().nextFloat() < 0.38F;
                     pushDialogueState(player, null, new CompanionDialogue.Reply(
-                            Component.translatable("dialogue.twilight_wonderland.companion.recalled_whisper")
-                                    .withStyle(ChatFormatting.GRAY),
-                            CompanionDialogue.Mood.NEUTRAL), false);
+                            Component.translatable(eerieRecall
+                                    ? "dialogue.twilight_wonderland.companion.recalled_past_strangled"
+                                    : "dialogue.twilight_wonderland.companion.recalled_whisper")
+                                    .withStyle(eerieRecall ? ChatFormatting.DARK_RED : ChatFormatting.GRAY),
+                            eerieRecall ? CompanionDialogue.Mood.UNCANNY : CompanionDialogue.Mood.NEUTRAL), false);
                 } else {
                     WonderlandCompanion spawned = CompanionVessel.manifest(player, null);
                     if (spawned != null) {

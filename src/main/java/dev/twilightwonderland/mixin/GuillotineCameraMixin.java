@@ -2,6 +2,7 @@ package dev.twilightwonderland.mixin;
 
 import dev.twilightwonderland.client.companion.RabbitHugCinematicClient;
 import dev.twilightwonderland.client.guillotine.GuillotineCinematicClient;
+import dev.twilightwonderland.client.lake.PastRabbitStrangleCinematicClient;
 import dev.twilightwonderland.client.lich.LichGrabCinematicClient;
 import net.minecraft.client.Camera;
 import net.minecraft.world.entity.Entity;
@@ -30,6 +31,8 @@ public abstract class GuillotineCameraMixin {
                 this.setPosition(GuillotineCinematicClient.computeCameraWorldPos(partialTick));
             } else if (RabbitHugCinematicClient.isControllingCamera()) {
                 this.setPosition(RabbitHugCinematicClient.computeCameraWorldPos(partialTick));
+            } else if (PastRabbitStrangleCinematicClient.isControllingCamera()) {
+                this.setPosition(PastRabbitStrangleCinematicClient.computeCameraWorldPos(partialTick));
             } else if (LichGrabCinematicClient.isControllingCamera()) {
                 this.setPosition(LichGrabCinematicClient.computeCameraWorldPos(partialTick));
             }
