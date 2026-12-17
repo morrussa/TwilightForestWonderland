@@ -59,6 +59,8 @@ public final class ArmorSetEffects {
 
     private static final AttributeModifier IRONWOOD_BRACE = new AttributeModifier(
             uuid("ironwood_brace"), "Ironwood set knockback resistance", 0.20, ADDITION);
+    private static final AttributeModifier NAGA_COIL = new AttributeModifier(
+            uuid("naga_coil"), "Naga set knockback resistance", 0.10, ADDITION);
     private static final AttributeModifier YETI_BRACE = new AttributeModifier(
             uuid("yeti_brace"), "Yeti set knockback resistance", 0.30, ADDITION);
     private static final AttributeModifier ARCTIC_STRIDE = new AttributeModifier(
@@ -83,6 +85,7 @@ public final class ArmorSetEffects {
         boolean extra = WonderlandConfig.twilightForestArmorBonuses();
         AttributeInstance knockback = player.getAttribute(Attributes.KNOCKBACK_RESISTANCE);
         sync(knockback, IRONWOOD_BRACE, extra && worn.hasPair(ArmorSet.IRONWOOD));
+        sync(knockback, NAGA_COIL, extra && worn.hasFour(ArmorSet.NAGA));
         sync(knockback, YETI_BRACE, extra && worn.hasPair(ArmorSet.YETI));
         sync(player.getAttribute(Attributes.MOVEMENT_SPEED), ARCTIC_STRIDE,
                 extra && worn.hasFour(ArmorSet.ARCTIC) && onSnowOrIce(player));
@@ -108,6 +111,7 @@ public final class ArmorSetEffects {
             ArmorSet.Worn worn = ArmorSet.inspect(player);
             if (extra) {
                 if (projectile && worn.hasPair(ArmorSet.NAGA)) damage *= 0.80F;
+                if (melee && worn.hasFour(ArmorSet.NAGA)) damage *= 0.90F;
                 if (melee && worn.hasFour(ArmorSet.IRONWOOD)) damage *= 0.90F;
                 if (melee && worn.hasPair(ArmorSet.KNIGHTMETAL)) damage *= 0.88F;
                 if (worn.hasPair(ArmorSet.FIERY) && (source.is(DamageTypeTags.IS_FIRE)

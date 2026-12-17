@@ -172,7 +172,9 @@ public final class ArmorSetGameTests {
         ItemStack helmet = new ItemStack(TFItems.IRONWOOD_HELMET.get());
         player.setItemSlot(EquipmentSlot.HEAD, helmet);
         player.setItemSlot(EquipmentSlot.FEET, new ItemStack(TFItems.IRONWOOD_BOOTS.get()));
-        equip(player, ArmorSet.NAGA);
+        // Naga now has four pieces; keep the Ironwood pair in head/feet so both sets are tested together.
+        player.setItemSlot(EquipmentSlot.CHEST, new ItemStack(TFItems.NAGA_CHESTPLATE.get()));
+        player.setItemSlot(EquipmentSlot.LEGS, new ItemStack(TFItems.NAGA_LEGGINGS.get()));
         ServerLevel wonderland = player.server.getLevel(WonderlandLevels.KEY);
         ServerLevel stock = player.server.getLevel(TFGenerationSettings.DIMENSION_KEY);
 
@@ -211,6 +213,41 @@ public final class ArmorSetGameTests {
         } finally {
             config.set(previous);
             AliceArmorEffects.forgetState(player);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void nagaFullSetAddsMeleeResistanceAndKnockbackResistance(GameTestHelper helper) {
+        ArmorPlayer player = new ArmorPlayer(helper.getLevel());
+        equip(player, ArmorSet.NAGA);
+        var config = WonderlandConfig.TWILIGHT_FOREST_ARMOR_BONUSES;
+        boolean previous = config.get();
+        try {
+            config.set(true);
+            ArmorSetEffects.tick(player);
+            near(helper, (float) player.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE), 0.10F,
+                    "Naga four pieces grant knockback resistance");
+            LivingHurtEvent melee = new LivingHurtEvent(player, player.damageSources().mobAttack(player), 10.0F);
+            MinecraftForge.EVENT_BUS.post(melee);
+            near(helper, melee.getAmount(), 9.0F, "Naga four pieces reduce melee damage by 10%");
+            Arrow arrow = new Arrow(helper.getLevel(), player);
+            LivingHurtEvent projectile = new LivingHurtEvent(player, player.damageSources().arrow(arrow, null), 10.0F);
+            MinecraftForge.EVENT_BUS.post(projectile);
+            near(helper, projectile.getAmount(), 8.0F, "Naga pair still reduces projectile damage by 20%");
+            player.setItemSlot(EquipmentSlot.FEET, ItemStack.EMPTY);
+            ArmorSetEffects.tick(player);
+            near(helper, (float) player.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE), 0.0F,
+                    "Removing one piece removes the four-piece bonus");
+            LivingHurtEvent incomplete = new LivingHurtEvent(player, player.damageSources().mobAttack(player), 10.0F);
+            MinecraftForge.EVENT_BUS.post(incomplete);
+            near(helper, incomplete.getAmount(), 10.0F, "Three pieces do not grant the melee bonus");
+            config.set(false);
+            LivingHurtEvent disabled = new LivingHurtEvent(player, player.damageSources().arrow(arrow, null), 10.0F);
+            MinecraftForge.EVENT_BUS.post(disabled);
+            near(helper, disabled.getAmount(), 10.0F, "Disabled config removes Naga set bonuses");
+        } finally {
+            config.set(previous);
         }
         helper.succeed();
     }

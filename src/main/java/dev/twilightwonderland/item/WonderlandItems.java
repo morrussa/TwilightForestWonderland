@@ -48,6 +48,20 @@ public final class WonderlandItems {
     public static final RegistryObject<Item> BLANK_CARTRIDGE = ITEMS.register("blank_cartridge", () -> new Item(new Item.Properties()));
     public static final RegistryObject<Item> SCALPEL = ITEMS.register("scalpel", ScalpelItem::new);
     public static final RegistryObject<Item> PAPER_BOAT = ITEMS.register("paper_boat", PaperBoatItem::new);
+    public static final RegistryObject<Item> NAGA_STEAK = ITEMS.register("naga_steak",
+            () -> new Item(new Item.Properties().food(new FoodProperties.Builder()
+                    .nutrition(8).saturationMod(0.8F).meat().build())));
+    public static final RegistryObject<Item> COOKED_NAGA_STEAK = ITEMS.register("cooked_naga_steak",
+            () -> new Item(new Item.Properties().food(new FoodProperties.Builder()
+                    .nutrition(12).saturationMod(1.0F).meat().build())));
+    public static final RegistryObject<Item> GIANT_BONE = ITEMS.register("giant_bone", () -> new Item(new Item.Properties()));
+    public static final RegistryObject<Item> SERPENT_TOOTH = ITEMS.register("serpent_tooth", () -> new Item(new Item.Properties()));
+    public static final RegistryObject<Item> SERPENT_HEAD_SHELL = ITEMS.register("serpent_head_shell", () -> new Item(new Item.Properties()));
+    public static final RegistryObject<Item> SERPENT_TAIL = ITEMS.register("serpent_tail", () -> new Item(new Item.Properties()));
+    public static final RegistryObject<Item> NAGA_HELMET = ITEMS.register("naga_helmet",
+            () -> new NagaArmorItem(ArmorItem.Type.HELMET));
+    public static final RegistryObject<Item> NAGA_BOOTS = ITEMS.register("naga_boots",
+            () -> new NagaArmorItem(ArmorItem.Type.BOOTS));
 
     public static final RegistryObject<CreativeModeTab> TAB = TABS.register("items",
             () -> CreativeModeTab.builder()
@@ -96,6 +110,14 @@ public final class WonderlandItems {
                         output.accept(ALICE_SKIRT.get());
                         output.accept(ALICE_SHOES.get());
                         output.accept(ALICE_DREAM_CHARM.get());
+                        output.accept(NAGA_STEAK.get());
+                        output.accept(COOKED_NAGA_STEAK.get());
+                        output.accept(GIANT_BONE.get());
+                        output.accept(SERPENT_TOOTH.get());
+                        output.accept(SERPENT_HEAD_SHELL.get());
+                        output.accept(SERPENT_TAIL.get());
+                        output.accept(NAGA_HELMET.get());
+                        output.accept(NAGA_BOOTS.get());
                     })
                     .build());
 

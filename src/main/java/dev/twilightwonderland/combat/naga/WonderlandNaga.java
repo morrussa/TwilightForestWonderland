@@ -317,6 +317,9 @@ public class WonderlandNaga extends Naga implements NagaAccess, GeoEntity {
         if (twilightWonderland$combat().deferDeath(cause)) {
             return;
         }
+        if (level() instanceof ServerLevel serverLevel) {
+            twilightWonderland$combat().dropIntactParts(serverLevel, cause);
+        }
         twilightWonderland$combat().cleanUp();
         super.die(cause);
         if (level() instanceof ServerLevel serverLevel) {

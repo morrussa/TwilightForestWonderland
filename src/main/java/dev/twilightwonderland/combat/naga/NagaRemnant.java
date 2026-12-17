@@ -256,13 +256,21 @@ public final class NagaRemnant extends Monster implements GeoEntity {
         }
         if(a!=null)System.arraycopy(structure,0,a.structure,0,structure.length);
         if(b!=null)System.arraycopy(structure,0,b.structure,0,structure.length);
-        NagaSeverEffects.burst(level,poses.get(index).center());NagaRemnantLedger.get(level).remove(owner,getUUID());reported=true;discard();return true;
+        Vec3 severed=poses.get(index).center();
+        NagaSeverEffects.burst(level,severed);
+        NagaLoot.dropForPart(level,severed,first+index,source);
+        NagaRemnantLedger.get(level).remove(owner,getUUID());reported=true;discard();return true;
     }
     @Override public void die(DamageSource source){
         if(!reported&&level() instanceof ServerLevel level&&owner!=null){
             reported=true;var ledger=NagaRemnantLedger.get(level);
             if(source.getEntity() instanceof ServerPlayer p)ledger.credit(owner,p.getUUID());
-            for(var pose:poses)NagaSeverEffects.burst(level,pose.center());
+            int looting=NagaLoot.looting(source);
+            for(int i=0;i<poses.size();i++){
+                var pose=poses.get(i);
+                NagaSeverEffects.burst(level,pose.center());
+                NagaLoot.dropForPart(level,pose.center(),first+i,looting);
+            }
             ledger.remove(owner,getUUID());
         }
         super.die(source);if(!level().isClientSide)discard();

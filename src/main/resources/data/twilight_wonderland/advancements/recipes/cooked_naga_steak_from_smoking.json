@@ -1,0 +1,27 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_naga_steak": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": ["twilight_wonderland:naga_steak"]
+          }
+        ]
+      }
+    },
+    "has_the_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": {
+        "recipe": "twilight_wonderland:cooked_naga_steak_from_smoking"
+      }
+    }
+  },
+  "requirements": [
+    ["has_naga_steak", "has_the_recipe"]
+  ],
+  "rewards": {
+    "recipes": ["twilight_wonderland:cooked_naga_steak_from_smoking"]
+  }
+}

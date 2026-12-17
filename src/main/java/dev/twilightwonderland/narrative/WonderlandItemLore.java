@@ -80,7 +80,16 @@ public final class WonderlandItemLore {
             wl("alice_ribbon", "alice_ribbon"),
             wl("alice_shoes", "alice_shoes"),
             wl("alice_skirt", "alice_skirt"),
-            wl("alice_dress", "alice_dress")
+            wl("alice_dress", "alice_dress"),
+            // Naga Dismemberment Trophies & Serpent Armor
+            wl("naga_steak", "naga_steak"),
+            wl("cooked_naga_steak", "cooked_naga_steak"),
+            wl("giant_bone", "giant_bone"),
+            wl("serpent_tooth", "serpent_tooth"),
+            wl("serpent_head_shell", "serpent_head_shell"),
+            wl("serpent_tail", "serpent_tail"),
+            wl("naga_helmet", "naga_helmet"),
+            wl("naga_boots", "naga_boots")
     );
 
     private static Map.Entry<ResourceLocation, String> tf(String itemPath, String group) {

@@ -1602,6 +1602,7 @@ public final class NagaCombat {
                     fragment.inheritBodyDamage(oldDamage);
                 }
                 NagaSeverEffects.burst(level,original.get(destroyed).center());
+                NagaLoot.dropForPart(level,original.get(destroyed).center(),destroyed,source);
                 poses=List.copyOf(original.subList(0,index+1));previous=poses;stagger();applyBody();
             }else{
                 float reserve=Math.max(naga.getHealth(),naga.getMaxHealth()*.75F);
@@ -1615,6 +1616,7 @@ public final class NagaCombat {
                 front.inheritBodyDamage(oldDamage);
                 if(rear!=null)rear.inheritBodyDamage(oldDamage);
                 NagaSeverEffects.burst(level,original.get(destroyed).center());
+                NagaLoot.dropForPart(level,original.get(destroyed).center(),destroyed,source);
                 poses=List.copyOf(original.subList(0,index+1));previous=poses;enterDismembered();
             }
         }
@@ -1630,7 +1632,18 @@ public final class NagaCombat {
     public boolean deferDeath(DamageSource source){
         if(completingEncounter||!(naga.level() instanceof ServerLevel level)||NagaRemnantLedger.get(level).remaining(naga.getUUID())==0)return false;
         if(source.getEntity() instanceof ServerPlayer p)NagaRemnantLedger.get(level).credit(naga.getUUID(),p.getUUID());
+        dropIntactParts(level,source);
         enterDismembered();return true;
+    }
+    /** Drops the still-attached sections when the boss dies without being cut apart. */
+    public void dropIntactParts(ServerLevel level,DamageSource source){
+        if(dismembered)return;
+        int looting=NagaLoot.looting(source);
+        if(poses.isEmpty()){
+            for(int part=0;part<=count();part++)NagaLoot.dropForPart(level,naga.position(),part,looting);
+            return;
+        }
+        for(int part=0;part<poses.size();part++)NagaLoot.dropForPart(level,poses.get(part).center(),part,looting);
     }
     private void tickRemnants(){
         stopMovement();naga.setTarget(null);naga.setInvisible(true);

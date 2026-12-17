@@ -16,15 +16,17 @@ import java.util.Map;
 
 /** The same roster is used for combat, item attributes, and the client tooltip. */
 public enum ArmorSet {
-    ALICE(TwilightWonderland.MOD_ID, List.of("alice_ribbon", "alice_dress", "alice_skirt", "alice_shoes")),
-    NAGA("twilightforest", List.of("naga_chestplate", "naga_leggings")),
-    IRONWOOD("ironwood"),
-    STEELEAF("steeleaf"),
-    KNIGHTMETAL("knightmetal"),
-    PHANTOM("twilightforest", List.of("phantom_helmet", "phantom_chestplate")),
-    FIERY("fiery"),
-    ARCTIC("arctic"),
-    YETI("yeti");
+    ALICE(List.of(
+            wl("alice_ribbon"), wl("alice_dress"), wl("alice_skirt"), wl("alice_shoes"))),
+    NAGA(List.of(
+            wl("naga_helmet"), tf("naga_chestplate"), tf("naga_leggings"), wl("naga_boots"))),
+    IRONWOOD(material("ironwood")),
+    STEELEAF(material("steeleaf")),
+    KNIGHTMETAL(material("knightmetal")),
+    PHANTOM(List.of(tf("phantom_helmet"), tf("phantom_chestplate"))),
+    FIERY(material("fiery")),
+    ARCTIC(material("arctic")),
+    YETI(material("yeti"));
 
     private static final Map<ResourceLocation, ArmorSet> BY_ITEM = new HashMap<>();
     static {
@@ -38,13 +40,21 @@ public enum ArmorSet {
     private final String translationKey = "tooltip.twilight_wonderland.armor_set." + name().toLowerCase(Locale.ROOT);
     private final List<ResourceLocation> pieces;
 
-    ArmorSet(String material) {
-        this("twilightforest", List.of(material + "_helmet", material + "_chestplate",
-                material + "_leggings", material + "_boots"));
+    ArmorSet(List<ResourceLocation> pieces) {
+        this.pieces = List.copyOf(pieces);
     }
 
-    ArmorSet(String namespace, List<String> paths) {
-        this.pieces = paths.stream().map(path -> new ResourceLocation(namespace, path)).toList();
+    private static List<ResourceLocation> material(String material) {
+        return List.of(tf(material + "_helmet"), tf(material + "_chestplate"),
+                tf(material + "_leggings"), tf(material + "_boots"));
+    }
+
+    private static ResourceLocation tf(String path) {
+        return new ResourceLocation("twilightforest", path);
+    }
+
+    private static ResourceLocation wl(String path) {
+        return new ResourceLocation(TwilightWonderland.MOD_ID, path);
     }
 
     public List<ResourceLocation> pieces() {
