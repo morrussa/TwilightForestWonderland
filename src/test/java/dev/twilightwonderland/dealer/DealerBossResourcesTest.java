@@ -87,6 +87,40 @@ class DealerBossResourcesTest {
         });
     }
 
+    @Test
+    void bossAnimationsMaintainFullBodyCoverageAndOutwardCoatTailSigns() throws IOException {
+        var clips = json("animations/dealer_boss.animation.json").getAsJsonObject("animations");
+        for (var entry : clips.entrySet()) {
+            String name = entry.getKey();
+            var bones = entry.getValue().getAsJsonObject().getAsJsonObject("bones");
+            // Every clip must animate legs, torso, head, hat, and coat tails (no wooden upper-body-only statues)
+            for (String essential : List.of("hips", "right_leg", "right_shin", "left_leg", "left_shin",
+                    "torso", "head", "jaw", "hat", "hat_card", "coat_tail_back", "coat_tail_left", "coat_tail_right")) {
+                assertTrue(bones.has(essential), name + " is missing full-body bone track: " + essential);
+            }
+            // Coat tails must flare outward (+Z for coat_tail_left, -Z for coat_tail_right, +X for coat_tail_back)
+            for (var key : bones.getAsJsonObject("coat_tail_left").getAsJsonObject("rotation").entrySet()) {
+                double rz = key.getValue().getAsJsonObject().getAsJsonArray("vector").get(2).getAsDouble();
+                assertTrue(rz >= 0.0, name + " coat_tail_left clips inward at t=" + key.getKey() + " (rz=" + rz + ")");
+            }
+            for (var key : bones.getAsJsonObject("coat_tail_right").getAsJsonObject("rotation").entrySet()) {
+                double rz = key.getValue().getAsJsonObject().getAsJsonArray("vector").get(2).getAsDouble();
+                assertTrue(rz <= 0.0, name + " coat_tail_right clips inward at t=" + key.getKey() + " (rz=" + rz + ")");
+            }
+            for (var key : bones.getAsJsonObject("coat_tail_back").getAsJsonObject("rotation").entrySet()) {
+                double rx = key.getValue().getAsJsonObject().getAsJsonArray("vector").get(0).getAsDouble();
+                assertTrue(rx >= 0.0, name + " coat_tail_back clips forward into legs at t=" + key.getKey() + " (rx=" + rx + ")");
+            }
+            // Knees (shins) must only bend backward (rx >= 0) and never hyperextend forward
+            for (String shin : List.of("right_shin", "left_shin")) {
+                for (var key : bones.getAsJsonObject(shin).getAsJsonObject("rotation").entrySet()) {
+                    double rx = key.getValue().getAsJsonObject().getAsJsonArray("vector").get(0).getAsDouble();
+                    assertTrue(rx >= 0.0, name + " " + shin + " hyperextends at t=" + key.getKey() + " (rx=" + rx + ")");
+                }
+            }
+        }
+    }
+
     private static JsonObject json(String path) throws IOException {
         try (var stream = DealerBossResourcesTest.class.getResourceAsStream(ROOT + path)) {
             assertNotNull(stream, path);

@@ -61,6 +61,8 @@ public final class DealerScene implements FirstPersonLayer {
     private final RevolverSelfEffects selfEffects = new RevolverSelfEffects();
     private int age;
     private int tableTicks;
+    private int awakenCurtainTicks;
+    private int awakenTypeChars;
     private DealerMotion last, entry;
     private float peek, rewind, oldSelf, oldOther, oldDanger, oldUtility, oldPeek, oldRewind;
 
@@ -159,6 +161,8 @@ public final class DealerScene implements FirstPersonLayer {
         INSTANCE.last = null;
         INSTANCE.page = next;
         INSTANCE.age = 0;
+        INSTANCE.awakenCurtainTicks = 0;
+        INSTANCE.awakenTypeChars = 0;
         INSTANCE.selfEffects.reset();
         INSTANCE.hoveredAction = null;
         if (next.scene() == Scene.BREACH || next.scene() == Scene.VANISH) {
@@ -173,12 +177,15 @@ public final class DealerScene implements FirstPersonLayer {
     }
 
     @Override public Set<FirstPersonChannel> channels(FirstPersonFrame frame) {
-        return page != null && (DealerScreen.isTableOpen()
-                || (page.scene() == Scene.BREACH || page.scene() == Scene.AWAKEN) && frame.firstPerson())
-                ? CHANNELS : Set.of();
+        if (page != null && (DealerScreen.isTableOpen()
+                || (page.scene() == Scene.BREACH || page.scene() == Scene.AWAKEN) && frame.firstPerson())) {
+            return CHANNELS;
+        }
+        return awakenCurtainTicks > 0 && frame.firstPerson() ? Set.of(FirstPersonChannel.OVERLAY) : Set.of();
     }
 
     @Override public void tick(FirstPersonFrame frame) {
+        if (awakenCurtainTicks > 0) awakenCurtainTicks--;
         if (page == null) return;
         age++;
         tableTicks++;
@@ -207,8 +214,10 @@ public final class DealerScene implements FirstPersonLayer {
 
         // The spawn packet may arrive a tick after the initial invitation.
         if (age > 6 && !(frame.minecraft().level.getEntity(page.entity()) instanceof Dealer)) {
+            boolean wasAwaken = page.scene() == Scene.AWAKEN;
             if (DealerScreen.isTableOpen()) frame.minecraft().setScreen(null);
             reset();
+            if (wasAwaken) awakenCurtainTicks = 12;
         }
     }
 
@@ -332,6 +341,17 @@ public final class DealerScene implements FirstPersonLayer {
                 }
                 if (WonderlandSounds.MUSIC_BOX_BROKEN.isPresent()) {
                     cue = WonderlandSounds.MUSIC_BOX_BROKEN.get(); volume = 0.36F; pitch = 0.72F;
+                }
+            } else if (age > 86 && age < 116) {
+                String full = page.speech().getString();
+                if (!full.isEmpty()) {
+                    int chars = Mth.clamp((int) ((age - 86) * 0.68F), 0, full.length());
+                    if (chars > awakenTypeChars) {
+                        awakenTypeChars = chars;
+                        if (chars % 2 == 1) {
+                            frame.player().playSound(PocketWatchSounds.TICK.get(), 0.22F, 0.76F + (chars % 5) * 0.04F);
+                        }
+                    }
                 }
             } else if (age == 110) {
                 cue = RevolverSounds.COCK.get(); volume = 0.92F; pitch = 0.84F;
@@ -524,11 +544,22 @@ public final class DealerScene implements FirstPersonLayer {
     }
 
     @Override public void overlay(FirstPersonFrame frame, GuiGraphics gui) {
+        int w = gui.guiWidth(), h = gui.guiHeight();
+        float scale = frame.effectScale();
+        if (page == null) {
+            // Smooth post-AWAKEN blackout curtain fade-out so the boss emerges seamlessly from shadow.
+            if (awakenCurtainTicks > 0 && frame.firstPerson()) {
+                float u = Mth.clamp((awakenCurtainTicks - frame.partialTick()) / 12.0F, 0.0F, 1.0F);
+                float alpha = u * u * (3.0F - 2.0F * u) * 0.78F * scale;
+                if (alpha > 0.005F) {
+                    gui.fill(0, 0, w, h, (int) (alpha * 255) << 24 | 0x09060d);
+                }
+            }
+            return;
+        }
         float t = age + frame.partialTick();
         float totalTime = tableTicks + frame.partialTick();
         Scene scene = page.scene();
-        int w = gui.guiWidth(), h = gui.guiHeight();
-        float scale = frame.effectScale();
 
         // 1. Subtle persistent tabletop candlelit atmosphere vignette + hover danger pulse.
         if (frame.firstPerson() && scale > 0.01F) {
@@ -688,6 +719,8 @@ public final class DealerScene implements FirstPersonLayer {
         selfEffects.reset();
         age = 0;
         tableTicks = 0;
+        awakenCurtainTicks = 0;
+        awakenTypeChars = 0;
         entry = last = null;
         peek = rewind = oldSelf = oldOther = oldDanger = oldUtility = oldPeek = oldRewind = 0;
         hoveredAction = null;

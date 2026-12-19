@@ -59,6 +59,7 @@ public class DealerBoss extends Monster implements GeoEntity {
     private boolean applyingResonance;
     private boolean settled;
     private DealerBossAction lastClientAction = DealerBossAction.IDLE;
+    private int lastClientSequence = -1;
 
     public DealerBoss(EntityType<? extends DealerBoss> type, Level level) {
         super(type, level);
@@ -136,9 +137,22 @@ public class DealerBoss extends Monster implements GeoEntity {
     @Override
     protected void tickDeath() {
         deathTicksCustom++;
-        if (level() instanceof ServerLevel sl && deathTicksCustom % 4 == 0) {
-            sl.sendParticles(ParticleTypes.ASH, getX(), getY() + 1.1, getZ(), 8, 0.35, 0.65, 0.35, 0.03);
-            sl.sendParticles(ParticleTypes.SMOKE, getX(), getY() + 0.9, getZ(), 4, 0.3, 0.5, 0.3, 0.02);
+        if (level() instanceof ServerLevel sl) {
+            // t=0.60s (12t): revolver clatters onto the floor
+            if (deathTicksCustom == 12) {
+                sl.playSound(null, getX(), getY(), getZ(), SoundEvents.CHAIN_STEP, SoundSource.HOSTILE, 0.85F, 1.35F);
+                sl.sendParticles(ParticleTypes.SMOKE, getX(), getY() + 0.4, getZ(), 8, 0.25, 0.1, 0.25, 0.02);
+            }
+            // t=1.45s (29t): gentleman's curtain-call hat sweep & approving chord
+            if (deathTicksCustom == 29) {
+                sl.playSound(null, getX(), getY(), getZ(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.HOSTILE, 0.75F, 0.92F);
+                sl.sendParticles(ParticleTypes.END_ROD, getX(), getY() + 1.5, getZ(), 14, 0.45, 0.45, 0.45, 0.04);
+            }
+            if (deathTicksCustom % 4 == 0) {
+                double rise = 0.7 + (deathTicksCustom / (double) DEATH_ANIMATION_TICKS) * 0.9;
+                sl.sendParticles(ParticleTypes.ASH, getX(), getY() + rise, getZ(), 10, 0.38, 0.65, 0.38, 0.03);
+                sl.sendParticles(ParticleTypes.SMOKE, getX(), getY() + 0.8, getZ(), 5, 0.32, 0.45, 0.32, 0.02);
+            }
         }
         if (deathTicksCustom >= DEATH_ANIMATION_TICKS && !level().isClientSide) {
             if (level() instanceof ServerLevel sl) {
@@ -302,14 +316,16 @@ public class DealerBoss extends Monster implements GeoEntity {
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "combat", 2, state -> {
+        controllers.add(new AnimationController<>(this, "combat", 0, state -> {
             DealerBossCombat c = combat();
             DealerBossAction act = isDeadOrDying() ? DealerBossAction.DEATH : c.action();
-            if (act != lastClientAction) {
+            int seq = c.sequence();
+            if (act != lastClientAction || seq != lastClientSequence) {
                 if (act != DealerBossAction.IDLE) {
                     state.getController().forceAnimationReset();
                 }
                 lastClientAction = act;
+                lastClientSequence = seq;
             }
             if (act != DealerBossAction.IDLE) {
                 return state.setAndContinue(RawAnimation.begin().thenPlayAndHold(act.animationName));

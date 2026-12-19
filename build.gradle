@@ -195,6 +195,15 @@ if (providers.gradleProperty('dealerVisualTest').isPresent()) {
     }
 }
 
+if (providers.gradleProperty('dealerBossVisualTest').isPresent()) {
+    sourceSets.main.java.srcDir('src/dealerBossVisualTest/java')
+    minecraft.runs.named('client') {
+        workingDir = layout.projectDirectory.dir('build/verification/dealer-boss-client')
+        systemProperty 'wonderland.dealerBossVisualTest', 'true'
+        args '--width', '1280', '--height', '720'
+    }
+}
+
 // Isolated, opt-in combined Pocket Watch + Revolver video + audio event showcase recorder.
 if (providers.gradleProperty('showcaseRecord').isPresent()) {
     sourceSets.main.java.srcDir('src/showcaseVisualTest/java')

@@ -120,6 +120,9 @@ public final class Dealer extends Entity implements GeoEntity {
         }
         if (player.isSpectator() || !WonderlandConfig.HALLUCINATIONS_ENABLED.get()
                 || CompanionVessel.record(player).sedated()) return;
+        // Suppress ambient debt whisper hallucinations while actively dueling the DealerBoss right in front of you!
+        if (!player.level().getEntitiesOfClass(DealerBoss.class, player.getBoundingBox().inflate(36),
+                Entity::isAlive).isEmpty()) return;
         if (player.getRandom().nextInt(24) == 0 || player.getSleepTimer() == 20) {
             player.playNotifySound(RevolverSounds.COCK.get(), SoundSource.AMBIENT, .55f, .72f);
             CompanionNetwork.sendRabbitWhisper(player, CompanionNetwork.DialogueSpeaker.INNER_VOICE,
@@ -370,6 +373,29 @@ public final class Dealer extends Entity implements GeoEntity {
             }
             level.sendParticles(ParticleTypes.SMOKE, candlePos.getX() + .5, candlePos.getY() + .5, candlePos.getZ() + .5,
                     12, .06, .12, .06, .015);
+        }
+        // Synchronized atmospheric world cues for each AWAKEN beat:
+        // 42t (2.1s) eerie neck-crack chill, 54t & 72t glove-peel ash mist, 86t lean-in whisper chill, 118t dark vortex rise
+        if (age == 42) {
+            level.sendParticles(ParticleTypes.ASH, getX(), getY() + 1.85, getZ(), 10, .18, .16, .18, .02);
+        } else if (age == 54 || age == 72) {
+            Vec3 fwd = Vec3.directionFromRotation(0, getYRot());
+            Vec3 hand = position().add(fwd.scale(0.55)).add(0, 1.32, 0);
+            level.sendParticles(ParticleTypes.SMOKE, hand.x, hand.y, hand.z, 10, .16, .12, .16, .018);
+            level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, hand.x, hand.y, hand.z, 3, .12, .08, .12, .01);
+        } else if (age == 86) {
+            Vec3 fwd = Vec3.directionFromRotation(0, getYRot());
+            Vec3 grin = position().add(fwd.scale(0.65)).add(0, 1.55, 0);
+            level.sendParticles(ParticleTypes.ASH, grin.x, grin.y, grin.z, 16, .28, .22, .28, .025);
+        } else if (age >= 110 && age < 128 && age % 3 == 0) {
+            double ring = (age - 110) * 0.45;
+            for (int i = 0; i < 6; i++) {
+                double a = ring + i * (Math.PI * 2.0 / 6.0);
+                double r = 0.85 - (age - 110) * 0.025;
+                level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME,
+                        getX() + Math.cos(a) * r, getY() + 0.6 + (age - 110) * 0.07, getZ() + Math.sin(a) * r,
+                        1, 0, 0.03, 0, 0.01);
+            }
         }
         if (age == 118) {
             level.sendParticles(ParticleTypes.LARGE_SMOKE, getX(), getY() + 1.2, getZ(), 24, .45, .65, .45, .025);

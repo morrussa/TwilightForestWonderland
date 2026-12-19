@@ -117,9 +117,15 @@ public class DealerCardProjectile extends ThrowableProjectile {
         }
 
         if (level().isClientSide) {
-            if (isDeflected() || isGolden()) {
-                level().addParticle(ParticleTypes.END_ROD, getX(), getY(), getZ(), 0, 0.01, 0);
-            } else if (tickCount % 2 == 0) {
+            if (isDeflected()) {
+                if (tickCount % 2 == 0) {
+                    level().addParticle(ParticleTypes.END_ROD, getX(), getY(), getZ(), 0, 0.01, 0);
+                }
+            } else if (isGolden()) {
+                if (tickCount % 4 == 0) {
+                    level().addParticle(ParticleTypes.END_ROD, getX(), getY(), getZ(), 0, 0.01, 0);
+                }
+            } else if (tickCount % 3 == 0) {
                 level().addParticle(ParticleTypes.CRIT, getX(), getY(), getZ(), 0, 0, 0);
             }
         }

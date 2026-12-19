@@ -59,9 +59,13 @@ public class DealerBulletProjectile extends ThrowableProjectile {
             return;
         }
         if (level().isClientSide) {
-            level().addParticle(isGoldenWager() ? ParticleTypes.FLAME : ParticleTypes.SOUL_FIRE_FLAME,
-                    getX(), getY(), getZ(), 0, 0, 0);
-            level().addParticle(ParticleTypes.SMOKE, getX(), getY(), getZ(), 0, 0.01, 0);
+            if (tickCount % 2 == 0) {
+                level().addParticle(isGoldenWager() ? ParticleTypes.FLAME : ParticleTypes.SOUL_FIRE_FLAME,
+                        getX(), getY(), getZ(), 0, 0, 0);
+            }
+            if (tickCount % 3 == 0) {
+                level().addParticle(ParticleTypes.SMOKE, getX(), getY(), getZ(), 0, 0.01, 0);
+            }
         }
     }
 

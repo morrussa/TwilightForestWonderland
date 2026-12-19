@@ -495,6 +495,10 @@ public final class DealerBossCombat {
                 if (actionTick == 5) {
                     boss.level().playSound(null, boss.getX(), boss.getY(), boss.getZ(),
                             RevolverSounds.SPIN.get(), SoundSource.HOSTILE, 0.85F, 1.05F);
+                    if (boss.level() instanceof ServerLevel sl) {
+                        sl.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, boss.getX(), boss.getY() + 1.4, boss.getZ(),
+                                8, 0.35, 0.45, 0.35, 0.03);
+                    }
                 }
             }
             case CLAW_COMBO -> {
@@ -502,9 +506,10 @@ public final class DealerBossCombat {
                     faceTarget(target, 22.0F);
                 }
                 if (actionTick == 9 || actionTick == 24) {
-                    lungeForward(0.38);
+                    lungeForward(actionTick == 9 ? 0.38 : 0.50);
                     boss.level().playSound(null, boss.getX(), boss.getY(), boss.getZ(),
                             SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.HOSTILE, 0.95F, actionTick == 9 ? 1.15F : 0.78F);
+                    spawnClawArcParticles(actionTick == 24);
                 }
                 if (actionTick == 11) struckThisSwing.clear();
                 if (actionTick >= 11 && actionTick <= 13) performClawSweep(3.4, 90.0, 8.0F, false);
@@ -516,12 +521,16 @@ public final class DealerBossCombat {
                 if (actionTick == 6) {
                     lungeToward(target, 1.15);
                     if (boss.level() instanceof ServerLevel sl) {
-                        sl.sendParticles(ParticleTypes.LARGE_SMOKE, boss.getX(), boss.getY() + 1.1, boss.getZ(), 12, 0.3, 0.4, 0.3, 0.04);
+                        sl.sendParticles(ParticleTypes.LARGE_SMOKE, boss.getX(), boss.getY() + 1.1, boss.getZ(), 14, 0.35, 0.45, 0.35, 0.04);
+                        sl.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, boss.getX(), boss.getY() + 1.15, boss.getZ(), 8, 0.3, 0.35, 0.3, 0.03);
                     }
                     boss.level().playSound(null, boss.getX(), boss.getY(), boss.getZ(),
                             SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.HOSTILE, 1.0F, 0.88F);
                 }
-                if (actionTick == 10) struckThisSwing.clear();
+                if (actionTick == 10) {
+                    struckThisSwing.clear();
+                    spawnClawArcParticles(true);
+                }
                 if (actionTick >= 10 && actionTick <= 13) performClawSweep(3.8, 115.0, 11.0F, true);
             }
             case REVOLVER_DRAW -> {
@@ -625,6 +634,10 @@ public final class DealerBossCombat {
                 } else if (actionTick == 12 || actionTick == 17 || actionTick == 22 || actionTick == 27) {
                     boss.level().playSound(null, boss.getX(), boss.getY(), boss.getZ(),
                             RevolverSounds.SEAT.get(), SoundSource.HOSTILE, 0.85F, 0.92F + actionTick * 0.008F);
+                    if (boss.level() instanceof ServerLevel sl) {
+                        Vec3 chest = boss.position().add(Vec3.directionFromRotation(0, boss.yBodyRot).scale(0.65)).add(0, 1.38, 0);
+                        sl.sendParticles(ParticleTypes.CRIT, chest.x, chest.y, chest.z, 3, 0.12, 0.1, 0.12, 0.04);
+                    }
                 } else if (actionTick == 32) {
                     boss.level().playSound(null, boss.getX(), boss.getY(), boss.getZ(),
                             RevolverSounds.SPIN.get(), SoundSource.HOSTILE, 0.95F, 1.0F);
@@ -633,10 +646,24 @@ public final class DealerBossCombat {
                     dirtySync = true;
                     boss.level().playSound(null, boss.getX(), boss.getY(), boss.getZ(),
                             RevolverSounds.CLOSE.get(), SoundSource.HOSTILE, 0.95F, 1.0F);
+                    if (boss.level() instanceof ServerLevel sl) {
+                        Vec3 chest = boss.position().add(Vec3.directionFromRotation(0, boss.yBodyRot).scale(0.65)).add(0, 1.45, 0);
+                        sl.sendParticles(ParticleTypes.ENCHANTED_HIT, chest.x, chest.y, chest.z, 10, 0.25, 0.2, 0.25, 0.08);
+                    }
                 }
             }
             case PHASE_SHIFT -> {
                 if (target != null) faceTarget(target, 14.0F);
+                if (actionTick >= 4 && actionTick < 26 && actionTick % 3 == 0 && boss.level() instanceof ServerLevel sl) {
+                    // Swirling converging dark-flame buildup while hunched before the explosion
+                    double r = 2.6 - (actionTick / 26.0) * 1.6;
+                    for (int i = 0; i < 6; i++) {
+                        double a = actionTick * 0.22 + i * (Math.PI * 2.0 / 6.0);
+                        sl.sendParticles(ParticleTypes.SOUL_FIRE_FLAME,
+                                boss.getX() + Math.cos(a) * r, boss.getY() + 0.5 + (actionTick / 26.0) * 0.9,
+                                boss.getZ() + Math.sin(a) * r, 1, 0, 0.02, 0, 0.01);
+                    }
+                }
                 if (actionTick == 26 && boss.level() instanceof ServerLevel sl) {
                     cylinder.reload(2);
                     dirtySync = true;
@@ -645,11 +672,14 @@ public final class DealerBossCombat {
                         double a = (i / 6.0) * Math.PI * 2.0;
                         double px = boss.getX() + Math.cos(a) * 2.4;
                         double pz = boss.getZ() + Math.sin(a) * 2.4;
-                        sl.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, px, boss.getY() + 0.9, pz, 14, 0.12, 0.45, 0.12, 0.04);
-                        sl.sendParticles(ParticleTypes.FLAME, px, boss.getY() + 1.1, pz, 8, 0.1, 0.2, 0.1, 0.02);
+                        sl.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, px, boss.getY() + 0.9, pz, 16, 0.12, 0.55, 0.12, 0.04);
+                        sl.sendParticles(ParticleTypes.FLAME, px, boss.getY() + 1.1, pz, 10, 0.1, 0.25, 0.1, 0.03);
                     }
+                    sl.sendParticles(ParticleTypes.LARGE_SMOKE, boss.getX(), boss.getY() + 1.4, boss.getZ(), 20, 0.7, 0.7, 0.7, 0.06);
                     sl.playSound(null, boss.getX(), boss.getY(), boss.getZ(),
                             RevolverSounds.SPIN.get(), SoundSource.HOSTILE, 1.0F, 0.85F);
+                    sl.playSound(null, boss.getX(), boss.getY(), boss.getZ(),
+                            SoundEvents.FIRECHARGE_USE, SoundSource.HOSTILE, 0.95F, 0.72F);
                     // Gentle knockback pulse so players prepare for Phase 2 tempo
                     for (LivingEntity e : sl.getEntitiesOfClass(LivingEntity.class, boss.getBoundingBox().inflate(4.5),
                             ent -> ent.isAlive() && ent != boss)) {
@@ -674,6 +704,15 @@ public final class DealerBossCombat {
                 if (actionTick == 16 || actionTick == 28 || actionTick == 38) {
                     boss.level().playSound(null, boss.getX(), boss.getY(), boss.getZ(),
                             PocketWatchSounds.TICK.get(), SoundSource.HOSTILE, 0.9F, 0.85F + actionTick * 0.015F);
+                    if (boss.level() instanceof ServerLevel sl) {
+                        Vec3 muzzle = bossMuzzlePos();
+                        sl.sendParticles(ParticleTypes.END_ROD, muzzle.x, muzzle.y, muzzle.z, 6, 0.14, 0.14, 0.14, 0.05);
+                    }
+                }
+                if (actionTick == 40) {
+                    // Crisp hammer cock right before discharge so players can time a last-millisecond dodge/parry!
+                    boss.level().playSound(null, boss.getX(), boss.getY(), boss.getZ(),
+                            RevolverSounds.COCK.get(), SoundSource.HOSTILE, 1.05F, 0.78F);
                 }
                 if (actionTick == 44) {
                     aiming = false;
@@ -738,9 +777,31 @@ public final class DealerBossCombat {
         }
     }
 
+    private Vec3 bossMuzzlePos() {
+        Vec3 forward = Vec3.directionFromRotation(0, boss.yBodyRot);
+        Vec3 right = new Vec3(-forward.z, 0, forward.x);
+        double yOff = action == DealerBossAction.FAN_HAMMER ? 1.38 : 1.62;
+        return boss.position().add(forward.scale(1.18)).add(right.scale(0.32)).add(0, yOff, 0);
+    }
+
+    private void spawnClawArcParticles(boolean heavy) {
+        if (!(boss.level() instanceof ServerLevel sl)) return;
+        Vec3 forward = Vec3.directionFromRotation(0, boss.yBodyRot);
+        double r = heavy ? 2.2 : 1.75;
+        int steps = heavy ? 9 : 6;
+        for (int i = 0; i < steps; i++) {
+            float deg = -55.0F + (110.0F * i / Math.max(1, steps - 1));
+            Vec3 p = boss.position().add(forward.yRot(deg * Mth.DEG_TO_RAD).scale(r)).add(0, 1.35, 0);
+            sl.sendParticles(heavy ? ParticleTypes.CRIT : ParticleTypes.SMOKE, p.x, p.y, p.z, 2, 0.08, 0.08, 0.08, 0.04);
+            if (heavy && i % 2 == 0) {
+                sl.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, p.x, p.y, p.z, 1, 0.05, 0.05, 0.05, 0.01);
+            }
+        }
+    }
+
     private void fireBullet(LivingEntity target, boolean goldenWager) {
         if (!(boss.level() instanceof ServerLevel sl)) return;
-        Vec3 muzzle = boss.getEyePosition().add(Vec3.directionFromRotation(0, boss.yBodyRot).scale(0.65)).add(0, -0.25, 0);
+        Vec3 muzzle = bossMuzzlePos();
         Vec3 dir;
         if (target != null && target.isAlive()) {
             dir = target.getEyePosition().add(0, -0.2, 0).subtract(muzzle).normalize();
@@ -753,8 +814,11 @@ public final class DealerBossCombat {
         sl.addFreshEntity(bullet);
         sl.playSound(null, muzzle.x, muzzle.y, muzzle.z, RevolverSounds.FIRE.get(),
                 SoundSource.HOSTILE, goldenWager ? 1.15F : 0.95F, goldenWager ? 0.72F : 0.92F);
-        sl.sendParticles(ParticleTypes.FLAME, muzzle.x, muzzle.y, muzzle.z, goldenWager ? 16 : 9, 0.1, 0.1, 0.1, 0.05);
-        sl.sendParticles(ParticleTypes.LARGE_SMOKE, muzzle.x, muzzle.y, muzzle.z, 8, 0.14, 0.14, 0.14, 0.03);
+        sl.sendParticles(ParticleTypes.FLAME, muzzle.x, muzzle.y, muzzle.z, goldenWager ? 18 : 10, 0.1, 0.1, 0.1, 0.05);
+        sl.sendParticles(ParticleTypes.LARGE_SMOKE, muzzle.x, muzzle.y, muzzle.z, goldenWager ? 12 : 8, 0.14, 0.14, 0.14, 0.03);
+        if (goldenWager) {
+            sl.sendParticles(ParticleTypes.END_ROD, muzzle.x, muzzle.y, muzzle.z, 14, 0.2, 0.2, 0.2, 0.08);
+        }
     }
 
     private void fireCardFan(LivingEntity target) {
@@ -831,7 +895,7 @@ public final class DealerBossCombat {
     }
 
     private void updateAimLine(LivingEntity target) {
-        Vec3 from = boss.getEyePosition().add(0, -0.25, 0);
+        Vec3 from = bossMuzzlePos();
         Vec3 delta = target.getEyePosition().add(0, -0.2, 0).subtract(from);
         aimYaw = (float) Math.toDegrees(Math.atan2(-delta.x, delta.z));
         aimPitch = (float) -Math.toDegrees(Math.atan2(delta.y, delta.horizontalDistance()));
@@ -867,7 +931,7 @@ public final class DealerBossCombat {
         }
     }
 
-    private void startAction(DealerBossAction next) {
+    void startAction(DealerBossAction next) {
         this.action = next;
         this.actionTick = 0;
         this.sequence++;
@@ -877,6 +941,15 @@ public final class DealerBossCombat {
         this.aiming = false;
         this.wagerProgress = 0.0F;
         this.dirtySync = true;
+    }
+
+    void forcePhase(int targetPhase) {
+        this.phase = Mth.clamp(targetPhase, 1, 2);
+        this.dirtySync = true;
+    }
+
+    void resetDecisionCooldown(int ticks) {
+        this.decisionCooldown = ticks;
     }
 
     private void flushSyncIfNeeded() {
