@@ -28,6 +28,10 @@ public final class MessengerClient {
     public static void renderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(MessengerEntities.RABBIT.get(), MessengerRenderer::new);
         event.registerEntityRenderer(MessengerEntities.DEALER.get(), DealerRenderer::new);
+        event.registerEntityRenderer(MessengerEntities.DEALER_BOSS.get(), DealerBossRenderer::new);
+        event.registerEntityRenderer(MessengerEntities.DEALER_CARD.get(), DealerCardRenderer::new);
+        event.registerEntityRenderer(MessengerEntities.DEALER_BULLET.get(), DealerBulletRenderer::new);
+        event.registerEntityRenderer(MessengerEntities.DEALER_CHIP.get(), DealerChipRenderer::new);
         event.registerEntityRenderer(CompanionEntities.ALICE_COMPANION.get(), CompanionRenderer::new);
         event.registerEntityRenderer(WonderlandLakeContent.PAST_RABBIT.get(), PastRabbitRenderer::new);
     }

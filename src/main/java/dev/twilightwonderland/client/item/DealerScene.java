@@ -93,8 +93,20 @@ public final class DealerScene implements FirstPersonLayer {
 
     public static boolean atTable() {
         var mc = Minecraft.getInstance();
-        return INSTANCE.page != null && DealerScreen.isTableOpen() && mc.player != null
-                && mc.level != null && mc.getCameraEntity() == mc.player && mc.options.getCameraType().isFirstPerson();
+        return INSTANCE.page != null && (DealerScreen.isTableOpen() || INSTANCE.page.scene() == Scene.AWAKEN)
+                && mc.player != null && mc.level != null && mc.getCameraEntity() == mc.player
+                && mc.options.getCameraType().isFirstPerson();
+    }
+
+    public static boolean isAwakening() {
+        var mc = Minecraft.getInstance();
+        return INSTANCE.page != null && INSTANCE.page.scene() == Scene.AWAKEN
+                && mc.player != null && mc.level != null && mc.player.isAlive();
+    }
+
+    public static int awakenAge(int entityId) {
+        var p = INSTANCE.page;
+        return (p != null && p.entity() == entityId && p.scene() == Scene.AWAKEN) ? INSTANCE.age : -1;
     }
 
     /** Hides the dealer's tabletop pistol whenever the player is actively holding the borrowed revolver. */
@@ -102,7 +114,7 @@ public final class DealerScene implements FirstPersonLayer {
         var p = INSTANCE.page;
         if (p == null || p.entity() != entityId) return false;
         Scene s = p.scene();
-        if (!atTable() || !WonderlandClientConfig.customFirstPersonAnimationsEnabled()) return false;
+        if (!DealerScreen.isTableOpen() || !atTable() || !WonderlandClientConfig.customFirstPersonAnimationsEnabled()) return false;
         return s == Scene.TURN || s.playerShot() || s.handling();
     }
 
@@ -123,6 +135,12 @@ public final class DealerScene implements FirstPersonLayer {
         float leanIn = 0.10F * INSTANCE.hoverOtherBlend - 0.06F * INSTANCE.hoverSelfBlend + 0.08F * INSTANCE.hoverDangerBlend;
         if (scene == Scene.PLAYER_OTHER || scene == Scene.HOUSE_OTHER) {
             leanIn = Mth.lerp(smooth(t / 12.0F) * smooth((26.0F - t) / 8.0F), leanIn, .11F);
+        } else if (scene == Scene.AWAKEN) {
+            // Slow dread dolly-in as he sits up, peels his gloves, and leans across the table.
+            float rise = smooth((t - 18.0F) / 36.0F) * 0.24F;
+            float whisperPush = smooth((t - 82.0F) / 22.0F) * 0.26F;
+            float release = smooth((t - 118.0F) / 12.0F);
+            leanIn = Mth.lerp(release, rise + whisperPush, 0.08F);
         }
         Vec3 face = dealer.position().add(0, 1.63, 0);
         Vec3 forward = Vec3.directionFromRotation(0, dealer.getYRot());
@@ -147,6 +165,8 @@ public final class DealerScene implements FirstPersonLayer {
             if (DealerScreen.isTableOpen()) mc.setScreen(null);
             if (!next.speech().getString().isEmpty())
                 RabbitWhisperHud.showLocal(DialogueSpeaker.INNER_VOICE, next.speech());
+        } else if (next.scene() == Scene.AWAKEN) {
+            if (DealerScreen.isTableOpen()) mc.setScreen(null);
         } else {
             DealerScreen.table(next);
         }
@@ -154,7 +174,8 @@ public final class DealerScene implements FirstPersonLayer {
 
     @Override public Set<FirstPersonChannel> channels(FirstPersonFrame frame) {
         return page != null && (DealerScreen.isTableOpen()
-                || page.scene() == Scene.BREACH && frame.firstPerson()) ? CHANNELS : Set.of();
+                || (page.scene() == Scene.BREACH || page.scene() == Scene.AWAKEN) && frame.firstPerson())
+                ? CHANNELS : Set.of();
     }
 
     @Override public void tick(FirstPersonFrame frame) {
@@ -270,6 +291,54 @@ public final class DealerScene implements FirstPersonLayer {
         } else if (scene == Scene.BREACH && age == 7) {
             cue = SoundEvents.CHAIN_BREAK; volume = 0.95F; pitch = 0.68F;
             WonderlandAudioDirector.triggerVacuumSilence(34);
+        } else if (scene == Scene.AWAKEN) {
+            if (age == 1) {
+                WonderlandAudioDirector.triggerVacuumSilence(124);
+                cue = SoundEvents.PLAYER_ATTACK_STRONG; volume = 0.85F; pitch = 0.72F;
+            } else if (age <= 18 && age % 3 == 0) {
+                cue = SoundEvents.CANDLE_EXTINGUISH; volume = 0.72F; pitch = 0.80F - (age / 3) * 0.04F;
+            } else if (age == 20) {
+                cue = SoundEvents.WOODEN_TRAPDOOR_OPEN; volume = 0.48F; pitch = 0.46F;
+                if (WonderlandSounds.VOID_HUM.isPresent()) {
+                    frame.player().playSound(WonderlandSounds.VOID_HUM.get(), 0.55F, 0.78F);
+                }
+            } else if (age == 34) {
+                cue = WonderlandSounds.HEARTBEAT_CLOSE.isPresent()
+                        ? WonderlandSounds.HEARTBEAT_CLOSE.get() : SoundEvents.WARDEN_HEARTBEAT;
+                volume = 0.82F; pitch = 0.85F;
+            } else if (age == 42) {
+                cue = SoundEvents.BONE_BLOCK_BREAK; volume = 0.45F; pitch = 1.48F;
+            } else if (age == 54) {
+                if (WonderlandSounds.FLESH_TUG.isPresent()) {
+                    frame.player().playSound(WonderlandSounds.FLESH_TUG.get(), 0.46F, 0.84F);
+                }
+                cue = SoundEvents.ARMOR_EQUIP_LEATHER; volume = 0.58F; pitch = 0.74F;
+            } else if (age == 64) {
+                cue = SoundEvents.WOOL_PLACE; volume = 0.50F; pitch = 0.82F;
+            } else if (age == 72) {
+                if (WonderlandSounds.FLESH_TUG.isPresent()) {
+                    frame.player().playSound(WonderlandSounds.FLESH_TUG.get(), 0.50F, 0.78F);
+                }
+                cue = SoundEvents.ARMOR_EQUIP_LEATHER; volume = 0.62F; pitch = 0.68F;
+            } else if (age == 82) {
+                frame.player().playSound(SoundEvents.WOOL_PLACE, 0.52F, 0.78F);
+                cue = SoundEvents.CHAIN_STEP; volume = 0.65F; pitch = 0.72F;
+            } else if (age == 86) {
+                var hb = WonderlandSounds.HEARTBEAT_CLOSE.isPresent()
+                        ? WonderlandSounds.HEARTBEAT_CLOSE.get() : SoundEvents.WARDEN_HEARTBEAT;
+                frame.player().playSound(hb, 0.95F, 0.78F);
+                if (WonderlandSounds.REAR_BREATH.isPresent()) {
+                    frame.player().playSound(WonderlandSounds.REAR_BREATH.get(), 0.62F, 0.84F);
+                }
+                if (WonderlandSounds.MUSIC_BOX_BROKEN.isPresent()) {
+                    cue = WonderlandSounds.MUSIC_BOX_BROKEN.get(); volume = 0.36F; pitch = 0.72F;
+                }
+            } else if (age == 110) {
+                cue = RevolverSounds.COCK.get(); volume = 0.92F; pitch = 0.84F;
+            } else if (age == 120) {
+                frame.player().playSound(RevolverSounds.SPIN.get(), 0.92F, 0.90F);
+                cue = SoundEvents.CHAIN_BREAK; volume = 0.96F; pitch = 0.66F;
+            }
         } else if (scene == Scene.OFFER && age == 17) {
             cue = RevolverSounds.SPIN.get();
         }
@@ -360,9 +429,16 @@ public final class DealerScene implements FirstPersonLayer {
         float scale = frame.effectScale();
 
         // Subtle target shift: look slightly down at the felt/revolver during LOAD & handling,
-        // squarely at the dealer's grinning mask during shots & decisions.
+        // squarely at the dealer's grinning mask during shots, decisions & AWAKEN.
         double aimY = 1.31 - (scene == Scene.LOAD || scene == Scene.INSPECT || scene == Scene.EXCHANGE
                 ? .09 * smooth(t / 9) * smooth((scene.ticks - t) / 7) : 0);
+        if (scene == Scene.AWAKEN) {
+            // Follow him from slumped chair -> peeling hands -> grinning face -> standing surge
+            float lookHands = smooth((t - 45.0F) / 14.0F) * (1.0F - smooth((t - 80.0F) / 10.0F));
+            float lookFace = smooth((t - 82.0F) / 14.0F);
+            float standRise = smooth((t - 115.0F) / 14.0F);
+            aimY = 1.35 - 0.14 * lookHands + 0.16 * lookFace + 0.42 * standRise;
+        }
         var delta = dealer.position().add(0, aimY, 0).subtract(event.getCamera().getPosition());
         float focus = scene == Scene.ARRIVE ? smooth(t / 22.0F) : 1.0F;
         float baseYaw = (float) Math.toDegrees(Math.atan2(-delta.x, delta.z));
@@ -398,6 +474,14 @@ public final class DealerScene implements FirstPersonLayer {
             float jolt = smooth(1.0F - t / 12.0F) * scale;
             kickPitch -= 4.5F * jolt;
             kickRoll += 4.2F * jolt * Mth.sin(t * 1.3F);
+        } else if (scene == Scene.AWAKEN) {
+            float strikeJolt = smooth(1.0F - t / 9.0F) * scale;
+            kickPitch -= 3.2F * strikeJolt;
+            kickRoll += 3.0F * strikeJolt * Mth.sin(t * 1.5F);
+            float crackSnap = smooth((t - 40.0F) / 4.0F) * (1.0F - smooth((t - 46.0F) / 8.0F)) * scale;
+            kickRoll -= 1.6F * crackSnap;
+            float dutch = smooth((t - 80.0F) / 18.0F) * (1.0F - smooth((t - 118.0F) / 10.0F)) * scale;
+            kickRoll += 2.8F * dutch + 0.35F * dutch * Mth.sin(totalTime * 0.72F);
         }
 
         // Layer RevolverSelfEffects head-whip / flinch when shooting self or being shot by the dealer.
@@ -424,6 +508,11 @@ public final class DealerScene implements FirstPersonLayer {
                     scene == Scene.PLAYER_SELF || scene == Scene.HOUSE_OTHER ? 6F : 5F);
         } else if (scene == Scene.REVERSE) {
             zoom += 4.5F * Mth.sin(Mth.PI * DealerMotion.ease(t, 8.0F, 20.0F));
+        } else if (scene == Scene.AWAKEN) {
+            float sitZoom = smooth((t - 18.0F) / 34.0F) * 9.0F;
+            float lineZoom = smooth((t - 82.0F) / 20.0F) * 6.5F;
+            float release = smooth((t - 118.0F) / 12.0F);
+            zoom = Mth.lerp(release, sitZoom + lineZoom, 2.0F);
         }
 
         float inward = scene == Scene.PLAYER_SELF
@@ -445,7 +534,14 @@ public final class DealerScene implements FirstPersonLayer {
         if (frame.firstPerson() && scale > 0.01F) {
             float baseVignette = 0.22F + 0.16F * hoverSelfBlend + 0.22F * hoverDangerBlend
                     + (scene == Scene.HOUSE_OTHER ? 0.24F * smooth(t / 12.0F) * smooth((27.0F - t) / 8.0F) : 0.0F);
-            drawTableVignette(gui, w, h, baseVignette * scale, hoverDangerBlend > 0.15F || scene == Scene.HOUSE_OTHER);
+            boolean crimsonVignette = hoverDangerBlend > 0.15F || scene == Scene.HOUSE_OTHER;
+            if (scene == Scene.AWAKEN) {
+                float dread = smooth((t - 12.0F) / 38.0F) * 0.42F + smooth((t - 80.0F) / 18.0F) * 0.16F;
+                float pulse = 0.04F * Mth.sin(totalTime * 0.26F);
+                baseVignette = Mth.clamp(0.26F + dread + pulse, 0.0F, 0.85F);
+                crimsonVignette = t >= 20.0F;
+            }
+            drawTableVignette(gui, w, h, baseVignette * scale, crimsonVignette);
         }
 
         // 2. Time-rewind violet-gold chrono shimmer during REVERSE.
@@ -482,11 +578,34 @@ public final class DealerScene implements FirstPersonLayer {
             }
         }
 
-        // 4. ARRIVE / BREACH blackout curtain.
+        // 4. ARRIVE / BREACH / AWAKEN blackout curtain.
         float dark = scene == Scene.ARRIVE ? smooth(t / 18.0F) * smooth((33.0F - t) / 10.0F)
-                : scene == Scene.BREACH ? smooth(t / 12.0F) * smooth((31.0F - t) / 15.0F) : 0.0F;
+                : scene == Scene.BREACH ? smooth(t / 12.0F) * smooth((31.0F - t) / 15.0F)
+                : scene == Scene.AWAKEN ? smooth((t - 120.0F) / 6.0F) * 0.78F : 0.0F;
         if (dark > 0.005F && frame.firstPerson()) {
             gui.fill(0, 0, w, h, (int) (dark * 255 * scale) << 24 | 0x09060d);
+        }
+
+        // 4b. AWAKEN chilling typewriter line ("原来……你喜欢这种玩法啊。") at ticks 86..122
+        if (scene == Scene.AWAKEN && t >= 86.0F && t < 123.0F) {
+            String full = page.speech().getString();
+            if (!full.isEmpty()) {
+                int chars = Mth.clamp((int) ((t - 86.0F) * 0.68F), 1, full.length());
+                String shown = full.substring(0, chars);
+                float alpha = smooth((t - 86.0F) / 5.0F) * (1.0F - smooth((t - 117.0F) / 6.0F));
+                if (alpha > 0.02F) {
+                    var font = frame.minecraft().font;
+                    int cx = w / 2;
+                    int y = Math.round(h * 0.77F);
+                    int half = Math.max(font.width(full), font.width(shown)) / 2 + 16;
+                    int bgA = Mth.clamp(Math.round(alpha * 195.0F), 0, 210);
+                    int ruleA = Mth.clamp(Math.round(alpha * 220.0F), 0, 235);
+                    int txtA = Mth.clamp(Math.round(alpha * 255.0F), 4, 255);
+                    gui.fill(cx - half, y - 6, cx + half, y + font.lineHeight + 6, (bgA << 24) | 0x10050A);
+                    gui.fill(cx - half, y + font.lineHeight + 6, cx + half, y + font.lineHeight + 7, (ruleA << 24) | 0xB8283E);
+                    gui.drawCenteredString(font, shown, cx, y, (txtA << 24) | 0xFFE3DC);
+                }
+            }
         }
 
         // 5. Distinct handling captions for INSPECT / REVERSE / EXCHANGE.

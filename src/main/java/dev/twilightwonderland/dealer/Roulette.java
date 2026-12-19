@@ -9,7 +9,7 @@ public final class Roulette {
     public enum Scene {
         ARRIVE(44), TERMS(0), LOAD(26), TURN(0), PLAYER_SELF(28), PLAYER_OTHER(28),
         HOUSE_SELF(28), HOUSE_OTHER(28), LAUGH(24), OFFER(28), WIN(0), LOSS(0), BREACH(36), VANISH(24),
-        INSPECT(28), REVERSE(28), EXCHANGE(28);
+        INSPECT(28), REVERSE(28), EXCHANGE(28), AWAKEN(130);
         public final int ticks;
         Scene(int ticks) { this.ticks = ticks; }
         public boolean playerShot() { return this == PLAYER_SELF || this == PLAYER_OTHER; }
@@ -32,6 +32,7 @@ public final class Roulette {
                 case OFFER, WIN -> "defeat";
                 case BREACH -> "breach";
                 case VANISH -> "vanish";
+                case AWAKEN -> "awaken";
             };
         }
     }

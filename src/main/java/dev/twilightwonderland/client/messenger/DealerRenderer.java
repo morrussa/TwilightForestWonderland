@@ -40,6 +40,7 @@ final class DealerRenderer extends GeoEntityRenderer<Dealer> {
     private static final class BlendState {
         int lastPhase = Integer.MIN_VALUE;
         float blendStartTick = -100.0F;
+        float phaseStartTick = 0.0F;
         boolean hasLastPose;
         final float[] lastPose = new float[BLEND_BONES.length * 6];
         final float[] fromPose = new float[BLEND_BONES.length * 6];
@@ -81,8 +82,15 @@ final class DealerRenderer extends GeoEntityRenderer<Dealer> {
                     } else {
                         bs.blendStartTick = -100.0F;
                     }
+                    bs.phaseStartTick = now;
                     bs.lastPhase = phase;
                 }
+
+                // Reveal the bare obsidian/ward clawed inner hands right as each white glove slides off during AWAKEN.
+                boolean awakening = entity.scene() == Scene.AWAKEN;
+                float awakenElapsed = awakening ? Math.max(0.0F, now - bs.phaseStartTick) : -1.0F;
+                getBone("right_claw_hand").ifPresent(b -> b.setHidden(!awakening || awakenElapsed < 52.0F));
+                getBone("left_claw_hand").ifPresent(b -> b.setHidden(!awakening || awakenElapsed < 70.0F));
 
                 float elapsed = now - bs.blendStartTick;
                 float keep = 0.0F;

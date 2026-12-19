@@ -136,7 +136,13 @@ public final class DealerGameTests {
                     helper.assertTrue(debt(owner) == 180, "Leaving must create a timed debt");
                 } else if (attempt == 1) {
                     dealer.hurt(owner.damageSources().playerAttack(owner), 1);
-                    helper.assertTrue(dealer.scene() == Scene.BREACH && debt(owner) < 0, "Attack must break contract");
+                    helper.assertTrue(dealer.scene() == Scene.AWAKEN && debt(owner) < 0,
+                            "Attack must provoke the Dealer awakening cinematic and mark broken debt");
+                    advance(dealer);
+                    var bosses = level.getEntitiesOfClass(DealerBoss.class, new AABB(table).inflate(4));
+                    helper.assertTrue(dealer.isRemoved() && !bosses.isEmpty(),
+                            "Finishing AWAKEN must discard the seated Dealer and spawn DealerBoss");
+                    bosses.forEach(Entity::discard);
                 } else if (attempt == 2) {
                     dealer.discard();
                     owner.tickCount = 20;

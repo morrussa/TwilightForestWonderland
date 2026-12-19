@@ -8,6 +8,7 @@ import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.dealer.Roulette.Action;
 import dev.twilightwonderland.dealer.Roulette.Scene;
 import dev.twilightwonderland.item.WonderlandItems;
+import dev.twilightwonderland.messenger.MessengerEntities;
 import dev.twilightwonderland.sen.PlayerSen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -20,6 +21,7 @@ import net.minecraft.network.syncher.*;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -29,6 +31,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CandleBlock;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.network.NetworkHooks;
 import software.bernie.geckolib.animatable.GeoEntity;
@@ -55,6 +58,7 @@ public final class Dealer extends Entity implements GeoEntity {
     private Direction forward;
     private int age, revision, choices;
     private boolean signed, raised;
+    private boolean cutsceneProtected, savedInvulnerable;
     private Component line = Component.empty();
 
     public Dealer(EntityType<? extends Dealer> type, Level level) {
@@ -68,7 +72,14 @@ public final class Dealer extends Entity implements GeoEntity {
     }
     public static boolean seated(ServerPlayer player) {
         return !player.level().getEntitiesOfClass(Dealer.class, player.getBoundingBox().inflate(6),
-                d -> d.eligible(player) && d.scene() != Scene.BREACH && d.scene() != Scene.VANISH).isEmpty();
+                d -> d.eligible(player) && d.scene() != Scene.BREACH && d.scene() != Scene.VANISH
+                        && d.scene() != Scene.AWAKEN).isEmpty();
+    }
+    public static void clearDebt(ServerPlayer player) {
+        data(player).remove(DEBT);
+    }
+    public static void setDebt(ServerPlayer player, int seconds) {
+        data(player).putInt(DEBT, seconds);
     }
     static Component text(String key, Object... args) {
         return Component.translatable("dealer.twilight_wonderland." + key, args);
@@ -175,7 +186,7 @@ public final class Dealer extends Entity implements GeoEntity {
         }
         if ((choices & (1 << action.ordinal())) == 0) return;
         switch (action) {
-            case STRIKE -> breach(player, "attack");
+            case STRIKE -> provoke(player);
             case DEAL, RAISE -> {
                 raised = action == Action.RAISE;
                 if (raised && player.experienceLevel < 2) {
@@ -245,6 +256,10 @@ public final class Dealer extends Entity implements GeoEntity {
                 level.sendParticles(ParticleTypes.LARGE_SMOKE, getX(), getY() + 1.4, getZ(), 30, .38, .6, .35, .015);
                 discard();
             }
+            return;
+        }
+        if (phase == Scene.AWAKEN) {
+            tickAwaken(level, player);
             return;
         }
         if (!eligible(player) || !level.getBlockState(table).is(Blocks.CARTOGRAPHY_TABLE)
@@ -325,9 +340,77 @@ public final class Dealer extends Entity implements GeoEntity {
         enter(player, Scene.BREACH);
     }
 
+    private void provoke(ServerPlayer player) {
+        Scene cur = scene();
+        if (cur == Scene.AWAKEN || cur == Scene.BREACH || cur == Scene.VANISH) return;
+        signed = false;
+        data(player).remove(ACTIVE);
+        data(player).putInt(DEBT, -1);
+        PlayerSen.set(player, Math.max(0, PlayerSen.get(player) - 8));
+        if (!cutsceneProtected) {
+            savedInvulnerable = player.isInvulnerable();
+            player.setInvulnerable(true);
+            cutsceneProtected = true;
+        }
+        line = text("awaken");
+        enter(player, Scene.AWAKEN);
+    }
+
+    private void tickAwaken(ServerLevel level, ServerPlayer player) {
+        if (!player.isAlive() || player.level() != level) {
+            restoreCutsceneProtection(player);
+            discard();
+            return;
+        }
+        if (table != null && forward != null && age <= 18 && age % 3 == 0) {
+            BlockPos candlePos = InvitationItem.candle(table, forward, age / 3 - 1);
+            var st = level.getBlockState(candlePos);
+            if (st.getBlock() instanceof CandleBlock && st.getValue(CandleBlock.LIT)) {
+                level.setBlock(candlePos, st.setValue(CandleBlock.LIT, false), 3);
+            }
+            level.sendParticles(ParticleTypes.SMOKE, candlePos.getX() + .5, candlePos.getY() + .5, candlePos.getZ() + .5,
+                    12, .06, .12, .06, .015);
+        }
+        if (age == 118) {
+            level.sendParticles(ParticleTypes.LARGE_SMOKE, getX(), getY() + 1.2, getZ(), 24, .45, .65, .45, .025);
+            level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, getX(), getY() + 1.3, getZ(), 10, .4, .5, .4, .03);
+        }
+        if (age >= Scene.AWAKEN.ticks) {
+            restoreCutsceneProtection(player);
+            level.sendParticles(ParticleTypes.LARGE_SMOKE, getX(), getY() + 1.25, getZ(), 36, .48, .75, .48, .035);
+            level.sendParticles(ParticleTypes.ASH, getX(), getY() + 1.3, getZ(), 28, .55, .65, .55, .05);
+            level.sendParticles(ParticleTypes.CRIT, getX(), getY() + 1.35, getZ(), 18, .5, .5, .5, .1);
+            level.playSound(null, getX(), getY(), getZ(), SoundEvents.CHAIN_BREAK, SoundSource.HOSTILE, 0.95F, 0.68F);
+
+            DealerBoss boss = new DealerBoss(MessengerEntities.DEALER_BOSS.get(), level);
+            boss.moveTo(getX(), getY(), getZ(), getYRot(), 0.0F);
+            boss.yBodyRot = getYRot();
+            boss.yHeadRot = getYRot();
+            boss.bindContractPlayer(player);
+            level.addFreshEntity(boss);
+            discard();
+        }
+    }
+
+    private void restoreCutsceneProtection(ServerPlayer player) {
+        if (cutsceneProtected) {
+            player.setInvulnerable(savedInvulnerable);
+            cutsceneProtected = false;
+        }
+    }
+
+    @Override
+    public void remove(RemovalReason reason) {
+        if (cutsceneProtected && owner != null && level() instanceof ServerLevel sl
+                && sl.getPlayerByUUID(owner) instanceof ServerPlayer sp) {
+            restoreCutsceneProtection(sp);
+        }
+        super.remove(reason);
+    }
+
     @Override public boolean hurt(DamageSource source, float amount) {
         if (source.getEntity() instanceof ServerPlayer player && eligible(player)
-                && (signed || scene() == Scene.TERMS || scene() == Scene.ARRIVE)) breach(player, "attack");
+                && (signed || scene() == Scene.TERMS || scene() == Scene.ARRIVE)) provoke(player);
         return false;
     }
     @Override public boolean isPickable() { return true; }

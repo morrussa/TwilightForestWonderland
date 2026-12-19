@@ -59,6 +59,7 @@ public final class TwilightWonderland {
         NagaNetwork.register();
         LichEntities.ENTITIES.register(context.getModEventBus());
         LichNetwork.register();
+        dev.twilightwonderland.dealer.DealerBossNetwork.register();
         MessengerEntities.ENTITIES.register(context.getModEventBus());
         CompanionEntities.ENTITIES.register(context.getModEventBus());
         BoatEntities.ENTITIES.register(context.getModEventBus());

@@ -2,6 +2,7 @@ package dev.twilightwonderland.client.companion;
 
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.client.guillotine.GuillotineCinematicClient;
+import dev.twilightwonderland.client.item.DealerScene;
 import dev.twilightwonderland.client.lake.PastRabbitStrangleCinematicClient;
 import dev.twilightwonderland.client.lich.LichGrabCinematicClient;
 import dev.twilightwonderland.companion.CompanionDialogue;
@@ -187,7 +188,8 @@ public final class RabbitWhisperHud {
 
     private static boolean cinematicLocked() {
         return GuillotineCinematicClient.isLockingInput() || RabbitHugCinematicClient.isLockingInput()
-                || PastRabbitStrangleCinematicClient.isLockingInput() || LichGrabCinematicClient.isLockingInput();
+                || PastRabbitStrangleCinematicClient.isLockingInput() || LichGrabCinematicClient.isLockingInput()
+                || DealerScene.isAwakening();
     }
 
     private static int scaleAlpha(int argb, float factor) {
