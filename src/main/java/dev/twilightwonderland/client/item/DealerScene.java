@@ -62,7 +62,7 @@ public final class DealerScene implements FirstPersonLayer {
     private int age;
     private int tableTicks;
     private DealerMotion last, entry;
-    private float peek, rewind, oldSelf, oldOther, oldPeek, oldRewind;
+    private float peek, rewind, oldSelf, oldOther, oldDanger, oldUtility, oldPeek, oldRewind;
 
     static float time(float partial) { return INSTANCE.age + partial; }
     @Nullable private Action hoveredAction;
@@ -70,6 +70,26 @@ public final class DealerScene implements FirstPersonLayer {
     private float hoverOtherBlend;
     private float hoverDangerBlend;
     private float hoverUtilityBlend;
+
+    /** Smoothly interpolated hover anticipation weights consumed by {@code DealerRenderer}. */
+    public record HoverCue(float self, float other, float danger, float utility, float peek, float rewind) {
+        public static final HoverCue NONE = new HoverCue(0, 0, 0, 0, 0, 0);
+    }
+
+    public static HoverCue hoverCue(int entityId, float partial) {
+        var p = INSTANCE.page;
+        if (p == null || p.entity() != entityId || !DealerScreen.isTableOpen() || p.scene().ticks != 0) {
+            return HoverCue.NONE;
+        }
+        return new HoverCue(
+                Mth.lerp(partial, INSTANCE.oldSelf, INSTANCE.hoverSelfBlend),
+                Mth.lerp(partial, INSTANCE.oldOther, INSTANCE.hoverOtherBlend),
+                Mth.lerp(partial, INSTANCE.oldDanger, INSTANCE.hoverDangerBlend),
+                Mth.lerp(partial, INSTANCE.oldUtility, INSTANCE.hoverUtilityBlend),
+                Mth.lerp(partial, INSTANCE.oldPeek, INSTANCE.peek),
+                Mth.lerp(partial, INSTANCE.oldRewind, INSTANCE.rewind)
+        );
+    }
 
     public static boolean atTable() {
         var mc = Minecraft.getInstance();
@@ -146,6 +166,8 @@ public final class DealerScene implements FirstPersonLayer {
         boolean interactive = page.scene().ticks == 0 && DealerScreen.isTableOpen();
         oldSelf = hoverSelfBlend;
         oldOther = hoverOtherBlend;
+        oldDanger = hoverDangerBlend;
+        oldUtility = hoverUtilityBlend;
         oldPeek = peek;
         oldRewind = rewind;
         peek += ((interactive && hoveredAction == Action.PEEK ? 1 : 0) - peek) * .26F;
@@ -548,7 +570,7 @@ public final class DealerScene implements FirstPersonLayer {
         age = 0;
         tableTicks = 0;
         entry = last = null;
-        peek = rewind = oldSelf = oldOther = oldPeek = oldRewind = 0;
+        peek = rewind = oldSelf = oldOther = oldDanger = oldUtility = oldPeek = oldRewind = 0;
         hoveredAction = null;
         hoverSelfBlend = hoverOtherBlend = hoverDangerBlend = hoverUtilityBlend = 0.0F;
     }

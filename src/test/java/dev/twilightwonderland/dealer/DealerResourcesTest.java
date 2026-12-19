@@ -45,6 +45,14 @@ class DealerResourcesTest {
             for (var track : clip.boneAnimations())
                 assertTrue(rig.getBone(track.boneName()).isPresent(), track.boneName());
         }
+        for (String secondary : new String[]{
+                "hat", "hat_card", "bowtie",
+                "left_middle", "left_ring", "left_pinky",
+                "right_middle", "right_ring", "right_pinky",
+                "tassel_left", "tassel_right", "deck", "chip_1", "chip_2", "chip_3"
+        }) {
+            assertTrue(rig.getBone(secondary).isPresent(), "Missing subdivided bone: " + secondary);
+        }
         for (String name : new String[]{"dealer", "dealer_ward"}) {
             try (var stream = getClass().getResourceAsStream(ROOT + "textures/entity/" + name + ".png")) {
                 assertNotNull(stream, name);

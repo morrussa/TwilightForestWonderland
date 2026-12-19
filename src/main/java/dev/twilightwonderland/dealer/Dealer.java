@@ -340,8 +340,8 @@ public final class Dealer extends Entity implements GeoEntity {
         Vec3 chest = position().add(dir.scale(0.18)).add(0, 1.52, 0);
         if (phase == Scene.HOUSE_OTHER || phase == Scene.HOUSE_SELF) {
             // Barrel tip at FIRE_TICK in model pixels, relative to the chair (both live and dry).
-            Vec3 tip = phase == Scene.HOUSE_OTHER ? new Vec3(-2.19, 24.95, -22.23)
-                    : new Vec3(-5.61, 29.27, -6.62);
+            Vec3 tip = phase == Scene.HOUSE_OTHER ? new Vec3(-1.74, 27.07, -23.79)
+                    : new Vec3(-5.71, 30.24, -7.31);
             Vec3 muzzle = position().add(tip.scale(1.0 / 16).yRot((float) Math.toRadians(180 - getYRot())));
             if (live) {
                 level.sendParticles(ParticleTypes.FLAME, muzzle.x, muzzle.y, muzzle.z, 9, .08, .08, .08, .04);
@@ -364,6 +364,7 @@ public final class Dealer extends Entity implements GeoEntity {
     private int lastAnimation = -1;
     public Scene scene() { return SCENES[entityData.get(PHASE) & 127]; }
     public boolean liveShot() { return (entityData.get(PHASE) & LIVE_FLAG) != 0; }
+    public int phaseToken() { return entityData.get(PHASE); }
     @Override protected void defineSynchedData() { entityData.define(PHASE, 0); }
     @Override protected void readAdditionalSaveData(CompoundTag tag) {}
     @Override protected void addAdditionalSaveData(CompoundTag tag) {}
