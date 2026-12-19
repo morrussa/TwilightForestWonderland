@@ -86,11 +86,14 @@ final class DealerRenderer extends GeoEntityRenderer<Dealer> {
                     bs.lastPhase = phase;
                 }
 
-                // Reveal the bare obsidian/ward clawed inner hands right as each white glove slides off during AWAKEN.
+                // Reveal the bare obsidian/ward clawed inner hands as each white glove slides off during AWAKEN,
+                // and hide each discarded empty glove once it has dropped cleanly below the table out of frame.
                 boolean awakening = entity.scene() == Scene.AWAKEN;
                 float awakenElapsed = awakening ? Math.max(0.0F, now - bs.phaseStartTick) : -1.0F;
-                getBone("right_claw_hand").ifPresent(b -> b.setHidden(!awakening || awakenElapsed < 52.0F));
-                getBone("left_claw_hand").ifPresent(b -> b.setHidden(!awakening || awakenElapsed < 70.0F));
+                getBone("right_claw_hand").ifPresent(b -> b.setHidden(!awakening || awakenElapsed < 50.0F));
+                getBone("left_claw_hand").ifPresent(b -> b.setHidden(!awakening || awakenElapsed < 72.0F));
+                getBone("right_hand").ifPresent(b -> b.setHidden(awakening && awakenElapsed >= 67.5F));
+                getBone("left_hand").ifPresent(b -> b.setHidden(awakening && awakenElapsed >= 88.5F));
 
                 float elapsed = now - bs.blendStartTick;
                 float keep = 0.0F;

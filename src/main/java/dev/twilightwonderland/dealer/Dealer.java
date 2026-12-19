@@ -375,15 +375,18 @@ public final class Dealer extends Entity implements GeoEntity {
                     12, .06, .12, .06, .015);
         }
         // Synchronized atmospheric world cues for each AWAKEN beat:
-        // 42t (2.1s) eerie neck-crack chill, 54t & 72t glove-peel ash mist, 86t lean-in whisper chill, 118t dark vortex rise
+        // 42t (2.1s) eerie neck-crack chill, 63t & 84t subtle claw-reveal ash wisps (offset to each hand side so
+        // they never obscure the glove-peel silhouette), 90t lean-in whisper chill, 118t dark vortex rise
         if (age == 42) {
             level.sendParticles(ParticleTypes.ASH, getX(), getY() + 1.85, getZ(), 10, .18, .16, .18, .02);
-        } else if (age == 54 || age == 72) {
+        } else if (age == 63 || age == 84) {
             Vec3 fwd = Vec3.directionFromRotation(0, getYRot());
-            Vec3 hand = position().add(fwd.scale(0.55)).add(0, 1.32, 0);
-            level.sendParticles(ParticleTypes.SMOKE, hand.x, hand.y, hand.z, 10, .16, .12, .16, .018);
-            level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, hand.x, hand.y, hand.z, 3, .12, .08, .12, .01);
-        } else if (age == 86) {
+            Vec3 right = new Vec3(-fwd.z, 0, fwd.x);
+            double side = (age == 63) ? 0.34 : -0.34;
+            Vec3 hand = position().add(fwd.scale(0.62)).add(right.scale(side)).add(0, 1.38, 0);
+            level.sendParticles(ParticleTypes.ASH, hand.x, hand.y, hand.z, 12, .14, .10, .14, .015);
+            level.sendParticles(ParticleTypes.SMOKE, hand.x, hand.y, hand.z, 4, .10, .08, .10, .012);
+        } else if (age == 90) {
             Vec3 fwd = Vec3.directionFromRotation(0, getYRot());
             Vec3 grin = position().add(fwd.scale(0.65)).add(0, 1.55, 0);
             level.sendParticles(ParticleTypes.ASH, grin.x, grin.y, grin.z, 16, .28, .22, .28, .025);

@@ -317,22 +317,26 @@ public final class DealerScene implements FirstPersonLayer {
                 volume = 0.82F; pitch = 0.85F;
             } else if (age == 42) {
                 cue = SoundEvents.BONE_BLOCK_BREAK; volume = 0.45F; pitch = 1.48F;
-            } else if (age == 54) {
+            } else if (age == 52) {
                 if (WonderlandSounds.FLESH_TUG.isPresent()) {
-                    frame.player().playSound(WonderlandSounds.FLESH_TUG.get(), 0.46F, 0.84F);
+                    frame.player().playSound(WonderlandSounds.FLESH_TUG.get(), 0.44F, 0.86F);
                 }
-                cue = SoundEvents.ARMOR_EQUIP_LEATHER; volume = 0.58F; pitch = 0.74F;
-            } else if (age == 64) {
-                cue = SoundEvents.WOOL_PLACE; volume = 0.50F; pitch = 0.82F;
-            } else if (age == 72) {
+                cue = SoundEvents.ARMOR_EQUIP_LEATHER; volume = 0.56F; pitch = 0.76F;
+            } else if (age == 62) {
+                cue = SoundEvents.ARMOR_EQUIP_LEATHER; volume = 0.44F; pitch = 0.94F;
+            } else if (age == 67) {
+                cue = SoundEvents.WOOL_PLACE; volume = 0.48F; pitch = 0.84F;
+            } else if (age == 75) {
                 if (WonderlandSounds.FLESH_TUG.isPresent()) {
-                    frame.player().playSound(WonderlandSounds.FLESH_TUG.get(), 0.50F, 0.78F);
+                    frame.player().playSound(WonderlandSounds.FLESH_TUG.get(), 0.48F, 0.80F);
                 }
-                cue = SoundEvents.ARMOR_EQUIP_LEATHER; volume = 0.62F; pitch = 0.68F;
-            } else if (age == 82) {
-                frame.player().playSound(SoundEvents.WOOL_PLACE, 0.52F, 0.78F);
+                cue = SoundEvents.ARMOR_EQUIP_LEATHER; volume = 0.60F; pitch = 0.70F;
+            } else if (age == 83) {
+                cue = SoundEvents.ARMOR_EQUIP_LEATHER; volume = 0.46F; pitch = 0.88F;
+            } else if (age == 88) {
+                frame.player().playSound(SoundEvents.WOOL_PLACE, 0.50F, 0.78F);
                 cue = SoundEvents.CHAIN_STEP; volume = 0.65F; pitch = 0.72F;
-            } else if (age == 86) {
+            } else if (age == 90) {
                 var hb = WonderlandSounds.HEARTBEAT_CLOSE.isPresent()
                         ? WonderlandSounds.HEARTBEAT_CLOSE.get() : SoundEvents.WARDEN_HEARTBEAT;
                 frame.player().playSound(hb, 0.95F, 0.78F);
@@ -342,10 +346,10 @@ public final class DealerScene implements FirstPersonLayer {
                 if (WonderlandSounds.MUSIC_BOX_BROKEN.isPresent()) {
                     cue = WonderlandSounds.MUSIC_BOX_BROKEN.get(); volume = 0.36F; pitch = 0.72F;
                 }
-            } else if (age > 86 && age < 116) {
+            } else if (age > 90 && age < 118) {
                 String full = page.speech().getString();
                 if (!full.isEmpty()) {
-                    int chars = Mth.clamp((int) ((age - 86) * 0.68F), 0, full.length());
+                    int chars = Mth.clamp((int) ((age - 90) * 0.74F), 0, full.length());
                     if (chars > awakenTypeChars) {
                         awakenTypeChars = chars;
                         if (chars % 2 == 1) {
@@ -454,10 +458,10 @@ public final class DealerScene implements FirstPersonLayer {
                 ? .09 * smooth(t / 9) * smooth((scene.ticks - t) / 7) : 0);
         if (scene == Scene.AWAKEN) {
             // Follow him from slumped chair -> peeling hands -> grinning face -> standing surge
-            float lookHands = smooth((t - 45.0F) / 14.0F) * (1.0F - smooth((t - 80.0F) / 10.0F));
-            float lookFace = smooth((t - 82.0F) / 14.0F);
+            float lookHands = smooth((t - 44.0F) / 12.0F) * (1.0F - smooth((t - 84.0F) / 10.0F));
+            float lookFace = smooth((t - 86.0F) / 14.0F);
             float standRise = smooth((t - 115.0F) / 14.0F);
-            aimY = 1.35 - 0.14 * lookHands + 0.16 * lookFace + 0.42 * standRise;
+            aimY = 1.38 - 0.11 * lookHands + 0.16 * lookFace + 0.42 * standRise;
         }
         var delta = dealer.position().add(0, aimY, 0).subtract(event.getCamera().getPosition());
         float focus = scene == Scene.ARRIVE ? smooth(t / 22.0F) : 1.0F;
@@ -617,13 +621,13 @@ public final class DealerScene implements FirstPersonLayer {
             gui.fill(0, 0, w, h, (int) (dark * 255 * scale) << 24 | 0x09060d);
         }
 
-        // 4b. AWAKEN chilling typewriter line ("原来……你喜欢这种玩法啊。") at ticks 86..122
-        if (scene == Scene.AWAKEN && t >= 86.0F && t < 123.0F) {
+        // 4b. AWAKEN chilling typewriter line ("原来……你喜欢这种玩法啊。") at ticks 90..123
+        if (scene == Scene.AWAKEN && t >= 90.0F && t < 123.0F) {
             String full = page.speech().getString();
             if (!full.isEmpty()) {
-                int chars = Mth.clamp((int) ((t - 86.0F) * 0.68F), 1, full.length());
+                int chars = Mth.clamp((int) ((t - 90.0F) * 0.74F), 1, full.length());
                 String shown = full.substring(0, chars);
-                float alpha = smooth((t - 86.0F) / 5.0F) * (1.0F - smooth((t - 117.0F) / 6.0F));
+                float alpha = smooth((t - 90.0F) / 5.0F) * (1.0F - smooth((t - 117.0F) / 6.0F));
                 if (alpha > 0.02F) {
                     var font = frame.minecraft().font;
                     int cx = w / 2;

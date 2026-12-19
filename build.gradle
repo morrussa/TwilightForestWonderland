@@ -200,6 +200,7 @@ if (providers.gradleProperty('dealerBossVisualTest').isPresent()) {
     minecraft.runs.named('client') {
         workingDir = layout.projectDirectory.dir('build/verification/dealer-boss-client')
         systemProperty 'wonderland.dealerBossVisualTest', 'true'
+        systemProperty 'wonderland.dealerAwakenOnly', providers.gradleProperty('dealerAwakenOnly').isPresent().toString()
         args '--width', '1280', '--height', '720'
     }
 }

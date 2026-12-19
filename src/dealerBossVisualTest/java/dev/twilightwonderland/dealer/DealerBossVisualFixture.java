@@ -56,6 +56,7 @@ import java.util.concurrent.TimeUnit;
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID, value = Dist.CLIENT)
 public final class DealerBossVisualFixture {
     private static final boolean ENABLED = Boolean.getBoolean("wonderland.dealerBossVisualTest");
+    private static final boolean AWAKEN_ONLY = Boolean.getBoolean("wonderland.dealerAwakenOnly");
     private static final long LIMIT = System.nanoTime() + TimeUnit.MINUTES.toNanos(4);
     private static final BlockPos TABLE = new BlockPos(8, 204, 8);
 
@@ -201,14 +202,36 @@ public final class DealerBossVisualFixture {
             var dealers = mc.level.getEntitiesOfClass(Dealer.class, new AABB(TABLE).inflate(4));
             if (!dealers.isEmpty() && dealers.get(0).scene() == Scene.AWAKEN) {
                 awakenTick++;
-                if (awakenTick == 15) queueShot("01_awaken_slump");
-                if (awakenTick == 60) queueShot("02_awaken_peel_right_glove");
-                if (awakenTick == 78) queueShot("03_awaken_peel_left_glove");
-                if (awakenTick == 104) queueShot("04_awaken_whisper_line");
-                if (awakenTick == 122) queueShot("05_awaken_stand_curtain");
+                if (AWAKEN_ONLY) {
+                    if (awakenTick == 48) queueShot("01_r_approach_t48");
+                    if (awakenTick == 51) queueShot("02_r_pinch_t51");
+                    if (awakenTick == 56) queueShot("03_r_tug1_t56");
+                    if (awakenTick == 61) queueShot("04_r_slide_mid_t61");
+                    if (awakenTick == 63) queueShot("05_r_pop_clear_t63");
+                    if (awakenTick == 66) queueShot("06_r_claw_splay_flick_t66");
+                    if (awakenTick == 70) queueShot("07_r_dropped_l_approach_t70");
+                    if (awakenTick == 74) queueShot("08_l_claw_pinch_t74");
+                    if (awakenTick == 78) queueShot("09_l_tug1_t78");
+                    if (awakenTick == 82) queueShot("10_l_slide_mid_t82");
+                    if (awakenTick == 85) queueShot("11_l_pop_clear_t85");
+                    if (awakenTick == 87) queueShot("12_l_claw_splay_flick_t87");
+                    if (awakenTick == 96) queueShot("13_table_plant_whisper_t96");
+                } else {
+                    if (awakenTick == 15) queueShot("01_awaken_slump");
+                    if (awakenTick == 60) queueShot("02_awaken_peel_right_glove");
+                    if (awakenTick == 82) queueShot("03_awaken_peel_left_glove");
+                    if (awakenTick == 104) queueShot("04_awaken_whisper_line");
+                    if (awakenTick == 122) queueShot("05_awaken_stand_curtain");
+                }
             }
             var bosses = mc.level.getEntitiesOfClass(DealerBoss.class, new AABB(TABLE).inflate(8));
             if (!bosses.isEmpty()) {
+                if (AWAKEN_ONLY) {
+                    LogUtils.getLogger().info("DEALER_AWAKEN_VISUAL PASS frames={} dir={}", frameIndex, output);
+                    stage = 4;
+                    mc.stop();
+                    return;
+                }
                 stage = 3;
                 shotIndex = 0;
                 shotTimer = 0;

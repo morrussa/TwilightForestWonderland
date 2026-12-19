@@ -49,7 +49,8 @@ class DealerResourcesTest {
                 "hat", "hat_card", "bowtie",
                 "left_middle", "left_ring", "left_pinky",
                 "right_middle", "right_ring", "right_pinky",
-                "right_claw_hand", "left_claw_hand",
+                "right_claw_hand", "right_claw_thumb", "right_claw_index", "right_claw_middle", "right_claw_ring", "right_claw_pinky",
+                "left_claw_hand", "left_claw_thumb", "left_claw_index", "left_claw_middle", "left_claw_ring", "left_claw_pinky",
                 "tassel_left", "tassel_right", "deck", "chip_1", "chip_2", "chip_3"
         }) {
             assertTrue(rig.getBone(secondary).isPresent(), "Missing subdivided bone: " + secondary);
