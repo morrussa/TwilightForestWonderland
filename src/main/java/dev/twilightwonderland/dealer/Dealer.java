@@ -40,12 +40,12 @@ import java.util.Random;
 import java.util.UUID;
 
 import static dev.twilightwonderland.TwilightWonderland.MOD_ID;
+import static dev.twilightwonderland.dealer.Roulette.FIRE_TICK;
 
 /** A stationary, non-saving invitation. The signed debt lives with the player, never the chair. */
 public final class Dealer extends Entity implements GeoEntity {
     private static final EntityDataAccessor<Integer> PHASE = SynchedEntityData.defineId(Dealer.class, EntityDataSerializers.INT);
     private static final int LIVE_FLAG = 1 << 7;
-    private static final int FIRE_TICK = 15;
     private static final String DEBT = "DealerDebt", CHEATS = "DealerCheats", ACTIVE = "DealerContract";
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     final Random shuffle = new Random();
@@ -339,9 +339,10 @@ public final class Dealer extends Entity implements GeoEntity {
         Vec3 dir = Vec3.directionFromRotation(0, getYRot());
         Vec3 chest = position().add(dir.scale(0.18)).add(0, 1.52, 0);
         if (phase == Scene.HOUSE_OTHER || phase == Scene.HOUSE_SELF) {
-            Vec3 muzzle = phase == Scene.HOUSE_OTHER
-                    ? position().add(dir.scale(0.68)).add(0, 1.56, 0)
-                    : position().add(dir.scale(0.28)).add(0, 1.62, 0);
+            // Barrel tip at FIRE_TICK in model pixels, relative to the chair (both live and dry).
+            Vec3 tip = phase == Scene.HOUSE_OTHER ? new Vec3(-2.19, 24.95, -22.23)
+                    : new Vec3(-5.61, 29.27, -6.62);
+            Vec3 muzzle = position().add(tip.scale(1.0 / 16).yRot((float) Math.toRadians(180 - getYRot())));
             if (live) {
                 level.sendParticles(ParticleTypes.FLAME, muzzle.x, muzzle.y, muzzle.z, 9, .08, .08, .08, .04);
                 level.sendParticles(ParticleTypes.LARGE_SMOKE, muzzle.x, muzzle.y, muzzle.z, 12, .16, .14, .16, .025);
@@ -369,28 +370,20 @@ public final class Dealer extends Entity implements GeoEntity {
     @Override public Packet<ClientGamePacketListener> getAddEntityPacket() { return NetworkHooks.getEntitySpawningPacket(this); }
     @Override public AnimatableInstanceCache getAnimatableInstanceCache() { return cache; }
     @Override public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "table", 2, state -> {
+        controllers.add(new AnimationController<>(this, "table", 0, state -> {
             int phase = entityData.get(PHASE);
+            Scene current = scene();
+            String clip = current.clip(liveShot());
+            boolean idle = clip.equals("idle");
+            // GeckoLib starts the clip clock after blending. Timed beats already include the wind-up.
+            state.getController().setTransitionLength(idle ? 3 : 0);
             if (lastAnimation != phase) {
                 // Hold the offered gun while the player reads the receipt.
-                if (scene() != Scene.WIN) state.getController().forceAnimationReset();
+                if (current != Scene.WIN && !idle) state.getController().forceAnimationReset();
                 lastAnimation = phase;
             }
-            Scene current = scene();
-            String clip = switch (current) {
-                case ARRIVE -> "appear";
-                case LOAD -> "load";
-                case HOUSE_OTHER -> "aim";
-                case HOUSE_SELF -> "inward";
-                case PLAYER_OTHER -> liveShot() ? "hit" : "offer";
-                case PLAYER_SELF, INSPECT, EXCHANGE -> "offer";
-                case LAUGH -> "laugh";
-                case OFFER, WIN -> "defeat";
-                case VANISH, BREACH -> "vanish";
-                default -> "idle";
-            };
             String name = "animation.dealer." + clip;
-            return state.setAndContinue(clip.equals("idle") ? RawAnimation.begin().thenLoop(name)
+            return state.setAndContinue(idle ? RawAnimation.begin().thenLoop(name)
                     : RawAnimation.begin().thenPlayAndHold(name));
         }));
     }

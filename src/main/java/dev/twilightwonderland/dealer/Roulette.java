@@ -4,6 +4,7 @@ import java.util.Random;
 
 /** Server-only shoe. Neither the order nor a random seed is part of the dialogue snapshot. */
 public final class Roulette {
+    public static final int FIRE_TICK = 15;
     public enum Action { DEAL, RAISE, SELF, OTHER, PEEK, REWIND, PRAY, SWITCH, STRIKE, LEAVE }
     public enum Scene {
         ARRIVE(44), TERMS(0), LOAD(26), TURN(0), PLAYER_SELF(28), PLAYER_OTHER(28),
@@ -14,6 +15,25 @@ public final class Roulette {
         public boolean playerShot() { return this == PLAYER_SELF || this == PLAYER_OTHER; }
         public boolean shot() { return playerShot() || this == HOUSE_SELF || this == HOUSE_OTHER; }
         public boolean handling() { return this == INSPECT || this == REVERSE || this == EXCHANGE; }
+
+        public String clip(boolean live) {
+            return switch (this) {
+                case ARRIVE -> "appear";
+                case TERMS, TURN, LOSS -> "idle";
+                case LOAD -> "load";
+                case HOUSE_OTHER -> live ? "aim" : "aim_blank";
+                case HOUSE_SELF -> live ? "inward" : "inward_blank";
+                case PLAYER_OTHER -> live ? "hit" : "offer";
+                case PLAYER_SELF -> "watch";
+                case INSPECT -> "inspect";
+                case EXCHANGE -> "exchange";
+                case REVERSE -> "rewind";
+                case LAUGH -> "laugh";
+                case OFFER, WIN -> "defeat";
+                case BREACH -> "breach";
+                case VANISH -> "vanish";
+            };
+        }
     }
 
     private final Random random;

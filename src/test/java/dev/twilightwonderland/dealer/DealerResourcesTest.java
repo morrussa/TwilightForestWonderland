@@ -14,7 +14,8 @@ import javax.imageio.ImageIO;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
+import java.util.HashSet;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -28,15 +29,17 @@ class DealerResourcesTest {
         var clips = json("animations/dealer.animation.json").getAsJsonObject("animations");
         var motion = JsonUtil.GEO_GSON.fromJson(clips, BakedAnimations.class);
         assertEquals(clips.keySet(), motion.animations().keySet());
-        assertNotNull(motion.getAnimation("animation.dealer.idle"));
-        var scenes = Map.of("appear", Scene.ARRIVE, "load", Scene.LOAD, "inward", Scene.HOUSE_SELF,
-                "aim", Scene.HOUSE_OTHER, "offer", Scene.PLAYER_OTHER, "hit", Scene.PLAYER_OTHER,
-                "laugh", Scene.LAUGH, "defeat", Scene.OFFER, "vanish", Scene.VANISH);
-        scenes.forEach((name, scene) -> {
-            var clip = motion.getAnimation("animation.dealer." + name);
-            assertNotNull(clip, name);
-            assertEquals(scene.ticks, clip.length(), 0.001, name);
-        });
+        var used = new HashSet<String>();
+        for (var scene : Scene.values()) {
+            for (boolean live : List.of(false, true)) {
+                String name = "animation.dealer." + scene.clip(live);
+                used.add(name);
+                var clip = motion.getAnimation(name);
+                assertNotNull(clip, name);
+                if (scene.ticks > 0) assertEquals(scene.ticks, clip.length(), 0.001, name);
+            }
+        }
+        assertEquals(used, clips.keySet());
         for (var clip : motion.animations().values()) {
             assertTrue(clip.boneAnimations().length > 0, clip.name());
             for (var track : clip.boneAnimations())
@@ -50,6 +53,52 @@ class DealerResourcesTest {
                 assertEquals(tree.properties().textureHeight(), skin.getHeight());
             }
         }
+    }
+
+    @Test void keyframesAreNumericAndInsideTheirClips() throws IOException {
+        var clips = json("animations/dealer.animation.json").getAsJsonObject("animations");
+        clips.entrySet().forEach(entry -> {
+            var clip = entry.getValue().getAsJsonObject();
+            double length = clip.get("animation_length").getAsDouble();
+            for (var bone : clip.getAsJsonObject("bones").entrySet()) {
+                for (var channel : bone.getValue().getAsJsonObject().entrySet()) {
+                    double last = -1;
+                    for (var key : channel.getValue().getAsJsonObject().entrySet()) {
+                        String label = entry.getKey() + "/" + bone.getKey() + "/" + key.getKey();
+                        double t = Double.parseDouble(key.getKey());
+                        assertTrue(t >= 0 && t > last && t <= length, label);
+                        last = t;
+                        var vector = key.getValue().getAsJsonObject().getAsJsonArray("vector");
+                        assertEquals(3, vector.size(), label);
+                        for (var axis : vector)
+                            assertTrue(axis.getAsJsonPrimitive().isNumber() && Double.isFinite(axis.getAsDouble()), label);
+                    }
+                }
+            }
+        });
+    }
+
+    @Test void shotsOnlyDivergeAfterTheTriggerBreaks() throws IOException {
+        var clips = json("animations/dealer.animation.json").getAsJsonObject("animations");
+        for (var scene : List.of(Scene.HOUSE_SELF, Scene.HOUSE_OTHER, Scene.PLAYER_OTHER)) {
+            var live = clips.getAsJsonObject("animation.dealer." + scene.clip(true)).getAsJsonObject("bones");
+            var blank = clips.getAsJsonObject("animation.dealer." + scene.clip(false)).getAsJsonObject("bones");
+            assertNotEquals(live, blank, scene.name());
+            assertEquals(windup(live), windup(blank), scene.name());
+            if (!scene.playerShot()) {
+                var trigger = live.getAsJsonObject("left_index").getAsJsonObject("rotation");
+                assertTrue(trigger.has(Double.toString(Roulette.FIRE_TICK / 20.0)));
+                assertNotEquals(live.get("pistol"), blank.get("pistol"));
+            }
+        }
+    }
+
+    private static JsonObject windup(JsonObject bones) {
+        var start = bones.deepCopy();
+        for (var bone : start.entrySet())
+            for (var channel : bone.getValue().getAsJsonObject().entrySet())
+                channel.getValue().getAsJsonObject().keySet().removeIf(t -> Double.parseDouble(t) * 20 > Roulette.FIRE_TICK);
+        return start;
     }
 
     private static JsonObject json(String path) throws IOException {

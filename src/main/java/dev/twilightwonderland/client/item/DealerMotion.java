@@ -1,6 +1,7 @@
 package dev.twilightwonderland.client.item;
 
 import dev.twilightwonderland.combat.revolver.RevolverTiming;
+import dev.twilightwonderland.dealer.Roulette;
 import dev.twilightwonderland.dealer.Roulette.Scene;
 import net.minecraft.util.Mth;
 
@@ -10,7 +11,7 @@ import net.minecraft.util.Mth;
  */
 public record DealerMotion(RevolverReloadMotion.Frame frame, RevolverDraw.Offset draw, float inward,
                            RevolverDrum drum, boolean supportHand, WatchPose watch) {
-    public static final int FIRE = 15;
+    public static final int FIRE = Roulette.FIRE_TICK;
     static int seatTick(int index) { return 5 + 2 * index; }
 
     static DealerMotion ready(float self, float other, float peek, float rewind, float pickup, float side) {
