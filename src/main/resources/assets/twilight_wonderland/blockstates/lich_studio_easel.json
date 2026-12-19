@@ -1,0 +1,49 @@
+{
+  "variants": {
+    "facing=north,stage=upright_painting": {
+      "model": "twilight_wonderland:block/lich_studio_easel_painting"
+    },
+    "facing=east,stage=upright_painting": {
+      "model": "twilight_wonderland:block/lich_studio_easel_painting",
+      "y": 90
+    },
+    "facing=south,stage=upright_painting": {
+      "model": "twilight_wonderland:block/lich_studio_easel_painting",
+      "y": 180
+    },
+    "facing=west,stage=upright_painting": {
+      "model": "twilight_wonderland:block/lich_studio_easel_painting",
+      "y": 270
+    },
+    "facing=north,stage=toppled": {
+      "model": "twilight_wonderland:block/lich_studio_easel_toppled"
+    },
+    "facing=east,stage=toppled": {
+      "model": "twilight_wonderland:block/lich_studio_easel_toppled",
+      "y": 90
+    },
+    "facing=south,stage=toppled": {
+      "model": "twilight_wonderland:block/lich_studio_easel_toppled",
+      "y": 180
+    },
+    "facing=west,stage=toppled": {
+      "model": "twilight_wonderland:block/lich_studio_easel_toppled",
+      "y": 270
+    },
+    "facing=north,stage=revealed": {
+      "model": "twilight_wonderland:block/lich_studio_easel_revealed"
+    },
+    "facing=east,stage=revealed": {
+      "model": "twilight_wonderland:block/lich_studio_easel_revealed",
+      "y": 90
+    },
+    "facing=south,stage=revealed": {
+      "model": "twilight_wonderland:block/lich_studio_easel_revealed",
+      "y": 180
+    },
+    "facing=west,stage=revealed": {
+      "model": "twilight_wonderland:block/lich_studio_easel_revealed",
+      "y": 270
+    }
+  }
+}

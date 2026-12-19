@@ -93,6 +93,7 @@ public final class LichTowerVisualFixture {
         for (BlockPos p : BlockPos.betweenClosed(bounds.minX(), bounds.minY(), bounds.minZ(), bounds.maxX(), bounds.maxY(), bounds.maxZ())) {
             var state = level.getBlockState(p);
             if (state.getBlock() instanceof LichSealBlock) seals.put(state.getValue(LichSealBlock.TIER), p.immutable());
+            if (state.getBlock() instanceof dev.twilightwonderland.worldgen.LichStudioAnchorBlock) seals.put(3, p.immutable());
         }
         if (seals.size() != 4) { LOGGER.error("LICH_TOWER_VISUAL expected 4 seals, got " + seals); return; }
         Rotation rot = ((PoolElementStructurePiece) start.getPieces().get(0)).getRotation();

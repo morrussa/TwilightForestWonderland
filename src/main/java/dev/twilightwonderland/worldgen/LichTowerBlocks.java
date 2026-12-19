@@ -7,6 +7,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
@@ -25,6 +26,8 @@ public final class LichTowerBlocks {
             DeferredRegister.create(ForgeRegistries.BLOCKS, TwilightWonderland.MOD_ID);
     public static final DeferredRegister<Item> ITEMS =
             DeferredRegister.create(ForgeRegistries.ITEMS, TwilightWonderland.MOD_ID);
+    public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES =
+            DeferredRegister.create(ForgeRegistries.BLOCK_ENTITY_TYPES, TwilightWonderland.MOD_ID);
 
     // --- Architectural Signature Blocks ---
 
@@ -129,7 +132,51 @@ public final class LichTowerBlocks {
                     .strength(2.5F, 6.0F)
                     .noOcclusion()
                     .sound(SoundType.LANTERN)
-                    .lightLevel(state -> 15)));
+                    .lightLevel(state -> state.getValue(LichChandelierBlock.LIT) ? 15 : 0)));
+
+    // --- Top-Floor Painter Studio Staging Props ---
+
+    public static final RegistryObject<LichStudioAnchorBlock> LICH_STUDIO_ANCHOR = register("lich_studio_anchor",
+            () -> new LichStudioAnchorBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.WOOD)
+                    .strength(-1.0F, 3600000.0F)
+                    .noLootTable()
+                    .noOcclusion()
+                    .pushReaction(PushReaction.BLOCK)
+                    .sound(SoundType.WOOD)));
+
+    public static final RegistryObject<LichStudioEaselBlock> LICH_STUDIO_EASEL = register("lich_studio_easel",
+            () -> new LichStudioEaselBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.WOOD)
+                    .strength(-1.0F, 3600000.0F)
+                    .noLootTable()
+                    .noOcclusion()
+                    .pushReaction(PushReaction.BLOCK)
+                    .sound(SoundType.WOOD)
+                    .lightLevel(state -> state.getValue(LichStudioEaselBlock.STAGE) == LichStudioEaselBlock.Stage.REVEALED ? 7 : 0)));
+
+    public static final RegistryObject<LichStudioStoolBlock> LICH_STUDIO_STOOL = register("lich_studio_stool",
+            () -> new LichStudioStoolBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.WOOD)
+                    .strength(-1.0F, 3600000.0F)
+                    .noLootTable()
+                    .noOcclusion()
+                    .pushReaction(PushReaction.BLOCK)
+                    .sound(SoundType.WOOD)));
+
+    public static final RegistryObject<LichStudioSwordBlock> LICH_STUDIO_SWORD = register("lich_studio_sword",
+            () -> new LichStudioSwordBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.METAL)
+                    .strength(-1.0F, 3600000.0F)
+                    .noLootTable()
+                    .noOcclusion()
+                    .pushReaction(PushReaction.BLOCK)
+                    .sound(SoundType.METAL)
+                    .lightLevel(state -> 4)));
+
+    public static final RegistryObject<BlockEntityType<LichStudioAnchorBlockEntity>> LICH_STUDIO_ANCHOR_BE =
+            BLOCK_ENTITIES.register("lich_studio_anchor", () -> BlockEntityType.Builder.of(
+                    LichStudioAnchorBlockEntity::new, LICH_STUDIO_ANCHOR.get()).build(null));
 
     private static <T extends Block> RegistryObject<T> register(String name, Supplier<T> factory) {
         RegistryObject<T> block = BLOCKS.register(name, factory);
@@ -140,6 +187,7 @@ public final class LichTowerBlocks {
     public static void register(IEventBus bus) {
         BLOCKS.register(bus);
         ITEMS.register(bus);
+        BLOCK_ENTITIES.register(bus);
     }
 
     private LichTowerBlocks() {

@@ -1,10 +1,18 @@
 package dev.twilightwonderland.combat.lich;
 
+import dev.twilightwonderland.cognitive.LichCognitivePerception;
+import dev.twilightwonderland.cognitive.SenTier;
 import dev.twilightwonderland.combat.naga.NagaBloodStain;
 import dev.twilightwonderland.companion.CompanionSync;
 import dev.twilightwonderland.sen.WonderlandParticles;
 import dev.twilightwonderland.sound.WonderlandSounds;
+import dev.twilightwonderland.worldgen.LichChandelierBlock;
+import dev.twilightwonderland.worldgen.LichSealBlock;
+import dev.twilightwonderland.worldgen.LichStudioAnchorBlockEntity;
+import dev.twilightwonderland.worldgen.LichStudioEaselBlock;
+import dev.twilightwonderland.worldgen.LichTowerBlocks;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
@@ -24,6 +32,9 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.CandleBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.ItemStack;
@@ -90,6 +101,7 @@ public final class LichCombat {
     public static final int GRAB_STRUGGLE_MIN_INTERVAL_TICKS = 2;
     public static final int GRAB_STRUGGLE_THRESHOLD_PIN = 10;
     public static final int GRAB_STRUGGLE_THRESHOLD_EXEC = 8;
+    public static final int DEATH_PAINTING_REVEAL_TICK = LichAction.DEATH.durationTicks + 12;
 
     public enum GrabSizeClass {
         SMALL_OR_MEDIUM,
@@ -164,6 +176,15 @@ public final class LichCombat {
     private int cloneLifetime = 240;
     private LichAction lastPrimaryAttack = LichAction.IDLE;
     private boolean dirtySync = true;
+
+    // Pre-combat Painter Studio & Post-Death Painting Reveal state
+    private @Nullable BlockPos studioAnchorPos;
+    private @Nullable BlockPos studioEaselPos;
+    private @Nullable BlockPos studioSwordPos;
+    private float studioFacingYaw = 90.0F;
+    private @Nullable UUID studioTriggerPlayer;
+    private boolean studioBlackoutFlipped;
+    private boolean deathPaintingRevealed;
 
     public LichCombat(WonderlandLich lich) {
         this.lich = lich;
@@ -259,6 +280,72 @@ public final class LichCombat {
         return lich.distanceToSqr(target) <= 48.0 * 48.0;
     }
 
+    public boolean isStudioIntro() {
+        return action.isStudioIntro();
+    }
+
+    @Nullable
+    public BlockPos studioAnchorPos() {
+        return studioAnchorPos;
+    }
+
+    @Nullable
+    public BlockPos studioEaselPos() {
+        return studioEaselPos;
+    }
+
+    @Nullable
+    public BlockPos studioSwordPos() {
+        return studioSwordPos;
+    }
+
+    public float studioFacingYaw() {
+        return studioFacingYaw;
+    }
+
+    public void enterStudioPainter(BlockPos anchor, @Nullable BlockPos easel, @Nullable BlockPos sword, float facingYaw) {
+        this.studioAnchorPos = anchor.immutable();
+        this.studioEaselPos = easel != null ? easel.immutable() : null;
+        this.studioSwordPos = sword != null ? sword.immutable() : null;
+        this.studioFacingYaw = facingYaw;
+        this.studioTriggerPlayer = null;
+        this.studioBlackoutFlipped = false;
+        this.deathPaintingRevealed = false;
+        this.action = LichAction.DORMANT_PAINTER;
+        this.actionTick = 0;
+        this.sequence++;
+        this.dirtySync = true;
+        lich.setTarget(null);
+        lich.setYRot(facingYaw);
+        lich.setYBodyRot(facingYaw);
+        lich.setYHeadRot(facingYaw);
+        stopMovement();
+    }
+
+    public void restoreStudio(@Nullable BlockPos anchor, @Nullable BlockPos easel, @Nullable BlockPos sword,
+                              float facingYaw, @Nullable LichAction savedIntroAction) {
+        this.studioAnchorPos = anchor != null ? anchor.immutable() : null;
+        this.studioEaselPos = easel != null ? easel.immutable() : null;
+        this.studioSwordPos = sword != null ? sword.immutable() : null;
+        this.studioFacingYaw = facingYaw;
+        if (savedIntroAction != null && savedIntroAction.isStudioIntro()) {
+            this.action = savedIntroAction;
+            this.actionTick = 0;
+            this.sequence++;
+            this.dirtySync = true;
+        }
+    }
+
+    public boolean beginStudioAwaken(@Nullable LivingEntity trigger) {
+        if (action != LichAction.DORMANT_PAINTER) {
+            return false;
+        }
+        this.studioTriggerPlayer = trigger != null ? trigger.getUUID() : null;
+        this.studioBlackoutFlipped = false;
+        startAction(LichAction.AWAKEN_GLANCE);
+        return true;
+    }
+
     public void receiveClientState(LichNetwork.State state) {
         if (state.sequence() != this.sequence || state.action() != this.action) {
             this.sequence = state.sequence();
@@ -266,12 +353,17 @@ public final class LichCombat {
             lich.onClientActionChanged(this.action);
         }
         this.actionTick = state.actionTick();
+        if (action == LichAction.DEATH) {
+            // A player who starts tracking during TF's reward sequence must not see the body reappear.
+            lich.deathTime = Math.max(lich.deathTime, actionTick);
+        }
         this.phase = state.phase();
         this.shieldBreakHits = state.shieldBreakHits();
         this.flankOpening = state.flankOpening();
         this.strafing = state.strafing();
         this.beamYaw = state.beamYaw();
         this.extractProgress = state.extractProgress();
+        this.studioEaselPos = state.studioEaselPos();
     }
 
     /** Pure rule: compute the damage that reaches health after the Lich's own caps. Shields are a separate gate. */
@@ -378,9 +470,9 @@ public final class LichCombat {
         return lateral <= halfWidth;
     }
 
-    /** Called by {@link WonderlandLich#tick()} on the server every tick. */
+    /** Combat AI never advances the death sequence; Twilight Forest owns the death clock. */
     public void tickServer() {
-        if (lich.level().isClientSide) {
+        if (lich.level().isClientSide || lich.isDeadOrDying()) {
             return;
         }
 
@@ -390,11 +482,11 @@ public final class LichCombat {
             return;
         }
 
-        if (lich.isDeadOrDying()) {
-            if (action != LichAction.DEATH) {
-                startAction(LichAction.DEATH);
-            } else {
-                actionTick++;
+        // Pre-combat Painter Studio & Awakening sequence (no boss bar / no combat AI until sword is drawn).
+        if (action.isStudioIntro()) {
+            tickStudioIntro();
+            if (lich.tickCount % 4 == 0) {
+                dirtySync = true;
             }
             flushSyncIfNeeded();
             return;
@@ -2519,6 +2611,252 @@ public final class LichCombat {
         double cos = Math.cos(rad);
         double sin = Math.sin(rad);
         return new Vec3(v.x * cos - v.z * sin, v.y, v.x * sin + v.z * cos);
+    }
+
+    // =========================================================================
+    // Pre-combat Painter Studio & Post-Death Painting Reveal
+    // =========================================================================
+
+    private void tickStudioIntro() {
+        actionTick++;
+        stopMovement();
+        lich.setTarget(null);
+
+        if (!(lich.level() instanceof ServerLevel server)) {
+            return;
+        }
+
+        switch (action) {
+            case DORMANT_PAINTER -> {
+                lich.setYRot(studioFacingYaw);
+                lich.yBodyRot = studioFacingYaw;
+                lich.yHeadRot = studioFacingYaw;
+                Player closestTrigger = findStudioTriggerPlayer(server);
+                if (closestTrigger != null) {
+                    beginStudioAwaken(closestTrigger);
+                }
+            }
+            case AWAKEN_GLANCE -> {
+                lich.setYRot(studioFacingYaw);
+                lich.yBodyRot = studioFacingYaw;
+                lich.yHeadRot = studioFacingYaw;
+                if (actionTick >= action.durationTicks) {
+                    startAction(LichAction.AWAKEN_BLACKOUT);
+                    studioBlackoutFlipped = false;
+                    extinguishStudioLights(server);
+                    LichNetwork.sendBlackout(lich, LichAction.AWAKEN_BLACKOUT.durationTicks + 4);
+                }
+            }
+            case AWAKEN_BLACKOUT -> {
+                if (actionTick >= 10 && !studioBlackoutFlipped) {
+                    studioBlackoutFlipped = true;
+                    flipStudioPropsAndReposition(server);
+                }
+                if (actionTick >= action.durationTicks) {
+                    reigniteStudioLights(server);
+                    startAction(LichAction.AWAKEN_DRAW_SWORD);
+                    lich.playSound(SoundEvents.GRINDSTONE_USE, 1.4F, 0.58F);
+                    lich.playSound(SoundEvents.RESPAWN_ANCHOR_CHARGE, 1.1F, 0.65F);
+                }
+            }
+            case AWAKEN_DRAW_SWORD -> {
+                LivingEntity trigger = resolveStudioTrigger(server);
+                if (trigger != null && validTarget(trigger)) {
+                    faceTarget(trigger, 14.0F);
+                }
+                if (actionTick >= action.durationTicks) {
+                    finishAction();
+                    if (trigger != null && validTarget(trigger)) {
+                        lich.setTarget(trigger);
+                    }
+                    decisionCooldown = 12;
+                }
+            }
+            default -> finishAction();
+        }
+    }
+
+    @Nullable
+    private Player findStudioTriggerPlayer(ServerLevel server) {
+        Player best = null;
+        double bestDistSq = Double.MAX_VALUE;
+        for (Player p : server.getEntitiesOfClass(Player.class, lich.getBoundingBox().inflate(12.0, 5.0, 12.0))) {
+            if (!p.isAlive() || p.isSpectator() || p.isCreative()) {
+                continue;
+            }
+            double triggerRadius = LichCognitivePerception.studioTriggerRadius(SenTier.ofPlayer(p));
+            double dSq = lich.distanceToSqr(p);
+            if (dSq > triggerRadius * triggerRadius) {
+                continue;
+            }
+            // Respect tower progression silently (don't spam hints while just standing near him).
+            if (studioAnchorPos != null && !LichSealBlock.canInteractWithTower(server, p)) {
+                continue;
+            }
+            if (dSq < bestDistSq) {
+                bestDistSq = dSq;
+                best = p;
+            }
+        }
+        return best;
+    }
+
+    @Nullable
+    private LivingEntity resolveStudioTrigger(ServerLevel server) {
+        if (studioTriggerPlayer != null && server.getEntity(studioTriggerPlayer) instanceof LivingEntity le && validTarget(le)) {
+            return le;
+        }
+        return server.getNearestPlayer(lich, 24.0);
+    }
+
+    @Nullable
+    private LichStudioAnchorBlockEntity resolveStudioAnchor(ServerLevel server) {
+        if (studioAnchorPos != null && server.hasChunkAt(studioAnchorPos)
+                && server.getBlockEntity(studioAnchorPos) instanceof LichStudioAnchorBlockEntity be) {
+            return be;
+        }
+        return null;
+    }
+
+    private void extinguishStudioLights(ServerLevel server) {
+        LichStudioAnchorBlockEntity anchor = resolveStudioAnchor(server);
+        if (anchor != null) {
+            anchor.extinguishCourtLights(server);
+            return;
+        }
+        BlockPos origin = lich.blockPosition();
+        for (BlockPos p : BlockPos.betweenClosed(origin.offset(-14, -2, -14), origin.offset(14, 14, 14))) {
+            if (!server.hasChunkAt(p)) continue;
+            BlockState s = server.getBlockState(p);
+            if (s.getBlock() instanceof CandleBlock && s.hasProperty(CandleBlock.LIT) && s.getValue(CandleBlock.LIT)) {
+                server.setBlock(p, s.setValue(CandleBlock.LIT, false), Block.UPDATE_ALL);
+            } else if (s.getBlock() instanceof LichChandelierBlock && s.getValue(LichChandelierBlock.LIT)) {
+                server.setBlock(p, s.setValue(LichChandelierBlock.LIT, false), Block.UPDATE_ALL);
+            }
+        }
+        server.playSound(null, origin, SoundEvents.CANDLE_EXTINGUISH, SoundSource.BLOCKS, 2.0F, 0.65F);
+    }
+
+    private void flipStudioPropsAndReposition(ServerLevel server) {
+        Vec3 drawPoint = null;
+        LichStudioAnchorBlockEntity anchor = resolveStudioAnchor(server);
+        if (anchor != null) {
+            drawPoint = anchor.flipStudioPropsToCombat(server);
+            if (anchor.easelPos() != null) {
+                this.studioEaselPos = anchor.easelPos();
+            }
+        } else if (studioEaselPos != null && server.hasChunkAt(studioEaselPos)) {
+            BlockState es = server.getBlockState(studioEaselPos);
+            if (es.getBlock() instanceof LichStudioEaselBlock) {
+                server.setBlock(studioEaselPos, es.setValue(LichStudioEaselBlock.STAGE, LichStudioEaselBlock.Stage.TOPPLED), Block.UPDATE_ALL);
+            }
+        }
+        if (drawPoint != null) {
+            Vec3 safe = findFloorNear(drawPoint.x, drawPoint.y, drawPoint.z);
+            lich.teleportTo(safe.x, safe.y, safe.z);
+        }
+        LivingEntity trigger = resolveStudioTrigger(server);
+        if (trigger != null) {
+            float yaw = yawToward(trigger);
+            lich.setYRot(yaw);
+            lich.yBodyRot = yaw;
+            lich.yHeadRot = yaw;
+        }
+        dirtySync = true;
+    }
+
+    private void reigniteStudioLights(ServerLevel server) {
+        LichStudioAnchorBlockEntity anchor = resolveStudioAnchor(server);
+        if (anchor != null) {
+            anchor.reigniteCourtLights(server);
+            return;
+        }
+        BlockPos origin = lich.blockPosition();
+        for (BlockPos p : BlockPos.betweenClosed(origin.offset(-14, -2, -14), origin.offset(14, 14, 14))) {
+            if (!server.hasChunkAt(p)) continue;
+            BlockState s = server.getBlockState(p);
+            if (s.getBlock() instanceof CandleBlock && s.hasProperty(CandleBlock.LIT) && !s.getValue(CandleBlock.LIT)) {
+                server.setBlock(p, s.setValue(CandleBlock.LIT, true), Block.UPDATE_ALL);
+            } else if (s.getBlock() instanceof LichChandelierBlock && !s.getValue(LichChandelierBlock.LIT)) {
+                server.setBlock(p, s.setValue(LichChandelierBlock.LIT, true), Block.UPDATE_ALL);
+            }
+        }
+        server.playSound(null, origin, SoundEvents.FIRECHARGE_USE, SoundSource.BLOCKS, 1.0F, 0.72F);
+    }
+
+    /** Enter once at death, or recover after loading a dying entity. No separate AI timer. */
+    void syncDeath() {
+        if (action != LichAction.DEATH) {
+            startAction(LichAction.DEATH);
+            ensureDeathEaselPresent();
+        }
+        actionTick = lich.deathTime;
+        if (!deathPaintingRevealed && actionTick >= DEATH_PAINTING_REVEAL_TICK) {
+            revealDeathPainting();
+        }
+        flushSyncIfNeeded();
+    }
+
+    /** Ensures a toppled easel exists on death even if this Lich was summoned outside a Lich Tower. */
+    private void ensureDeathEaselPresent() {
+        if (!(lich.level() instanceof ServerLevel server)) {
+            return;
+        }
+        if (studioEaselPos != null && server.hasChunkAt(studioEaselPos)
+                && server.getBlockState(studioEaselPos).getBlock() instanceof LichStudioEaselBlock) {
+            return;
+        }
+        Vec3 side = findFloorNear(lich.getX() + 1.8, lich.getY(), lich.getZ() + 0.6);
+        BlockPos candidate = BlockPos.containing(side.x, side.y, side.z);
+        if (server.hasChunkAt(candidate) && server.getBlockState(candidate).canBeReplaced()) {
+            Direction facing = Direction.fromYRot(lich.getYRot()).getOpposite();
+            server.setBlock(candidate, LichTowerBlocks.LICH_STUDIO_EASEL.get().defaultBlockState()
+                    .setValue(LichStudioEaselBlock.FACING, facing)
+                    .setValue(LichStudioEaselBlock.STAGE, LichStudioEaselBlock.Stage.TOPPLED), Block.UPDATE_ALL);
+            this.studioEaselPos = candidate.immutable();
+            this.dirtySync = true;
+        }
+    }
+
+    /** Safety net: if a dying Lich is removed before tick 80, ensure the revealed painting still stands. */
+    public void ensurePaintingRevealedOnRemoval() {
+        if (!deathPaintingRevealed) {
+            ensureDeathEaselPresent();
+            revealDeathPainting();
+        }
+    }
+
+    /** Reveal the Alice-on-Naga canvas after the Lich has faded. */
+    private void revealDeathPainting() {
+        deathPaintingRevealed = true;
+        if (!(lich.level() instanceof ServerLevel server)) {
+            return;
+        }
+        LichStudioAnchorBlockEntity anchor = resolveStudioAnchor(server);
+        if (anchor != null) {
+            anchor.revealStudioPainting(server);
+            return;
+        }
+        if (studioEaselPos != null && server.hasChunkAt(studioEaselPos)) {
+            BlockState es = server.getBlockState(studioEaselPos);
+            Direction face = es.getBlock() instanceof LichStudioEaselBlock
+                    ? es.getValue(LichStudioEaselBlock.FACING)
+                    : Direction.EAST;
+            Player nearest = server.getNearestPlayer(studioEaselPos.getX() + 0.5, studioEaselPos.getY() + 0.5, studioEaselPos.getZ() + 0.5, 24.0, false);
+            if (nearest != null) {
+                double dx = nearest.getX() - (studioEaselPos.getX() + 0.5);
+                double dz = nearest.getZ() - (studioEaselPos.getZ() + 0.5);
+                face = Math.abs(dx) >= Math.abs(dz)
+                        ? (dx >= 0 ? Direction.EAST : Direction.WEST)
+                        : (dz >= 0 ? Direction.SOUTH : Direction.NORTH);
+            }
+            server.setBlock(studioEaselPos, LichTowerBlocks.LICH_STUDIO_EASEL.get().defaultBlockState()
+                    .setValue(LichStudioEaselBlock.FACING, face)
+                    .setValue(LichStudioEaselBlock.STAGE, LichStudioEaselBlock.Stage.REVEALED), Block.UPDATE_ALL);
+            server.sendParticles(ParticleTypes.END_ROD,
+                    studioEaselPos.getX() + 0.5, studioEaselPos.getY() + 1.1, studioEaselPos.getZ() + 0.5,
+                    18, 0.35, 0.45, 0.35, 0.02);
+        }
     }
 
     private void flushSyncIfNeeded() {

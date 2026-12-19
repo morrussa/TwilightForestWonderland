@@ -9,6 +9,12 @@ package dev.twilightwonderland.combat.lich;
 public enum LichAction {
     IDLE("animation.lich.p1_idle", 0, 0, 0, true),
 
+    // Pre-combat Studio Staging & Awakening Choreography (Painter -> Blackout -> Runic Giant)
+    DORMANT_PAINTER("animation.lich.p1_idle", 0, 0, 0, true),
+    AWAKEN_GLANCE("animation.lich.p1_idle", 22, 0, 0, false),
+    AWAKEN_BLACKOUT("animation.lich.p1_idle", 14, 0, 0, false),
+    AWAKEN_DRAW_SWORD("animation.lich.awaken_draw", 28, 0, 0, false),
+
     // Phase 1 — Crowned Spellblade
     P1_SWEEP_QUICK("animation.lich.p1_sweep_quick", 37, 16, 18, 7),
     P1_SWEEP_DELAYED("animation.lich.p1_sweep_delayed", 54, 28, 30, 10),
@@ -69,8 +75,13 @@ public enum LichAction {
         this.commitLead = commitLead;
     }
 
+    public boolean isStudioIntro() {
+        return this == DORMANT_PAINTER || this == AWAKEN_GLANCE
+                || this == AWAKEN_BLACKOUT || this == AWAKEN_DRAW_SWORD;
+    }
+
     public boolean isAttack() {
-        return this != IDLE && this != STAGGER && this != PHASE_TRANSITION
+        return this != IDLE && !isStudioIntro() && this != STAGGER && this != PHASE_TRANSITION
                 && this != DEATH && this != GRAB_RECOVER && this != PARRY_RECOIL && this != GRAB_MISS;
     }
 

@@ -1,6 +1,7 @@
 package dev.twilightwonderland.combat.lich;
 
 import dev.twilightwonderland.TwilightWonderland;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -11,13 +12,14 @@ import net.minecraftforge.network.NetworkEvent;
 import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
 public final class LichNetwork {
-    private static final String PROTOCOL = "3";
+    private static final String PROTOCOL = "4";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(TwilightWonderland.MOD_ID, "lich"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
 
@@ -42,8 +44,16 @@ public final class LichNetwork {
             boolean strafing,
             boolean flankOpening,
             float beamYaw,
-            float extractProgress
+            float extractProgress,
+            @Nullable BlockPos studioEaselPos
     ) {
+        public State(int entityId, UUID uuid, int sequence, LichAction action, int actionTick, int phase,
+                     int shields, int shieldBreakHits, boolean strafing, boolean flankOpening,
+                     float beamYaw, float extractProgress) {
+            this(entityId, uuid, sequence, action, actionTick, phase, shields, shieldBreakHits,
+                    strafing, flankOpening, beamYaw, extractProgress, null);
+        }
+
         static void encode(State s, FriendlyByteBuf b) {
             b.writeVarInt(s.entityId);
             b.writeUUID(s.uuid);
@@ -57,6 +67,10 @@ public final class LichNetwork {
             b.writeBoolean(s.flankOpening);
             b.writeFloat(s.beamYaw);
             b.writeFloat(s.extractProgress);
+            b.writeBoolean(s.studioEaselPos != null);
+            if (s.studioEaselPos != null) {
+                b.writeBlockPos(s.studioEaselPos);
+            }
         }
 
         static State decode(FriendlyByteBuf b) {
@@ -72,17 +86,44 @@ public final class LichNetwork {
             boolean flankOpening = b.readBoolean();
             float beamYaw = b.readFloat();
             float extractProgress = b.readFloat();
+            BlockPos easelPos = b.readBoolean() ? b.readBlockPos() : null;
             if (phase < 1 || phase > 3 || shields < 0 || shields > 12 || shieldBreakHits < 0 || shieldBreakHits > 12
                     || actionTick < 0 || !Float.isFinite(beamYaw) || !Float.isFinite(extractProgress)) {
                 throw new IllegalArgumentException("Invalid WonderlandLich state");
             }
             return new State(entityId, uuid, sequence, action, actionTick, phase, shields, shieldBreakHits,
-                    strafing, flankOpening, beamYaw, extractProgress);
+                    strafing, flankOpening, beamYaw, extractProgress, easelPos);
         }
 
         static void handle(State packet, Supplier<NetworkEvent.Context> ctx) {
             ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
                     () -> () -> dev.twilightwonderland.client.LichClient.receive(packet)));
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    /**
+     * Brief non-locking ambient darkness flicker when the tower candles extinguish during the Painter's
+     * transformation into the Runic Greatsword giant.
+     */
+    public record BlackoutCue(int lichEntityId, int durationTicks) {
+        static void encode(BlackoutCue p, FriendlyByteBuf b) {
+            b.writeVarInt(p.lichEntityId);
+            b.writeVarInt(p.durationTicks);
+        }
+
+        static BlackoutCue decode(FriendlyByteBuf b) {
+            int entityId = b.readVarInt();
+            int duration = b.readVarInt();
+            if (duration < 0 || duration > 100) {
+                throw new IllegalArgumentException("Invalid blackout cue duration");
+            }
+            return new BlackoutCue(entityId, duration);
+        }
+
+        static void handle(BlackoutCue packet, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                    () -> () -> dev.twilightwonderland.client.LichClient.receiveBlackout(packet)));
             ctx.get().setPacketHandled(true);
         }
     }
@@ -155,6 +196,8 @@ public final class LichNetwork {
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(2, GrabStruggle.class, GrabStruggle::encode, GrabStruggle::decode, GrabStruggle::handle,
                 Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(3, BlackoutCue.class, BlackoutCue::encode, BlackoutCue::decode, BlackoutCue::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 
     private static State snapshot(WonderlandLich lich) {
@@ -171,7 +214,8 @@ public final class LichNetwork {
                 c.isStrafing(),
                 c.flankOpening(),
                 c.beamYaw(),
-                c.extractProgress()
+                c.extractProgress(),
+                c.studioEaselPos()
         );
     }
 
@@ -181,6 +225,10 @@ public final class LichNetwork {
 
     public static void send(ServerPlayer player, WonderlandLich lich) {
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), snapshot(lich));
+    }
+
+    public static void sendBlackout(WonderlandLich lich, int durationTicks) {
+        CHANNEL.send(PacketDistributor.TRACKING_ENTITY.with(() -> lich), new BlackoutCue(lich.getId(), durationTicks));
     }
 
     public static void sendGrabCinematic(

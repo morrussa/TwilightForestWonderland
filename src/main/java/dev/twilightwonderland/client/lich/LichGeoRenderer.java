@@ -4,6 +4,8 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.cognitive.CognitiveFormMode;
+import dev.twilightwonderland.cognitive.LichCognitivePerception;
 import dev.twilightwonderland.combat.lich.LichAction;
 import dev.twilightwonderland.combat.lich.LichCombat;
 import dev.twilightwonderland.combat.lich.WonderlandLich;
@@ -28,7 +30,7 @@ import java.util.List;
 /**
  * Renders {@link WonderlandLich} using the Blockbench {@code lich-runic-berserker} GeckoLib rig,
  * layered with classic Twilight Forest orbiting Fortification Shields, Crimson Lifedrain tethers,
- * and Golden Excalibur beam visuals.
+ * Golden Excalibur beam visuals, and the pinned player's blink.
  */
 public final class LichGeoRenderer extends GeoEntityRenderer<WonderlandLich> {
     private static final float MODEL_SCALE = 0.58F;
@@ -42,6 +44,8 @@ public final class LichGeoRenderer extends GeoEntityRenderer<WonderlandLich> {
             new ResourceLocation(TwilightWonderland.MOD_ID, "textures/entity/wonderland_lich_shield_crack_1.png");
     private static final ResourceLocation SHIELD_CRACK_2_TEX =
             new ResourceLocation(TwilightWonderland.MOD_ID, "textures/entity/wonderland_lich_shield_crack_2.png");
+
+    private final LichPainterSubRenderer painterRenderer = new LichPainterSubRenderer();
 
     public LichGeoRenderer(EntityRendererProvider.Context context) {
         super(context, new LichGeoModel());
@@ -66,9 +70,20 @@ public final class LichGeoRenderer extends GeoEntityRenderer<WonderlandLich> {
     @Override
     public RenderType getRenderType(WonderlandLich animatable, ResourceLocation texture,
                                     MultiBufferSource bufferSource, float partialTick) {
-        return animatable.isShadowClone()
+        return animatable.isShadowClone() || animatable.deathTime >= LichAction.DEATH.durationTicks
                 ? RenderType.entityTranslucent(texture)
                 : RenderType.entityCutoutNoCull(texture);
+    }
+
+    // The death clip already animates the fall. GeckoLib's default roll would tip the entire rig sideways.
+    @Override
+    protected float getDeathMaxRotation(WonderlandLich lich) {
+        return 0.0F;
+    }
+
+    @Override
+    public int getPackedOverlay(WonderlandLich lich, float u) {
+        return lich.isDeadOrDying() ? OverlayTexture.NO_OVERLAY : super.getPackedOverlay(lich, u);
     }
 
     @Override
@@ -76,18 +91,33 @@ public final class LichGeoRenderer extends GeoEntityRenderer<WonderlandLich> {
         if (animatable.isShadowClone()) {
             return Color.ofRGBA(0.55F, 0.35F, 0.88F, 0.48F);
         }
+        if (animatable.deathTime >= LichAction.DEATH.durationTicks) {
+            float fade = Mth.clampedMap(animatable.deathTime + partialTick,
+                    LichAction.DEATH.durationTicks, LichCombat.DEATH_PAINTING_REVEAL_TICK, 1.0F, 0.0F);
+            return Color.ofRGBA(1.0F, 1.0F, 1.0F, fade);
+        }
         return Color.WHITE;
     }
 
     @Override
     public void render(WonderlandLich lich, float entityYaw, float partialTick, PoseStack poseStack,
                        MultiBufferSource buffers, int packedLight) {
-        super.render(lich, entityYaw, partialTick, poseStack, buffers, packedLight);
-
-        if (!lich.isAlive() || lich.isShadowClone()) {
+        LichCombat combat = lich.twilightWonderland$combat();
+        var blink = LichGrabCinematicClient.blinkFor(lich, partialTick);
+        if (LichCognitivePerception.formFor(combat.action(), lich.isShadowClone(), blink) == CognitiveFormMode.HUMAN_ONLY) {
+            this.shadowRadius = 0.45F;
+            float bodyYaw = Mth.rotLerp(partialTick, lich.yBodyRotO, lich.yBodyRot);
+            painterRenderer.renderPainter(lich, LichCognitivePerception.ANIM_GRAB_GAZE, true, 1.0F,
+                    bodyYaw, partialTick, poseStack, buffers, packedLight);
             return;
         }
-        LichCombat combat = lich.twilightWonderland$combat();
+
+        this.shadowRadius = 0.95F;
+        super.render(lich, entityYaw, partialTick, poseStack, buffers, packedLight);
+
+        if (!lich.isAlive() || lich.isShadowClone() || combat.isStudioIntro()) {
+            return;
+        }
         int shields = lich.getShieldStrength();
         if (shields > 0 && combat.action() != LichAction.PARRY_RECOIL
                 && combat.action() != LichAction.GRAB_MISS && combat.action() != LichAction.STAGGER) {
@@ -103,6 +133,10 @@ public final class LichGeoRenderer extends GeoEntityRenderer<WonderlandLich> {
 
     @Override
     public boolean shouldRender(WonderlandLich lich, Frustum frustum, double x, double y, double z) {
+        // Twilight Forest keeps the entity alive for its reward sequence after the body is gone.
+        if (!lich.isShadowClone() && lich.deathTime >= LichCombat.DEATH_PAINTING_REVEAL_TICK) {
+            return false;
+        }
         if (super.shouldRender(lich, frustum, x, y, z)) {
             return true;
         }

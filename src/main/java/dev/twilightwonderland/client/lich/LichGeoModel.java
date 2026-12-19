@@ -34,6 +34,9 @@ public final class LichGeoModel extends GeoModel<WonderlandLich> {
         // Observant players distinguish real Lich from Shadow Clones by the real Lich's Golden Crown.
         getBone("crown").ifPresent(b -> b.setHidden(clone));
         var combat = lich.twilightWonderland$combat();
+        // Before the draw, the sword is still a separate prop against the studio wall.
+        boolean swordOnWall = combat.isStudioIntro() && combat.action() != LichAction.AWAKEN_DRAW_SWORD;
+        getBone("weapon_root").ifPresent(b -> b.setChildrenHidden(swordOnWall));
         boolean clipped = combat.action() == LichAction.EXCALIBUR_BEAM && combat.beamLength() < 16.49;
         getBone("excalibur_beam_core").ifPresent(b -> b.setHidden(clipped));
         getBone("excalibur_beam_outer").ifPresent(b -> b.setHidden(clipped));

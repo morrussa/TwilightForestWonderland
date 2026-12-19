@@ -2,9 +2,11 @@ package dev.twilightwonderland.worldgen;
 
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.WonderlandLevels;
+import dev.twilightwonderland.combat.lich.LichAction;
 import dev.twilightwonderland.combat.lich.LichCombat;
 import dev.twilightwonderland.combat.lich.LichCrownOrb;
 import dev.twilightwonderland.combat.lich.LichEntities;
+import dev.twilightwonderland.combat.lich.LichInternalAccess;
 import dev.twilightwonderland.combat.lich.WonderlandLich;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -94,6 +96,10 @@ public final class LichTowerGameTests {
 
         Map<Integer, BlockPos> seals = new HashMap<>();
         int[] sealCounts = new int[4];
+        BlockPos studioAnchor = null;
+        BlockPos studioEasel = null;
+        BlockPos studioStool = null;
+        BlockPos studioSword = null;
         List<BlockPos> truthEasels = new ArrayList<>();
         List<BlockPos> fakeEasels = new ArrayList<>();
         List<BlockPos> wardPrisms = new ArrayList<>();
@@ -114,6 +120,14 @@ public final class LichTowerGameTests {
                 int tier = state.getValue(LichSealBlock.TIER);
                 sealCounts[tier]++;
                 if (sealCounts[tier] == 1) seals.put(tier, pos.immutable());
+            } else if (state.getBlock() instanceof LichStudioAnchorBlock) {
+                studioAnchor = pos.immutable();
+            } else if (state.getBlock() instanceof LichStudioEaselBlock) {
+                studioEasel = pos.immutable();
+            } else if (state.getBlock() instanceof LichStudioStoolBlock) {
+                studioStool = pos.immutable();
+            } else if (state.getBlock() instanceof LichStudioSwordBlock) {
+                studioSword = pos.immutable();
             } else if (state.getBlock() instanceof MemoryEaselBlock && !state.getValue(MemoryEaselBlock.WALL)) {
                 if (state.getValue(MemoryEaselBlock.ART) == MemoryEaselBlock.ART_CROWNED_TRUTH) {
                     truthEasels.add(pos.immutable());
@@ -152,21 +166,23 @@ public final class LichTowerGameTests {
         helper.assertTrue(alembicValve != null && tetherValve != null && coupledValves.size() == 3,
                 "Expected apothecary alembic, sanctuary tether, and 3 coupled choir valves");
 
-        for (int tier = 0; tier < 4; tier++) {
+        for (int tier = 0; tier < 3; tier++) {
             helper.assertTrue(sealCounts[tier] == 1,
                     "Expected one Scepter Seal for tier " + tier + "; got " + sealCounts[tier]);
         }
-        BlockPos memory = seals.get(0), ward = seals.get(1), drain = seals.get(2), crown = seals.get(3);
+        helper.assertTrue(sealCounts[3] == 0,
+                "Top-floor manual tier-3 crown seal must be replaced by the Painter Studio anchor");
+        helper.assertTrue(studioAnchor != null && studioEasel != null && studioStool != null && studioSword != null,
+                "Expected top-floor Painter Studio props (anchor/easel/stool/sword)");
+        BlockPos memory = seals.get(0), ward = seals.get(1), drain = seals.get(2), crown = studioAnchor;
         helper.assertTrue(memory.getX() == crown.getX() && memory.getZ() == crown.getZ()
                         && ward.getX() == crown.getX() && ward.getZ() == crown.getZ()
                         && drain.getX() == crown.getX() && drain.getZ() == crown.getZ(),
-                "All four seals must share the crown's vertical column so LichSealBlock.severedAt can find them");
+                "All three seals must share the studio anchor's vertical column so LichSealBlock.severedAt can find them");
         helper.assertTrue(memory.getY() < ward.getY() && ward.getY() < drain.getY() && drain.getY() < crown.getY(),
-                "Seal order must be memory < ward < drain < crown; got " + memory + ", " + ward + ", " + drain + ", " + crown);
+                "Seal order must be memory < ward < drain < studio; got " + memory + ", " + ward + ", " + drain + ", " + crown);
         helper.assertTrue(crown.getY() <= bounds.minY() + 64,
-                "Crown must be reachable inside the tower, not above the built bounds: crownY=" + crown.getY() + " minY=" + bounds.minY());
-        helper.assertTrue(!level.getBlockState(crown).getValue(LichSealBlock.LIT),
-                "The crown starts unlit and awake only on interaction");
+                "Studio court must be reachable inside the tower, not above the built bounds: crownY=" + crown.getY() + " minY=" + bounds.minY());
 
         BlockPos threshold = location.offset(new BlockPos(0, 1, 15).rotate(gate.getRotation()));
         Set<BlockPos> walk = walkableFloor(level, threshold, bounds, crown.getY());
@@ -178,13 +194,54 @@ public final class LichTowerGameTests {
             }
         }
 
-        // Soft-switch Crown: wake the Lich BEFORE cutting any supply link.
+        // Top-floor Painter Studio staging: spawns dormant Painter, transforms on awaken, and reveals painting on death.
         Player player = helper.makeMockPlayer();
-        helper.assertTrue(use(level, player, crown) && level.getBlockState(crown).is(TFBlocks.LICH_BOSS_SPAWNER.get()),
-                "Using the crown without solving any trial must still create the Lich spawner");
-        helper.assertTrue(level.getBlockEntity(crown) instanceof LichSpawnerBlockEntity,
-                "The awakened crown must hold LichSpawnerBlockEntity, keeping TF's normal spawn flow");
-        helper.assertTrue(LichSealBlock.severedAt(level, crown) == 0, "No supply is severed just by waking the Lich");
+        helper.assertTrue(level.getBlockEntity(crown) instanceof LichStudioAnchorBlockEntity,
+                "Top-floor center must hold LichStudioAnchorBlockEntity");
+        LichStudioAnchorBlockEntity studioBe = (LichStudioAnchorBlockEntity) level.getBlockEntity(crown);
+        WonderlandLich painter = studioBe.spawnDormantPainter(level);
+        helper.assertTrue(painter != null && painter.twilightWonderland$combat().action() == dev.twilightwonderland.combat.lich.LichAction.DORMANT_PAINTER,
+                "Studio anchor must stage WonderlandLich in DORMANT_PAINTER");
+        helper.assertTrue(LichSealBlock.severedAt(level, crown) == 0, "No supply is severed before solving trials");
+
+        // Trigger blackout transformation: glance -> blackout (knocks stool, topples easel, removes sword) -> draw sword -> combat
+        helper.assertTrue(painter.twilightWonderland$combat().beginStudioAwaken(player),
+                "Dormant Painter must transition into AWAKEN_GLANCE when triggered");
+        for (int i = 0; i < 70; i++) {
+            painter.tickWonderlandServerAi();
+        }
+        helper.assertTrue(!painter.twilightWonderland$combat().isStudioIntro(),
+                "Lich must finish awakening sequence and enter combat");
+        helper.assertTrue(level.getBlockState(studioStool).getValue(LichStudioStoolBlock.KNOCKED),
+                "Studio stool must be knocked over after blackout");
+        helper.assertTrue(level.getBlockState(studioEasel).getValue(LichStudioEaselBlock.STAGE) == LichStudioEaselBlock.Stage.TOPPLED,
+                "Studio easel must be toppled after blackout");
+        helper.assertTrue(level.getBlockState(studioSword).isAir(),
+                "Leaning greatsword prop must be removed once the Lich draws it");
+
+        // Exercise the real entity lifecycle, including TF's death clock and final removal.
+        painter.hurt(level.damageSources().genericKill(), Float.MAX_VALUE);
+        var death = painter.twilightWonderland$combat();
+        helper.assertTrue(death.action() == LichAction.DEATH, "Lethal damage must start the death clip");
+        helper.assertTrue(!((LichInternalAccess) painter).twilightWonderland$lichBossInfo().isVisible(),
+                "The combat bar must disappear on the lethal hit");
+        int deathSequence = death.sequence();
+        for (int tick = 1; tick <= LichCombat.DEATH_PAINTING_REVEAL_TICK; tick++) {
+            painter.tick();
+            death.tickServer();
+            helper.assertTrue(painter.deathTime == tick && death.actionTick() == tick && death.sequence() == deathSequence,
+                    "Death must advance once per entity tick without restarting at " + tick);
+            if (tick < LichCombat.DEATH_PAINTING_REVEAL_TICK) {
+                helper.assertTrue(level.getBlockState(studioEasel).getValue(LichStudioEaselBlock.STAGE) == LichStudioEaselBlock.Stage.TOPPLED,
+                        "Painting revealed too early at " + tick);
+            }
+        }
+        helper.assertTrue(level.getBlockState(studioEasel).getValue(LichStudioEaselBlock.STAGE) == LichStudioEaselBlock.Stage.REVEALED,
+                "Studio easel must stand REVEALED after the death clip and fade");
+        for (int tick = painter.deathTime; tick < 180 && !painter.isRemoved(); tick++) {
+            painter.tick();
+        }
+        helper.assertTrue(painter.isRemoved() && painter.deathTime == 175, "TF must finish its own death sequence");
 
         // --- Trial 1 (Violet Memory): fake easel does nothing; 3 crowned truth easels sever Memory Seal ---
         helper.assertTrue(!use(level, player, memory), "Clicking locked Memory Seal directly must not sever it");

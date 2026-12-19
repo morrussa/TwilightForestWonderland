@@ -9,6 +9,8 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.math.Axis;
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.cognitive.LichCognitivePerception;
+import dev.twilightwonderland.cognitive.LichCognitivePerception.GrabBlinkState;
 import dev.twilightwonderland.client.audio.WonderlandAudioDirector;
 import dev.twilightwonderland.client.firstperson.FirstPersonChannel;
 import dev.twilightwonderland.client.firstperson.FirstPersonFrame;
@@ -137,6 +139,24 @@ public final class LichGrabCinematicClient implements FirstPersonLayer {
 
     public static boolean isLockingInput() {
         return INSTANCE.active && INSTANCE.stage != LichNetwork.GrabStage.RELEASE;
+    }
+
+    static GrabBlinkState blinkFor(WonderlandLich lich, float partialTick) {
+        if (!INSTANCE.active || INSTANCE.stage != LichNetwork.GrabStage.WALK || !lich.isAlive()) {
+            return GrabBlinkState.NONE;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || !mc.player.isAlive() || INSTANCE.findLich(mc) != lich
+                || !new FirstPersonFrame(mc, mc.player, partialTick).firstPerson()) {
+            return GrabBlinkState.NONE;
+        }
+        return INSTANCE.walkBlink(partialTick);
+    }
+
+    private GrabBlinkState walkBlink(float partialTick) {
+        return stage == LichNetwork.GrabStage.WALK
+                ? LichCognitivePerception.evaluateGrabWalkBlink(stageTicks + partialTick)
+                : GrabBlinkState.NONE;
     }
 
     public static void handlePacket(LichNetwork.GrabCinematic packet) {
@@ -981,8 +1001,8 @@ public final class LichGrabCinematicClient implements FirstPersonLayer {
 
             gui.flush();
 
-            // 6. Anatomical curved pain eyelids (physiologically slam shut on brutal hits, then pry open!).
-            float lidClose = Mth.clamp(painEyelid * pinFade, 0.0F, 0.88F);
+            // The walk flutter closes fully at both model swaps.
+            float lidClose = Math.max(painEyelid, walkBlink(pt).eyelidClose()) * pinFade;
             if (lidClose > 0.02F) {
                 RenderSystem.enableBlend();
                 RenderSystem.defaultBlendFunc();
@@ -992,7 +1012,7 @@ public final class LichGrabCinematicClient implements FirstPersonLayer {
                 drawCurvedEyelids(mat, width, height, lidClose);
 
                 // Subtle Wonderland lore echo at low SEN during the peak Stomp 3 agony blackout (0 jumpscare).
-                if (lidClose > 0.56F && ClientSen.get() <= 45) {
+                if (stage == LichNetwork.GrabStage.EXECUTE && lidClose > 0.56F && ClientSen.get() <= 45) {
                     float echo = Mth.clamp((lidClose - 0.56F) / 0.30F, 0.0F, 1.0F) * 0.34F;
                     drawSubtleZeroHourEcho(mat, width, height, echo);
                 }

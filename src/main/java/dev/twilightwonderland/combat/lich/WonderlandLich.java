@@ -4,6 +4,7 @@ import dev.twilightwonderland.WonderlandLevels;
 import dev.twilightwonderland.worldgen.LichSealBlock;
 import dev.twilightwonderland.worldgen.LichTower;
 import net.minecraft.advancements.Advancement;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -97,6 +98,15 @@ public class WonderlandLich extends Lich implements GeoEntity {
         }
     }
 
+    public void twilightWonderland$enterStudioPainter(BlockPos anchor, @Nullable BlockPos easel,
+                                                      @Nullable BlockPos sword, float facingYaw) {
+        twilightWonderland$combat().enterStudioPainter(anchor, easel, sword, facingYaw);
+        ServerBossEvent bar = internal().twilightWonderland$lichBossInfo();
+        if (bar != null) {
+            bar.setVisible(false);
+        }
+    }
+
     private LichInternalAccess internal() {
         return (LichInternalAccess) this;
     }
@@ -115,8 +125,18 @@ public class WonderlandLich extends Lich implements GeoEntity {
     protected void registerGoals() {
         this.goalSelector.addGoal(0, new FloatGoal(this));
         this.goalSelector.addGoal(1, new LichCombatGoal(this));
-        this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
-        this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, true));
+        this.targetSelector.addGoal(1, new HurtByTargetGoal(this) {
+            @Override
+            public boolean canUse() {
+                return !twilightWonderland$combat().isStudioIntro() && super.canUse();
+            }
+        });
+        this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, true) {
+            @Override
+            public boolean canUse() {
+                return !twilightWonderland$combat().isStudioIntro() && super.canUse();
+            }
+        });
     }
 
     @Nullable
@@ -191,6 +211,12 @@ public class WonderlandLich extends Lich implements GeoEntity {
     private void updateBossBar(LichCombat c) {
         ServerBossEvent bar = internal().twilightWonderland$lichBossInfo();
         if (bar == null) {
+            return;
+        }
+        // The bar belongs to combat, from the sword draw until the lethal hit.
+        boolean showBar = isAlive() && (!c.isStudioIntro() || c.action() == LichAction.AWAKEN_DRAW_SWORD);
+        bar.setVisible(showBar);
+        if (!showBar) {
             return;
         }
         bar.setProgress(Math.max(0.0F, Math.min(1.0F, getHealth() / Math.max(1.0F, getMaxHealth()))));
@@ -279,6 +305,18 @@ public class WonderlandLich extends Lich implements GeoEntity {
         LichCombat c = twilightWonderland$combat();
         boolean bypass = source.is(DamageTypeTags.BYPASSES_INVULNERABILITY);
 
+        // Attacking the dormant Painter triggers the blackout transformation cleanly without free damage.
+        if (!bypass && c.isStudioIntro()) {
+            if (c.action() == LichAction.DORMANT_PAINTER) {
+                if (source.getEntity() instanceof Player p && level() instanceof ServerLevel sl
+                        && c.studioAnchorPos() != null && !LichSealBlock.canInteractWithTower(sl, p)) {
+                    return false;
+                }
+                c.beginStudioAwaken(source.getEntity() instanceof LivingEntity le ? le : null);
+            }
+            return false;
+        }
+
         if (source.getEntity() instanceof ServerPlayer sp) {
             twilightWonderland$creditPlayer(sp);
         }
@@ -319,10 +357,12 @@ public class WonderlandLich extends Lich implements GeoEntity {
 
     @Override
     public void die(DamageSource cause) {
-        if (!isShadowClone()) {
-            twilightWonderland$combat().releaseGrabOnInterrupt(false);
-            twilightWonderland$combat().clearShadowClones();
-            twilightWonderland$combat().startAction(LichAction.DEATH);
+        if (!level().isClientSide && !isShadowClone()) {
+            LichCombat combat = twilightWonderland$combat();
+            combat.releaseGrabOnInterrupt(false);
+            combat.clearShadowClones();
+            combat.syncDeath();
+            updateBossBar(combat);
         }
         super.die(cause);
         if (!isShadowClone() && level() instanceof ServerLevel serverLevel) {
@@ -339,6 +379,15 @@ public class WonderlandLich extends Lich implements GeoEntity {
     }
 
     @Override
+    protected void tickDeath() {
+        // Preserve TF's particles, loot and removal, and read the clock it just advanced.
+        super.tickDeath();
+        if (!level().isClientSide && !isShadowClone() && !isRemoved()) {
+            twilightWonderland$combat().syncDeath();
+        }
+    }
+
+    @Override
     public void startSeenByPlayer(ServerPlayer player) {
         if (!isShadowClone()) {
             super.startSeenByPlayer(player);
@@ -349,6 +398,9 @@ public class WonderlandLich extends Lich implements GeoEntity {
     @Override
     public void remove(RemovalReason reason) {
         if (!isShadowClone()) {
+            if (!level().isClientSide && isDeadOrDying()) {
+                twilightWonderland$combat().ensurePaintingRevealedOnRemoval();
+            }
             twilightWonderland$combat().releaseGrabOnInterrupt(false);
             twilightWonderland$combat().clearShadowClones();
         }
@@ -358,16 +410,39 @@ public class WonderlandLich extends Lich implements GeoEntity {
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
-        tag.putInt("WonderlandLichPhase", twilightWonderland$combat().phase());
+        LichCombat c = twilightWonderland$combat();
+        tag.putInt("WonderlandLichPhase", c.phase());
         if (severedLinks != 0) tag.putInt("SeveredTowerLinks", severedLinks);
+        if (c.studioAnchorPos() != null) tag.putLong("StudioAnchorPos", c.studioAnchorPos().asLong());
+        if (c.studioEaselPos() != null) tag.putLong("StudioEaselPos", c.studioEaselPos().asLong());
+        if (c.studioSwordPos() != null) tag.putLong("StudioSwordPos", c.studioSwordPos().asLong());
+        if (c.isStudioIntro()) {
+            tag.putString("StudioIntroAction", c.action().name());
+            tag.putFloat("StudioFacingYaw", c.studioFacingYaw());
+        }
     }
 
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         severedLinks = tag.getInt("SeveredTowerLinks") & LichSealBlock.ALL;
+        LichCombat c = twilightWonderland$combat();
         if (tag.contains("WonderlandLichPhase")) {
-            twilightWonderland$combat().restorePhase(tag.getInt("WonderlandLichPhase"));
+            c.restorePhase(tag.getInt("WonderlandLichPhase"));
+        }
+        BlockPos anchor = tag.contains("StudioAnchorPos") ? BlockPos.of(tag.getLong("StudioAnchorPos")) : null;
+        BlockPos easel = tag.contains("StudioEaselPos") ? BlockPos.of(tag.getLong("StudioEaselPos")) : null;
+        BlockPos sword = tag.contains("StudioSwordPos") ? BlockPos.of(tag.getLong("StudioSwordPos")) : null;
+        LichAction introAct = null;
+        if (tag.contains("StudioIntroAction")) {
+            try {
+                introAct = LichAction.valueOf(tag.getString("StudioIntroAction"));
+            } catch (IllegalArgumentException ignored) {
+                introAct = null;
+            }
+        }
+        if (anchor != null || easel != null || introAct != null) {
+            c.restoreStudio(anchor, easel, sword, tag.getFloat("StudioFacingYaw"), introAct);
         }
     }
 

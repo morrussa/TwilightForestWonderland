@@ -1,0 +1,34 @@
+{
+  "variants": {
+    "facing=north,knocked=false": {
+      "model": "twilight_wonderland:block/lich_studio_stool_upright"
+    },
+    "facing=east,knocked=false": {
+      "model": "twilight_wonderland:block/lich_studio_stool_upright",
+      "y": 90
+    },
+    "facing=south,knocked=false": {
+      "model": "twilight_wonderland:block/lich_studio_stool_upright",
+      "y": 180
+    },
+    "facing=west,knocked=false": {
+      "model": "twilight_wonderland:block/lich_studio_stool_upright",
+      "y": 270
+    },
+    "facing=north,knocked=true": {
+      "model": "twilight_wonderland:block/lich_studio_stool_knocked"
+    },
+    "facing=east,knocked=true": {
+      "model": "twilight_wonderland:block/lich_studio_stool_knocked",
+      "y": 90
+    },
+    "facing=south,knocked=true": {
+      "model": "twilight_wonderland:block/lich_studio_stool_knocked",
+      "y": 180
+    },
+    "facing=west,knocked=true": {
+      "model": "twilight_wonderland:block/lich_studio_stool_knocked",
+      "y": 270
+    }
+  }
+}
