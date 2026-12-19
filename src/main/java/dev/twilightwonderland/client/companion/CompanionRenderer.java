@@ -97,7 +97,8 @@ public final class CompanionRenderer extends GeoEntityRenderer<WonderlandCompani
     @Override
     public void render(WonderlandCompanion entity, float yaw, float partialTick, PoseStack pose,
                        MultiBufferSource buffers, int light) {
-        if (RabbitHugCinematicClient.shouldHideCompanion(entity)) {
+        if (RabbitHugCinematicClient.shouldHideCompanion(entity)
+                || dev.twilightwonderland.client.item.DealerScene.atTable()) {
             return;
         }
         shadowRadius = entity.seated() ? 0.30F : 0.34F;

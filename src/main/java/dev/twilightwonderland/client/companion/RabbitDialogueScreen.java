@@ -633,20 +633,21 @@ public final class RabbitDialogueScreen extends Screen {
         @Override
         protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
             boolean hover = isHoveredOrFocused() && active;
-            int bg = !active ? 0xB814111C : (hover ? 0xEC2E2544 : 0xDC1B1629);
-            int border = !active ? 0x88423B50 : (hover ? accent : COL_BORDER_DIM);
+            int bg = !active ? 0xA8130F1A : (hover ? 0xEE351D2E : 0xD41B1222);
+            int border = !active ? 0x77423B50 : (hover ? accent : COL_BORDER_DIM);
 
             g.fill(getX(), getY(), getX() + width, getY() + height, bg);
             drawBorder(g, getX(), getY(), width, height, border);
-            // Left brass/mood indicator bar
-            g.fill(getX() + 1, getY() + 1, getX() + 3, getY() + height - 1, active ? accent : 0xFF4C455A);
+            // Left brass/mood indicator bar (widens slightly on hover for tactile feedback)
+            g.fill(getX() + 1, getY() + 1, getX() + (hover ? 4 : 3), getY() + height - 1, active ? accent : 0xFF4C455A);
 
             var font = Minecraft.getInstance().font;
             int textY = getY() + (height - font.lineHeight) / 2;
             String badge = "[" + keyHint + "]";
-            g.drawString(font, badge, getX() + 6, textY, active ? accent : 0xFF6B637A, false);
-            int labelX = getX() + 8 + font.width(badge);
-            int maxW = Math.max(10, getX() + width - labelX - 5);
+            int padLeft = width < 105 ? 4 : 6;
+            g.drawString(font, badge, getX() + padLeft, textY, active ? accent : 0xFF6B637A, false);
+            int labelX = getX() + padLeft + font.width(badge) + (width < 105 ? 2 : 3);
+            int maxW = Math.max(10, getX() + width - labelX - 4);
             String raw = getMessage().getString();
             String shown = font.width(raw) > maxW ? font.plainSubstrByWidth(raw, Math.max(4, maxW - 6)) + "…" : raw;
             g.drawString(font, shown, labelX, textY, active ? (hover ? 0xFFFFFFFF : COL_TEXT_MAIN) : 0xFF817A91, true);

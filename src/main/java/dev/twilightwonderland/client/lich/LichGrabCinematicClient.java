@@ -1045,7 +1045,7 @@ public final class LichGrabCinematicClient implements FirstPersonLayer {
         BufferUploader.drawWithShader(buf.end());
     }
 
-    private static void drawCurvedEyelids(Matrix4f pose, int width, int height, float close) {
+    public static void drawCurvedEyelids(Matrix4f pose, int width, int height, float close) {
         close = Mth.clamp(close, 0.0F, 1.0F);
         float halfH = height * 0.5F;
         int segments = 64;

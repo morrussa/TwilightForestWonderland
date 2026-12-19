@@ -42,6 +42,8 @@ public final class WonderlandItems {
     public static final RegistryObject<Item> ALICE_DREAM_CHARM = ITEMS.register("alice_dream_charm",
             AliceDreamCharmItem::new);
     public static final RegistryObject<Item> REVOLVER = ITEMS.register("revolver", RevolverItem::new);
+    public static final RegistryObject<Item> INVITATION = ITEMS.register("devils_invitation",
+            dev.twilightwonderland.dealer.InvitationItem::new);
     public static final RegistryObject<Item> STANDARD_CARTRIDGE = ITEMS.register("standard_cartridge", () -> new Item(new Item.Properties()));
     public static final RegistryObject<Item> TRACER_CARTRIDGE = ITEMS.register("tracer_cartridge", () -> new Item(new Item.Properties()));
     public static final RegistryObject<Item> SCATTER_CARTRIDGE = ITEMS.register("scatter_cartridge", () -> new Item(new Item.Properties()));
@@ -71,6 +73,7 @@ public final class WonderlandItems {
                         output.accept(RABBIT_CHARM.get());
                         output.accept(RABBIT_POCKET_WATCH.get());
                         output.accept(REVOLVER.get());
+                        output.accept(INVITATION.get());
                         output.accept(STANDARD_CARTRIDGE.get());
                         output.accept(TRACER_CARTRIDGE.get());
                         output.accept(SCATTER_CARTRIDGE.get());

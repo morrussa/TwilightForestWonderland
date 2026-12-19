@@ -27,6 +27,7 @@ public final class MessengerClient {
     @SubscribeEvent
     public static void renderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(MessengerEntities.RABBIT.get(), MessengerRenderer::new);
+        event.registerEntityRenderer(MessengerEntities.DEALER.get(), DealerRenderer::new);
         event.registerEntityRenderer(CompanionEntities.ALICE_COMPANION.get(), CompanionRenderer::new);
         event.registerEntityRenderer(WonderlandLakeContent.PAST_RABBIT.get(), PastRabbitRenderer::new);
     }

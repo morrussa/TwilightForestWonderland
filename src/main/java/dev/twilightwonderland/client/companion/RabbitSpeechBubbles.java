@@ -145,7 +145,8 @@ public final class RabbitSpeechBubbles {
         } else {
             fallbackPending(player);
         }
-        if (mc.options.hideGui || mc.screen instanceof RabbitDialogueScreen) return;
+        if (mc.options.hideGui || mc.screen instanceof RabbitDialogueScreen
+                || dev.twilightwonderland.client.item.DealerScreen.isTableOpen()) return;
 
         float partialTick = event.getPartialTick();
         for (var entry : SPEECH.entrySet()) {

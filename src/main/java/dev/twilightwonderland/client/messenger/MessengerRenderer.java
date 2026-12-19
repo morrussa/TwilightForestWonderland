@@ -43,7 +43,8 @@ public final class MessengerRenderer extends GeoEntityRenderer<RabbitMessenger> 
 
     @Override public boolean shouldRender(RabbitMessenger entity, Frustum frustum, double x, double y, double z) {
         var viewer = Minecraft.getInstance().player;
-        return viewer != null && entity.belongsTo(viewer) && super.shouldRender(entity, frustum, x, y, z);
+        return viewer != null && !dev.twilightwonderland.client.item.DealerScene.atTable()
+                && entity.belongsTo(viewer) && super.shouldRender(entity, frustum, x, y, z);
     }
 
     @Override public void render(RabbitMessenger entity, float yaw, float partialTick, PoseStack pose,

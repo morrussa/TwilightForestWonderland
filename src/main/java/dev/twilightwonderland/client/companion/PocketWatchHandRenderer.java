@@ -9,14 +9,28 @@ import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.client.event.RenderHandEvent;
 
 import static dev.twilightwonderland.client.firstperson.FirstPersonItemRenderer.part;
 import static dev.twilightwonderland.client.firstperson.FirstPersonItemRenderer.wrist;
 
-final class PocketWatchHandRenderer {
+public final class PocketWatchHandRenderer {
+    public static boolean renderProp(RenderHandEvent event, LocalPlayer player, ItemStack prop,
+                                     float lift, float lid, float needle, float project, float glow,
+                                     float pitchKick, float rollKick) {
+        var pose = new PocketWatchMotion.Pose(lift, lid, needle, pitchKick, rollKick, project, glow,
+                PocketWatchMotion.Signal.READY);
+        return render(event, player, prop, pose, PocketWatchLocomotion.Pose.REST);
+    }
+
     static boolean render(RenderHandEvent event, LocalPlayer player, PocketWatchMotion.Pose watch,
                           PocketWatchLocomotion.Pose sway) {
+        return render(event, player, event.getItemStack(), watch, sway);
+    }
+
+    private static boolean render(RenderHandEvent event, LocalPlayer player, ItemStack stack,
+                                  PocketWatchMotion.Pose watch, PocketWatchLocomotion.Pose sway) {
         Minecraft mc = Minecraft.getInstance();
         if (!(mc.getEntityRenderDispatcher().getRenderer(player) instanceof PlayerRenderer)
                 || !PocketWatchModels.available(mc.getModelManager(), watch.signal())) return false;
@@ -35,7 +49,6 @@ final class PocketWatchHandRenderer {
         float depth = Mth.lerp(lift, -0.82F, arm == HumanoidArm.RIGHT ? -0.77F : -0.84F)
                 - project * 0.055F + sway.z();
         PoseStack pose = event.getPoseStack();
-        var stack = event.getItemStack();
 
         pose.pushPose();
         try {

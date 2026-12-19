@@ -5,7 +5,8 @@ import net.minecraft.client.player.LocalPlayer;
 
 public record FirstPersonFrame(Minecraft minecraft, LocalPlayer player, float partialTick) {
     public boolean firstPerson() {
-        return minecraft.screen == null && !player.isSpectator()
+        return (minecraft.screen == null || dev.twilightwonderland.client.item.DealerScreen.isTableOpen())
+                && !player.isSpectator()
                 && minecraft.options.getCameraType().isFirstPerson()
                 && minecraft.getCameraEntity() == player;
     }

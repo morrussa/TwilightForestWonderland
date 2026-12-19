@@ -4,6 +4,7 @@ import dev.twilightwonderland.client.companion.RabbitHugCinematicClient;
 import dev.twilightwonderland.client.guillotine.GuillotineCinematicClient;
 import dev.twilightwonderland.client.lake.PastRabbitStrangleCinematicClient;
 import dev.twilightwonderland.client.lich.LichGrabCinematicClient;
+import dev.twilightwonderland.client.item.DealerScene;
 import net.minecraft.client.Camera;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.BlockGetter;
@@ -15,8 +16,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Overrides the camera world eye position exclusively while the first-person
- * guillotine cinematic is running, leaving normal gameplay completely untouched.
+ * World eye overrides for first-person cinematics, in scene priority order.
  */
 @Mixin(Camera.class)
 public abstract class GuillotineCameraMixin {
@@ -35,6 +35,8 @@ public abstract class GuillotineCameraMixin {
                 this.setPosition(PastRabbitStrangleCinematicClient.computeCameraWorldPos(partialTick));
             } else if (LichGrabCinematicClient.isControllingCamera()) {
                 this.setPosition(LichGrabCinematicClient.computeCameraWorldPos(partialTick));
+            } else if (DealerScene.atTable()) {
+                this.setPosition(DealerScene.eye(partialTick));
             }
         }
     }

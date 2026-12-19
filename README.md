@@ -40,7 +40,9 @@ Rather than relying on jumpscares or world-griefing gimmicks, **Twilight Wonderl
 ### Lake of Tears & the Devil's Revolver
 
 - **Lakes of Tears**: Multi-tier abyssal lakes featuring gothic, classic, and ruined lighthouses, sunken wards, tear vents, bell lanterns, and underwater diving curios. Regular wooden boats sink in Wonderland's water; fold a **paper boat** from a single sheet of paper to cross safely.
-- **The Devil's Revolver**: Crafted with ironwood. Use to fire; sneak and hold use to load the selected cartridge one chamber at a time and mix all six chambers freely. Tap the gun controls key (default **V**) for attachments (such as a tied **scalpel** or **abyssal mercury weight**), or hold **V** and scroll to switch cartridges or ready the inward-facing roulette pose.
+- **The Devil's Invitation**: The former ironwood revolver recipe now makes an invitation. In Wonderland, place a cartography table between two parallel rows of three lit candles, one per block. Stand at the open end and use the invitation on the table. Leave a clear seat opposite you with a solid floor and three blocks of headroom.
+- **The Dealer**: Win two rounds of three chips each for the revolver and 100 XP. Stake two levels up front for a 240 XP prize. A live round costs its target a chip. A blank aimed at yourself keeps your turn. Losing costs 15 SEN. Walking away after signing incurs three minutes of debt. Breaking the contract requires another invitation to clear.
+- **The Devil's Revolver**: Use to fire. Sneak and hold use to load the selected cartridge one chamber at a time and mix all six chambers freely. Tap the gun controls key (default **V**) for attachments (such as a tied **scalpel** or **abyssal mercury weight**), or hold **V** and scroll to switch cartridges or ready the inward-facing roulette pose.
 
 Each shapeless recipe crafts six cartridges from one gunpowder, one copper ingot, and the extra ingredient below:
 

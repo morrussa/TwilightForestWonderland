@@ -55,6 +55,13 @@ final class RevolverHandEffects {
 
     static void render(FirearmPose.HandFrame sample, Parts parts, LocalPlayer player, RenderHandEvent event,
                        boolean support, boolean spareEmpty) {
+        render(sample, parts, player, event, support, spareEmpty,
+                FirearmPose.draw(player, event.getHand(), sample.stack(), event.getPartialTick()),
+                GunAttachmentClient.selfPose(player, event.getHand(), event.getPartialTick()), false);
+    }
+
+    static void render(FirearmPose.HandFrame sample, Parts parts, LocalPlayer player, RenderHandEvent event,
+                       boolean support, boolean spareEmpty, RevolverDraw.Offset draw, float inward, boolean table) {
         Minecraft mc = Minecraft.getInstance();
         ItemRenderer renderer = mc.getItemRenderer();
         PoseStack pose = event.getPoseStack();
@@ -65,8 +72,6 @@ final class RevolverHandEffects {
         float fit = Mth.clamp(aspect * 9.0F / 16.0F, 0.55F, 1.0F);
         var melee = RevolverLocomotion.Melee.sample(event.getSwingProgress(), RevolverItem.hasScalpel(stack));
         float time = player.level().getGameTime() % 128 + event.getPartialTick();
-        var draw = FirearmPose.draw(player, event.getHand(), stack, event.getPartialTick());
-        float inward = GunAttachmentClient.selfPose(player, event.getHand(), event.getPartialTick());
         // Subliminal inward temptation drift when holding the revolver idle at Low SEN / heavy hallucinations
         if (inward < 0.01F && !frame.using() && event.getSwingProgress() <= 0.001F
                 && dev.twilightwonderland.config.WonderlandClientConfig.hallucinationMotionScale() > 0.01F) {
@@ -113,7 +118,8 @@ final class RevolverHandEffects {
                 if (type != null) {
                     pose.pushPose();
                     pose.translate(p.x(), p.y(), p.z());
-                    drawRound(renderer, event, parts, type, lit);
+                    if (table) drawTableRound(event, type);
+                    else drawRound(renderer, event, parts, type, lit);
                     pose.popPose();
                 } else if (slot != frame.carriedSlot()) {
                     // Show spent brass casings sliding flush out of empty chambers, then spilling down under view-space gravity.
@@ -171,7 +177,8 @@ final class RevolverHandEffects {
                     transform(pose, new Matrix4f(rig.carrier).setTranslation(roundPos));
                     pose.mulPose(Axis.YP.rotationDegrees(-25.0F * gesture.tilt()));
                     pose.mulPose(Axis.ZP.rotationDegrees(20.0F * gesture.tilt()));
-                    drawRound(renderer, event, parts, sample.loading(), lit);
+                    if (table) drawTableRound(event, sample.loading());
+                    else drawRound(renderer, event, parts, sample.loading(), lit);
                 } finally {
                     pose.popPose();
                 }
@@ -180,7 +187,13 @@ final class RevolverHandEffects {
         float drawCatch = (1.0F - draw.brace()) * 14.0F * Mth.sin(Mth.PI * draw.brace());
         float firingTwist = frame.pose().grip() + sample.recoil().wrist()
                 + sample.locomotion().wrist() + melee.wrist() + drawCatch;
-        wrist(event, player, sample.arm(), rig.grip(), fit, firingTwist, false, 0.0F, lit);
+        var grip = rig.grip();
+        if (table && draw.brace() > 0 && !frame.using()) {
+            float brace = draw.brace();
+            grip.add(.014F * side * brace, -.038F * brace, 0);
+            target.add(-.045F * side * brace, -.058F * brace, -.04F * brace);
+        }
+        wrist(event, player, sample.arm(), grip, fit, firingTwist, false, 0.0F, lit);
         if (support && (spareEmpty || gesture.presence() > 0.001F)) {
             float supportTwist = gesture.wristRoll() + sample.recoil().wrist() * 0.35F * (1.0F - gesture.presence());
             wrist(event, player, sample.arm().getOpposite(), target, fit, supportTwist, true, gesture.presence(), lit);
@@ -269,6 +282,26 @@ final class RevolverHandEffects {
             var vertices = ItemRenderer.getFoilBufferDirect(event.getMultiBufferSource(),
                     RenderType.entityCutoutNoCull(TextureAtlas.LOCATION_BLOCKS), true, stack.hasFoil());
             renderer.renderModelLists(model, stack, light, OverlayTexture.NO_OVERLAY, pose, vertices);
+        } finally {
+            pose.popPose();
+        }
+    }
+
+    // The rim is the only part visible down a loaded well. Tint the baked prop, never the inventory item.
+    private static void drawTableRound(RenderHandEvent event, Cartridge type) {
+        var model = Minecraft.getInstance().getModelManager().getModel(RevolverModels.round(type));
+        var pose = event.getPoseStack();
+        boolean live = type != Cartridge.BLANK;
+        pose.pushPose();
+        try {
+            pose.translate(-.012F, 0, 0);
+            pose.scale(1, 1.28F, 1.28F);
+            pose.translate(-.5F, -.5F, -.5F);
+            var vertices = event.getMultiBufferSource().getBuffer(RenderType.entityCutoutNoCull(TextureAtlas.LOCATION_BLOCKS));
+            for (var quad : model.getQuads(null, null, net.minecraft.util.RandomSource.create(42))) {
+                vertices.putBulkData(pose.last(), quad, 1, live ? .16F : .96F, live ? .27F : .79F, 1,
+                        LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, true);
+            }
         } finally {
             pose.popPose();
         }

@@ -8,6 +8,7 @@ import dev.twilightwonderland.client.companion.RabbitHugCinematicClient;
 import dev.twilightwonderland.client.guillotine.GuillotineCinematicClient;
 import dev.twilightwonderland.client.hallucination.HallucinationSensoryEffects;
 import dev.twilightwonderland.client.item.MedicineAnimation;
+import dev.twilightwonderland.client.item.DealerScene;
 import dev.twilightwonderland.client.item.RevolverReloadPresentation;
 import dev.twilightwonderland.client.lake.PastRabbitStrangleCinematicClient;
 import dev.twilightwonderland.client.lich.LichGrabCinematicClient;
@@ -55,6 +56,8 @@ public final class FirstPersonController {
                 SCENE_PRIORITY - 1, PastRabbitStrangleCinematicClient.INSTANCE);
         register(new ResourceLocation(TwilightWonderland.MOD_ID, "lich_grab"),
                 SCENE_PRIORITY - 2, LichGrabCinematicClient.INSTANCE);
+        register(new ResourceLocation(TwilightWonderland.MOD_ID, "dealer"),
+                SCENE_PRIORITY - 3, DealerScene.INSTANCE);
         register(new ResourceLocation(TwilightWonderland.MOD_ID, "medicine"), ITEM_PRIORITY, MEDICINE);
         register(new ResourceLocation(TwilightWonderland.MOD_ID, "revolver_reload"), ITEM_PRIORITY,
                 RevolverReloadPresentation.INSTANCE);
@@ -134,6 +137,11 @@ public final class FirstPersonController {
         if (frame == null || !frame.firstPerson()) return;
         FirstPersonLayer owner = owners(frame).get(FirstPersonChannel.FOV);
         if (owner != null) owner.fov(frame, event);
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void tableHud(RenderGuiEvent.Pre event) {
+        if (DealerScene.atTable()) event.setCanceled(true);
     }
 
     @SubscribeEvent

@@ -33,6 +33,7 @@ public final class PlayerStateLifecycle {
         ArmorSetEffects.tick(player);
         dev.twilightwonderland.lake.LakeMechanics.tick(player);
         dev.twilightwonderland.lake.PastRabbitEncounters.tick(player);
+        dev.twilightwonderland.dealer.Dealer.tickDebt(player);
         HallucinationSystem.tick(player);
     }
 

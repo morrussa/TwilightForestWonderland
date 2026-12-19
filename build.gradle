@@ -103,6 +103,11 @@ dependencies {
 
 tasks.named('test', Test) {
     useJUnitPlatform()
+    // JUnit has no Forge JarJar loader. Use the exact math library bundled with GeckoLib.
+    def gecko = configurations.runtimeClasspath.filter { it.name.startsWith('geckolib-forge-') }
+    classpath += files(provider {
+        zipTree(gecko.singleFile).matching { include 'META-INF/jarjar/mclib-*.jar' }.singleFile
+    })
 }
 
 // Opt-in visual fixture, never included in a normal build or a user's existing world.
@@ -176,6 +181,17 @@ if (providers.gradleProperty('revolverVisualTest').isPresent()) {
                 .getOrElse('build/verification/revolver-visual'))
         systemProperty 'wonderland.revolverVisualTest', 'true'
         args '--width', '960', '--height', '540'
+    }
+}
+
+if (providers.gradleProperty('dealerVisualTest').isPresent()) {
+    sourceSets.main.java.srcDir('src/dealerVisualTest/java')
+    minecraft.runs.named('client') {
+        workingDir = layout.projectDirectory.dir('build/verification/dealer-client')
+        systemProperty 'wonderland.dealerVisualTest', 'true'
+        systemProperty 'wonderland.dealerScale', providers.gradleProperty('dealerScale').getOrElse('2')
+        systemProperty 'wonderland.dealerLiveFirst', providers.gradleProperty('dealerLiveFirst').isPresent().toString()
+        args '--width', '1280', '--height', '720'
     }
 }
 
@@ -360,6 +376,7 @@ if (providers.gradleProperty('enableGameTests').isPresent()) {
     def gameTestDirectory = providers.gradleProperty('gameTestDir').orElse('run-gametest').get()
     def revolverOnly = providers.gradleProperty('revolverGameTests').isPresent()
     sourceSets.main.java.srcDir(revolverOnly ? 'src/gameTest/java'
+            : providers.gradleProperty('dealerGameTests').isPresent() ? 'src/dealerGameTest/java'
             : providers.gradleProperty('lichTowerTests').isPresent() ? 'src/lichTowerGameTest/java'
             : providers.gradleProperty('lichInteractionTests').isPresent() ? 'src/lichInteractionGameTest/java'
             : providers.gradleProperty('lichDuelTests').isPresent() ? 'src/lichDuelGameTest/java'

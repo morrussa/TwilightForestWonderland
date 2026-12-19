@@ -30,7 +30,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 public final class CompanionNetwork {
-    private static final String VERSION = "12";
+    private static final String VERSION = "14";
     private static final int DEFAULT_RABBIT_SPEECH_TICKS = 100;
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(TwilightWonderland.MOD_ID, "companion"),
@@ -119,6 +119,7 @@ public final class CompanionNetwork {
                 DialogueRequestPacket::decode, DialogueRequestPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
         CHANNEL.registerMessage(id++, OpenDialoguePacket.class, OpenDialoguePacket::encode,
                 OpenDialoguePacket::decode, OpenDialoguePacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        dev.twilightwonderland.dealer.DealerDialogue.register(CHANNEL, id);
     }
 
     public static void sendWatchCommand(WatchCommand command, InteractionHand hand, long requestId) {

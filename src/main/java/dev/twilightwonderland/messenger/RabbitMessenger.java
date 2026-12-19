@@ -153,6 +153,13 @@ public final class RabbitMessenger extends PathfinderMob implements GeoEntity {
         }
         boolean available = player != null && belongsTo(player) && player.isAlive()
                 && player.level() == level() && !player.isSpectator() && distanceToSqr(player) <= 48 * 48;
+        if (available && !leaving() && dev.twilightwonderland.dealer.Dealer.seated(player)) {
+            getNavigation().stop();
+            setTarget(null);
+            entityData.set(ATTACK, 0);
+            attackCooldown = 28;
+            return;
+        }
         if (available && !leaving()) updateForm(player);
         int line = lifecycle.tick(available, maiden(), available && distanceToSqr(player) <= 8 * 8 && hasLineOfSight(player));
         entityData.set(PHASE, lifecycle.phase().ordinal());

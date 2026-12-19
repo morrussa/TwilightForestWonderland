@@ -1,0 +1,11 @@
+{
+  "display": {
+    "icon": { "item": "twilight_wonderland:revolver" },
+    "title": { "translate": "dealer.twilight_wonderland.title" },
+    "description": { "translate": "dealer.twilight_wonderland.description" },
+    "frame": "challenge",
+    "background": "minecraft:textures/block/dark_oak_planks.png",
+    "hidden": true
+  },
+  "criteria": { "won": { "trigger": "minecraft:impossible" } }
+}
