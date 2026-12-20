@@ -21,6 +21,7 @@ public final class MorrowLandmarks {
             case 1 -> MorrowBelfry.build(p);
             case 2 -> MorrowCourt.build(p);
             case 3 -> MorrowPlayground.build(p);
+            case 4 -> MorrowRegistry.build(p);
         }
     }
 
