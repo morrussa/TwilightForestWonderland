@@ -47,6 +47,7 @@ public final class TwilightWonderland {
         GuillotineNetwork.register();
         GuillotineStructure.setReturnHandler(GuillotineReturn::activate);
         WonderlandItems.ITEMS.register(context.getModEventBus());
+        dev.twilightwonderland.relic.RabbitRelics.ITEMS.register(context.getModEventBus());
         WonderlandItems.TABS.register(context.getModEventBus());
         RevolverSounds.register(context.getModEventBus());
         PocketWatchSounds.register(context.getModEventBus());

@@ -1,0 +1,100 @@
+package dev.twilightwonderland.relic;
+
+import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.companion.SevenCursesWatch;
+import dev.twilightwonderland.companion.WonderlandCompanion;
+import dev.twilightwonderland.item.AliceArmorEffects;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.*;
+import net.minecraftforge.event.entity.player.ItemTooltipEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.registries.*;
+import twilightforest.init.TFItems;
+import twilightforest.item.GlassSwordItem;
+import twilightforest.util.TwilightItemTier;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.Supplier;
+
+@Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID)
+public final class RabbitRelics {
+    public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, TwilightWonderland.MOD_ID);
+    private static final Map<RegistryObject<? extends Item>, RegistryObject<Item>> PAIRS = new LinkedHashMap<>();
+
+    static final RegistryObject<Item> GLASS = pair(TFItems.GLASS_SWORD, () ->
+            new GlassSwordItem(TwilightItemTier.GLASS, rare().setNoRepair()) {
+                @Override
+                public boolean hurtEnemy(ItemStack stack, LivingEntity target, LivingEntity user) {
+                    if (user instanceof ServerPlayer player && !player.isCreative() && stack.isDamageableItem()
+                            && spend(player, 6)) {
+                        player.playNotifySound(SoundEvents.GLASS_BREAK, player.getSoundSource(), 0.6F, 1.5F);
+                        return true;
+                    }
+                    return super.hurtEnemy(stack, target, user);
+                }
+            });
+
+    private static Item.Properties rare() {
+        return new Item.Properties().rarity(Rarity.RARE);
+    }
+
+    private static RegistryObject<Item> pair(RegistryObject<? extends Item> original, Supplier<Item> factory) {
+        var altered = ITEMS.register("altered_" + original.getId().getPath(), factory);
+        PAIRS.put(original, altered);
+        return altered;
+    }
+
+    public static boolean spend(ServerPlayer player, float cost) {
+        float total = player.getAbsorptionAmount();
+        if (!(cost > 0) || !Float.isFinite(total) || total < cost || !SevenCursesWatch.isOneHpActive(player)) return false;
+        AliceArmorEffects.onAbsorptionSpent(player, total - cost);
+        player.setAbsorptionAmount(total - cost);
+        return true;
+    }
+
+    private static void exchange(PlayerInteractEvent event, Item destination) {
+        var player = event.getEntity();
+        event.setCancellationResult(InteractionResult.sidedSuccess(player.level().isClientSide));
+        event.setCanceled(true);
+        if (!(player instanceof ServerPlayer server)) return;
+        var data = event.getItemStack().save(new net.minecraft.nbt.CompoundTag());
+        data.putString("id", ForgeRegistries.ITEMS.getKey(destination).toString());
+        ItemStack converted = ItemStack.of(data);
+        if (converted.isEmpty() || converted.getCount() > converted.getMaxStackSize()) return;
+        server.setItemInHand(event.getHand(), converted);
+        server.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, server.getSoundSource(), 1, 0.7F);
+        server.displayClientMessage(converted.getDisplayName(), true);
+    }
+
+    @SubscribeEvent
+    public static void offer(PlayerInteractEvent.EntityInteract event) {
+        var player = event.getEntity();
+        if (!player.isShiftKeyDown() || !(event.getTarget() instanceof WonderlandCompanion rabbit)
+                || rabbit.ownerId().filter(player.getUUID()::equals).isEmpty()
+                || !SevenCursesWatch.isOneHpActive(player)) return;
+        for (var pair : PAIRS.entrySet()) {
+            if (event.getItemStack().is(pair.getKey().get())) {
+                exchange(event, pair.getValue().get());
+                return;
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void tooltip(ItemTooltipEvent event) {
+        for (var pair : PAIRS.entrySet()) {
+            if (event.getItemStack().is(pair.getValue().get())) {
+                event.getToolTip().add(Component.translatable("relic.twilight_wonderland." + pair.getKey().getId().getPath())
+                        .withStyle(ChatFormatting.LIGHT_PURPLE));
+            }
+        }
+    }
+}

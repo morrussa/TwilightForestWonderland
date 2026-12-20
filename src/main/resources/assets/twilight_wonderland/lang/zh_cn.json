@@ -1,4 +1,7 @@
 {
+  "item.twilight_wonderland.altered_glass_sword": "玻璃剑 · 握剑者",
+  "relic.twilight_wonderland.offer": "娜迦反转后，潜行右键自己的白兔，将这件遗物交给她。",
+  "relic.twilight_wonderland.glass_sword": "握剑者 · 命中时以6点黄心代替碎裂。不足时照常碎裂。\n「剑是不会疼的呀，主人。您替它碎一下，好不好？」",
   "itemGroup.twilight_wonderland": "暮色仙境",
   "block.twilight_wonderland.rabbit_portal": "仙境之门",
   "block.twilight_wonderland.blood_portal": "仙境之门",
