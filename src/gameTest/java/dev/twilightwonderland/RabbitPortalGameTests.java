@@ -156,6 +156,7 @@ public final class RabbitPortalGameTests {
         pool(overworld, rabbitPool);
 
         var owner = new TestPlayer(overworld);
+        unlock(owner);
         owner.setPos(Vec3.atBottomCenterOf(stockPool.offset(-1, 1, 1)));
         overworld.addNewPlayer(owner);
         ItemEntity diamond = item(overworld, stockPool, Items.DIAMOND);
@@ -242,6 +243,7 @@ public final class RabbitPortalGameTests {
         var second = new TestPlayer(overworld);
         var blocked = new TestPlayer(overworld);
         for (ServerPlayer player : new ServerPlayer[]{first, second, blocked}) {
+            unlock(player);
             player.setPos(Vec3.atBottomCenterOf(player == second ? feet.east(2) : feet));
             overworld.addNewPlayer(player);
             PortalReturnGameTests.prepareLanding(wonderland, PortalReturnGameTests.mapped(overworld, wonderland, player.position()));
@@ -281,6 +283,15 @@ public final class RabbitPortalGameTests {
             second.discard();
             blocked.discard();
         }
+    }
+
+    private static void unlock(ServerPlayer player) {
+        var id = net.minecraft.resources.ResourceLocation.tryParse(
+                dev.twilightwonderland.config.WonderlandConfig.PORTAL_ADVANCEMENT.get());
+        if (id == null) return;
+        var advancement = player.server.getAdvancements().getAdvancement(id);
+        if (advancement != null) for (String key : advancement.getCriteria().keySet())
+            player.getAdvancements().award(advancement, key);
     }
 
     private static Vec3 center(BlockPos origin) {
