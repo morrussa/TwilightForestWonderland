@@ -31,7 +31,6 @@ import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.IdentityHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -53,22 +52,22 @@ public final class PastWatchClient {
 
     private static final class Wake {
         final UUID owner;
-        final List<Vec3> path;
+        final double[] path;
         Vec3 last;
         int age;
 
-        Wake(UUID owner, List<Vec3> path, Vec3 start) {
+        Wake(UUID owner, double[] path, Vec3 start) {
             this.owner = owner;
             this.path = path;
             last = start;
         }
     }
 
-    public static void sync(int id, UUID uuid, UUID owner, List<Vec3> path) {
+    public static void sync(int id, UUID uuid, UUID owner, double[] path) {
         var level = Minecraft.getInstance().level;
         Entity target = level == null ? null : level.getEntity(id);
         if (target == null || !target.getUUID().equals(uuid)) return;
-        if (path.isEmpty()) {
+        if (path.length == 0) {
             Wake previous = WAKES.remove(target);
             if (previous != null && target instanceof AbstractArrow arrow && !previous.last.equals(target.position())) {
                 ((ArrowInGroundAccessor) arrow).twilightWonderland$setInGround(false);
@@ -122,7 +121,7 @@ public final class PastWatchClient {
         WAKES.entrySet().removeIf(entry -> {
             Entity target = entry.getKey();
             Wake wake = entry.getValue();
-            if (target.isRemoved() || target.level() != mc.level || ++wake.age > wake.path.size() + 5) return true;
+            if (target.isRemoved() || target.level() != mc.level || ++wake.age > wake.path.length / 3 + 5) return true;
             double y = target.getBbHeight() * 0.48;
             double radius = 0.2 + target.getBbWidth() * 0.56;
             for (int i = 0; i < 3; i++) {
@@ -133,9 +132,8 @@ public final class PastWatchClient {
             }
             if (wake.age % 4 == 1) {
                 mc.level.addParticle(ParticleTypes.BUBBLE_POP, target.getX(), target.getY() + y, target.getZ(), 0, 0.04, 0);
-                for (int i = wake.age; i < wake.path.size(); i += 5) {
-                    Vec3 p = wake.path.get(i);
-                    mc.level.addParticle(TIDE, p.x, p.y + y, p.z, 0, 0, 0);
+                for (int i = wake.age * 3; i < wake.path.length; i += 5 * 3) {
+                    mc.level.addParticle(TIDE, wake.path[i], wake.path[i + 1] + y, wake.path[i + 2], 0, 0, 0);
                 }
             }
             return false;

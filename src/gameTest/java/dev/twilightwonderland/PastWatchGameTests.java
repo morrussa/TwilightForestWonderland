@@ -229,4 +229,56 @@ public final class PastWatchGameTests {
             }
         });
     }
+
+    @GameTest(template = "empty", batch = "past_watch_full", timeoutTicks = 65)
+    public static void newArrowCanRewindThroughAFullSceneOfIdleDrops(GameTestHelper helper) {
+        crowdedArrow(helper, false);
+    }
+
+    @GameTest(template = "empty", batch = "past_watch_burst", timeoutTicks = 65)
+    public static void simultaneousDropBurstDoesNotStarveAProjectile(GameTestHelper helper) {
+        crowdedArrow(helper, true);
+    }
+
+    private static void crowdedArrow(GameTestHelper helper, boolean burst) {
+        ServerPlayer player = holder(helper);
+        ServerLevel level = helper.getLevel();
+        Vec3 eye = player.getEyePosition();
+        ItemEntity[] drops = new ItemEntity[256];
+        for (int i = 0; i < drops.length; i++) {
+            var drop = new ItemEntity(level, eye.x + 2 + i % 16 * 0.2, eye.y, eye.z + 1 + i / 16 * 0.2,
+                    new ItemStack(Items.FLINT, 64), 0, 0, burst ? 0.1 : 0);
+            drop.setNoGravity(true);
+            drop.setNeverPickUp();
+            if (!burst) level.addFreshEntity(drop);
+            drops[i] = drop;
+        }
+        Arrow arrow = new Arrow(level, eye.x, eye.y, eye.z + 2);
+        helper.runAtTickTime(8, () -> {
+            if (burst) for (var drop : drops) level.addFreshEntity(drop);
+            arrow.setNoGravity(true);
+            arrow.setDeltaMovement(0, 0, 0.15);
+            level.addFreshEntity(arrow);
+        });
+        double[] position = new double[1];
+        helper.runAtTickTime(20, () -> {
+            helper.assertTrue(PastWatchTarget.pick(player) == arrow, "Arrow must be in the reticle");
+            position[0] = arrow.getZ();
+            PastWatchRewind.toggle(player);
+            helper.assertTrue(PastWatchRewind.playing(arrow), "Drops must leave room for an incoming arrow");
+        });
+        helper.runAtTickTime(25, () -> {
+            try {
+                helper.assertTrue(arrow.getZ() < position[0] && PastWatchRewind.playing(arrow),
+                        "Recording the displaced drop must not overwrite the active flight");
+                PastWatchRewind.toggle(player);
+                helper.assertTrue(!PastWatchRewind.playing(arrow) && arrow.getDeltaMovement().z < -0.1,
+                        "Cancelling must reverse the last applied flight velocity");
+                helper.succeed();
+            } finally {
+                cleanup(player, arrow);
+                for (var drop : drops) drop.discard();
+            }
+        });
+    }
 }

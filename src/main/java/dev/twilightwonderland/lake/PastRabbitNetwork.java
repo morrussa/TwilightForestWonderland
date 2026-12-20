@@ -3,6 +3,7 @@ package dev.twilightwonderland.lake;
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.client.lake.PastRabbitStrangleCinematicClient;
 import dev.twilightwonderland.client.lake.PastWatchClient;
+import io.netty.handler.codec.DecoderException;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -18,8 +19,6 @@ import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
-import java.util.Collection;
-import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -28,6 +27,7 @@ import java.util.function.Supplier;
  */
 public final class PastRabbitNetwork {
     private static final String VERSION = "2";
+    private static final double[] STOP = new double[0];
 
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             ResourceLocation.fromNamespaceAndPath(TwilightWonderland.MOD_ID, "past_rabbit"),
@@ -65,27 +65,33 @@ public final class PastRabbitNetwork {
         CHANNEL.sendToServer(new ToggleRewind());
     }
 
-    static void rewind(Entity target, ServerPlayer owner, Collection<WatchTrail.Frame> path) {
-        var msg = new RewindCue(target.getId(), target.getUUID(), owner.getUUID(),
-                path.stream().map(WatchTrail.Frame::pos).toList());
+    static void stopRewind(Entity target, ServerPlayer owner) {
+        rewind(target, owner, STOP);
+    }
+
+    static void rewind(Entity target, ServerPlayer owner, double[] path) {
+        var msg = new RewindCue(target.getId(), target.getUUID(), owner.getUUID(), path);
         CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> target), msg);
     }
 
-    private record RewindCue(int id, UUID target, UUID owner, List<Vec3> path) {
+    // Same v2 wire format as writeCollection: point count followed by packed xyz doubles.
+    record RewindCue(int id, UUID target, UUID owner, double[] path) {
         void encode(FriendlyByteBuf buf) {
             buf.writeVarInt(id);
             buf.writeUUID(target);
             buf.writeUUID(owner);
-            buf.writeCollection(path, (out, point) -> {
-                out.writeDouble(point.x);
-                out.writeDouble(point.y);
-                out.writeDouble(point.z);
-            });
+            buf.writeVarInt(path.length / 3);
+            for (double coordinate : path) buf.writeDouble(coordinate);
         }
 
         static RewindCue decode(FriendlyByteBuf buf) {
-            return new RewindCue(buf.readVarInt(), buf.readUUID(), buf.readUUID(),
-                    buf.readList(in -> new Vec3(in.readDouble(), in.readDouble(), in.readDouble())));
+            int id = buf.readVarInt();
+            UUID target = buf.readUUID(), owner = buf.readUUID();
+            int count = buf.readVarInt();
+            if (count < 0 || count > WatchTrail.TICKS) throw new DecoderException("Invalid rewind size " + count);
+            double[] path = new double[count * 3];
+            for (int i = 0; i < path.length; i++) path[i] = buf.readDouble();
+            return new RewindCue(id, target, owner, path);
         }
     }
 
