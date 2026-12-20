@@ -52,6 +52,11 @@ public final class CharcoalGameTests {
             CompanionVessel.record(this).setProgressMask(0x3F);
         }
 
+        void takeHit() {
+            // A freshly constructed ServerPlayer has spawn protection before Player.actuallyHurt.
+            super.actuallyHurt(damageSources().generic(), 1);
+        }
+
         IronGolem setup(GameTestHelper helper) {
             Vec3 start = Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(2, 3, 1)));
             moveTo(start.x, start.y, start.z, 0, 0);
@@ -156,7 +161,7 @@ public final class CharcoalGameTests {
             player.hurt(player.damageSources().generic(), 1);
             helper.assertTrue(player.isUsingItem(), "Refused hit cannot interrupt");
             player.setInvulnerable(false);
-            player.hurt(player.damageSources().generic(), 1);
+            player.takeHit();
             helper.assertTrue(!player.isUsingItem() && player.getAbsorptionAmount() < 8 && player.getHealth() == health,
                     "Fully absorbed damage interrupts; using=" + player.isUsingItem() + ", absorption="
                             + player.getAbsorptionAmount() + ", health=" + player.getHealth() + " vs " + health);
