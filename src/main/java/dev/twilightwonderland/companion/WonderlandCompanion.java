@@ -506,7 +506,10 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
 
         String key;
         CompanionDialogue.Mood mood;
-        if (pastStrangledSlip) {
+        if (!wasDozing && !rec.sedated() && RuleFortyTwo.remember(owner)) {
+            key = "rule.twilight_wonderland.enough";
+            mood = CompanionDialogue.Mood.FLUSTERED;
+        } else if (pastStrangledSlip) {
             key = "dialogue.twilight_wonderland.companion.pat.past_strangled";
             mood = CompanionDialogue.Mood.UNCANNY;
         } else if (pastEarSlip) {

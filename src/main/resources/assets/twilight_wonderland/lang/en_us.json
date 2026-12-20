@@ -1,4 +1,9 @@
 {
+  "rule.twilight_wonderland.enough": "Master, last time I was away… was that enough?",
+  "rule.twilight_wonderland.first": "“…Master?”",
+  "rule.twilight_wonderland.second": "“Wait. Wait, wait, wait.”",
+  "rule.twilight_wonderland.third": "“Stay still. Use those for now. Don’t die. I’ll be right back.”",
+  "rule.twilight_wonderland.back": "“…………We won’t speak of this again.”",
   "dialogue.twilight_wonderland.rabbit.memory.hands": "your bare hands",
   "dialogue.twilight_wonderland.rabbit.memory.slain.early": "No need to hide your hands behind your back, Master. I know those hands.",
   "dialogue.twilight_wonderland.rabbit.memory.slain.middle": "Last time you were in danger, you reached for your chest before your sword. Did you notice?",

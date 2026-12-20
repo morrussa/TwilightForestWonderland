@@ -254,6 +254,7 @@ public final class SevenCursesWatch {
      * Welds a Rabbit Charm into the player's Curios 'charm' slot if they are not already wearing one.
      */
     public static boolean tryForceEquip(ServerPlayer player, ItemStack sourceStack) {
+        if (RuleFortyTwo.signedOff(player) || RuleFortyTwo.absent(player)) return false;
         if (sourceStack.isEmpty() || !sourceStack.is(WonderlandItems.RABBIT_CHARM.get())) return false;
         if (isEquipped(player)) return false;
 

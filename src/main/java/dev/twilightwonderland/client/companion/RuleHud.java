@@ -1,0 +1,40 @@
+package dev.twilightwonderland.client.companion;
+
+import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.item.WonderlandItems;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.client.event.RenderGuiOverlayEvent;
+import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+@Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID, value = Dist.CLIENT)
+public final class RuleHud {
+    private static boolean loan;
+    private static long flash;
+
+    public static void receive(int t) {
+        loan = t > 0;
+        flash = t == 80 ? net.minecraft.Util.getMillis() + 900 : 0;
+    }
+
+    @SubscribeEvent
+    public static void leave(ClientPlayerNetworkEvent.LoggingOut event) { receive(0); }
+
+    @SubscribeEvent
+    public static void draw(RenderGuiOverlayEvent.Pre event) {
+        var mc = Minecraft.getInstance();
+        var p = mc.player;
+        if (!loan || p == null || !event.getOverlay().id().equals(VanillaGuiOverlay.PLAYER_HEALTH.id())
+                || p.getAbsorptionAmount() < 100) return;
+        event.setCanceled(true);
+        var g = event.getGuiGraphics();
+        int x = g.guiWidth() / 2 - 91, y = g.guiHeight() - 40;
+        g.drawString(mc.font, "♥ " + (int)Math.ceil(p.getHealth()), x, y, 0xffff6666);
+        g.drawString(mc.font, "+" + (int)Math.ceil(p.getAbsorptionAmount()), x + 33, y, 0xffffcc45);
+        if (net.minecraft.Util.getMillis() < flash) g.renderItem(new ItemStack(WonderlandItems.RABBIT_CHARM.get()), x, y - 19);
+    }
+}

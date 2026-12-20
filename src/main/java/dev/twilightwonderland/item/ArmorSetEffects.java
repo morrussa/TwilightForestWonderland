@@ -138,10 +138,11 @@ public final class ArmorSetEffects {
         }
         if (source instanceof CharcoalDamage) return damage;
         // Add to the accepted hit so armor, blocking and other damage handling still apply once.
+        float ordinary = dev.twilightwonderland.companion.RuleFortyTwo.ordinary(attacker);
         if (AliceDreamCharmItem.isEquipped(attacker)) {
-            damage += AliceDreamCharmItem.bonusDamage(attacker.getAbsorptionAmount());
+            damage += AliceDreamCharmItem.bonusDamage(ordinary);
         } else if (worn.hasFour(ArmorSet.ALICE)) {
-            damage += attacker.getAbsorptionAmount();
+            damage += ordinary;
         }
         return damage;
     }
