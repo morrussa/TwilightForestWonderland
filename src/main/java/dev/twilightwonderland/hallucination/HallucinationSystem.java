@@ -60,7 +60,11 @@ public final class HallucinationSystem {
                 equipped, rec.progressMask(), rec.rewinding(), rec.sedated(), enabled);
 
         // Creative / spectator players stay clear so building/testing is undisturbed
-        if (player.isCreative() || player.isSpectator()) {
+        if (dev.twilightwonderland.morrow.Morrow.in(player.level())
+                || dev.twilightwonderland.companion.RuleFortyTwo.signedOff(player)) {
+            rawTier = activeTier = 0;
+            clearNow = true;
+        } else if (player.isCreative() || player.isSpectator()) {
             activeTier = 0;
         }
 
@@ -82,6 +86,12 @@ public final class HallucinationSystem {
     }
 
     public static void tick(ServerPlayer player) {
+        if (dev.twilightwonderland.morrow.Morrow.in(player.level())
+                || dev.twilightwonderland.companion.RuleFortyTwo.signedOff(player)) {
+            var last = LAST_SYNCED.get(player.getUUID());
+            if (last == null || last.activeTier > 0 || last.rawTier > 0 || player.tickCount % 20 == 0) sync(player, true);
+            return;
+        }
         CompanionRecord rec = CompanionVessel.record(player);
         boolean equipped = SevenCursesWatch.isEquipped(player);
 
@@ -147,6 +157,8 @@ public final class HallucinationSystem {
     @SubscribeEvent
     public static void onItemFinishUse(LivingEntityUseItemEvent.Finish event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || player instanceof FakePlayer) return;
+        if (dev.twilightwonderland.morrow.Morrow.in(player.level())
+                || dev.twilightwonderland.companion.RuleFortyTwo.signedOff(player)) return;
         if (player.isCreative() || player.isSpectator() || !player.isAlive()) return;
         if (dev.twilightwonderland.lake.AbyssalAnchorCharmItem.isEquipped(player)) return;
         ItemStack stack = event.getItem();

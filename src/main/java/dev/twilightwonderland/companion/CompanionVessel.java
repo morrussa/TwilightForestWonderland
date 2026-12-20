@@ -925,6 +925,7 @@ public final class CompanionVessel {
 
     /** Applies one eldritch "Future Leak" pulse during meltdown. */
     public static boolean tryApplyFutureLeakPulse(ServerPlayer player) {
+        if (dev.twilightwonderland.morrow.Morrow.in(player.level())) return false;
         CompanionRecord rec = record(player);
         if (!rec.rewinding() || !WonderlandConfig.FUTURE_LEAK_ENABLED.get() || rec.pastWatchSilencing()) {
             return false;
