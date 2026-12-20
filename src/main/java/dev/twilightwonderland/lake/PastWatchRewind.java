@@ -1,8 +1,8 @@
 package dev.twilightwonderland.lake;
 
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.companion.CompanionVessel;
 import dev.twilightwonderland.companion.PocketWatchSounds;
-import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.mixin.ArrowInGroundAccessor;
 import dev.twilightwonderland.timestop.TimeStopSystem;
 import net.minecraft.ChatFormatting;
@@ -29,7 +29,6 @@ import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -62,7 +61,7 @@ public final class PastWatchRewind {
         final ArrayList<Entity> movingDrops = new ArrayList<>();
         final ArrayList<Entity> stationary = new ArrayList<>();
         final ArrayDeque<Entity> idle = new ArrayDeque<>();
-        final Predicate<Entity> eligible = e -> !active.containsKey(e) && PastWatchTarget.eligible(e) && available(e);
+        final Predicate<Entity> eligible = e -> !active.containsKey(e) && PastWatchTarget.eligible(e) && !TimeStopSystem.isEntityFrozen(e);
         final Predicate<Entity> unique = e -> visited.add(e) && eligible.test(e);
 
         void collect(ServerLevel level, ServerPlayer player) {
@@ -151,7 +150,7 @@ public final class PastWatchRewind {
 
     /** The client requests a toggle, never a destination, time, or target ID. */
     public static void toggle(ServerPlayer player) {
-        if (!holding(player)) return;
+        if (!holding(player) || PastWatchItem.refusedByRabbit(player)) return;
         ServerLevel level = player.serverLevel();
         Scene scene = SCENES.get(level);
         if (scene != null && cancel(scene, player)) return;
@@ -163,7 +162,7 @@ public final class PastWatchRewind {
             return;
         }
         Entity target = PastWatchTarget.pick(player);
-        if (target == null || target.level() != level || !available(target) || playing(target)) {
+        if (target == null || target.level() != level || TimeStopSystem.isEntityFrozen(target) || playing(target)) {
             feedback(player, "no_target");
             return;
         }
@@ -192,12 +191,6 @@ public final class PastWatchRewind {
         feedback(player, "start", target.getDisplayName());
     }
 
-    private static boolean available(Entity entity) {
-        var exemptions = WonderlandConfig.TIME_STOP_EXEMPT_ENTITIES.get();
-        return !TimeStopSystem.isEntityFrozen(entity) && (exemptions.isEmpty()
-                || !exemptions.contains(String.valueOf(ForgeRegistries.ENTITY_TYPES.getKey(entity.getType()))));
-    }
-
     @SubscribeEvent
     public static void tick(TickEvent.LevelTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.level instanceof ServerLevel level)) return;
@@ -209,7 +202,7 @@ public final class PastWatchRewind {
         }
         boolean watching = false;
         for (ServerPlayer player : level.players()) {
-            if (player.serverLevel() != level || !holding(player)) continue;
+            if (player.serverLevel() != level || !holding(player) || CompanionVessel.isEmbodiedAsRabbit(player)) continue;
             if (scene == null) scene = SCENES.computeIfAbsent(level, ignored -> new Scene());
             watching = true;
             scene.collect(level, player);
@@ -253,7 +246,8 @@ public final class PastWatchRewind {
             ServerPlayer owner = replay.owner;
             boolean live = target.level() == level && PastWatchTarget.eligible(target)
                     && owner.serverLevel() == level && holding(owner) && owner.distanceToSqr(target) <= 48 * 48
-                    && target.position().distanceToSqr(replay.current) < 1.0E-4 && available(target);
+                    && !CompanionVessel.isEmbodiedAsRabbit(owner)
+                    && target.position().distanceToSqr(replay.current) < 1.0E-4 && !TimeStopSystem.isEntityFrozen(target);
             Vec3 next = live ? replay.path.position() : null;
             if (live && clearStep(level, target, next)) {
                 apply(target, replay.path, next);

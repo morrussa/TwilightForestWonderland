@@ -2,6 +2,7 @@ package dev.twilightwonderland.mixin;
 
 import dev.twilightwonderland.companion.SevenCursesWatch;
 import dev.twilightwonderland.player.PlayerStateLifecycle;
+import dev.twilightwonderland.timestop.TimeStopSystem;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
@@ -45,6 +46,16 @@ public abstract class LivingEntityWatchMixin {
                 && SevenCursesWatch.isPhaseInvulnerable(player)
                 && !source.is(DamageTypes.GENERIC_KILL)) {
             cir.setReturnValue(false);
+        }
+    }
+
+    // Forge returns false for a cancelled LivingAttackEvent. Only our accepted melee strike
+    // should let Player.attack run vanilla durability, fire aspect and post-hit hooks once.
+    @Inject(method = "hurt", at = @At("RETURN"), cancellable = true)
+    private void twilightWonderland$acknowledgeDeferredMelee(DamageSource source, float amount,
+                                                             CallbackInfoReturnable<Boolean> cir) {
+        if (!cir.getReturnValueZ() && TimeStopSystem.consumeMeleeReceipt((LivingEntity) (Object) this, source)) {
+            cir.setReturnValue(true);
         }
     }
 

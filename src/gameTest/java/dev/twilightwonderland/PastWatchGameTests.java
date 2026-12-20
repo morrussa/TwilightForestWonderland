@@ -1,9 +1,11 @@
 package dev.twilightwonderland;
 
 import com.mojang.authlib.GameProfile;
+import dev.twilightwonderland.companion.CompanionVessel;
 import dev.twilightwonderland.lake.PastWatchRewind;
 import dev.twilightwonderland.lake.PastWatchTarget;
 import dev.twilightwonderland.lake.WonderlandLakeContent;
+import dev.twilightwonderland.timestop.TimeStopSystem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -48,7 +50,9 @@ public final class PastWatchGameTests {
     }
 
     private static void cleanup(ServerPlayer player, Entity... entities) {
+        TimeStopSystem.endForOwner(player);
         player.serverLevel().players().remove(player);
+        CompanionVessel.forgetRecord(player);
         for (Entity entity : entities) entity.discard();
     }
 
@@ -95,6 +99,89 @@ public final class PastWatchGameTests {
                 helper.succeed();
             } finally {
                 cleanup(player, target, other);
+            }
+        });
+    }
+
+    @GameTest(template = "empty", batch = "past_watch_embodiment", timeoutTicks = 40)
+    public static void rabbitRefusesBothUsesAndInterruptsActiveRewind(GameTestHelper helper) {
+        ServerPlayer player = holder(helper);
+        var record = CompanionVessel.record(player);
+        var watch = WonderlandLakeContent.PAST_WATCH.get();
+        Vec3 end = player.getEyePosition().add(0, -0.45, 5);
+        Pig target = pig(helper.getLevel(), end.add(3, 0, 0));
+        for (int i = 1; i <= 12; i++) {
+            int step = i;
+            helper.runAtTickTime(2 + i, () -> target.setPos(end.add(3 - 0.25 * step, 0, 0)));
+        }
+        helper.runAtTickTime(16, () -> {
+            helper.assertTrue(PastWatchTarget.pick(player) == target, "Target must be visible");
+            record.setEmbodiedAsRabbit(true);
+            PastWatchRewind.toggle(player);
+            helper.assertFalse(PastWatchRewind.playing(target), "An embodied player cannot rewind");
+            var result = watch.use(helper.getLevel(), player, InteractionHand.OFF_HAND);
+            helper.assertFalse(result.getResult().consumesAction() || record.pastWatchSilencing()
+                    || player.getCooldowns().isOnCooldown(watch), "The rabbit cannot activate the relic either");
+            record.setEmbodiedAsRabbit(false);
+            PastWatchRewind.toggle(player);
+            helper.assertTrue(PastWatchRewind.playing(target), "Refusal must not consume the rewind cooldown");
+        });
+        helper.runAtTickTime(19, () -> record.setEmbodiedAsRabbit(true));
+        helper.runAtTickTime(21, () -> {
+            try {
+                helper.assertFalse(PastWatchRewind.playing(target), "Entering the rabbit body must stop playback");
+                helper.assertTrue(target.getX() > end.x && target.getX() < end.x + 3, "Stop at the last valid frame");
+                helper.succeed();
+            } finally {
+                cleanup(player, target);
+            }
+        });
+    }
+
+    @GameTest(template = "empty", batch = "past_watch_shatter", timeoutTicks = 70)
+    public static void rewindPausesShatterButNotOrdinaryHitCooldown(GameTestHelper helper) {
+        ServerPlayer rewinder = holder(helper);
+        ServerPlayer caster = holder(helper);
+        CompanionVessel.record(caster).setEmbodiedAsRabbit(true);
+        ServerLevel level = helper.getLevel();
+        Vec3 end = rewinder.getEyePosition().add(0, -0.45, 4);
+        Pig target = pig(level, end.add(2, 0, 0));
+        float health = target.getHealth();
+        helper.runAtTickTime(2, () -> {
+            try {
+                helper.assertTrue(TimeStopSystem.toggle(caster), "The second player must be able to stop time");
+                for (int hit = 0; hit < 6; hit++) target.hurt(level.damageSources().magic(), 1.5F);
+            } finally {
+                TimeStopSystem.endForOwner(caster);
+            }
+        });
+        for (int i = 1; i <= 16; i++) {
+            int step = i;
+            helper.runAtTickTime(2 + i, () -> target.setPos(end.add(2 - step * 0.125, 0, 0)));
+        }
+        float[] hp = new float[1];
+        int[] cooldown = new int[1];
+        helper.runAtTickTime(19, () -> {
+            PastWatchRewind.toggle(rewinder);
+            hp[0] = target.getHealth();
+            cooldown[0] = target.invulnerableTime;
+            helper.assertTrue(PastWatchRewind.playing(target) && hp[0] < health && hp[0] > health - 9,
+                    "Start rewind between consecutive shatter hits");
+        });
+        helper.runAtTickTime(31, () -> {
+            helper.assertTrue(PastWatchRewind.playing(target) && target.getHealth() == hp[0],
+                    "Pending shatter hits should wait until the target resumes");
+            helper.assertTrue(target.invulnerableTime == cooldown[0] - 12,
+                    "Normal damage cooldown must keep ticking while movement retraces");
+        });
+        helper.runAtTickTime(52, () -> {
+            try {
+                helper.assertTrue(!PastWatchRewind.playing(target) && target.getHealth() == health - 9,
+                        "All six hits must land exactly once");
+                helper.succeed();
+            } finally {
+                cleanup(caster);
+                cleanup(rewinder, target);
             }
         });
     }

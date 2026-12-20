@@ -1,6 +1,8 @@
 package dev.twilightwonderland.config;
 
+import net.minecraft.world.entity.EntityType;
 import net.minecraftforge.common.ForgeConfigSpec;
+import net.minecraftforge.registries.ForgeRegistries;
 
 public final class WonderlandConfig {
     public static final ForgeConfigSpec SPEC;
@@ -166,8 +168,8 @@ public final class WonderlandConfig {
                         "Freeze block-entity ticks inside the sphere (default false for maximum multi-mod safety).")
                 .define("freezeBlockEntities", false);
         TIME_STOP_EXEMPT_ENTITIES = builder.comment(
-                        "不受球形时间暂停影响的实体注册名列表（例如特殊第三方 Boss 或自定义演出实体）。",
-                        "Entity type IDs exempt from spherical time stop (e.g. 'modid:entity_id').")
+                        "不受时停和逆时影响的实体注册名列表（例如特殊第三方 Boss 或自定义演出实体）。",
+                        "Entity type IDs exempt from both time stop and rewind (e.g. 'modid:entity_id').")
                 .defineListAllowEmpty("exemptEntities", java.util.List.of(), o -> o instanceof String);
         builder.pop();
         builder.push("hallucinations");
@@ -251,6 +253,15 @@ public final class WonderlandConfig {
                 .defineInRange("maxAdmissionTickMs", 45d, 5d, 1000d);
         builder.pop();
         SPEC = builder.build();
+    }
+
+    /** Forge syncs this SERVER config to clients. Use the same exclusions for simulation and rendering. */
+    public static boolean watchExempt(EntityType<?> type) {
+        if (!SPEC.isLoaded()) return false;
+        var exemptions = TIME_STOP_EXEMPT_ENTITIES.get();
+        if (exemptions.isEmpty()) return false;
+        var id = ForgeRegistries.ENTITY_TYPES.getKey(type);
+        return id != null && exemptions.contains(id.toString());
     }
 
     public static boolean twilightForestArmorBonuses() {

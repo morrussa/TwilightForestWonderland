@@ -2,6 +2,7 @@ package dev.twilightwonderland.client.lake;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.client.companion.ClientCompanionState;
 import dev.twilightwonderland.client.companion.PocketWatchCommandWheel;
 import dev.twilightwonderland.client.companion.RabbitHugCinematicClient;
 import dev.twilightwonderland.client.guillotine.GuillotineCinematicClient;
@@ -116,7 +117,7 @@ public final class PastWatchClient {
         if (mc.isPaused()) return;
         boolean usable = canUse(mc);
         if (pressed && usable) PastRabbitNetwork.requestRewind();
-        aimed = usable && !rewinding() ? PastWatchTarget.pick(mc.player) : null;
+        aimed = usable && !ClientCompanionState.isEmbodiedAsRabbit() && !rewinding() ? PastWatchTarget.pick(mc.player) : null;
         if (WAKES.isEmpty()) return;
         WAKES.entrySet().removeIf(entry -> {
             Entity target = entry.getKey();
@@ -143,7 +144,7 @@ public final class PastWatchClient {
     @SubscribeEvent
     public static void hud(RenderGuiEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.options.hideGui || !canUse(mc)) return;
+        if (mc.options.hideGui || !canUse(mc) || ClientCompanionState.isEmbodiedAsRabbit()) return;
         boolean active = rewinding();
         if (!active && (aimed == null || aimed.isRemoved())) return;
         var key = REWIND.getTranslatedKeyMessage();

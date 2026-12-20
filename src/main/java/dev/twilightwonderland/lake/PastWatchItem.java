@@ -91,6 +91,7 @@ public final class PastWatchItem extends Item {
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         if (player instanceof ServerPlayer serverPlayer) {
+            if (refusedByRabbit(serverPlayer)) return InteractionResultHolder.fail(stack);
             CompanionRecord rec = CompanionVessel.record(serverPlayer);
             rec.setPastWatchMuteTicks(PastRabbitLogic.PAST_WATCH_MUTE_TICKS);
             CompanionVessel.commitChanges(serverPlayer);
@@ -123,6 +124,13 @@ public final class PastWatchItem extends Item {
             serverPlayer.getCooldowns().addCooldown(this, PastRabbitLogic.PAST_WATCH_COOLDOWN_TICKS);
         }
         return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
+    }
+
+    static boolean refusedByRabbit(ServerPlayer player) {
+        if (!CompanionVessel.isEmbodiedAsRabbit(player)) return false;
+        player.displayClientMessage(Component.translatable("message.twilight_wonderland.past_watch.embodied")
+                .withStyle(ChatFormatting.DARK_AQUA), true);
+        return true;
     }
 
     @Override

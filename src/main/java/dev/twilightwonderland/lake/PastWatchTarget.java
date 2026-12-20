@@ -2,6 +2,7 @@ package dev.twilightwonderland.lake;
 
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.companion.CompanionAI;
+import dev.twilightwonderland.config.WonderlandConfig;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.FallingBlockEntity;
@@ -28,7 +29,7 @@ public final class PastWatchTarget {
 
     static boolean eligible(Entity e) {
         if (!e.isAlive() || e.isRemoved() || e.isPassenger() || e.isVehicle() || e.isMultipartEntity()
-                || e.isInvulnerable() || e.noPhysics || e.isSpectator()) return false;
+                || e.isInvulnerable() || e.noPhysics || e.isSpectator() || WonderlandConfig.watchExempt(e.getType())) return false;
         if (e instanceof Mob mob) {
             var type = ForgeRegistries.ENTITY_TYPES.getKey(e.getType());
             return type != null && !type.getNamespace().equals(TwilightWonderland.MOD_ID)

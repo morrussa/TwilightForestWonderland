@@ -2,6 +2,7 @@ package dev.twilightwonderland.client.timestop;
 
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.companion.WonderlandCompanion;
+import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.timestop.TimeStopNetwork;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -103,10 +104,10 @@ public final class ClientTimeStopState {
     }
 
     public static boolean isEntityFrozen(@Nullable Entity entity) {
-        if (entity == null || ZONES.isEmpty()) return false;
-        if (entity instanceof Player || entity instanceof WonderlandCompanion) return false;
+        if (entity == null || ZONES.isEmpty() || entity.level() != scene || entity.isRemoved()) return false;
         Entity subject = entity instanceof PartEntity<?> part ? part.getParent() : entity;
-        if (subject == null || subject instanceof Player) return false;
+        if (subject == null || subject.isRemoved() || subject instanceof Player || subject instanceof WonderlandCompanion
+                || WonderlandConfig.watchExempt(subject.getType())) return false;
         List<ClientZone> zones = activeZones();
         if (zones.isEmpty()) return false;
         Vec3 pos = subject.position();

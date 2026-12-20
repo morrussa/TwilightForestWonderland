@@ -956,6 +956,7 @@
   "message.twilight_wonderland.past_watch.no_trail": "No trace on the dial yet. Hold the watch while the target moves.",
   "message.twilight_wonderland.past_watch.blocked": "The path is blocked. The hand stops.",
   "message.twilight_wonderland.past_watch.cooldown": "The tide is still out. Rewind will be ready in %s seconds.",
+  "message.twilight_wonderland.past_watch.embodied": "The White Rabbit draws her hand back. She refuses to touch the rusted watch.",
   "tooltip.twilight_wonderland.past_watch.1": "Use near ear: holds 00:00 back for 60s (quiets meltdown leaks and silences the White Rabbit)",
   "tooltip.twilight_wonderland.past_watch.2": "While wet: emits a quiet 24-block underwater sonar ping and grants 60s Water Breathing & Night Vision",
   "tooltip.twilight_wonderland.past_watch.lore": "A corroded bronze pocket watch; its second hand is still intact, jammed hard at 23:59.",

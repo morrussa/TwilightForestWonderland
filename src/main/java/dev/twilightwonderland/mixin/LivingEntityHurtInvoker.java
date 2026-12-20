@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 
 /**
  * Exposes LivingEntity.actuallyHurt so Time Stop deferred bursts already validated by a multipart
- * boss's attackEntityFromPart (Vanilla EnderDragon & Twilight Forest Hydra) can finish damage
+ * boss's attackEntityFromPart (Twilight Forest Hydra) can finish damage
  * calculation without double-applying part armor multipliers or being dropped by parent.hurt().
  */
 @Mixin(LivingEntity.class)

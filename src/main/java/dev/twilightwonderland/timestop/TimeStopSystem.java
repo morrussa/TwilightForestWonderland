@@ -6,22 +6,18 @@ import dev.twilightwonderland.companion.PocketWatchSounds;
 import dev.twilightwonderland.companion.WonderlandCompanion;
 import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.item.WonderlandItems;
+import dev.twilightwonderland.lake.PastWatchRewind;
 import dev.twilightwonderland.mixin.LivingEntityHurtInvoker;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -33,6 +29,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.entity.PartEntity;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 import net.minecraftforge.event.entity.EntityTeleportEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingKnockBackEvent;
@@ -44,11 +41,9 @@ import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.registries.ForgeRegistries;
 import twilightforest.entity.boss.Hydra;
 
 import javax.annotation.Nullable;
-import java.lang.ref.WeakReference;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -63,18 +58,8 @@ import java.util.UUID;
  * Server-authoritative Spherical Time Stop manager for the Rabbit Pocket Watch when the player
  * inhabits the White Rabbit's body.
  *
- * <p>Design goals:
- * <ul>
- *   <li>Rock-solid Vanilla, Twilight Forest, and third-party Boss compatibility (including AABB/PartEntity
- *       intersection for giant multipart bosses like Naga, Hydra, and Cataclysm's Leviathan).</li>
- *   <li>Rapid-fire Time Shatter release: hits landed on frozen entities preserve their original strike
- *       count, damage type, strike position, and target PartEntity, then detonate sequentially so bosses
- *       with per-hit damage caps do not delete the player's accumulated combo while remaining fair to native
- *       DPS caps and phase transitions.</li>
- *   <li>Multi-mod safety: players are never tick-frozen, block-entity freezing defaults to OFF,
- *       entity-type exemptions are configurable, and frozen-entity teleports/self-buffs are cleanly guarded
- *       via standard Forge events and position anchors.</li>
- * </ul>
+ * <p>Freezing movement and deferring damage are separate policies. Raw weapon hits can be
+ * dispatched once at thaw. A Forge attack event may already contain a boss's adjusted damage.
  */
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID)
 public final class TimeStopSystem {
@@ -87,19 +72,42 @@ public final class TimeStopSystem {
     // Only the actual ServerLevel owns these short-lived tables.
     private static final Map<ServerLevel, Scene> SCENES = new IdentityHashMap<>();
 
+    private static final ClassValue<Boolean> DEFER_ATTACK_EVENT = new ClassValue<>() {
+        @Override
+        protected Boolean computeValue(Class<?> type) {
+            // Dragon phase changes depend on the health delta observed inside hurt(part,...).
+            if (EnderDragon.class.isAssignableFrom(type)) return false;
+            if (type == Hydra.class || type.getName().startsWith("net.minecraft.")) return true;
+            // Forge production uses SRG names; userdev uses official names. Resolve the actual
+            // implementation (including inherited mod overrides) only once per entity class.
+            for (String name : new String[]{"m_6469_", "hurt"}) {
+                try {
+                    Class<?> owner = type.getMethod(name, DamageSource.class, float.class).getDeclaringClass();
+                    return owner.getName().startsWith("net.minecraft.");
+                } catch (NoSuchMethodException ignored) {
+                    // Try the other mapping.
+                } catch (LinkageError | SecurityException unavailable) {
+                    return false; // Optional mod classes in unrelated method signatures may be absent.
+                }
+            }
+            return false;
+        }
+    };
+
     private static final class Scene {
         final ServerLevel level;
         final Map<UUID, TimeStopSphere> spheres = new HashMap<>();
-        final Map<UUID, DeferredDamage> damage = new HashMap<>();
-        final Map<UUID, PendingBurst> bursts = new HashMap<>();
-        final Map<UUID, FrozenAnchor> anchors = new HashMap<>();
+        // Entity UUIDs can be reused after removal or respawn. Short-lived live-world state
+        // belongs to the actual entity instance, and scenes are already scoped to one ServerLevel.
+        final Map<LivingEntity, DeferredDamage> damage = new IdentityHashMap<>();
+        final Map<LivingEntity, PendingBurst> bursts = new IdentityHashMap<>();
+        final Map<Entity, FrozenAnchor> anchors = new IdentityHashMap<>();
 
         Scene(ServerLevel level) {
             this.level = level;
         }
     }
 
-    private static final ThreadLocal<Boolean> RELEASING_DAMAGE = ThreadLocal.withInitial(() -> Boolean.FALSE);
     private static final ThreadLocal<Entity> DIRECT_HIT_TARGET = new ThreadLocal<>();
 
     private record FrozenAnchor(
@@ -111,47 +119,45 @@ public final class TimeStopSystem {
 
     private record BankedHit(
             float amount,
-            @Nullable UUID attackerId,
-            @Nullable ResourceKey<DamageType> damageTypeKey,
+            DamageSource source,
             @Nullable Vec3 sourcePos,
-            @Nullable WeakReference<PartEntity<?>> targetPart,
-            boolean alreadyPartValidated
+            @Nullable PartEntity<?> targetPart,
+            boolean validatedHydraHit
     ) {
-        BankedHit withAddedAmount(float extra) {
-            return new BankedHit(amount + extra, attackerId, damageTypeKey, sourcePos, targetPart, alreadyPartValidated);
+        DamageSource replaySource(ServerLevel level) {
+            Entity direct = source.getDirectEntity();
+            Entity cause = source.getEntity();
+            // Do not attribute damage to a new player object on reconnect or to another scene.
+            if (cause != null && (cause.level() != level || cause instanceof Player && cause.isRemoved())) cause = null;
+            if (direct != null && (direct.level() != level || direct instanceof Player && direct.isRemoved())) direct = null;
+            if (direct == source.getDirectEntity() && cause == source.getEntity()
+                    && (source.getClass() != DamageSource.class || sourcePos == source.getSourcePosition())) return source;
+            return new DamageSource(source.typeHolder(), direct, cause, sourcePos);
         }
     }
 
     private static final class DeferredDamage {
-        final UUID targetId;
         final List<BankedHit> hits = new ArrayList<>();
         float accumulatedDamage;
         Vec3 accumulatedKnockback = Vec3.ZERO;
         long lastHitGameTime = -100L;
+        @Nullable DamageSource acceptedMelee;
 
-        DeferredDamage(UUID targetId) {
-            this.targetId = targetId;
-        }
-
-        void add(float amount, @Nullable UUID attackerId, @Nullable ResourceKey<DamageType> damageTypeKey,
-                 @Nullable Vec3 sourcePos, @Nullable PartEntity<?> targetPart, boolean alreadyPartValidated,
+        boolean add(float amount, DamageSource source, @Nullable PartEntity<?> targetPart, boolean validatedHydraHit,
                  Vec3 knockback, long now) {
             // Brief throttle prevents degenerate per-tick aura stacking while allowing rapid melee/gunfire combos
-            if (now == lastHitGameTime && amount < 1.5F) return;
+            if (now == lastHitGameTime && amount < 1.5F) return false;
             float remainingBudget = Math.max(0.0F, MAX_ACCUMULATED_DAMAGE - this.accumulatedDamage);
             float accepted = Math.min(remainingBudget, amount);
-            if (accepted <= 0.0F) return;
+            if (accepted <= 0.0F) return false;
 
+            // Never assign a different attacker's damage or a different part to the last hit.
+            if (hits.size() >= MAX_BANKED_HITS) return false;
             this.accumulatedDamage += accepted;
-            WeakReference<PartEntity<?>> partRef = targetPart != null ? new WeakReference<>(targetPart) : null;
-            if (hits.size() < MAX_BANKED_HITS) {
-                hits.add(new BankedHit(accepted, attackerId, damageTypeKey, sourcePos, partRef, alreadyPartValidated));
-            } else {
-                int lastIdx = hits.size() - 1;
-                hits.set(lastIdx, hits.get(lastIdx).withAddedAmount(accepted));
-            }
+            hits.add(new BankedHit(accepted, source, source.getSourcePosition(), targetPart, validatedHydraHit));
             this.accumulatedKnockback = this.accumulatedKnockback.add(knockback);
             this.lastHitGameTime = now;
+            return true;
         }
 
         int hitCount() {
@@ -160,24 +166,22 @@ public final class TimeStopSystem {
     }
 
     private static final class PendingBurst {
-        final UUID targetId;
+        final LivingEntity target;
         final Deque<BankedHit> remainingHits = new ArrayDeque<>();
-        Vec3 accumulatedKnockback;
+        Vec3 accumulatedKnockback = Vec3.ZERO;
         int totalHits;
         int deliveredHits;
         int cooldownTicks;
+        boolean delivering;
 
-        PendingBurst(UUID targetId, List<BankedHit> hits, Vec3 knockback) {
-            this.targetId = targetId;
-            this.remainingHits.addAll(hits);
-            this.accumulatedKnockback = knockback;
-            this.totalHits = hits.size();
+        PendingBurst(LivingEntity target) {
+            this.target = target;
         }
 
-        void merge(List<BankedHit> extraHits, Vec3 extraKnockback) {
-            this.remainingHits.addAll(extraHits);
-            this.accumulatedKnockback = this.accumulatedKnockback.add(extraKnockback);
-            this.totalHits += extraHits.size();
+        void merge(DeferredDamage damage) {
+            remainingHits.addAll(damage.hits);
+            accumulatedKnockback = accumulatedKnockback.add(damage.accumulatedKnockback);
+            totalHits += damage.hits.size();
         }
     }
 
@@ -253,7 +257,7 @@ public final class TimeStopSystem {
 
     @Nullable
     private static TimeStopSphere findFreezingSphere(Scene scene, Entity subject) {
-        FrozenAnchor existingAnchor = scene.anchors.get(subject.getUUID());
+        FrozenAnchor existingAnchor = scene.anchors.get(subject);
         if (existingAnchor != null) {
             TimeStopSphere anchorSphere = scene.spheres.get(existingAnchor.ownerId());
             if (anchorSphere != null) return anchorSphere;
@@ -279,32 +283,29 @@ public final class TimeStopSystem {
     }
 
     public static boolean isEntityFrozen(@Nullable Entity entity) {
-        if (entity == null || entity.level().isClientSide() || SCENES.isEmpty()) return false;
-        // Players and White Rabbit companions are exempt so movement/network stay responsive
-        if (entity instanceof Player || entity instanceof WonderlandCompanion) return false;
-        // Unwrap Twilight Forest / Forge multipart entities (Naga segments, Hydra heads, Leviathan parts)
-        Entity subject = entity instanceof PartEntity<?> part ? part.getParent() : entity;
-        if (subject == null || subject instanceof Player || subject instanceof WonderlandCompanion) return false;
-        Scene scene = SCENES.get(subject.level());
-        return scene != null && !scene.spheres.isEmpty() && !isExemptByConfig(subject)
-                && findFreezingSphere(scene, subject) != null;
+        return frozen(entity, false);
     }
 
-    /** Captures a frozen entity's initial world pose so external pre-hurt teleports cannot move it while frozen. */
-    public static void recordFrozenAnchor(@Nullable Entity entity) {
-        if (entity == null || entity.level().isClientSide()) return;
+    /** Resolve the sphere and capture the initial pose in one pass on the entity tick path. */
+    public static boolean freezeAndAnchor(Entity entity) {
+        return frozen(entity, true);
+    }
+
+    private static boolean frozen(@Nullable Entity entity, boolean anchor) {
+        if (entity == null || entity.level().isClientSide() || SCENES.isEmpty() || entity.isRemoved()) return false;
         Entity subject = entity instanceof PartEntity<?> part ? part.getParent() : entity;
-        if (subject == null || subject instanceof Player || subject instanceof WonderlandCompanion) return;
+        if (subject == null || subject.isRemoved() || subject instanceof Player || subject instanceof WonderlandCompanion) {
+            return false;
+        }
         Scene scene = SCENES.get(subject.level());
-        if (scene == null || scene.anchors.containsKey(subject.getUUID())) return;
+        if (scene == null || scene.spheres.isEmpty() || WonderlandConfig.watchExempt(subject.getType())) return false;
         TimeStopSphere sphere = findFreezingSphere(scene, subject);
-        if (sphere == null) return;
-        scene.anchors.put(subject.getUUID(), new FrozenAnchor(
-                sphere.ownerId(),
-                subject.position(),
-                subject.getYRot(),
-                subject.getXRot()
-        ));
+        if (sphere == null) return false;
+        if (anchor && !scene.anchors.containsKey(subject)) {
+            scene.anchors.put(subject, new FrozenAnchor(sphere.ownerId(), subject.position(),
+                    subject.getYRot(), subject.getXRot()));
+        }
+        return true;
     }
 
     private static void restoreFrozenAnchorIfDrifted(Entity subject, FrozenAnchor anchor) {
@@ -339,30 +340,33 @@ public final class TimeStopSystem {
         return false;
     }
 
-    private static boolean isExemptByConfig(Entity entity) {
-        List<? extends String> exempt = WonderlandConfig.TIME_STOP_EXEMPT_ENTITIES.get();
-        if (exempt.isEmpty()) return false;
-        ResourceLocation key = ForgeRegistries.ENTITY_TYPES.getKey(entity.getType());
-        return key != null && exempt.contains(key.toString());
-    }
-
     /**
      * Pre-hurt banking entry point for direct Wonderland weapons (e.g. Revolver) so struck frozen
      * entities bank their hit and exact PartEntity cleanly without triggering pre-event side effects.
      */
     public static boolean tryBankFrozenHit(@Nullable Entity rawTarget, DamageSource source, float amount) {
-        if (RELEASING_DAMAGE.get() || rawTarget == null || source == null || amount <= 0.0F) return false;
+        if (rawTarget == null || rawTarget.isRemoved() || source == null || !Float.isFinite(amount) || amount <= 0) return false;
         if (source.is(DamageTypes.GENERIC_KILL)) return false;
 
         PartEntity<?> directPart = rawTarget instanceof PartEntity<?> part ? part : null;
         Entity unwrapped = directPart != null ? directPart.getParent() : rawTarget;
         if (!(unwrapped instanceof LivingEntity target) || !target.isAlive()) return false;
-        if (target.level().isClientSide() || !(target.level() instanceof ServerLevel level)) return false;
-        if (!isEntityFrozen(target)) return false;
-
-        recordFrozenAnchor(target);
+        if (!(target.level() instanceof ServerLevel level) || !freezeAndAnchor(target)) return false;
+        // Raw input hasn't yet run any part, shield or subclass logic. It is safe to dispatch
+        // exactly once on thaw, even when the Forge event path for this class is native.
         bankFrozenHit(level, target, directPart, false, source, amount);
         return true;
+    }
+
+    @SubscribeEvent
+    public static void onEntityLeave(EntityLeaveLevelEvent event) {
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        Scene scene = SCENES.get(level);
+        if (scene == null) return;
+        Entity entity = event.getEntity();
+        scene.anchors.remove(entity);
+        scene.damage.remove(entity);
+        scene.bursts.remove(entity);
     }
 
     @SubscribeEvent
@@ -404,16 +408,13 @@ public final class TimeStopSystem {
     }
 
     private static void enforceFrozenAnchors(Scene scene) {
-        Iterator<Map.Entry<UUID, FrozenAnchor>> it = scene.anchors.entrySet().iterator();
+        Iterator<Map.Entry<Entity, FrozenAnchor>> it = scene.anchors.entrySet().iterator();
         while (it.hasNext()) {
-            Map.Entry<UUID, FrozenAnchor> entry = it.next();
+            Map.Entry<Entity, FrozenAnchor> entry = it.next();
+            Entity entity = entry.getKey();
             FrozenAnchor anchor = entry.getValue();
-            if (!scene.spheres.containsKey(anchor.ownerId())) {
-                it.remove();
-                continue;
-            }
-            Entity entity = scene.level.getEntity(entry.getKey());
-            if (entity == null || !entity.isAlive()) {
+            if (entity.isRemoved() || !entity.isAlive() || entity.level() != scene.level
+                    || !scene.spheres.containsKey(anchor.ownerId())) {
                 it.remove();
                 continue;
             }
@@ -423,50 +424,46 @@ public final class TimeStopSystem {
 
     private static void tickShatterBursts(Scene scene) {
         if (scene.bursts.isEmpty()) return;
-        ServerLevel level = scene.level;
         List<PendingBurst> ready = new ArrayList<>();
-        Iterator<Map.Entry<UUID, PendingBurst>> it = scene.bursts.entrySet().iterator();
+        var it = scene.bursts.values().iterator();
         while (it.hasNext()) {
-            PendingBurst burst = it.next().getValue();
-            if (burst.remainingHits.isEmpty()) {
+            PendingBurst burst = it.next();
+            if (burst.delivering) continue;
+            if (burst.remainingHits.isEmpty() || !live(scene, burst.target)) {
                 it.remove();
                 continue;
             }
-            Entity raw = level.getEntity(burst.targetId);
-            if (!(raw instanceof LivingEntity target) || !target.isAlive()) {
-                it.remove();
-                continue;
-            }
-            // If another Time Stop re-freezes the target mid-barrage, suspend remaining shatter hits
-            if (isEntityFrozen(target)) {
-                burst.cooldownTicks = Math.max(1, burst.cooldownTicks);
-                continue;
-            }
-            if (burst.cooldownTicks > 0) {
-                burst.cooldownTicks--;
-                continue;
-            }
-            ready.add(burst);
+            if (isEntityFrozen(burst.target) || PastWatchRewind.playing(burst.target)) continue;
+            if (burst.cooldownTicks > 0) burst.cooldownTicks--;
+            if (burst.cooldownTicks == 0) ready.add(burst);
         }
+        for (PendingBurst burst : ready) deliverIfReady(scene, burst);
+    }
 
-        if (ready.isEmpty()) return;
-        RELEASING_DAMAGE.set(Boolean.TRUE);
+    private static boolean live(Scene scene, LivingEntity target) {
+        return target.level() == scene.level && !target.isRemoved() && target.isAlive();
+    }
+
+    private static void deliverIfReady(Scene scene, PendingBurst burst) {
+        LivingEntity target = burst.target;
+        // Another hit's Forge callbacks can remove a target or open/close a sphere. Recheck at
+        // dispatch. There is no global "replaying" exception: only thawed targets can be hit.
+        if (scene.bursts.get(target) != burst || burst.delivering || burst.cooldownTicks > 0) return;
+        if (!live(scene, target) || burst.remainingHits.isEmpty()) {
+            scene.bursts.remove(target);
+            return;
+        }
+        if (isEntityFrozen(target) || PastWatchRewind.playing(target)) return;
+        burst.delivering = true;
         try {
-            for (PendingBurst burst : ready) {
-                Entity raw = level.getEntity(burst.targetId);
-                if (!(raw instanceof LivingEntity target) || !target.isAlive()) {
-                    scene.bursts.remove(burst.targetId);
-                    continue;
-                }
-                deliverNextShatterHit(level, target, burst);
-                if (!target.isAlive() || burst.remainingHits.isEmpty()) {
-                    scene.bursts.remove(burst.targetId);
-                } else {
-                    burst.cooldownTicks = SHATTER_INTERVAL_TICKS;
-                }
-            }
+            deliverNextShatterHit(scene.level, target, burst);
         } finally {
-            RELEASING_DAMAGE.set(Boolean.FALSE);
+            burst.delivering = false;
+            if (!live(scene, target) || burst.remainingHits.isEmpty()) {
+                scene.bursts.remove(target, burst);
+            } else {
+                burst.cooldownTicks = SHATTER_INTERVAL_TICKS;
+            }
         }
     }
 
@@ -490,88 +487,46 @@ public final class TimeStopSystem {
 
     private static void releaseDeferredDamage(Scene scene) {
         if (scene.damage.isEmpty()) return;
-        ServerLevel level = scene.level;
-        List<DeferredDamage> toRelease = new ArrayList<>();
-        Iterator<DeferredDamage> it = scene.damage.values().iterator();
+        List<PendingBurst> ready = new ArrayList<>();
+        var it = scene.damage.entrySet().iterator();
         while (it.hasNext()) {
-            DeferredDamage entry = it.next();
-            Entity raw = level.getEntity(entry.targetId);
-            if (raw == null || !raw.isAlive()) {
+            var tracked = it.next();
+            LivingEntity target = tracked.getKey();
+            DeferredDamage entry = tracked.getValue();
+            if (!live(scene, target)) {
                 it.remove();
                 continue;
             }
-            // Only detonate if no other active sphere still freezes this target
-            if (!isEntityFrozen(raw)) {
-                toRelease.add(entry);
-                it.remove();
-            }
+            if (isEntityFrozen(target)) continue;
+            PendingBurst burst = scene.bursts.computeIfAbsent(target, PendingBurst::new);
+            burst.merge(entry);
+            ready.add(burst);
+            it.remove();
         }
-        if (toRelease.isEmpty()) return;
-
-        RELEASING_DAMAGE.set(Boolean.TRUE);
-        try {
-            for (DeferredDamage entry : toRelease) {
-                Entity raw = level.getEntity(entry.targetId);
-                if (!(raw instanceof LivingEntity target) || !target.isAlive() || entry.hits.isEmpty()) {
-                    continue;
-                }
-                PendingBurst existing = scene.bursts.get(entry.targetId);
-                PendingBurst burst;
-                if (existing != null) {
-                    existing.merge(entry.hits, entry.accumulatedKnockback);
-                    burst = existing;
-                } else {
-                    burst = new PendingBurst(entry.targetId, entry.hits, entry.accumulatedKnockback);
-                }
-
-                // Detonate the first strike immediately on resume so single-hit kills and instant feedback trigger right away
-                deliverNextShatterHit(level, target, burst);
-                if (target.isAlive() && !burst.remainingHits.isEmpty()) {
-                    burst.cooldownTicks = SHATTER_INTERVAL_TICKS;
-                    scene.bursts.put(entry.targetId, burst);
-                } else {
-                    scene.bursts.remove(entry.targetId);
-                }
-            }
-        } finally {
-            RELEASING_DAMAGE.set(Boolean.FALSE);
-        }
+        for (PendingBurst burst : ready) deliverIfReady(scene, burst);
     }
 
     private static void deliverNextShatterHit(ServerLevel level, LivingEntity target, PendingBurst burst) {
         BankedHit hit = burst.remainingHits.pollFirst();
         if (hit == null || hit.amount() <= 0.0F) return;
 
-        ServerPlayer attacker = hit.attackerId() != null
-                ? level.getServer().getPlayerList().getPlayer(hit.attackerId()) : null;
-        DamageSource source = buildReplaySource(level, attacker, hit);
-
+        DamageSource source = hit.replaySource(level);
+        PartEntity<?> struckPart = hit.targetPart();
+        if (struckPart != null && (struckPart.getParent() != target || struckPart.isRemoved())) return;
         target.invulnerableTime = 0;
-        PartEntity<?> struckPart = hit.targetPart() != null ? hit.targetPart().get() : null;
-        if (hit.alreadyPartValidated() && (target instanceof Hydra || target instanceof EnderDragon)) {
-            // attackEntityFromPart already applied range/open-mouth/armor-multiplier checks before LivingAttackEvent;
-            // finish through LivingEntity.actuallyHurt so parent.hurt() does not drop it and part armor is not applied twice.
-            if (!target.isInvulnerableTo(source)) {
-                if (attacker != null) {
-                    target.setLastHurtByPlayer(attacker);
-                }
-                ((LivingEntityHurtInvoker) target).twilightWonderland$actuallyHurt(source, hit.amount());
-                target.hurtTime = 10;
-                target.hurtDuration = 10;
-                if (target.isDeadOrDying()) {
-                    target.die(source);
-                }
-            }
-        } else if (struckPart != null && struckPart.isAlive() && struckPart.getParent() == target) {
-            struckPart.hurt(source, hit.amount());
+        if (hit.validatedHydraHit()) {
+            // Hydra already checked range, open mouth and part armor before LivingAttackEvent.
+            if (target.isInvulnerableTo(source)) return;
+            if (source.getEntity() instanceof Player player) target.setLastHurtByPlayer(player);
+            ((LivingEntityHurtInvoker) target).twilightWonderland$actuallyHurt(source, hit.amount());
+            target.hurtTime = 10;
+            target.hurtDuration = 10;
+            if (target.isDeadOrDying()) target.die(source);
         } else {
-            boolean landed = target.hurt(source, hit.amount());
-            if (!landed && target.isAlive() && target.isMultipartEntity()) {
-                PartEntity<?> fallback = nearestPart(target, hit.sourcePos());
-                if (fallback != null) {
-                    fallback.hurt(source, hit.amount());
-                }
-            }
+            // A refusal (shield, phase, range) is final. Retrying a different part runs
+            // the boss's hurt pipeline a second time and can bypass the original refusal.
+            Entity recipient = struckPart == null ? target : struckPart;
+            if (!recipient.hurt(source, hit.amount())) return;
         }
 
         burst.deliveredHits++;
@@ -600,81 +555,54 @@ public final class TimeStopSystem {
                 SoundSource.PLAYERS, isFinal ? 0.85F : 0.60F, pitch);
     }
 
-    private static DamageSource buildReplaySource(ServerLevel level, @Nullable ServerPlayer attacker, BankedHit hit) {
-        Holder<DamageType> typeHolder = resolveDamageType(level, hit.damageTypeKey(), attacker != null);
-        if (hit.sourcePos() != null) {
-            return new DamageSource(typeHolder, attacker, attacker, hit.sourcePos());
-        }
-        if (attacker != null) {
-            return new DamageSource(typeHolder, attacker, attacker);
-        }
-        return new DamageSource(typeHolder);
-    }
-
-    private static Holder<DamageType> resolveDamageType(ServerLevel level, @Nullable ResourceKey<DamageType> key, boolean hasAttacker) {
-        var registry = level.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE);
-        if (key != null) {
-            var holder = registry.getHolder(key);
-            if (holder.isPresent()) return holder.get();
-        }
-        return registry.getHolderOrThrow(hasAttacker ? DamageTypes.PLAYER_ATTACK : DamageTypes.MAGIC);
-    }
-
-    @Nullable
-    private static PartEntity<?> nearestPart(LivingEntity parent, @Nullable Vec3 reference) {
-        PartEntity<?>[] parts = parent.getParts();
-        if (parts == null || parts.length == 0) return null;
-        Vec3 ref = reference != null ? reference : parent.position();
-        PartEntity<?> best = null;
-        double bestDistSqr = Double.MAX_VALUE;
-        for (PartEntity<?> part : parts) {
-            if (part == null || !part.isAlive() || part.getBbWidth() <= 0.0F || part.getBbHeight() <= 0.0F) continue;
-            double d = part.position().distanceToSqr(ref);
-            if (d < bestDistSqr) {
-                bestDistSqr = d;
-                best = part;
-            }
-        }
-        return best;
-    }
-
     /**
      * Intercepts attacks on frozen entities BEFORE LivingEntity.hurt sets hurtTime=10 or broadcasts
      * ClientboundHurtAnimationPacket, so frozen mobs never get stuck solid-red while banking deferred damage!
      */
-    @SubscribeEvent(priority = EventPriority.HIGH)
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onLivingAttack(LivingAttackEvent event) {
-        if (RELEASING_DAMAGE.get() || event.isCanceled() || event.getAmount() <= 0.0F) return;
+        if (event.isCanceled() || !Float.isFinite(event.getAmount()) || event.getAmount() <= 0.0F) return;
         LivingEntity target = event.getEntity();
-        if (target.level().isClientSide() || !(target.level() instanceof ServerLevel level)) return;
+        if (!(target.level() instanceof ServerLevel level) || !target.isAlive()) return;
         if (event.getSource().is(DamageTypes.GENERIC_KILL)) return;
-        if (!isEntityFrozen(target)) return;
+        if (!freezeAndAnchor(target)) return;
 
-        recordFrozenAnchor(target);
-        restoreFrozenAnchorIfDrifted(target, SCENES.get(level).anchors.get(target.getUUID()));
+        // Preserve custom boss and entity hurt() pipelines. They may perform phases, shields,
+        // per-tick caps, ownership checks, or damage multipliers before firing this event.
+        // Their motion remains frozen, while damage resolves through their native method once.
+        if (!DEFER_ATTACK_EVENT.get(target.getClass())) return;
+        DamageSource source = event.getSource();
+        if (target.isInvulnerableTo(source) || target.isDamageSourceBlocked(source)) return;
+        restoreFrozenAnchorIfDrifted(target, SCENES.get(level).anchors.get(target));
 
         PartEntity<?> directPart = null;
         Entity directTarget = DIRECT_HIT_TARGET.get();
         if (directTarget instanceof PartEntity<?> part && part.getParent() == target) {
             directPart = part;
         }
-        bankFrozenHit(level, target, directPart, true, event.getSource(), event.getAmount());
+        boolean melee = (directTarget == target || directPart != null)
+                && source.is(DamageTypes.PLAYER_ATTACK) && source.getDirectEntity() instanceof ServerPlayer;
+        DeferredDamage accepted = bankFrozenHit(level, target, directPart, target instanceof Hydra, source, event.getAmount());
+        if (melee && accepted != null) accepted.acceptedMelee = source;
 
         // Cancel before hurtTime / red flash / knockback ever trigger
         event.setCanceled(true);
-        target.invulnerableTime = 0;
     }
 
-    private static void bankFrozenHit(ServerLevel level, LivingEntity target, @Nullable PartEntity<?> directPart,
-                                      boolean alreadyPartValidated, DamageSource source, float amount) {
-        Entity attacker = source.getEntity();
-        UUID attackerId = attacker instanceof ServerPlayer p ? p.getUUID() : null;
-        Vec3 sourcePos = source.getSourcePosition();
-        if (sourcePos == null && attacker != null) {
-            sourcePos = attacker.position();
-        }
-        ResourceKey<DamageType> damageTypeKey = source.typeHolder().unwrapKey().orElse(null);
+    /** Acknowledge only the exact hit accepted above, never a shield block or another mod's veto. */
+    public static boolean consumeMeleeReceipt(LivingEntity target, DamageSource source) {
+        if (target.level().isClientSide() || SCENES.isEmpty() || DIRECT_HIT_TARGET.get() == null) return false;
+        Scene scene = SCENES.get(target.level());
+        DeferredDamage entry = scene == null ? null : scene.damage.get(target);
+        if (entry == null || entry.acceptedMelee != source) return false;
+        entry.acceptedMelee = null;
+        return true;
+    }
 
+    @Nullable
+    private static DeferredDamage bankFrozenHit(ServerLevel level, LivingEntity target, @Nullable PartEntity<?> directPart,
+                                                boolean validatedHydraHit, DamageSource source, float amount) {
+        Entity attacker = source.getEntity();
         Vec3 kb = Vec3.ZERO;
         if (attacker != null) {
             Vec3 away = target.position().subtract(attacker.position());
@@ -684,8 +612,11 @@ public final class TimeStopSystem {
             }
         }
 
-        DeferredDamage entry = SCENES.get(level).damage.computeIfAbsent(target.getUUID(), DeferredDamage::new);
-        entry.add(amount, attackerId, damageTypeKey, sourcePos, directPart, alreadyPartValidated, kb, level.getGameTime());
+        Scene scene = SCENES.get(level);
+        PendingBurst burst = scene.bursts.get(target);
+        DeferredDamage entry = scene.damage.computeIfAbsent(target, ignored -> new DeferredDamage());
+        if (burst != null && burst.remainingHits.size() + entry.hitCount() >= MAX_BANKED_HITS) return null;
+        if (!entry.add(amount, source, directPart, validatedHydraHit, kb, level.getGameTime())) return null;
 
         level.sendParticles(ParticleTypes.END_ROD,
                 target.getX(), target.getY() + target.getBbHeight() * 0.55, target.getZ(),
@@ -696,25 +627,26 @@ public final class TimeStopSystem {
         float pitch = Math.min(1.9F, 1.05F + entry.hitCount() * 0.10F);
         level.playSound(null, target.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME,
                 SoundSource.PLAYERS, 0.68F, pitch);
+        return entry;
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onLivingKnockBack(LivingKnockBackEvent event) {
-        if (!RELEASING_DAMAGE.get() && isEntityFrozen(event.getEntity())) {
+        if (isEntityFrozen(event.getEntity())) {
             event.setCanceled(true);
         }
     }
 
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onEntityTeleport(EntityTeleportEvent event) {
-        if (!RELEASING_DAMAGE.get() && isEntityFrozen(event.getEntity())) {
+        if (isEntityFrozen(event.getEntity())) {
             event.setCanceled(true);
         }
     }
 
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onMobEffectApplicable(MobEffectEvent.Applicable event) {
-        if (!RELEASING_DAMAGE.get() && isEntityFrozen(event.getEntity())) {
+        if (isEntityFrozen(event.getEntity())) {
             event.setResult(Event.Result.DENY);
         }
     }
