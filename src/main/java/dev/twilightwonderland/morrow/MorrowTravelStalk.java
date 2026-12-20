@@ -41,7 +41,7 @@ final class MorrowTravelStalk {
     private static final String ROOT = "twilight_wonderland:morrow_root";
     private static final String HEIGHT = "twilight_wonderland:morrow_height";
     private static final int MAX = 32;
-    private static final int MIN = 5;
+    private static final int MIN = 4;
 
     static int height(int soilY, int ceiling) {
         // Leave headroom even if the player climbs all the way onto the cut end.
@@ -55,7 +55,7 @@ final class MorrowTravelStalk {
     @Nullable
     private static SignBlockEntity marker(Level level, BlockPos root) {
         BlockPos pos = signAt(root);
-        if (!level.hasChunkAt(pos) || !(level.getBlockEntity(pos) instanceof SignBlockEntity sign)) return null;
+        if (!level.isLoaded(pos) || !(level.getBlockEntity(pos) instanceof SignBlockEntity sign)) return null;
         var tag = sign.getPersistentData();
         return tag.contains(ROOT) && tag.getLong(ROOT) == root.asLong() ? sign : null;
     }
@@ -81,14 +81,20 @@ final class MorrowTravelStalk {
                 var bounds = piece.getBoundingBox();
                 // TF 4.3: the 16x16 house is at local 8..23, not centered in its 65-wide box.
                 BlockPos floor = new BlockPos(bounds.minX() + 8, bounds.minY() + 3, bounds.minZ() + 8);
-                if (!floor.offset(8, 1, 8).closerThan(player.blockPosition(), 32)
-                        || !level.hasChunksAt(floor.offset(-3, 0, -3), floor.offset(23, 0, 18))) continue;
+                if (!floor.offset(8, 1, 8).closerThan(player.blockPosition(), 32) || !loaded(level, floor)) continue;
                 if (!level.getBlockState(floor.offset(7, 0, 7)).is(TFBlocks.FLUFFY_CLOUD.get())
                         && !level.getBlockState(floor.offset(15, 2, 7)).is(TFBlocks.GIANT_COBBLESTONE.get())) continue;
                 install(level, floor);
                 return;
             }
         }
+    }
+
+    private static boolean loaded(ServerLevel level, BlockPos floor) {
+        for (int cx = (floor.getX() - 3) >> 4; cx <= (floor.getX() + 21) >> 4; cx++)
+            for (int cz = (floor.getZ() - 3) >> 4; cz <= (floor.getZ() + 11) >> 4; cz++)
+                if (level.getChunkSource().getChunkNow(cx, cz) == null) return false;
+        return true;
     }
 
     private static void install(ServerLevel level, BlockPos floor) {
@@ -213,13 +219,13 @@ final class MorrowTravelStalk {
     static Climb climb(Level level, BlockPos feet) {
         if (!WonderlandLevels.isWonderland(level) || !level.getBlockState(feet).is(Blocks.LADDER)) return null;
         BlockPos root = feet.east();
-        if (!level.hasChunkAt(root)) return null;
+        if (!level.isLoaded(root)) return null;
         int down = 0;
         while (down < MAX && level.getBlockState(root).is(TFBlocks.HUGE_STALK.get())) {
             root = root.below();
             down++;
         }
-        if (!level.getBlockState(root).is(Blocks.DIRT) || !level.hasChunkAt(signAt(root))
+        if (!level.getBlockState(root).is(Blocks.DIRT) || !level.isLoaded(signAt(root))
                 || !level.getBlockState(signAt(root)).is(Blocks.DARK_OAK_SIGN)) return null;
         int top = 0;
         if (level.isClientSide) {

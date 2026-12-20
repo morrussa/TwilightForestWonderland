@@ -7,6 +7,7 @@ import dev.twilightwonderland.companion.CompanionVessel;
 import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.isolation.ForkLevel;
 import dev.twilightwonderland.isolation.IsolationArea;
+import dev.twilightwonderland.isolation.IsolationDirectory;
 import dev.twilightwonderland.isolation.IsolationService;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -20,6 +21,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
@@ -130,33 +132,61 @@ public final class MorrowTravel {
     }
 
     private static void inMorrow(ServerPlayer player, ServerLevel level) {
-        if (player.getY() < level.getMinBuildHeight() + 8) {
+        if (player.getY() < level.getMinBuildHeight() + 8
+                && (!player.getAbilities().flying || player.getY() < level.getMinBuildHeight())) {
             CROUCH.remove(player);
             player.stopRiding();
             player.ejectPassengers();
             BlockPos landing = plaza(level, player);
-            if (landing != null) {
-                transfer(player, level, landing);
-            } else if (!descend(player)) {
-                // Even a completely obstructed plaza and an unavailable branch cannot cause void death.
+            if (landing == null) {
+                // A roof or a rebuilt plaza: check its surface instead of dropping into solid blocks.
+                for (BlockPos pos : BlockPos.withinManhattan(SPAWN, 5, 0, 5)) {
+                    BlockPos top = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, pos);
+                    if (!top.below().equals(RETURN) && safe(level, player, top)) {
+                        landing = top;
+                        break;
+                    }
+                }
+            }
+            if (landing != null) transfer(player, level, landing);
+            else if (!descend(player)) {
+                // Both routes obstructed: hold above the void and retry without changing terrain.
                 player.fallDistance = 0;
                 player.setDeltaMovement(Vec3.ZERO);
-                player.connection.teleport(.5, SPAWN.getY() + 12, .5, player.getYRot(), 0);
+                player.connection.teleport(player.getX(), level.getMinBuildHeight() + 16,
+                        player.getZ(), player.getYRot(), 0);
                 player.connection.send(new ClientboundSetEntityMotionPacket(player));
             }
             return;
         }
-        boolean pad = player.blockPosition().below().equals(RETURN) && player.onGround()
-                && level.getBlockState(RETURN).is(TFBlocks.HUGE_STALK.get());
-        if (pad && player.tickCount % 20 == 0) hint(player, "return");
-        if (!pad || !player.isShiftKeyDown() || !canTravel(player)) {
+        // On old or damaged plazas a missing/covered stalk must not strand the visitor.
+        BlockPos feet = player.blockPosition();
+        if (!player.onGround() || !feet.closerThan(SPAWN, 6)) {
             CROUCH.remove(player);
             return;
         }
-        if (CROUCH.merge(player, 1, Integer::sum) >= 20) {
+        boolean intact = level.getBlockState(RETURN).is(TFBlocks.HUGE_STALK.get())
+                && level.isEmptyBlock(RETURN.above()) && level.isEmptyBlock(RETURN.above(2));
+        boolean pad = intact ? feet.below().equals(RETURN) : feet.getY() == SPAWN.getY() && feet.distSqr(SPAWN) <= 4;
+        if (pad && player.tickCount % 20 == 0) hint(player, "return");
+        int ticks = held(CROUCH.getOrDefault(player, 0), pad && player.isShiftKeyDown() && canTravel(player));
+        if (ticks >= 20) {
             CROUCH.remove(player);
             if (!descend(player)) hint(player, "retry");
-        }
+        } else if (ticks == 0) CROUCH.remove(player);
+        else CROUCH.put(player, ticks);
+    }
+
+    static int held(int previous, boolean crouchingOnPad) {
+        return crouchingOnPad ? previous + 1 : 0;
+    }
+
+    @Nullable
+    static UUID returnBranch(CompoundTag trip, IsolationDirectory.Region region, boolean automatic) {
+        UUID saved = trip.hasUUID("Branch") ? trip.getUUID("Branch") : null;
+        if (saved != null && trip.getLong("Epoch") == region.epoch
+                && (saved.equals(region.retainedBranch) || region.branches.containsKey(saved))) return saved;
+        return saved != null || automatic ? region.retainedBranch : null;
     }
 
     /** Resolve only a live, indexed history. Never reopen a retired UUID or skip a reset barrier. */
@@ -171,12 +201,11 @@ public final class MorrowTravel {
         IsolationArea area = IsolationArea.at(root);
         var service = IsolationService.get(player.server);
         var region = service.directory.region(area);
-        if (region.resetting || IsolationService.readBarrier(target, new net.minecraft.world.level.ChunkPos(root)) != null
+        if (region.resetting || IsolationService.readBarrier(target, new ChunkPos(root)) != null
                 || service.isPreparing(player.getUUID())) return false;
-        UUID saved = trip.hasUUID("Branch") ? trip.getUUID("Branch") : null;
-        UUID branch = saved != null && trip.getLong("Epoch") == region.epoch
-                && service.directory.owning(saved).orElse(null) == region ? saved : region.retainedBranch;
-        if (branch != null && (saved != null || WonderlandConfig.ISOLATION_ENABLED.get())) {
+        UUID branch = returnBranch(trip, region, WonderlandConfig.ISOLATION_ENABLED.get());
+        if (branch != null) {
+            if (service.directory.owning(branch).orElse(null) != region) return false;
             try {
                 target = service.open(area, branch, region.epoch);
             } catch (IOException e) {
@@ -217,7 +246,7 @@ public final class MorrowTravel {
             int view = player.server.getPlayerList().getViewDistance();
             if (target instanceof ForkLevel) view = Math.min(view, WonderlandConfig.ISOLATION_VIEW_DISTANCE.get());
             player.connection.send(new ClientboundSetChunkCacheRadiusPacket(view));
-            player.setPortalCooldown();
+            player.setPortalCooldown(20);
             CompanionVessel.syncLevelTransition(player);
         }
         return true;
@@ -233,7 +262,8 @@ public final class MorrowTravel {
                                    @Nullable IsolationArea area) {
         for (BlockPos column : BlockPos.withinManhattan(center, radius, 0, radius)) {
             if (area != null && !area.equals(IsolationArea.at(column))) continue;
-            if (!level.getWorldBorder().isWithinBounds(column) || column.below().equals(RETURN)) continue;
+            if (!level.getWorldBorder().isWithinBounds(column)
+                    || area == null && (column.below().equals(RETURN) || column.distSqr(center) > radius * radius)) continue;
             level.getChunk(column);
             if (safe(level, player, column)) return column.immutable();
             if (area != null && safe(level, player, column.above())) return column.above();
