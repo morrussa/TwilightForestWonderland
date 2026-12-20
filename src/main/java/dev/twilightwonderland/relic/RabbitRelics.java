@@ -161,11 +161,24 @@ public final class RabbitRelics {
     }
 
     @SubscribeEvent
+    public static void undo(PlayerInteractEvent.RightClickBlock event) {
+        if (!event.getEntity().isShiftKeyDown() || event.getEntity().isSpectator()
+                || !event.getLevel().getBlockState(event.getPos()).is(twilightforest.init.TFBlocks.UNCRAFTING_TABLE.get())) return;
+        for (var pair : PAIRS.entrySet()) {
+            if (event.getItemStack().is(pair.getValue().get())) {
+                exchange(event, pair.getKey().get());
+                return;
+            }
+        }
+    }
+
+    @SubscribeEvent
     public static void tooltip(ItemTooltipEvent event) {
         for (var pair : PAIRS.entrySet()) {
             if (event.getItemStack().is(pair.getValue().get())) {
                 event.getToolTip().add(Component.translatable("relic.twilight_wonderland." + pair.getKey().getId().getPath())
                         .withStyle(ChatFormatting.LIGHT_PURPLE));
+                event.getToolTip().add(Component.translatable("relic.twilight_wonderland.undo").withStyle(ChatFormatting.GRAY));
             }
         }
     }
