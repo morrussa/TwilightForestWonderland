@@ -82,7 +82,7 @@ public final class WonderlandConfig {
                 .define("checkPortalDestination", false);
         PORTAL_ADVANCEMENT = builder.comment("Optional advancement required to activate Wonderland rituals or enter Wonderland.",
                         "An empty, invalid, or unknown advancement ID leaves Wonderland portals unlocked.")
-                .define("portalUnlockedByAdvancement", "");
+                .define("portalUnlockedByAdvancement", "twilightforest:progress_troll");
         builder.pop();
         builder.push("sen");
         RABBIT_ENTRY_SEN = builder.comment("活兔白门进入 Wonderland 时的 SEN。")

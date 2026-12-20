@@ -9,7 +9,7 @@ adminOnlyPortals = false
 # 是否在开门前预先检查安全落点；实际传送始终会检查落点。
 checkPortalDestination = false
 # 可选的仙境入口成就 ID，留空则不要求成就。
-portalUnlockedByAdvancement = ""
+portalUnlockedByAdvancement = "twilightforest:progress_troll"
 
 [sen]
 # 入场时赋值，仅在成功进入 Wonderland 后生效；范围 0–100。
