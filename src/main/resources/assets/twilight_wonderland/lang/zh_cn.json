@@ -1,4 +1,12 @@
 {
+  "handover.twilight_wonderland.ledger": "报时人交接处\n\n「……原来这里还可以用啊。」\n\n「嗯，签在这里就好了。」\n\n签署前，请取回白兔携带的所有物品。",
+  "handover.twilight_wonderland.terms": "交接永久生效。\n归还零点怀表，解除生命限制。白兔将留在明日，不再跟随或保命。\n\n合上书，在20秒内空手潜行右键讲台签署。",
+  "handover.twilight_wonderland.confirm": "报时人交接处 · 永久解除契约，白兔留在明日。确认请在20秒内空手潜行右键讲台；离开即放弃。",
+  "handover.twilight_wonderland.wait": "请等到怀表完好、白兔和您各自醒来再办交接。",
+  "handover.twilight_wonderland.busy": "交接未完成。请先清空白兔的装备、饰品和背包，并留出柜台后的站位。",
+  "handover.twilight_wonderland.done": "「这样以后，您的心脏就只归您自己管了。」",
+  "handover.twilight_wonderland.visit": "「您来啦。……今天还有很多时间。」",
+  "handover.twilight_wonderland.guest": "「我在等一位旧识。」",
   "morrow.twilight_wonderland.where": "「这里是哪里？」\n「……一个很远的地方。」",
   "morrow.twilight_wonderland.street": "「以前这里住了很多人吗？」\n「嗯。」",
   "morrow.twilight_wonderland.tower": "「他们去哪了？」\n「不知道。」",

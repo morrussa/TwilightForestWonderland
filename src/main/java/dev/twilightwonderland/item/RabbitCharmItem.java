@@ -89,8 +89,14 @@ public final class RabbitCharmItem extends Item implements ICurioItem {
     }
 
     @Override
+    public boolean canEquip(SlotContext slotContext, ItemStack stack) {
+        return !(slotContext.entity() instanceof ServerPlayer p)
+                || p.isCreative() || !dev.twilightwonderland.companion.RuleFortyTwo.signedOff(p);
+    }
+
+    @Override
     public boolean canEquipFromUse(SlotContext slotContext, ItemStack stack) {
-        return SevenCursesWatch.SLOT_CHARM.equals(slotContext.identifier());
+        return canEquip(slotContext, stack) && SevenCursesWatch.SLOT_CHARM.equals(slotContext.identifier());
     }
 
     @Override

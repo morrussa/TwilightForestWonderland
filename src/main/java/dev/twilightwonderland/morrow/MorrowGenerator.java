@@ -129,6 +129,7 @@ public final class MorrowGenerator extends ChunkGenerator {
         var state = level.getLevel().getChunkSource().randomState();
         var island = Archipelago.island(seed(state), pos.getMinBlockX(), pos.getMinBlockZ());
         if (island.district() >= 0) landmarks(level, pos, island);
+        if (pos.equals(new ChunkPos(Handover.DESK))) Handover.place(level);
         if (pos.equals(new ChunkPos(MorrowTravel.RETURN))) {
             level.setBlock(MorrowTravel.RETURN, twilightforest.init.TFBlocks.HUGE_STALK.get().defaultBlockState(), 2);
         }

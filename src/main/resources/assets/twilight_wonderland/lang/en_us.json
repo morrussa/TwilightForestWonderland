@@ -1,4 +1,12 @@
 {
+  "handover.twilight_wonderland.ledger": "Timekeepers’ Office\n\n“…It still works.”\n\n“Just sign here.”\n\nCollect all your belongings from the White Rabbit first.",
+  "handover.twilight_wonderland.terms": "Permanent release. Return the watch and reclaim your health. She stays here and can no longer save you.\n\nClose this book, then sneak-use the lectern empty-handed within 20s.",
+  "handover.twilight_wonderland.confirm": "Permanent release: she stays in the Morrow. Sneak-use this desk empty-handed within 20s to sign.",
+  "handover.twilight_wonderland.wait": "Wait until the watch is whole and you are both awake.",
+  "handover.twilight_wonderland.busy": "Could not sign. Empty her pack, gear and curios, and leave space behind the desk.",
+  "handover.twilight_wonderland.done": "“Your heart is yours alone now.”",
+  "handover.twilight_wonderland.visit": "“You came back. …We have all day.”",
+  "handover.twilight_wonderland.guest": "“I’m waiting for an old friend.”",
   "morrow.twilight_wonderland.where": "“Where are we?”\n“…A long way from home.”",
   "morrow.twilight_wonderland.street": "“Did many people live here?”\n“Yes.”",
   "morrow.twilight_wonderland.tower": "“Where did they go?”\n“I don’t know.”",

@@ -905,7 +905,7 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
     @Override public boolean canBeLeashed(Player player) { return false; }
     @Override public boolean canChangeDimensions() { return false; }
     @Override public boolean removeWhenFarAway(double distance) { return false; }
-    @Override public boolean shouldBeSaved() { return false; }
+    @Override public boolean shouldBeSaved() { return dev.twilightwonderland.morrow.Handover.resident(this); }
 
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {

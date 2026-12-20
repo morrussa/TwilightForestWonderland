@@ -199,6 +199,7 @@ public final class CompanionVessel {
 
     @Nullable
     public static WonderlandCompanion manifest(ServerPlayer player, @Nullable Vec3 preferredPos) {
+        if (RuleFortyTwo.signedOff(player) && !player.isCreative()) return null;
         if (!MessengerResources.packaged()) {
             return null;
         }
