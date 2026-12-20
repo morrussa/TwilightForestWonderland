@@ -16,6 +16,18 @@ public final class MorrowGameTests {
     @GameTest(template = "empty", batch = "morrow_sign", timeoutTicks = 400)
     public static void handoverIsPersonalAndPermanent(GameTestHelper helper) {
         var world = helper.getLevel().getServer().getLevel(Morrow.KEY);
+        // Load the resident's entity section before signing, as a real nearby player would.
+        world.setChunkForced(0, 7, true);
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(world.isPositionEntityTicking(Handover.DESK.north(2)),
+                        "Waiting for the office to tick"))
+                .thenExecute(() -> {
+                    try { checkHandover(helper, world); }
+                    finally { world.setChunkForced(0, 7, false); }
+                }).thenSucceed();
+    }
+
+    private static void checkHandover(GameTestHelper helper, net.minecraft.server.level.ServerLevel world) {
         var p = new net.minecraft.server.level.ServerPlayer(world.getServer(), world,
                 new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "KeeperTest"));
         p.connection = new net.minecraft.server.network.ServerGamePacketListenerImpl(world.getServer(),
@@ -44,24 +56,15 @@ public final class MorrowGameTests {
             helper.assertTrue(p.getMaxHealth() >= 20 && p.getHealth() == 16 && p.getAbsorptionAmount() == 2, "Lost external hearts");
             helper.assertTrue(!dev.twilightwonderland.companion.SevenCursesWatch.tryForceEquip(p, watch.getDefaultInstance()),
                     "Watch returned after handover");
-            // The fixture has no connected player providing a ticking ticket in the new dimension.
-            world.setChunkForced(0, 7, true);
-            helper.runAfterDelay(40, () -> {
-                try {
-                    var residents = world.getEntitiesOfClass(dev.twilightwonderland.companion.WonderlandCompanion.class,
-                            new net.minecraft.world.phys.AABB(Handover.DESK).inflate(6), Handover::resident);
-                    helper.assertTrue(!residents.isEmpty() && residents.get(0).shouldBeSaved(), "No persistent resident");
-                    var saved = new net.minecraft.nbt.CompoundTag();
-                    helper.assertTrue(residents.get(0).save(saved), "Resident rejected serialization");
-                    var copy = dev.twilightwonderland.companion.CompanionEntities.ALICE_COMPANION.get().create(world);
-                    copy.load(saved);
-                    helper.assertTrue(Handover.resident(copy) && copy.shouldBeSaved(), "Resident lost after reload");
-                    residents.forEach(net.minecraft.world.entity.Entity::discard);
-                    helper.succeed();
-                } finally {
-                    world.setChunkForced(0, 7, false);
-                }
-            });
+            var residents = world.getEntitiesOfClass(dev.twilightwonderland.companion.WonderlandCompanion.class,
+                    new net.minecraft.world.phys.AABB(Handover.DESK).inflate(6), Handover::resident);
+            helper.assertTrue(!residents.isEmpty() && residents.get(0).shouldBeSaved(), "No persistent resident");
+            var saved = new net.minecraft.nbt.CompoundTag();
+            helper.assertTrue(residents.get(0).save(saved), "Resident rejected serialization");
+            var copy = dev.twilightwonderland.companion.CompanionEntities.ALICE_COMPANION.get().create(world);
+            copy.load(saved);
+            helper.assertTrue(Handover.resident(copy) && copy.shouldBeSaved(), "Resident lost after reload");
+            residents.forEach(net.minecraft.world.entity.Entity::discard);
         } finally {
             dev.twilightwonderland.companion.CompanionVessel.forgetRecord(p);
             p.discard();
