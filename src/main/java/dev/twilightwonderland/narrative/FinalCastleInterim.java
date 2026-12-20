@@ -89,6 +89,14 @@ public final class FinalCastleInterim {
             }
         }
 
+        BlockPos file = at(core, facing, 4, 0, -3);
+        if (clip.isInside(file)) {
+            level.setBlock(file, Blocks.LECTERN.defaultBlockState()
+                    .setValue(LecternBlock.FACING, facing.getCounterClockWise())
+                    .setValue(LecternBlock.HAS_BOOK, true), 2);
+            if (level.getBlockEntity(file) instanceof LecternBlockEntity lectern) lectern.setBook(Record42.book());
+        }
+
         // 7. Gothic blackstone archway framing the entrance (z = -10 in local core coordinates)
         for (int ey = 0; ey <= 4; ey++) {
             setClipped(level, at(core, facing, -2, ey, -10), clip,

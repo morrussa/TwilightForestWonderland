@@ -15,6 +15,17 @@ import net.minecraftforge.fml.common.Mod;
 public final class RuleHud {
     private static boolean loan;
     private static long flash;
+    private static int glances;
+
+    @SubscribeEvent
+    public static void glance(net.minecraftforge.client.event.ScreenEvent.Opening event) {
+        var p = Minecraft.getInstance().player;
+        if (!(event.getScreen() instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen)
+                || p == null || dev.twilightwonderland.sen.ClientSen.get() > 25
+                || !dev.twilightwonderland.companion.SevenCursesWatch.isOneHpActive(p)) return;
+        if (++glances % 42 == 0)
+            p.displayClientMessage(net.minecraft.network.chat.Component.translatable("rule.twilight_wonderland.half"), false);
+    }
 
     public static void receive(int t) {
         loan = t > 0;
@@ -22,7 +33,7 @@ public final class RuleHud {
     }
 
     @SubscribeEvent
-    public static void leave(ClientPlayerNetworkEvent.LoggingOut event) { receive(0); }
+    public static void leave(ClientPlayerNetworkEvent.LoggingOut event) { receive(0); glances = 0; }
 
     @SubscribeEvent
     public static void draw(RenderGuiOverlayEvent.Pre event) {
