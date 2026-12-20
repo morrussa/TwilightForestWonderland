@@ -220,6 +220,8 @@ public final class RabbitCharmItem extends Item implements ICurioItem {
             lines.add(Component.translatable("tooltip.twilight_wonderland.watch_suspended")
                     .withStyle(ChatFormatting.DARK_RED, ChatFormatting.ITALIC));
         } else {
+            lines.add(Component.translatable("tooltip.twilight_wonderland.lucid").withStyle(ChatFormatting.AQUA));
+            lines.add(Component.translatable("relic.twilight_wonderland.offer").withStyle(ChatFormatting.GRAY));
             lines.add(Component.translatable("tooltip.twilight_wonderland.rabbit_charm")
                     .withStyle(ChatFormatting.GRAY));
             if (mirror != null) {
