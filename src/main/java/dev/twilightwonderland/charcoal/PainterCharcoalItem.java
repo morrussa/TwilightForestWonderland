@@ -140,7 +140,11 @@ public final class PainterCharcoalItem extends Item {
         }
     }
 
-    // Forge posts LivingDamage even with zero red damage, *after* the absorption write.
+    // Forge may skip LivingDamage entirely when the yellow pool absorbs the whole hit.
+    public static void absorbed(ServerPlayer player, float remaining) {
+        if (remaining < player.getAbsorptionAmount() && DRAWINGS.containsKey(player)) cancel(player, "interrupted");
+    }
+
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void beforeArmor(LivingHurtEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {

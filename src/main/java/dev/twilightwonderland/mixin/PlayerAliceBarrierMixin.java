@@ -14,6 +14,7 @@ public abstract class PlayerAliceBarrierMixin {
             target = "Lnet/minecraft/world/entity/player/Player;setAbsorptionAmount(F)V"))
     private float twilightWonderland$trackAliceBarrier(float remaining) {
         if ((Object) this instanceof ServerPlayer player) {
+            dev.twilightwonderland.charcoal.PainterCharcoalItem.absorbed(player, remaining);
             dev.twilightwonderland.companion.RuleFortyTwo.spent(player, remaining);
             if (!dev.twilightwonderland.companion.RuleFortyTwo.absent(player))
                 AliceArmorEffects.onAbsorptionSpent(player, remaining);

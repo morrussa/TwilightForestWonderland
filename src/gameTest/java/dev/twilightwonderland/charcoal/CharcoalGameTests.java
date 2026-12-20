@@ -151,13 +151,15 @@ public final class CharcoalGameTests {
         try (Artist player = new Artist(helper.getLevel())) {
             var target = player.setup(helper);
             helper.assertTrue(player.draw(), "Expected lock");
+            float health = player.getHealth();
             player.setInvulnerable(true);
             player.hurt(player.damageSources().generic(), 1);
             helper.assertTrue(player.isUsingItem(), "Refused hit cannot interrupt");
             player.setInvulnerable(false);
             player.hurt(player.damageSources().generic(), 1);
-            helper.assertTrue(!player.isUsingItem() && player.getAbsorptionAmount() < 8 && player.getHealth() == 20,
-                    "Fully absorbed damage interrupts");
+            helper.assertTrue(!player.isUsingItem() && player.getAbsorptionAmount() < 8 && player.getHealth() == health,
+                    "Fully absorbed damage interrupts; using=" + player.isUsingItem() + ", absorption="
+                            + player.getAbsorptionAmount() + ", health=" + player.getHealth() + " vs " + health);
             player.release(30);
             helper.assertTrue(target.getHealth() == 100 && !player.getPersistentData().getBoolean("TWCharcoalUsed"),
                     "Late release must not revive an interrupted lock");
