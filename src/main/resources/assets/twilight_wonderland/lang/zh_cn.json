@@ -1,4 +1,6 @@
 {
+  "item.twilight_wonderland.altered_lifedrain_scepter": "吸血权杖 · 续杯",
+  "relic.twilight_wonderland.lifedrain_scepter": "连续汲取同一目标，每次额外治疗递增0.25，至多1点。换目标或中断后重置。",
   "item.twilight_wonderland.altered_fortification_scepter": "护盾权杖 · 缄心",
   "relic.twilight_wonderland.fortification_scepter": "封存6点黄心，形成三面环盾。30秒内各挡一次攻击，反击6点。",
   "item.twilight_wonderland.altered_glass_sword": "玻璃剑 · 握剑者",

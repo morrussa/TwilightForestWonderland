@@ -1,4 +1,6 @@
 {
+  "item.twilight_wonderland.altered_lifedrain_scepter": "Scepter of Life Draining · Refill",
+  "relic.twilight_wonderland.lifedrain_scepter": "Successive drains on the same victim heal an extra 0.25 per hit, up to 1. Resets on a pause or target change.",
   "item.twilight_wonderland.altered_fortification_scepter": "Scepter of Fortification · Sealed Heart",
   "relic.twilight_wonderland.fortification_scepter": "Spend 6 absorption for three orbiting wards lasting 30s. Each blocks a hit and retaliates for 6.",
   "item.twilight_wonderland.altered_glass_sword": "Glass Sword · The Hilt",

@@ -43,6 +43,27 @@ public final class RabbitRelics {
             });
 
     static final RegistryObject<Item> WARD = pair(TFItems.FORTIFICATION_SCEPTER, HeartWard::new);
+    static final RegistryObject<Item> DRAIN = pair(TFItems.LIFEDRAIN_SCEPTER,
+            () -> new twilightforest.item.LifedrainScepterItem(rare().durability(99)));
+
+    @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    public static void drain(net.minecraftforge.event.entity.living.LivingDamageEvent event) {
+        if (!event.getSource().is(twilightforest.init.TFDamageTypes.LIFEDRAIN) || event.getAmount() <= 0
+                || !(event.getSource().getEntity() instanceof ServerPlayer p) || !p.getUseItem().is(DRAIN.get())
+                || !SevenCursesWatch.isOneHpActive(p)) return;
+        var data = p.getPersistentData();
+        var id = event.getEntity().getUUID();
+        long now = p.level().getGameTime();
+        String key = "twilight_wonderland:drain";
+        long elapsed = now - data.getLong(key + "Time");
+        if (elapsed == 0 && data.hasUUID(key)) return;
+        int chain = data.hasUUID(key) && id.equals(data.getUUID(key)) && elapsed > 0 && elapsed <= 12
+                ? Math.min(4, data.getInt(key + "Chain") + 1) : 0;
+        data.putUUID(key, id);
+        data.putLong(key + "Time", now);
+        data.putInt(key + "Chain", chain);
+        if (chain > 0) p.heal(chain * 0.25F);
+    }
 
     private static Item.Properties rare() {
         return new Item.Properties().rarity(Rarity.RARE);
