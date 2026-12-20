@@ -23,6 +23,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
@@ -33,6 +34,10 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CandleBlock;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.network.NetworkHooks;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache;
@@ -46,6 +51,7 @@ import static dev.twilightwonderland.TwilightWonderland.MOD_ID;
 import static dev.twilightwonderland.dealer.Roulette.FIRE_TICK;
 
 /** A stationary, non-saving invitation. The signed debt lives with the player, never the chair. */
+@Mod.EventBusSubscriber(modid = MOD_ID)
 public final class Dealer extends Entity implements GeoEntity {
     private static final EntityDataAccessor<Integer> PHASE = SynchedEntityData.defineId(Dealer.class, EntityDataSerializers.INT);
     private static final int LIVE_FLAG = 1 << 7;
@@ -58,7 +64,7 @@ public final class Dealer extends Entity implements GeoEntity {
     private Direction forward;
     private int age, revision, choices;
     private boolean signed, raised;
-    private boolean cutsceneProtected, savedInvulnerable;
+    private ServerPlayer awakeningGuest;
     private Component line = Component.empty();
 
     public Dealer(EntityType<? extends Dealer> type, Level level) {
@@ -350,18 +356,13 @@ public final class Dealer extends Entity implements GeoEntity {
         data(player).remove(ACTIVE);
         data(player).putInt(DEBT, -1);
         PlayerSen.set(player, Math.max(0, PlayerSen.get(player) - 8));
-        if (!cutsceneProtected) {
-            savedInvulnerable = player.isInvulnerable();
-            player.setInvulnerable(true);
-            cutsceneProtected = true;
-        }
+        awakeningGuest = player;
         line = text("awaken");
         enter(player, Scene.AWAKEN);
     }
 
     private void tickAwaken(ServerLevel level, ServerPlayer player) {
-        if (!player.isAlive() || player.level() != level) {
-            restoreCutsceneProtection(player);
+        if (player != awakeningGuest || !player.isAlive() || player.level() != level) {
             discard();
             return;
         }
@@ -405,7 +406,7 @@ public final class Dealer extends Entity implements GeoEntity {
             level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, getX(), getY() + 1.3, getZ(), 10, .4, .5, .4, .03);
         }
         if (age >= Scene.AWAKEN.ticks) {
-            restoreCutsceneProtection(player);
+            awakeningGuest = null;
             level.sendParticles(ParticleTypes.LARGE_SMOKE, getX(), getY() + 1.25, getZ(), 36, .48, .75, .48, .035);
             level.sendParticles(ParticleTypes.ASH, getX(), getY() + 1.3, getZ(), 28, .55, .65, .55, .05);
             level.sendParticles(ParticleTypes.CRIT, getX(), getY() + 1.35, getZ(), 18, .5, .5, .5, .1);
@@ -421,20 +422,16 @@ public final class Dealer extends Entity implements GeoEntity {
         }
     }
 
-    private void restoreCutsceneProtection(ServerPlayer player) {
-        if (cutsceneProtected) {
-            player.setInvulnerable(savedInvulnerable);
-            cutsceneProtected = false;
+    /** The live chair owns protection. Never write Entity.Invulnerable into a player save. */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void protectAwakeningGuest(LivingAttackEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)
+                || event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)
+                || event.getSource().isCreativePlayer()) return;
+        if (!player.level().getEntitiesOfClass(Dealer.class, player.getBoundingBox().inflate(6),
+                d -> d.awakeningGuest == player && d.scene() == Scene.AWAKEN && d.eligible(player)).isEmpty()) {
+            event.setCanceled(true);
         }
-    }
-
-    @Override
-    public void remove(RemovalReason reason) {
-        if (cutsceneProtected && owner != null && level() instanceof ServerLevel sl
-                && sl.getPlayerByUUID(owner) instanceof ServerPlayer sp) {
-            restoreCutsceneProtection(sp);
-        }
-        super.remove(reason);
     }
 
     @Override public boolean hurt(DamageSource source, float amount) {

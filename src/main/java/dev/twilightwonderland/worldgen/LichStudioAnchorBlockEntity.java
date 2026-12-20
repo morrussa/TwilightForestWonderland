@@ -1,6 +1,6 @@
 package dev.twilightwonderland.worldgen;
 
-import dev.twilightwonderland.combat.lich.LichCombat;
+import dev.twilightwonderland.WonderlandLevels;
 import dev.twilightwonderland.combat.lich.LichEntities;
 import dev.twilightwonderland.combat.lich.WonderlandLich;
 import dev.twilightwonderland.config.WonderlandConfig;
@@ -28,6 +28,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import twilightforest.init.TFBlocks;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -90,7 +91,7 @@ public final class LichStudioAnchorBlockEntity extends BlockEntity {
         if (!(level instanceof ServerLevel server)) {
             return;
         }
-        if (be.stage == Stage.CONQUERED) {
+        if (be.isRemoved() || be.stage == Stage.CONQUERED) {
             return;
         }
         if (be.scanCooldown > 0) {
@@ -99,18 +100,24 @@ public final class LichStudioAnchorBlockEntity extends BlockEntity {
         }
         be.scanCooldown = 10;
 
-        if (!WonderlandConfig.wonderlandLichEnabled() || server.getDifficulty() == Difficulty.PEACEFUL) {
+        if (server.getDifficulty() == Difficulty.PEACEFUL) {
             return;
         }
 
         if (be.stage == Stage.WAITING) {
-            if (be.hasPlayerOnCourt(server)) {
+            boolean reworked = WonderlandConfig.wonderlandLichEnabled();
+            if (!be.hasPlayerOnCourt(server, !reworked)) return;
+            if (reworked) {
                 be.spawnDormantPainter(server);
+            } else if (WonderlandLevels.isWonderland(server)) {
+                // New courts no longer contain a tier-3 seal. Preserve its vanilla fallback.
+                server.setBlockAndUpdate(pos, TFBlocks.LICH_BOSS_SPAWNER.get().defaultBlockState());
             }
             return;
         }
 
-        // Verify the linked Lich still exists; if lost before conquest (e.g. peaceful switch / command kill), recover cleanly.
+        // getEntity only searches visible sections. The persisted UUID is a reservation
+        // until that exact boss confirms destruction or the painting confirms conquest.
         if (be.lichUuid != null) {
             Entity existing = server.getEntity(be.lichUuid);
             if (existing instanceof WonderlandLich lich) {
@@ -123,8 +130,10 @@ public final class LichStudioAnchorBlockEntity extends BlockEntity {
                 }
                 return;
             }
-            // Entity missing while unconquered: if easel is already revealed, mark conquered; otherwise reset to WAITING.
-            if (be.easelPos != null) {
+            Boolean conquered = LichStudioOutcomes.get(server).take(be.lichUuid);
+            if (conquered != null) {
+                be.finishEncounter(server, conquered);
+            } else if (be.easelPos != null && server.hasChunkAt(be.easelPos)) {
                 BlockState es = server.getBlockState(be.easelPos);
                 if (es.getBlock() instanceof LichStudioEaselBlock
                         && es.getValue(LichStudioEaselBlock.STAGE) == LichStudioEaselBlock.Stage.REVEALED) {
@@ -134,19 +143,40 @@ public final class LichStudioAnchorBlockEntity extends BlockEntity {
                     return;
                 }
             }
-            be.lichUuid = null;
-            be.stage = Stage.WAITING;
-            be.setChanged();
         }
     }
 
-    private boolean hasPlayerOnCourt(ServerLevel server) {
+    public boolean owns(WonderlandLich lich) {
+        return lich.level() == level && lich.getUUID().equals(lichUuid);
+    }
+
+    public static void finishEncounter(ServerLevel server, BlockPos pos, WonderlandLich lich, boolean conquered) {
+        if (!server.hasChunkAt(pos)) {
+            LichStudioOutcomes.get(server).record(lich.getUUID(), conquered);
+        } else if (server.getBlockEntity(pos) instanceof LichStudioAnchorBlockEntity studio && studio.owns(lich)) {
+            studio.finishEncounter(server, conquered);
+        }
+    }
+
+    private void finishEncounter(ServerLevel server, boolean conquered) {
+        if (!extinguishedLights.isEmpty()) reigniteCourtLights(server);
+        if (conquered) {
+            revealStudioPainting(server);
+            return;
+        }
+        lichUuid = null;
+        stage = Stage.WAITING;
+        setChanged();
+    }
+
+    private boolean hasPlayerOnCourt(ServerLevel server, boolean requireProgress) {
         AABB box = new AABB(worldPosition).inflate(COURT_WAKE_RADIUS, 8.0, COURT_WAKE_RADIUS);
         for (Player p : server.getEntitiesOfClass(Player.class, box)) {
             if (p.isSpectator() || !p.isAlive()) {
                 continue;
             }
-            if (p.getY() >= worldPosition.getY() - 2.5D && p.getY() <= worldPosition.getY() + 14.0D) {
+            if (p.getY() >= worldPosition.getY() - 2.5D && p.getY() <= worldPosition.getY() + 14.0D
+                    && (!requireProgress || LichSealBlock.hasTowerProgress(server, p))) {
                 return true;
             }
         }
@@ -177,6 +207,10 @@ public final class LichStudioAnchorBlockEntity extends BlockEntity {
     /** Spawns (or re-stages) the dormant Painter sitting on his stool facing the easel. */
     @Nullable
     public WonderlandLich spawnDormantPainter(ServerLevel server) {
+        if (isRemoved() || level != server || stage == Stage.CONQUERED) return null;
+        if (lichUuid != null) {
+            return server.getEntity(lichUuid) instanceof WonderlandLich existing ? existing : null;
+        }
         discoverProps(server);
         WonderlandLich lich = LichEntities.WONDERLAND_LICH.get().create(server);
         if (lich == null) {
@@ -203,7 +237,7 @@ public final class LichStudioAnchorBlockEntity extends BlockEntity {
         lich.setRestrictionPoint(GlobalPos.of(server.dimension(), worldPosition));
         lich.setPersistenceRequired();
         lich.twilightWonderland$enterStudioPainter(worldPosition, easelPos, swordPos, facingYaw);
-        server.addFreshEntity(lich);
+        if (!server.addFreshEntity(lich) || lich.isRemoved()) return null;
 
         this.lichUuid = lich.getUUID();
         this.stage = Stage.PAINTER_ACTIVE;
@@ -303,12 +337,11 @@ public final class LichStudioAnchorBlockEntity extends BlockEntity {
     }
 
     /** Rights the studio easel after death so the Alice-on-Naga painting stands permanently revealed. */
-    public void revealStudioPainting(ServerLevel server) {
+    private void revealStudioPainting(ServerLevel server) {
         if (easelPos == null) {
             discoverProps(server);
         }
         if (easelPos != null && server.hasChunkAt(easelPos)) {
-            BlockState es = server.getBlockState(easelPos);
             // Face the revealed canvas inward toward the court center so approaching players see it immediately.
             int dx = worldPosition.getX() - easelPos.getX();
             int dz = worldPosition.getZ() - easelPos.getZ();
@@ -330,6 +363,7 @@ public final class LichStudioAnchorBlockEntity extends BlockEntity {
 
     /** Resets the studio cleanly back to the pre-combat painting scene (used by debug/test fixtures). */
     public void resetStudio(ServerLevel server) {
+        if (lichUuid != null && server.getEntity(lichUuid) == null) return;
         reigniteCourtLights(server);
         discoverProps(server);
         if (easelPos != null && server.hasChunkAt(easelPos)) {
@@ -378,6 +412,9 @@ public final class LichStudioAnchorBlockEntity extends BlockEntity {
             stage = Stage.WAITING;
         }
         lichUuid = tag.hasUUID("LichUuid") ? tag.getUUID("LichUuid") : null;
+        if (stage == Stage.CONQUERED) lichUuid = null;
+        else if (lichUuid == null) stage = Stage.WAITING;
+        else if (stage == Stage.WAITING) stage = Stage.PAINTER_ACTIVE;
         easelPos = tag.contains("EaselPos") ? BlockPos.of(tag.getLong("EaselPos")) : null;
         stoolPos = tag.contains("StoolPos") ? BlockPos.of(tag.getLong("StoolPos")) : null;
         swordPos = tag.contains("SwordPos") ? BlockPos.of(tag.getLong("SwordPos")) : null;

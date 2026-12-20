@@ -2,6 +2,7 @@ package dev.twilightwonderland.client.companion;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import dev.twilightwonderland.lake.PastWatchItem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.LightTexture;
@@ -32,8 +33,10 @@ public final class PocketWatchHandRenderer {
     private static boolean render(RenderHandEvent event, LocalPlayer player, ItemStack stack,
                                   PocketWatchMotion.Pose watch, PocketWatchLocomotion.Pose sway) {
         Minecraft mc = Minecraft.getInstance();
+        boolean past = stack.getItem() instanceof PastWatchItem;
         if (!(mc.getEntityRenderDispatcher().getRenderer(player) instanceof PlayerRenderer)
-                || !PocketWatchModels.available(mc.getModelManager(), watch.signal())) return false;
+                || !(past ? PocketWatchModels.pastAvailable(mc.getModelManager())
+                : PocketWatchModels.available(mc.getModelManager(), watch.signal()))) return false;
 
         HumanoidArm arm = event.getHand() == InteractionHand.MAIN_HAND ? player.getMainArm() : player.getMainArm().getOpposite();
         float side = arm == HumanoidArm.RIGHT ? 1.0F : -1.0F;
@@ -78,6 +81,10 @@ public final class PocketWatchHandRenderer {
 
             float scale = Mth.lerp(lift, 0.38F, 0.40F) * fit;
             pose.scale(scale, scale, scale);
+            if (past) {
+                renderPast(pose, event, stack, watch, sway);
+                return true;
+            }
             part(pose, event, stack, PocketWatchModels.BODY);
             part(pose, event, stack, PocketWatchModels.jewel(watch.signal()),
                     jewelLight(event.getPackedLight(), watch.glow()));
@@ -101,6 +108,22 @@ public final class PocketWatchHandRenderer {
             pose.popPose();
         }
         return true;
+    }
+
+    private static void renderPast(PoseStack pose, RenderHandEvent event, ItemStack stack,
+                                   PocketWatchMotion.Pose watch, PocketWatchLocomotion.Pose sway) {
+        part(pose, event, stack, PocketWatchModels.PAST_BODY);
+        int light = jewelLight(event.getPackedLight(), watch.glow());
+        pose.pushPose();
+        // Both strands hang from the key, not the centre of the dial.
+        pose.translate(0, 6.48F / 16, 0.72F / 16);
+        float angle = watch.rollKick() - sway.roll() + 0.55F * sway.lidFlutter();
+        pose.mulPose(Axis.ZP.rotationDegrees(Mth.clamp(angle, -2.7F, 2.7F)));
+        pose.translate(0, -6.48F / 16, -0.72F / 16);
+        part(pose, event, stack, PocketWatchModels.PAST_CHAIN, light);
+        pose.popPose();
+        pose.mulPose(Axis.ZN.rotationDegrees(watch.needle()));
+        part(pose, event, stack, PocketWatchModels.PAST_NEEDLE, light);
     }
 
     private static int jewelLight(int worldLight, float glow) {

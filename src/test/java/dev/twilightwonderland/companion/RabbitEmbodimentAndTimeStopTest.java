@@ -34,6 +34,29 @@ class RabbitEmbodimentAndTimeStopTest {
     }
 
     @Test
+    void rewindOwnsTheVesselEvenInLegacyConflictingSaves() {
+        var record = new CompanionRecord();
+        record.setEmbodiedAsRabbit(true);
+        record.triggerRewind(120);
+        assertFalse(record.embodiedAsRabbit());
+        record.setEmbodiedAsRabbit(true);
+        assertFalse(record.embodiedAsRabbit());
+        var legacy = record.save();
+        legacy.putBoolean("Manifested", true);
+        legacy.putBoolean("EmbodiedAsRabbit", true);
+        var restored = CompanionRecord.load(legacy);
+        assertEquals(120, restored.rewindTicks());
+        assertFalse(restored.manifested());
+        assertFalse(restored.embodiedAsRabbit());
+        restored.clearRewind();
+        assertFalse(restored.embodiedAsRabbit());
+        restored.setManifested(true);
+        restored.setEmbodiedAsRabbit(true);
+        assertTrue(restored.embodiedAsRabbit());
+        assertFalse(restored.manifested());
+    }
+
+    @Test
     void hugTimelineAdvancesThroughEmbraceStumbleAndSilentRealization() {
         RabbitHugTimeline.Pose start = RabbitHugTimeline.sample(0.0F, false);
         assertEquals(0.0F, start.forwardProgress(), 1e-4F);

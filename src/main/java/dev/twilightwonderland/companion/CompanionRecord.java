@@ -49,8 +49,10 @@ public final class CompanionRecord {
     private boolean rewindSuppressedOnce;
     private boolean rewindSurvivedClean;
     private int syncBoostTicks;
-    private boolean manifested;
-    private boolean embodiedAsRabbit;
+    // A manifested rabbit may still be waiting for a safe place to spawn. A hug is
+    // transient and belongs to that entity, never to the persistent vessel.
+    private enum Vessel { STORED, MANIFESTED, EMBODIED }
+    private Vessel vessel = Vessel.STORED;
     private int progressMask;
     private int bond;
     private int archiveMask;
@@ -237,7 +239,7 @@ public final class CompanionRecord {
         this.rewindSurvivedClean = true;
         this.syncBoostTicks = 0;
         this.health = MAX_HEALTH * 0.6F;
-        this.manifested = false;
+        this.vessel = Vessel.STORED;
         this.futureIncidentSeen = true;
     }
 
@@ -308,19 +310,21 @@ public final class CompanionRecord {
     }
 
     public boolean manifested() {
-        return manifested;
+        return vessel == Vessel.MANIFESTED;
     }
 
-    public void setManifested(boolean manifested) {
-        this.manifested = manifested;
+    public void setManifested(boolean value) {
+        if (rewinding() || embodiedAsRabbit()) return;
+        vessel = value ? Vessel.MANIFESTED : Vessel.STORED;
     }
 
     public boolean embodiedAsRabbit() {
-        return embodiedAsRabbit;
+        return vessel == Vessel.EMBODIED;
     }
 
-    public void setEmbodiedAsRabbit(boolean embodied) {
-        this.embodiedAsRabbit = embodied;
+    public void setEmbodiedAsRabbit(boolean value) {
+        if (rewinding() || (!value && !embodiedAsRabbit())) return;
+        vessel = value ? Vessel.EMBODIED : Vessel.STORED;
     }
 
     public int progressMask() {
@@ -531,8 +535,8 @@ public final class CompanionRecord {
         tag.putBoolean("RewindSuppressed", rewindSuppressedOnce);
         tag.putBoolean("RewindClean", rewindSurvivedClean);
         tag.putInt("SyncBoostTicks", syncBoostTicks);
-        tag.putBoolean("Manifested", manifested);
-        tag.putBoolean("EmbodiedAsRabbit", embodiedAsRabbit);
+        tag.putBoolean("Manifested", manifested());
+        tag.putBoolean("EmbodiedAsRabbit", embodiedAsRabbit());
         tag.putInt("ProgressMask", progressMask);
         tag.putInt("Bond", bond);
         tag.putInt("ArchiveMask", archiveMask);
@@ -614,8 +618,9 @@ public final class CompanionRecord {
         record.rewindSuppressedOnce = tag.getBoolean("RewindSuppressed");
         record.rewindSurvivedClean = tag.getBoolean("RewindClean");
         record.syncBoostTicks = Math.max(0, tag.getInt("SyncBoostTicks"));
-        record.manifested = tag.getBoolean("Manifested");
-        record.embodiedAsRabbit = tag.getBoolean("EmbodiedAsRabbit");
+        // Preserve the old NBT keys, resolving contradictory saves: rewind > body > summon.
+        record.setEmbodiedAsRabbit(tag.getBoolean("EmbodiedAsRabbit"));
+        record.setManifested(tag.getBoolean("Manifested"));
         record.progressMask = tag.getInt("ProgressMask") & 0x3F;
         record.setBond(tag.getInt("Bond"));
         record.archiveMask = tag.getInt("ArchiveMask") & WonderlandArchiveBooks.ALL_FOLIOS_MASK;

@@ -53,6 +53,7 @@ public final class ForkLevel extends ServerLevel {
     @Override public void close() throws IOException {
         if (closed) return;
         closed = true;
+        ((IsolationAccess.PoiCache) getPoiManager()).isolation$retire();
         try { super.close(); } finally { storage.close(); }
     }
     @Override public String toString() { return "Wonderland fork " + branch; }

@@ -38,6 +38,7 @@ import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingKnockBackEvent;
 import net.minecraftforge.event.entity.living.MobEffectEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.eventbus.api.EventPriority;
@@ -52,11 +53,10 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -83,15 +83,26 @@ public final class TimeStopSystem {
     /** Ticks between sequential Time Shatter hits after a sphere ends (0.20 s). */
     public static final int SHATTER_INTERVAL_TICKS = 4;
 
-    private static final Map<UUID, TimeStopSphere> ACTIVE_BY_OWNER = new HashMap<>();
-    private static final Map<UUID, DeferredDamage> DEFERRED_DAMAGE = new HashMap<>();
-    private static final Map<UUID, PendingBurst> ACTIVE_SHATTER_BURSTS = new HashMap<>();
-    private static final Map<UUID, FrozenAnchor> FROZEN_ANCHORS = new HashMap<>();
+    // A root and its forks share a dimension key, coordinates and potentially entity UUIDs.
+    // Only the actual ServerLevel owns these short-lived tables.
+    private static final Map<ServerLevel, Scene> SCENES = new IdentityHashMap<>();
+
+    private static final class Scene {
+        final ServerLevel level;
+        final Map<UUID, TimeStopSphere> spheres = new HashMap<>();
+        final Map<UUID, DeferredDamage> damage = new HashMap<>();
+        final Map<UUID, PendingBurst> bursts = new HashMap<>();
+        final Map<UUID, FrozenAnchor> anchors = new HashMap<>();
+
+        Scene(ServerLevel level) {
+            this.level = level;
+        }
+    }
+
     private static final ThreadLocal<Boolean> RELEASING_DAMAGE = ThreadLocal.withInitial(() -> Boolean.FALSE);
     private static final ThreadLocal<Entity> DIRECT_HIT_TARGET = new ThreadLocal<>();
 
     private record FrozenAnchor(
-            ResourceKey<Level> dimension,
             UUID ownerId,
             Vec3 pos,
             float yRot,
@@ -112,15 +123,13 @@ public final class TimeStopSystem {
     }
 
     private static final class DeferredDamage {
-        final ResourceKey<Level> dimension;
         final UUID targetId;
         final List<BankedHit> hits = new ArrayList<>();
         float accumulatedDamage;
         Vec3 accumulatedKnockback = Vec3.ZERO;
         long lastHitGameTime = -100L;
 
-        DeferredDamage(ResourceKey<Level> dimension, UUID targetId) {
-            this.dimension = dimension;
+        DeferredDamage(UUID targetId) {
             this.targetId = targetId;
         }
 
@@ -151,7 +160,6 @@ public final class TimeStopSystem {
     }
 
     private static final class PendingBurst {
-        final ResourceKey<Level> dimension;
         final UUID targetId;
         final Deque<BankedHit> remainingHits = new ArrayDeque<>();
         Vec3 accumulatedKnockback;
@@ -159,8 +167,7 @@ public final class TimeStopSystem {
         int deliveredHits;
         int cooldownTicks;
 
-        PendingBurst(ResourceKey<Level> dimension, UUID targetId, List<BankedHit> hits, Vec3 knockback) {
-            this.dimension = dimension;
+        PendingBurst(UUID targetId, List<BankedHit> hits, Vec3 knockback) {
             this.targetId = targetId;
             this.remainingHits.addAll(hits);
             this.accumulatedKnockback = knockback;
@@ -193,9 +200,8 @@ public final class TimeStopSystem {
             return false;
         }
 
-        TimeStopSphere existing = ACTIVE_BY_OWNER.get(player.getUUID());
-        if (existing != null) {
-            endSphere(player.server, existing, player, true);
+        if (hasActiveSphere(player.getUUID())) {
+            endForOwner(player);
             return true;
         }
 
@@ -212,9 +218,10 @@ public final class TimeStopSystem {
         ServerLevel level = player.serverLevel();
         Vec3 center = player.position().add(0.0, 0.9, 0.0);
         TimeStopSphere sphere = new TimeStopSphere(player.getUUID(), level.dimension(), center, radius, duration);
-        ACTIVE_BY_OWNER.put(player.getUUID(), sphere);
+        Scene scene = SCENES.computeIfAbsent(level, Scene::new);
+        scene.spheres.put(player.getUUID(), sphere);
 
-        syncDimension(level);
+        syncScene(scene);
         TimeStopNetwork.broadcastCastAnim(player);
 
         var lockSound = PocketWatchSounds.LOCK.isPresent()
@@ -227,32 +234,35 @@ public final class TimeStopSystem {
     }
 
     public static void endForOwner(ServerPlayer player) {
-        TimeStopSphere sphere = ACTIVE_BY_OWNER.get(player.getUUID());
-        if (sphere != null) {
-            endSphere(player.server, sphere, player, false);
+        // Transfers fire after the player has already moved to the destination.
+        for (Scene scene : SCENES.values()) {
+            TimeStopSphere sphere = scene.spheres.get(player.getUUID());
+            if (sphere != null) {
+                endSphere(scene, sphere, player);
+                return;
+            }
         }
     }
 
     public static boolean hasActiveSphere(UUID ownerId) {
-        return ACTIVE_BY_OWNER.containsKey(ownerId);
+        for (Scene scene : SCENES.values()) {
+            if (scene.spheres.containsKey(ownerId)) return true;
+        }
+        return false;
     }
 
     @Nullable
-    private static TimeStopSphere findFreezingSphere(Entity subject) {
-        ResourceKey<Level> dim = subject.level().dimension();
-        FrozenAnchor existingAnchor = FROZEN_ANCHORS.get(subject.getUUID());
-        if (existingAnchor != null && existingAnchor.dimension().equals(dim)) {
-            TimeStopSphere anchorSphere = ACTIVE_BY_OWNER.get(existingAnchor.ownerId());
-            if (anchorSphere != null && anchorSphere.dimension().equals(dim)) {
-                return anchorSphere;
-            }
+    private static TimeStopSphere findFreezingSphere(Scene scene, Entity subject) {
+        FrozenAnchor existingAnchor = scene.anchors.get(subject.getUUID());
+        if (existingAnchor != null) {
+            TimeStopSphere anchorSphere = scene.spheres.get(existingAnchor.ownerId());
+            if (anchorSphere != null) return anchorSphere;
         }
 
         Vec3 pos = subject.position();
         AABB box = subject.getBoundingBox();
         PartEntity<?>[] parts = subject.isMultipartEntity() ? subject.getParts() : null;
-        for (TimeStopSphere sphere : ACTIVE_BY_OWNER.values()) {
-            if (!sphere.dimension().equals(dim)) continue;
+        for (TimeStopSphere sphere : scene.spheres.values()) {
             if (sphere.contains(pos) || sphere.intersects(box)) {
                 return sphere;
             }
@@ -269,27 +279,27 @@ public final class TimeStopSystem {
     }
 
     public static boolean isEntityFrozen(@Nullable Entity entity) {
-        if (entity == null || ACTIVE_BY_OWNER.isEmpty()) return false;
+        if (entity == null || entity.level().isClientSide() || SCENES.isEmpty()) return false;
         // Players and White Rabbit companions are exempt so movement/network stay responsive
         if (entity instanceof Player || entity instanceof WonderlandCompanion) return false;
         // Unwrap Twilight Forest / Forge multipart entities (Naga segments, Hydra heads, Leviathan parts)
         Entity subject = entity instanceof PartEntity<?> part ? part.getParent() : entity;
         if (subject == null || subject instanceof Player || subject instanceof WonderlandCompanion) return false;
-        if (isExemptByConfig(subject)) return false;
-
-        return findFreezingSphere(subject) != null;
+        Scene scene = SCENES.get(subject.level());
+        return scene != null && !scene.spheres.isEmpty() && !isExemptByConfig(subject)
+                && findFreezingSphere(scene, subject) != null;
     }
 
     /** Captures a frozen entity's initial world pose so external pre-hurt teleports cannot move it while frozen. */
     public static void recordFrozenAnchor(@Nullable Entity entity) {
-        if (entity == null || entity.level().isClientSide() || ACTIVE_BY_OWNER.isEmpty()) return;
+        if (entity == null || entity.level().isClientSide()) return;
         Entity subject = entity instanceof PartEntity<?> part ? part.getParent() : entity;
         if (subject == null || subject instanceof Player || subject instanceof WonderlandCompanion) return;
-        if (FROZEN_ANCHORS.containsKey(subject.getUUID())) return;
-        TimeStopSphere sphere = findFreezingSphere(subject);
+        Scene scene = SCENES.get(subject.level());
+        if (scene == null || scene.anchors.containsKey(subject.getUUID())) return;
+        TimeStopSphere sphere = findFreezingSphere(scene, subject);
         if (sphere == null) return;
-        FROZEN_ANCHORS.put(subject.getUUID(), new FrozenAnchor(
-                subject.level().dimension(),
+        scene.anchors.put(subject.getUUID(), new FrozenAnchor(
                 sphere.ownerId(),
                 subject.position(),
                 subject.getYRot(),
@@ -297,10 +307,8 @@ public final class TimeStopSystem {
         ));
     }
 
-    private static void restoreFrozenAnchorIfDrifted(Entity subject) {
-        FrozenAnchor anchor = FROZEN_ANCHORS.get(subject.getUUID());
-        if (anchor == null || !anchor.dimension().equals(subject.level().dimension())) return;
-        if (!ACTIVE_BY_OWNER.containsKey(anchor.ownerId())) return;
+    private static void restoreFrozenAnchorIfDrifted(Entity subject, FrozenAnchor anchor) {
+        if (anchor == null) return;
         if (subject.position().distanceToSqr(anchor.pos()) > 1e-4) {
             Vec3 p = anchor.pos();
             subject.setPos(p.x, p.y, p.z);
@@ -315,15 +323,16 @@ public final class TimeStopSystem {
     }
 
     public static boolean isBlockPosFrozen(Level level, BlockPos pos) {
-        if (ACTIVE_BY_OWNER.isEmpty() || !WonderlandConfig.TIME_STOP_FREEZE_BLOCK_ENTITIES.get()) {
+        if (level.isClientSide() || SCENES.isEmpty()) return false;
+        Scene scene = SCENES.get(level);
+        if (scene == null || scene.spheres.isEmpty() || !WonderlandConfig.TIME_STOP_FREEZE_BLOCK_ENTITIES.get()) {
             return false;
         }
-        ResourceKey<Level> dim = level.dimension();
         double cx = pos.getX() + 0.5;
         double cy = pos.getY() + 0.5;
         double cz = pos.getZ() + 0.5;
-        for (TimeStopSphere sphere : ACTIVE_BY_OWNER.values()) {
-            if (sphere.dimension().equals(dim) && sphere.contains(cx, cy, cz)) {
+        for (TimeStopSphere sphere : scene.spheres.values()) {
+            if (sphere.contains(cx, cy, cz)) {
                 return true;
             }
         }
@@ -358,72 +367,68 @@ public final class TimeStopSystem {
 
     @SubscribeEvent
     public static void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
-        if (ACTIVE_BY_OWNER.isEmpty() && ACTIVE_SHATTER_BURSTS.isEmpty() && FROZEN_ANCHORS.isEmpty()) return;
+        if (event.phase != TickEvent.Phase.END || SCENES.isEmpty()) return;
+        // Replayed damage can itself end another cast. Never iterate a live table across hurt().
+        for (Scene scene : List.copyOf(SCENES.values())) {
+            if (scene.level.getServer() != event.getServer()) continue;
+            tickScene(scene);
+            if (scene.spheres.isEmpty() && scene.bursts.isEmpty()) SCENES.remove(scene.level, scene);
+        }
+    }
 
-        MinecraftServer server = event.getServer();
-        if (!ACTIVE_BY_OWNER.isEmpty()) {
-            Set<ResourceKey<Level>> dirtyDims = new HashSet<>();
+    private static void tickScene(Scene scene) {
+        MinecraftServer server = scene.level.getServer();
+        if (!scene.spheres.isEmpty()) {
+            boolean sync = false;
             List<TimeStopSphere> expired = new ArrayList<>();
-
-            for (TimeStopSphere sphere : ACTIVE_BY_OWNER.values()) {
+            for (TimeStopSphere sphere : scene.spheres.values()) {
                 ServerPlayer owner = server.getPlayerList().getPlayer(sphere.ownerId());
-                if (owner == null || !owner.isAlive() || owner.isSpectator()
+                if (owner == null || owner.serverLevel() != scene.level || !owner.isAlive() || owner.isSpectator()
                         || !CompanionVessel.isEmbodiedAsRabbit(owner)
                         || sphere.tick()) {
                     expired.add(sphere);
                 } else if (sphere.remainingTicks() % 20 == 0) {
-                    dirtyDims.add(sphere.dimension());
+                    sync = true;
                 }
             }
 
             for (TimeStopSphere sphere : expired) {
                 ServerPlayer owner = server.getPlayerList().getPlayer(sphere.ownerId());
-                endSphere(server, sphere, owner, false);
+                endSphere(scene, sphere, owner);
             }
-
-            for (ResourceKey<Level> dim : dirtyDims) {
-                ServerLevel level = server.getLevel(dim);
-                if (level != null) syncDimension(level);
-            }
+            if (sync && expired.isEmpty()) syncScene(scene);
         }
 
-        enforceFrozenAnchors(server);
-        tickShatterBursts(server);
+        enforceFrozenAnchors(scene);
+        tickShatterBursts(scene);
     }
 
-    private static void enforceFrozenAnchors(MinecraftServer server) {
-        if (FROZEN_ANCHORS.isEmpty()) return;
-        Iterator<Map.Entry<UUID, FrozenAnchor>> it = FROZEN_ANCHORS.entrySet().iterator();
+    private static void enforceFrozenAnchors(Scene scene) {
+        Iterator<Map.Entry<UUID, FrozenAnchor>> it = scene.anchors.entrySet().iterator();
         while (it.hasNext()) {
             Map.Entry<UUID, FrozenAnchor> entry = it.next();
             FrozenAnchor anchor = entry.getValue();
-            if (!ACTIVE_BY_OWNER.containsKey(anchor.ownerId())) {
+            if (!scene.spheres.containsKey(anchor.ownerId())) {
                 it.remove();
                 continue;
             }
-            ServerLevel level = server.getLevel(anchor.dimension());
-            if (level == null) {
-                it.remove();
-                continue;
-            }
-            Entity entity = level.getEntity(entry.getKey());
+            Entity entity = scene.level.getEntity(entry.getKey());
             if (entity == null || !entity.isAlive()) {
                 it.remove();
                 continue;
             }
-            restoreFrozenAnchorIfDrifted(entity);
+            restoreFrozenAnchorIfDrifted(entity, anchor);
         }
     }
 
-    private static void tickShatterBursts(MinecraftServer server) {
-        if (ACTIVE_SHATTER_BURSTS.isEmpty()) return;
+    private static void tickShatterBursts(Scene scene) {
+        if (scene.bursts.isEmpty()) return;
+        ServerLevel level = scene.level;
         List<PendingBurst> ready = new ArrayList<>();
-        Iterator<Map.Entry<UUID, PendingBurst>> it = ACTIVE_SHATTER_BURSTS.entrySet().iterator();
+        Iterator<Map.Entry<UUID, PendingBurst>> it = scene.bursts.entrySet().iterator();
         while (it.hasNext()) {
             PendingBurst burst = it.next().getValue();
-            ServerLevel level = server.getLevel(burst.dimension);
-            if (level == null || burst.remainingHits.isEmpty()) {
+            if (burst.remainingHits.isEmpty()) {
                 it.remove();
                 continue;
             }
@@ -448,19 +453,14 @@ public final class TimeStopSystem {
         RELEASING_DAMAGE.set(Boolean.TRUE);
         try {
             for (PendingBurst burst : ready) {
-                ServerLevel level = server.getLevel(burst.dimension);
-                if (level == null) {
-                    ACTIVE_SHATTER_BURSTS.remove(burst.targetId);
-                    continue;
-                }
                 Entity raw = level.getEntity(burst.targetId);
                 if (!(raw instanceof LivingEntity target) || !target.isAlive()) {
-                    ACTIVE_SHATTER_BURSTS.remove(burst.targetId);
+                    scene.bursts.remove(burst.targetId);
                     continue;
                 }
                 deliverNextShatterHit(level, target, burst);
                 if (!target.isAlive() || burst.remainingHits.isEmpty()) {
-                    ACTIVE_SHATTER_BURSTS.remove(burst.targetId);
+                    scene.bursts.remove(burst.targetId);
                 } else {
                     burst.cooldownTicks = SHATTER_INTERVAL_TICKS;
                 }
@@ -470,35 +470,31 @@ public final class TimeStopSystem {
         }
     }
 
-    private static void endSphere(MinecraftServer server, TimeStopSphere sphere,
-                                  @Nullable ServerPlayer owner, boolean manualCancel) {
-        if (ACTIVE_BY_OWNER.remove(sphere.ownerId(), sphere)) {
-            FROZEN_ANCHORS.entrySet().removeIf(e -> e.getValue().ownerId().equals(sphere.ownerId()));
-            ServerLevel level = server.getLevel(sphere.dimension());
-            if (level != null) {
-                syncDimension(level);
-                releaseDeferredDamageInSphere(level, sphere);
-                Vec3 c = sphere.center();
-                level.playSound(null, BlockPos.containing(c), SoundEvents.AMETHYST_BLOCK_RESONATE,
-                        SoundSource.PLAYERS, 0.95F, 1.25F);
-                level.playSound(null, BlockPos.containing(c), SoundEvents.BEACON_DEACTIVATE,
-                        SoundSource.PLAYERS, 0.65F, 1.15F);
-                level.sendParticles(ParticleTypes.END_ROD, c.x, c.y, c.z, 24, 1.2, 1.0, 1.2, 0.08);
-            }
-            if (owner != null && !owner.getAbilities().instabuild) {
-                int cd = WonderlandConfig.TIME_STOP_COOLDOWN_TICKS.get();
-                owner.getCooldowns().addCooldown(WonderlandItems.RABBIT_POCKET_WATCH.get(), cd);
-            }
+    private static void endSphere(Scene scene, TimeStopSphere sphere, @Nullable ServerPlayer owner) {
+        if (!scene.spheres.remove(sphere.ownerId(), sphere)) return;
+        scene.anchors.values().removeIf(anchor -> anchor.ownerId().equals(sphere.ownerId()));
+        ServerLevel level = scene.level;
+        syncScene(scene);
+        releaseDeferredDamage(scene);
+        Vec3 c = sphere.center();
+        level.playSound(null, BlockPos.containing(c), SoundEvents.AMETHYST_BLOCK_RESONATE,
+                SoundSource.PLAYERS, 0.95F, 1.25F);
+        level.playSound(null, BlockPos.containing(c), SoundEvents.BEACON_DEACTIVATE,
+                SoundSource.PLAYERS, 0.65F, 1.15F);
+        level.sendParticles(ParticleTypes.END_ROD, c.x, c.y, c.z, 24, 1.2, 1.0, 1.2, 0.08);
+        if (owner != null && !owner.getAbilities().instabuild) {
+            int cd = WonderlandConfig.TIME_STOP_COOLDOWN_TICKS.get();
+            owner.getCooldowns().addCooldown(WonderlandItems.RABBIT_POCKET_WATCH.get(), cd);
         }
     }
 
-    private static void releaseDeferredDamageInSphere(ServerLevel level, TimeStopSphere sphere) {
-        if (DEFERRED_DAMAGE.isEmpty()) return;
+    private static void releaseDeferredDamage(Scene scene) {
+        if (scene.damage.isEmpty()) return;
+        ServerLevel level = scene.level;
         List<DeferredDamage> toRelease = new ArrayList<>();
-        Iterator<Map.Entry<UUID, DeferredDamage>> it = DEFERRED_DAMAGE.entrySet().iterator();
+        Iterator<DeferredDamage> it = scene.damage.values().iterator();
         while (it.hasNext()) {
-            DeferredDamage entry = it.next().getValue();
-            if (!entry.dimension.equals(sphere.dimension())) continue;
+            DeferredDamage entry = it.next();
             Entity raw = level.getEntity(entry.targetId);
             if (raw == null || !raw.isAlive()) {
                 it.remove();
@@ -519,22 +515,22 @@ public final class TimeStopSystem {
                 if (!(raw instanceof LivingEntity target) || !target.isAlive() || entry.hits.isEmpty()) {
                     continue;
                 }
-                PendingBurst existing = ACTIVE_SHATTER_BURSTS.get(entry.targetId);
+                PendingBurst existing = scene.bursts.get(entry.targetId);
                 PendingBurst burst;
-                if (existing != null && existing.dimension.equals(entry.dimension)) {
+                if (existing != null) {
                     existing.merge(entry.hits, entry.accumulatedKnockback);
                     burst = existing;
                 } else {
-                    burst = new PendingBurst(entry.dimension, entry.targetId, entry.hits, entry.accumulatedKnockback);
+                    burst = new PendingBurst(entry.targetId, entry.hits, entry.accumulatedKnockback);
                 }
 
                 // Detonate the first strike immediately on resume so single-hit kills and instant feedback trigger right away
                 deliverNextShatterHit(level, target, burst);
                 if (target.isAlive() && !burst.remainingHits.isEmpty()) {
                     burst.cooldownTicks = SHATTER_INTERVAL_TICKS;
-                    ACTIVE_SHATTER_BURSTS.put(entry.targetId, burst);
+                    scene.bursts.put(entry.targetId, burst);
                 } else {
-                    ACTIVE_SHATTER_BURSTS.remove(entry.targetId);
+                    scene.bursts.remove(entry.targetId);
                 }
             }
         } finally {
@@ -655,7 +651,7 @@ public final class TimeStopSystem {
         if (!isEntityFrozen(target)) return;
 
         recordFrozenAnchor(target);
-        restoreFrozenAnchorIfDrifted(target);
+        restoreFrozenAnchorIfDrifted(target, SCENES.get(level).anchors.get(target.getUUID()));
 
         PartEntity<?> directPart = null;
         Entity directTarget = DIRECT_HIT_TARGET.get();
@@ -688,8 +684,7 @@ public final class TimeStopSystem {
             }
         }
 
-        DeferredDamage entry = DEFERRED_DAMAGE.computeIfAbsent(target.getUUID(),
-                id -> new DeferredDamage(level.dimension(), id));
+        DeferredDamage entry = SCENES.get(level).damage.computeIfAbsent(target.getUUID(), DeferredDamage::new);
         entry.add(amount, attackerId, damageTypeKey, sourcePos, directPart, alreadyPartValidated, kb, level.getGameTime());
 
         level.sendParticles(ParticleTypes.END_ROD,
@@ -724,36 +719,42 @@ public final class TimeStopSystem {
         }
     }
 
-    private static List<TimeStopNetwork.ZoneSnapshot> snapshotsFor(ResourceKey<Level> dim) {
+    private static List<TimeStopNetwork.ZoneSnapshot> snapshotsFor(@Nullable Scene scene) {
+        if (scene == null || scene.spheres.isEmpty()) return List.of();
         List<TimeStopNetwork.ZoneSnapshot> out = new ArrayList<>();
-        for (TimeStopSphere s : ACTIVE_BY_OWNER.values()) {
-            if (s.dimension().equals(dim)) {
-                out.add(new TimeStopNetwork.ZoneSnapshot(s.ownerId(),
-                        s.center().x, s.center().y, s.center().z, s.radius(),
-                        s.remainingTicks(), s.maxTicks()));
-            }
+        for (TimeStopSphere s : scene.spheres.values()) {
+            out.add(new TimeStopNetwork.ZoneSnapshot(s.ownerId(),
+                    s.center().x, s.center().y, s.center().z, s.radius(),
+                    s.remainingTicks(), s.maxTicks()));
         }
         return out;
     }
 
-    private static void syncDimension(ServerLevel level) {
-        TimeStopNetwork.broadcastDimensionZones(level, snapshotsFor(level.dimension()));
+    private static void syncScene(Scene scene) {
+        TimeStopNetwork.broadcastSceneZones(scene.level, snapshotsFor(scene));
+    }
+
+    private static void syncPlayer(ServerPlayer player) {
+        ServerLevel level = player.serverLevel();
+        TimeStopNetwork.sendZonesToPlayer(player, level.dimension().location(), snapshotsFor(SCENES.get(level)));
     }
 
     @SubscribeEvent
     public static void onPlayerLogin(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) {
-            ServerLevel level = player.serverLevel();
-            TimeStopNetwork.sendZonesToPlayer(player, level.dimension().location(), snapshotsFor(level.dimension()));
-        }
+        if (event.getEntity() instanceof ServerPlayer player) syncPlayer(player);
     }
 
     @SubscribeEvent
     public static void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
-            ServerLevel level = player.serverLevel();
-            TimeStopNetwork.sendZonesToPlayer(player, level.dimension().location(), snapshotsFor(level.dimension()));
+            endForOwner(player);
+            syncPlayer(player);
         }
+    }
+
+    @SubscribeEvent
+    public static void onLevelUnload(LevelEvent.Unload event) {
+        if (event.getLevel() instanceof ServerLevel level) SCENES.remove(level);
     }
 
     @SubscribeEvent
@@ -765,10 +766,7 @@ public final class TimeStopSystem {
 
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
-        ACTIVE_BY_OWNER.clear();
-        DEFERRED_DAMAGE.clear();
-        ACTIVE_SHATTER_BURSTS.clear();
-        FROZEN_ANCHORS.clear();
+        SCENES.clear();
         DIRECT_HIT_TARGET.remove();
     }
 

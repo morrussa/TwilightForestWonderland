@@ -73,13 +73,16 @@ public final class LichSealBlock extends Block {
     }
 
     public static boolean canInteractWithTower(ServerLevel server, Player player) {
+        if (hasTowerProgress(server, player)) return true;
+        player.displayClientMessage(Component.translatable("message.twilight_wonderland.lich_seal.naga"), true);
+        return false;
+    }
+
+    /** Passive proximity checks must not send a hint every tick. */
+    public static boolean hasTowerProgress(ServerLevel server, Player player) {
+        if (!LandmarkUtil.isProgressionEnforced(server) || player.isCreative()) return true;
         var tower = server.registryAccess().registryOrThrow(Registries.STRUCTURE).getOrThrow(LichTower.KEY);
-        if (LandmarkUtil.isProgressionEnforced(server) && !player.isCreative()
-                && tower instanceof LichTower landmark && !landmark.doesPlayerHaveRequiredAdvancements(player)) {
-            player.displayClientMessage(Component.translatable("message.twilight_wonderland.lich_seal.naga"), true);
-            return false;
-        }
-        return true;
+        return !(tower instanceof LichTower landmark) || landmark.doesPlayerHaveRequiredAdvancements(player);
     }
 
     @Override

@@ -14,6 +14,7 @@ import dev.twilightwonderland.narrative.WonderlandArchiveBooks;
 import dev.twilightwonderland.scale.PlayerScaleState;
 import dev.twilightwonderland.scale.PlayerScaleSystem;
 import dev.twilightwonderland.sen.PlayerSen;
+import dev.twilightwonderland.timestop.TimeStopSystem;
 import net.minecraft.advancements.Advancement;
 import net.minecraft.commands.arguments.EntityAnchorArgument.Anchor;
 import net.minecraft.core.BlockPos;
@@ -90,6 +91,57 @@ public final class CompanionGameTests {
         CompanionTestPlayer player = new CompanionTestPlayer(level);
         player.moveTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, 0.0F, 0.0F);
         return player;
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void shatteringOrReplacingTheHugTargetCancelsEmbodiment(GameTestHelper helper) {
+        BlockPos center = preparePlatform(helper);
+        var level = helper.getLevel();
+        var owner = createPlayer(level, center);
+        owner.setGameMode(GameType.SURVIVAL);
+        try {
+            helper.assertTrue(SevenCursesWatch.tryForceEquip(owner, new ItemStack(WonderlandItems.RABBIT_CHARM.get())),
+                    "Hug requires the contract");
+            var rec = CompanionVessel.record(owner);
+            var destination = Vec3.atBottomCenterOf(center.east(2));
+            var rabbit = CompanionVessel.manifest(owner, destination);
+            helper.assertTrue(rabbit != null && CompanionVessel.startHugEmbrace(owner, rabbit), "Hug did not start");
+            rabbit.hurt(level.damageSources().generic(), 10000);
+            tickPlayerState(owner, 55);
+            helper.assertTrue(rabbit.isRemoved() && rec.rewinding() && !rec.embodiedAsRabbit()
+                            && !TimeStopSystem.toggle(owner) && owner.blockPosition().equals(center),
+                    "A lethal hit must cancel the pending teleport, body change and time stop");
+
+            rec.clearRewind();
+            rabbit = CompanionVessel.manifest(owner, destination);
+            helper.assertTrue(CompanionVessel.startHugEmbrace(owner, rabbit), "Second hug did not start");
+            CompanionVessel.recall(owner, true);
+            var replacement = CompanionVessel.manifest(owner, destination);
+            tickPlayerState(owner, 55);
+            helper.assertTrue(replacement != null && replacement.isAlive() && CompanionVessel.active(owner) == replacement
+                    && !rec.embodiedAsRabbit(), "An old hug must not consume a replacement rabbit");
+
+            helper.assertTrue(CompanionVessel.startHugEmbrace(owner, replacement), "Blocked hug did not start");
+            level.setBlockAndUpdate(center.east(2).above(), Blocks.STONE.defaultBlockState());
+            tickPlayerState(owner, 55);
+            helper.assertTrue(!rec.embodiedAsRabbit() && replacement.hugTicks() == 0
+                    && owner.blockPosition().equals(center), "A blocked landing must cancel the transition");
+            level.removeBlock(center.east(2).above(), false);
+
+            helper.assertTrue(CompanionVessel.startHugEmbrace(owner, replacement), "Fresh hug did not start");
+            tickPlayerState(owner, 55);
+            helper.assertTrue(rec.embodiedAsRabbit() && !rec.manifested() && replacement.isRemoved(),
+                    "An uninterrupted hug must still complete");
+            helper.assertTrue(TimeStopSystem.toggle(owner), "The new body should permit a cast");
+            CompanionVessel.shatterWatchIntoFuture(owner, false);
+            helper.assertTrue(rec.rewinding() && !rec.embodiedAsRabbit() && !TimeStopSystem.hasActiveSphere(owner.getUUID()),
+                    "Shatter must also interrupt an already embodied caster");
+            helper.succeed();
+        } finally {
+            TimeStopSystem.endForOwner(owner);
+            MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(owner));
+            clearPlatform(level, center);
+        }
     }
 
     @GameTest(template = "empty", timeoutTicks = 100)

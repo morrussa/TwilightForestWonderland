@@ -1,0 +1,232 @@
+package dev.twilightwonderland;
+
+import com.mojang.authlib.GameProfile;
+import dev.twilightwonderland.lake.PastWatchRewind;
+import dev.twilightwonderland.lake.PastWatchTarget;
+import dev.twilightwonderland.lake.WonderlandLakeContent;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.Connection;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.item.FallingBlockEntity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
+
+import java.util.UUID;
+
+@GameTestHolder(TwilightWonderland.MOD_ID)
+@PrefixGameTestTemplate(false)
+public final class PastWatchGameTests {
+    private static ServerPlayer holder(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerPlayer player = new ServerPlayer(level.getServer(), level, new GameProfile(UUID.randomUUID(), "WatchTest"));
+        player.connection = new ServerGamePacketListenerImpl(level.getServer(), new Connection(PacketFlow.SERVERBOUND), player) {
+            @Override public void send(Packet<?> packet) {}
+            @Override public void disconnect(Component reason) {}
+        };
+        BlockPos start = helper.absolutePos(new BlockPos(2, 3, 1));
+        player.moveTo(start.getX() + 0.5, start.getY(), start.getZ() + 0.5, 0, 0);
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(WonderlandLakeContent.PAST_WATCH.get()));
+        level.players().add(player);
+        return player;
+    }
+
+    private static void cleanup(ServerPlayer player, Entity... entities) {
+        player.serverLevel().players().remove(player);
+        for (Entity entity : entities) entity.discard();
+    }
+
+    private static Pig pig(ServerLevel level, Vec3 pos) {
+        Pig pig = EntityType.PIG.create(level);
+        pig.setNoAi(true);
+        pig.setNoGravity(true);
+        pig.setPos(pos);
+        level.addFreshEntity(pig);
+        return pig;
+    }
+
+    @GameTest(template = "empty", batch = "past_watch_mob", timeoutTicks = 65)
+    public static void onlyAimedMobRetracesThePathAndResumes(GameTestHelper helper) {
+        ServerPlayer player = holder(helper);
+        ServerLevel level = helper.getLevel();
+        Vec3 end = player.getEyePosition().add(0, -0.45, 5);
+        Vec3 start = end.add(3, 0, 0);
+        Pig target = pig(level, start);
+        Pig other = pig(level, end.add(2, 0, -2));
+        for (int i = 1; i <= 12; i++) {
+            int step = i;
+            helper.runAtTickTime(3 + i, () -> target.setPos(start.add(-0.25 * step, 0, 0)));
+        }
+        int[] ticks = new int[2];
+        helper.runAtTickTime(18, () -> {
+            target.setHealth(5);
+            player.getCooldowns().addCooldown(WonderlandLakeContent.PAST_WATCH.get(), 2400);
+            helper.assertTrue(PastWatchTarget.pick(player) == target, "Expected unobstructed pick");
+            PastWatchRewind.toggle(player);
+            helper.assertTrue(PastWatchRewind.playing(target), "Normal right-click cooldown must not block rewind");
+            ticks[0] = target.tickCount;
+            ticks[1] = other.tickCount;
+        });
+        helper.runAtTickTime(24, () -> {
+            helper.assertTrue(target.getX() > end.x && target.getX() < start.x, "Must retrace, not teleport");
+            helper.assertTrue(target.tickCount == ticks[0] && other.tickCount > ticks[1], "Only the target suspends ticking");
+        });
+        helper.runAtTickTime(36, () -> {
+            try {
+                helper.assertTrue(!PastWatchRewind.playing(target) && target.tickCount > ticks[0], "Target must resume");
+                helper.assertTrue(target.position().distanceTo(start) < 0.02, "Must reach original position");
+                helper.assertTrue(target.getHealth() == 5 && target.isNoAi(), "Health and AI flags must not roll back");
+                helper.succeed();
+            } finally {
+                cleanup(player, target, other);
+            }
+        });
+    }
+
+    @GameTest(template = "empty", batch = "past_watch_wall", timeoutTicks = 55)
+    public static void obstructionsStopTheOriginalDropWithoutDuplication(GameTestHelper helper) {
+        ServerPlayer player = holder(helper);
+        ServerLevel level = helper.getLevel();
+        Vec3 end = player.getEyePosition().add(0, 0, 5);
+        Vec3 start = end.add(4, 0, 0);
+        ItemEntity drop = new ItemEntity(level, start.x, start.y, start.z, new ItemStack(Items.FLINT, 3), 0, 0, 0);
+        drop.setNoGravity(true);
+        level.addFreshEntity(drop);
+        BlockPos wall = BlockPos.containing(end.add(2, 0, 0));
+        BlockPos screen = BlockPos.containing(end.add(0, 0, -2));
+        for (int i = 1; i <= 16; i++) {
+            int step = i;
+            helper.runAtTickTime(3 + i, () -> drop.setPos(start.add(-0.25 * step, 0, 0)));
+        }
+        helper.runAtTickTime(22, () -> {
+            level.setBlock(screen, Blocks.STONE.defaultBlockState(), 2);
+            PastWatchRewind.toggle(player);
+            helper.assertFalse(PastWatchRewind.playing(drop), "Must not select through stone");
+            level.removeBlock(screen, false);
+            PastWatchRewind.toggle(player);
+            helper.assertTrue(PastWatchRewind.playing(drop), "A failed pick must not spend the cooldown");
+        });
+        helper.runAtTickTime(24, () -> level.setBlock(wall, Blocks.STONE.defaultBlockState(), 2));
+        helper.runAtTickTime(35, () -> {
+            try {
+                helper.assertFalse(PastWatchRewind.playing(drop), "New wall must break the path");
+                helper.assertTrue(drop.getX() > end.x && drop.getBoundingBox().maxX <= wall.getX(), "Do not phase through blocks");
+                helper.assertTrue(drop.isAlive() && drop.getItem().getCount() == 3, "Keep the original stack");
+                helper.assertTrue(level.getEntitiesOfClass(ItemEntity.class, drop.getBoundingBox().inflate(5),
+                        item -> item.getItem().is(Items.FLINT)).size() == 1, "Never duplicate drops");
+                helper.succeed();
+            } finally {
+                level.removeBlock(wall, false);
+                cleanup(player, drop);
+            }
+        });
+    }
+
+    @GameTest(template = "empty", batch = "past_watch_sand", timeoutTicks = 55)
+    public static void cancelReturnsSandToGravityAndDoesNotRefundTheCast(GameTestHelper helper) {
+        ServerPlayer player = holder(helper);
+        ServerLevel level = helper.getLevel();
+        BlockPos top = BlockPos.containing(player.getEyePosition().add(0, 4, 5));
+        var sand = FallingBlockEntity.fall(level, top, Blocks.SAND.defaultBlockState());
+        double[] y = new double[2];
+        helper.runAtTickTime(11, () -> {
+            Vec3 delta = sand.getBoundingBox().getCenter().subtract(player.getEyePosition());
+            player.setXRot((float) -Math.toDegrees(Math.atan2(delta.y, delta.horizontalDistance())));
+            y[0] = sand.getY();
+            PastWatchRewind.toggle(player);
+            helper.assertTrue(PastWatchRewind.playing(sand), "Pick falling sand");
+        });
+        helper.runAtTickTime(15, () -> {
+            y[1] = sand.getY();
+            helper.assertTrue(y[1] > y[0] && y[1] < top.getY(), "Sand should be ascending");
+            PastWatchRewind.toggle(player);
+            helper.assertFalse(PastWatchRewind.playing(sand), "Toggle must cancel without re-aiming");
+        });
+        helper.runAtTickTime(20, () -> {
+            try {
+                helper.assertTrue(sand.isAlive() && sand.getY() < y[1], "Gravity resumes immediately after cancel");
+                Vec3 delta = sand.getBoundingBox().getCenter().subtract(player.getEyePosition());
+                player.setXRot((float) -Math.toDegrees(Math.atan2(delta.y, delta.horizontalDistance())));
+                helper.assertTrue(PastWatchTarget.pick(player) == sand, "Sand is in range and moving again");
+                PastWatchRewind.toggle(player);
+                helper.assertFalse(PastWatchRewind.playing(sand), "Cancel must not refund the cooldown");
+                helper.succeed();
+            } finally {
+                cleanup(player, sand);
+            }
+        });
+    }
+
+    @GameTest(template = "empty", batch = "past_watch_arrow", timeoutTicks = 50)
+    public static void embeddedArrowFliesBackOutAfterRewinding(GameTestHelper helper) {
+        ServerPlayer player = holder(helper);
+        ServerLevel level = helper.getLevel();
+        Vec3 start = player.getEyePosition().add(0, 0, 2);
+        BlockPos wall = BlockPos.containing(start.add(0, 0, 5));
+        level.setBlock(wall, Blocks.STONE.defaultBlockState(), 2);
+        Arrow arrow = new Arrow(level, start.x, start.y, start.z);
+        arrow.setNoGravity(true);
+        arrow.setDeltaMovement(0, 0, 0.5);
+        level.addFreshEntity(arrow);
+        helper.runAtTickTime(15, () -> {
+            helper.assertTrue(Math.abs(arrow.getZ() - wall.getZ()) < 0.1, "Arrow must have struck stone");
+            PastWatchRewind.toggle(player);
+            helper.assertTrue(PastWatchRewind.playing(arrow), "An embedded arrow can retrace its flight");
+        });
+        helper.runAtTickTime(28, () -> {
+            try {
+                helper.assertFalse(PastWatchRewind.playing(arrow), "Arrow must be released");
+                helper.assertTrue(arrow.isAlive() && arrow.getZ() < start.z && arrow.getDeltaMovement().z < -0.3,
+                        "Release should send the same arrow back, not leave it embedded: " + arrow.position());
+                helper.succeed();
+            } finally {
+                level.removeBlock(wall, false);
+                cleanup(player, arrow);
+            }
+        });
+    }
+
+    @GameTest(template = "empty", batch = "past_watch_owners", timeoutTicks = 40)
+    public static void otherWatchCannotStealTargetAndUnequippingReleasesIt(GameTestHelper helper) {
+        ServerPlayer first = holder(helper);
+        ServerPlayer second = holder(helper);
+        Vec3 end = first.getEyePosition().add(0, -0.45, 4);
+        Pig target = pig(helper.getLevel(), end.add(3, 0, 0));
+        for (int i = 1; i <= 12; i++) {
+            int step = i;
+            helper.runAtTickTime(i + 1, () -> target.setPos(end.add(3 - step * 0.25, 0, 0)));
+        }
+        helper.runAtTickTime(16, () -> {
+            PastWatchRewind.toggle(first);
+            PastWatchRewind.toggle(second);
+            helper.assertTrue(PastWatchRewind.playing(target), "Second watch must not cancel the first");
+        });
+        helper.runAtTickTime(18, () -> first.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY));
+        helper.runAtTickTime(21, () -> {
+            try {
+                helper.assertFalse(PastWatchRewind.playing(target), "Only the original holder controls the cast");
+                helper.assertTrue(target.getX() > end.x && target.getX() < end.x + 3, "Release at the intermediate point");
+                helper.succeed();
+            } finally {
+                cleanup(first, target);
+                cleanup(second);
+            }
+        });
+    }
+}

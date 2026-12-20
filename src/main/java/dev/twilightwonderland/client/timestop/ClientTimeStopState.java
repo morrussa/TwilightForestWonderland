@@ -4,6 +4,7 @@ import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.companion.WonderlandCompanion;
 import dev.twilightwonderland.timestop.TimeStopNetwork;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -13,6 +14,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.entity.PartEntity;
@@ -62,11 +64,13 @@ public final class ClientTimeStopState {
         }
     }
 
-    @Nullable private static ResourceLocation activeDimension;
+    @Nullable private static ClientLevel scene;
     private static final List<ClientZone> ZONES = new ArrayList<>();
 
     public static void syncZones(ResourceLocation dimensionId, List<TimeStopNetwork.ZoneSnapshot> snapshots) {
-        activeDimension = dimensionId;
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level == null || !level.dimension().location().equals(dimensionId)) return;
+        scene = level;
         ZONES.clear();
         for (TimeStopNetwork.ZoneSnapshot s : snapshots) {
             ZONES.add(new ClientZone(s));
@@ -75,8 +79,7 @@ public final class ClientTimeStopState {
 
     public static List<ClientZone> activeZones() {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || activeDimension == null
-                || !mc.level.dimension().location().equals(activeDimension)) {
+        if (mc.level == null || mc.level != scene) {
             return List.of();
         }
         return ZONES;
@@ -131,9 +134,8 @@ public final class ClientTimeStopState {
         if (event.phase != TickEvent.Phase.END || ZONES.isEmpty()) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.isPaused()) return;
-        if (mc.level == null || activeDimension == null
-                || !mc.level.dimension().location().equals(activeDimension)) {
-            ZONES.clear();
+        if (mc.level == null || mc.level != scene) {
+            clear();
             return;
         }
         for (ClientZone z : ZONES) {
@@ -143,9 +145,18 @@ public final class ClientTimeStopState {
     }
 
     @SubscribeEvent
+    public static void onLevelUnload(LevelEvent.Unload event) {
+        if (event.getLevel() == scene) clear();
+    }
+
+    @SubscribeEvent
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+        clear();
+    }
+
+    private static void clear() {
         ZONES.clear();
-        activeDimension = null;
+        scene = null;
     }
 
     private ClientTimeStopState() {}

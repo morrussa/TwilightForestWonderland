@@ -367,6 +367,11 @@ public final class WonderlandCompanion extends PathfinderMob implements GeoEntit
         return entityData.get(HUG_TICKS);
     }
 
+    void cancelHugSequence() {
+        entityData.set(HUG_TICKS, 0);
+        entityData.set(HUG_KISS, false);
+    }
+
     public boolean hugKiss() {
         return entityData.get(HUG_KISS);
     }

@@ -6,6 +6,7 @@ import dev.twilightwonderland.WonderlandLevels;
 import dev.twilightwonderland.dealer.Roulette.Action;
 import dev.twilightwonderland.dealer.Roulette.Scene;
 import dev.twilightwonderland.item.WonderlandItems;
+import dev.twilightwonderland.messenger.MessengerEntities;
 import dev.twilightwonderland.sen.PlayerSen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -27,6 +28,7 @@ import net.minecraft.world.level.block.CandleBlock;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.ForgeHooks;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
@@ -63,10 +65,11 @@ public final class DealerGameTests {
             var item = (InvitationItem)stack.getItem();
             item.onItemUseFirst(stack, context);
             helper.assertTrue(stack.getCount() == 12, "Incomplete ritual consumed the invitation");
-            for (int i = 0; i < 6; i++)
-                level.setBlock(InvitationItem.candle(table, Direction.SOUTH, i),
-                        Blocks.CANDLE.defaultBlockState().setValue(CandleBlock.LIT, true), 3);
             for (int attempt = 0; attempt < 7; attempt++) {
+                // AWAKEN extinguishes the previous ritual's candles.
+                for (int i = 0; i < 6; i++)
+                    level.setBlock(InvitationItem.candle(table, Direction.SOUTH, i),
+                            Blocks.CANDLE.defaultBlockState().setValue(CandleBlock.LIT, true), 3);
                 boolean raised = attempt == 5;
                 if (raised) owner.giveExperienceLevels(2);
                 int startingLevel = owner.experienceLevel;
@@ -142,6 +145,8 @@ public final class DealerGameTests {
                     var bosses = level.getEntitiesOfClass(DealerBoss.class, new AABB(table).inflate(4));
                     helper.assertTrue(dealer.isRemoved() && !bosses.isEmpty(),
                             "Finishing AWAKEN must discard the seated Dealer and spawn DealerBoss");
+                    helper.assertTrue(!owner.isInvulnerable() && ForgeHooks.onPlayerAttack(owner, level.damageSources().generic(), 1),
+                            "The boss fight must not inherit cinematic protection");
                     bosses.forEach(Entity::discard);
                 } else if (attempt == 2) {
                     dealer.discard();
@@ -174,6 +179,42 @@ public final class DealerGameTests {
             helper.succeed();
         } finally {
             level.removePlayerImmediately(owner, Entity.RemovalReason.DISCARDED);
+        }
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void awakenProtectionDoesNotSurviveLogout(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var server = level.getServer();
+        BlockPos table = helper.absolutePos(new BlockPos(4, 3, 4));
+        var owner = guest(level, table);
+        var outsider = guest(level, table);
+        var dealer = new Dealer(MessengerEntities.DEALER.get(), level);
+        level.addNewPlayer(owner);
+        try {
+            dealer.seat(owner, table, Direction.SOUTH);
+            helper.assertTrue(level.addFreshEntity(dealer), "Dealer must spawn");
+            dealer.arrive(owner);
+            dealer.hurt(owner.damageSources().playerAttack(owner), 1);
+            var damage = level.damageSources().generic();
+            helper.assertTrue(dealer.scene() == Scene.AWAKEN && !ForgeHooks.onPlayerAttack(owner, damage, 1),
+                    "AWAKEN must block ordinary damage to its guest");
+            helper.assertTrue(ForgeHooks.onPlayerAttack(outsider, damage, 1)
+                    && ForgeHooks.onPlayerAttack(owner, level.damageSources().genericKill(), 1),
+                    "Cinematic protection must respect ownership and bypass damage");
+            helper.assertFalse(owner.saveWithoutId(new net.minecraft.nbt.CompoundTag()).getBoolean("Invulnerable"),
+                    "An autosave during AWAKEN must not persist protection");
+            server.getPlayerList().remove(owner);
+            dealer.tick();
+            var restored = new ServerPlayer(server, level, owner.getGameProfile());
+            var saved = server.getPlayerList().load(restored);
+            helper.assertTrue(dealer.isRemoved() && saved != null && !saved.getBoolean("Invulnerable")
+                    && !restored.isInvulnerableTo(damage) && ForgeHooks.onPlayerAttack(restored, damage, 1),
+                    "Rejoining mid-awakening must not leave the player invulnerable");
+            helper.succeed();
+        } finally {
+            if (!owner.isRemoved()) level.removePlayerImmediately(owner, Entity.RemovalReason.DISCARDED);
+            if (!dealer.isRemoved()) dealer.discard();
         }
     }
 

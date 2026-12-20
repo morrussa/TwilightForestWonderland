@@ -128,6 +128,8 @@ public final class PastWatchItem extends Item {
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> lines, TooltipFlag flag) {
         lines.add(Component.translatable("tooltip.twilight_wonderland.past_watch.1").withStyle(ChatFormatting.AQUA));
+        lines.add(Component.translatable("tooltip.twilight_wonderland.past_watch.rewind",
+                Component.keybind("key.twilight_wonderland.past_watch")).withStyle(ChatFormatting.DARK_AQUA));
         lines.add(Component.translatable("tooltip.twilight_wonderland.past_watch.2").withStyle(ChatFormatting.GRAY));
         boolean lowSen = level != null && level.isClientSide && WonderlandConfig.SPEC.isLoaded()
                 && ClientSen.get() <= WonderlandConfig.LOW_SEN_THRESHOLD.get();

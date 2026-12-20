@@ -2,6 +2,7 @@ package dev.twilightwonderland.combat.lich;
 
 import dev.twilightwonderland.WonderlandLevels;
 import dev.twilightwonderland.worldgen.LichSealBlock;
+import dev.twilightwonderland.worldgen.LichStudioAnchorBlockEntity;
 import dev.twilightwonderland.worldgen.LichTower;
 import net.minecraft.advancements.Advancement;
 import net.minecraft.core.BlockPos;
@@ -13,6 +14,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.BossEvent;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -396,10 +398,26 @@ public class WonderlandLich extends Lich implements GeoEntity {
     }
 
     @Override
+    public void checkDespawn() {
+        // TF replaces its home block with a spawner in peaceful. Only the studio
+        // may restage a painter; never replace its persistent anchor.
+        if (level().getDifficulty() == Difficulty.PEACEFUL && combat != null && combat.studioAnchorPos() != null) {
+            discard();
+            return;
+        }
+        super.checkDespawn();
+    }
+
+    @Override
     public void remove(RemovalReason reason) {
         if (!isShadowClone()) {
-            if (!level().isClientSide && isDeadOrDying()) {
-                twilightWonderland$combat().ensurePaintingRevealedOnRemoval();
+            if (level() instanceof ServerLevel server && reason.shouldDestroy()) {
+                LichCombat state = twilightWonderland$combat();
+                if (isDeadOrDying()) {
+                    state.ensurePaintingRevealedOnRemoval();
+                } else if (state.studioAnchorPos() != null) {
+                    LichStudioAnchorBlockEntity.finishEncounter(server, state.studioAnchorPos(), this, false);
+                }
             }
             twilightWonderland$combat().releaseGrabOnInterrupt(false);
             twilightWonderland$combat().clearShadowClones();

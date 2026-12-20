@@ -9,10 +9,15 @@ import dev.twilightwonderland.client.companion.PocketWatchMotion.SoundKind;
 import dev.twilightwonderland.client.firstperson.FirstPersonChannel;
 import dev.twilightwonderland.client.firstperson.FirstPersonFrame;
 import dev.twilightwonderland.client.firstperson.FirstPersonLayer;
+import dev.twilightwonderland.client.lake.PastWatchClient;
 import dev.twilightwonderland.client.timestop.ClientTimeStopState;
 import dev.twilightwonderland.companion.PocketWatchSounds;
 import dev.twilightwonderland.config.WonderlandClientConfig;
 import dev.twilightwonderland.item.WonderlandItems;
+import dev.twilightwonderland.lake.PastRabbitLogic;
+import dev.twilightwonderland.lake.PastWatchItem;
+import dev.twilightwonderland.lake.PastWatchTarget;
+import dev.twilightwonderland.lake.WonderlandLakeContent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.InteractionHand;
@@ -33,6 +38,7 @@ public final class PocketWatchPresentation implements FirstPersonLayer {
     private final Map<InteractionHand, Grip> grips = new EnumMap<>(InteractionHand.class);
     private final PocketWatchMotion.Feedback feedback = new PocketWatchMotion.Feedback();
     private final PocketWatchLocomotion locomotion = new PocketWatchLocomotion();
+    private final PastWatchMotion past = new PastWatchMotion();
     @Nullable private WatchGesture feedbackGesture;
     @Nullable private InteractionHand lockedRattleHand;
 
@@ -115,8 +121,15 @@ public final class PocketWatchPresentation implements FirstPersonLayer {
             feedbackGesture = null;
             lockedRattleHand = null;
         }
-        if (grips.isEmpty()) return;
+        var player = frame.player();
+        boolean holdingPast = PastWatchTarget.holding(player);
+        boolean listening = holdingPast && player.getCooldowns().getCooldownPercent(
+                WonderlandLakeContent.PAST_WATCH.get(), 0)
+                > 1.0F - 20.0F / PastRabbitLogic.PAST_WATCH_COOLDOWN_TICKS;
+        past.tick(holdingPast && PastWatchClient.rewinding(), listening);
+        if (grips.isEmpty() && !holdingPast) return;
         locomotion.tick(frame.player());
+        if (grips.isEmpty()) return;
 
         Sector rest = restingSector();
         var preview = PocketWatchCommandWheel.preview(frame.minecraft());
@@ -177,6 +190,12 @@ public final class PocketWatchPresentation implements FirstPersonLayer {
     @Override
     public boolean hands(FirstPersonFrame frame, RenderHandEvent event) {
         if (!frame.firstPerson() || !WonderlandClientConfig.customFirstPersonAnimationsEnabled()) return false;
+        if (event.getItemStack().getItem() instanceof PastWatchItem) {
+            float tick = event.getPartialTick();
+            var pose = past.sample(tick, frame.player().tickCount + tick);
+            return PocketWatchHandRenderer.render(event, frame.player(), pose,
+                    locomotion.sample(frame.player(), tick, pose.lift()));
+        }
         if (!event.getItemStack().is(WonderlandItems.RABBIT_POCKET_WATCH.get())) return false;
         Grip grip = grips.get(event.getHand());
         PocketWatchMotion.Pose pose = grip != null
@@ -190,6 +209,7 @@ public final class PocketWatchPresentation implements FirstPersonLayer {
     public void reset() {
         grips.clear();
         clearFeedback();
+        past.reset();
         locomotion.reset();
     }
 

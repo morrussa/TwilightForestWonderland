@@ -4,11 +4,9 @@ import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.client.companion.ClientRabbitBodyState;
 import dev.twilightwonderland.client.timestop.ClientTimeStopState;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.Level;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.fml.DistExecutor;
@@ -38,9 +36,14 @@ public final class TimeStopNetwork {
                 CastAnimPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 
-    public static void broadcastDimensionZones(ServerLevel level, List<ZoneSnapshot> zones) {
-        ResourceKey<Level> dim = level.dimension();
-        CHANNEL.send(PacketDistributor.DIMENSION.with(() -> dim), new SyncZonesPacket(dim.location(), zones));
+    public static void broadcastSceneZones(ServerLevel level, List<ZoneSnapshot> zones) {
+        var packet = CHANNEL.toVanillaPacket(new SyncZonesPacket(level.dimension().location(), zones),
+                NetworkDirection.PLAY_TO_CLIENT);
+        for (ServerPlayer player : level.players()) {
+            if (player.serverLevel() == level && !(player instanceof FakePlayer) && player.connection != null) {
+                player.connection.send(packet);
+            }
+        }
     }
 
     public static void sendZonesToPlayer(ServerPlayer player, ResourceLocation dimId, List<ZoneSnapshot> zones) {

@@ -2690,7 +2690,7 @@ public final class LichCombat {
                 continue;
             }
             // Respect tower progression silently (don't spam hints while just standing near him).
-            if (studioAnchorPos != null && !LichSealBlock.canInteractWithTower(server, p)) {
+            if (studioAnchorPos != null && !LichSealBlock.hasTowerProgress(server, p)) {
                 continue;
             }
             if (dSq < bestDistSq) {
@@ -2712,7 +2712,8 @@ public final class LichCombat {
     @Nullable
     private LichStudioAnchorBlockEntity resolveStudioAnchor(ServerLevel server) {
         if (studioAnchorPos != null && server.hasChunkAt(studioAnchorPos)
-                && server.getBlockEntity(studioAnchorPos) instanceof LichStudioAnchorBlockEntity be) {
+                && server.getBlockEntity(studioAnchorPos) instanceof LichStudioAnchorBlockEntity be
+                && be.owns(lich)) {
             return be;
         }
         return null;
@@ -2799,7 +2800,7 @@ public final class LichCombat {
 
     /** Ensures a toppled easel exists on death even if this Lich was summoned outside a Lich Tower. */
     private void ensureDeathEaselPresent() {
-        if (!(lich.level() instanceof ServerLevel server)) {
+        if (studioAnchorPos != null || !(lich.level() instanceof ServerLevel server)) {
             return;
         }
         if (studioEaselPos != null && server.hasChunkAt(studioEaselPos)
@@ -2832,9 +2833,8 @@ public final class LichCombat {
         if (!(lich.level() instanceof ServerLevel server)) {
             return;
         }
-        LichStudioAnchorBlockEntity anchor = resolveStudioAnchor(server);
-        if (anchor != null) {
-            anchor.revealStudioPainting(server);
+        if (studioAnchorPos != null) {
+            LichStudioAnchorBlockEntity.finishEncounter(server, studioAnchorPos, lich, true);
             return;
         }
         if (studioEaselPos != null && server.hasChunkAt(studioEaselPos)) {

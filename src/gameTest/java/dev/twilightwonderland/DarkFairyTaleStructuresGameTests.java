@@ -18,6 +18,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.TicketType;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -120,10 +121,23 @@ public final class DarkFairyTaleStructuresGameTests {
 
         AABB boatArea = new AABB(bounds.minX() - 2, bounds.minY(), bounds.minZ() - 2,
                 bounds.maxX() + 2, bounds.maxY(), bounds.maxZ() + 2);
-        List<PaperBoat> boats = level.getEntitiesOfClass(PaperBoat.class, boatArea);
-        helper.assertTrue(boats.size() == 2,
-                "Expected exactly 2 stranded PaperBoat entities beside the jetty, found " + boats.size());
-        helper.succeed();
+        // FULL terrain does not imply that adjacent entity sections are visible yet.
+        // Hold only this dock while the server integrates its entity chunks.
+        var ticket = TicketType.<ChunkPos>create("jetty_test", java.util.Comparator.comparingLong(ChunkPos::toLong), 1200);
+        var dock = new ChunkPos(anchor);
+        level.getChunkSource().addRegionTicket(ticket, dock, 2, dock);
+        helper.startSequence().thenWaitUntil(() -> {
+            for (int x = bounds.minX() >> 4; x <= bounds.maxX() >> 4; x++) {
+                for (int z = bounds.minZ() >> 4; z <= bounds.maxZ() >> 4; z++) {
+                    helper.assertTrue(level.areEntitiesLoaded(ChunkPos.asLong(x, z)), "Waiting for jetty entities " + x + "," + z);
+                }
+            }
+        }).thenExecute(() -> {
+            var boats = level.getEntitiesOfClass(PaperBoat.class, boatArea);
+            level.getChunkSource().removeRegionTicket(ticket, dock, 2, dock);
+            helper.assertTrue(boats.size() == 2,
+                    "Expected exactly 2 stranded PaperBoat entities beside the jetty, found " + boats.size());
+        }).thenSucceed();
     }
 
     @GameTest(template = "empty", timeoutTicks = 1200)

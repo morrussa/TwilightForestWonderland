@@ -1,5 +1,6 @@
 package dev.twilightwonderland.mixin;
 
+import dev.twilightwonderland.lake.PastWatchRewind;
 import dev.twilightwonderland.timestop.TimeStopSystem;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -20,6 +21,9 @@ public abstract class TimeStopServerLevelMixin {
     private void twilightWonderland$freezeEntityInTimeStop(Entity entity, CallbackInfo ci) {
         if (TimeStopSystem.isEntityFrozen(entity)) {
             TimeStopSystem.recordFrozenAnchor(entity);
+            ci.cancel();
+        } else if (PastWatchRewind.playing(entity)) {
+            // The watch owns only this movement; it doesn't participate in Time Stop's deferred damage.
             ci.cancel();
         }
     }

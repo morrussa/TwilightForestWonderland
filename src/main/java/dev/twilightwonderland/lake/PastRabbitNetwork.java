@@ -2,10 +2,12 @@ package dev.twilightwonderland.lake;
 
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.client.lake.PastRabbitStrangleCinematicClient;
+import dev.twilightwonderland.client.lake.PastWatchClient;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.util.FakePlayer;
@@ -16,14 +18,16 @@ import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
+import java.util.Collection;
+import java.util.List;
+import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
- * Server-to-client cinematic synchronization channel for the Past Rabbit ("23:59")
- * vessel-hijack strangulation encounter.
+ * Past Rabbit ("23:59") cinematic and rusted watch synchronization.
  */
 public final class PastRabbitNetwork {
-    private static final String VERSION = "1";
+    private static final String VERSION = "2";
 
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             ResourceLocation.fromNamespaceAndPath(TwilightWonderland.MOD_ID, "past_rabbit"),
@@ -40,6 +44,49 @@ public final class PastRabbitNetwork {
                 .decoder(AbortStranglePacket::decode)
                 .consumerMainThread(AbortStranglePacket::handle)
                 .add();
+        CHANNEL.messageBuilder(ToggleRewind.class, 2, NetworkDirection.PLAY_TO_SERVER)
+                .encoder((msg, buf) -> {})
+                .decoder(buf -> new ToggleRewind())
+                .consumerMainThread((msg, ctx) -> {
+                    ServerPlayer sender = ctx.get().getSender();
+                    if (sender != null) PastWatchRewind.toggle(sender);
+                }).add();
+        CHANNEL.messageBuilder(RewindCue.class, 3, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(RewindCue::encode)
+                .decoder(RewindCue::decode)
+                .consumerMainThread((msg, ctx) -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                        () -> () -> PastWatchClient.sync(msg.id, msg.target, msg.owner, msg.path)))
+                .add();
+    }
+
+    private record ToggleRewind() {}
+
+    public static void requestRewind() {
+        CHANNEL.sendToServer(new ToggleRewind());
+    }
+
+    static void rewind(Entity target, ServerPlayer owner, Collection<WatchTrail.Frame> path) {
+        var msg = new RewindCue(target.getId(), target.getUUID(), owner.getUUID(),
+                path.stream().map(WatchTrail.Frame::pos).toList());
+        CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> target), msg);
+    }
+
+    private record RewindCue(int id, UUID target, UUID owner, List<Vec3> path) {
+        void encode(FriendlyByteBuf buf) {
+            buf.writeVarInt(id);
+            buf.writeUUID(target);
+            buf.writeUUID(owner);
+            buf.writeCollection(path, (out, point) -> {
+                out.writeDouble(point.x);
+                out.writeDouble(point.y);
+                out.writeDouble(point.z);
+            });
+        }
+
+        static RewindCue decode(FriendlyByteBuf buf) {
+            return new RewindCue(buf.readVarInt(), buf.readUUID(), buf.readUUID(),
+                    buf.readList(in -> new Vec3(in.readDouble(), in.readDouble(), in.readDouble())));
+        }
     }
 
     public static void sendStartStrangle(

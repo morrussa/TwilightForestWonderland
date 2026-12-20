@@ -1,0 +1,16 @@
+{
+  "format_version": "1.20.1",
+  "ambientocclusion": false,
+  "texture_size": [
+    64,
+    64
+  ],
+  "textures": {
+    "0": "twilight_wonderland:item/past_watch/past_watch_atlas",
+    "particle": "twilight_wonderland:item/past_watch/past_watch_atlas"
+  },
+  "elements": [
+    {"name": "One_minute_to_midnight", "from": [7.8775, 7.055, 9.862], "to": [8.1225, 11.505, 9.998], "faces": {"north": {"uv": [12, 10.5, 12.5, 15.25], "texture": "#0"}, "east": {"uv": [8.75, 12.5, 9.5, 13.25], "texture": "#0"}, "south": {"uv": [12, 10.5, 12.5, 15.25], "texture": "#0"}, "west": {"uv": [8.75, 12.5, 9.5, 13.25], "texture": "#0"}, "up": {"uv": [8.75, 12.5, 9.5, 13.25], "texture": "#0"}, "down": {"uv": [8.75, 12.5, 9.5, 13.25], "texture": "#0"}}},
+    {"name": "Counterweight", "from": [7.7655, 6.7155, 9.8605], "to": [8.2345, 7.1845, 10.0195], "rotation": {"angle": 45, "axis": "z", "origin": [8, 6.95, 9.94]}, "faces": {"north": {"uv": [10, 10.5, 11, 11.5], "texture": "#0"}, "east": {"uv": [8.75, 12.5, 9.5, 13.25], "texture": "#0"}, "south": {"uv": [10, 10.5, 11, 11.5], "texture": "#0"}, "west": {"uv": [8.75, 12.5, 9.5, 13.25], "texture": "#0"}, "up": {"uv": [8.75, 12.5, 9.5, 13.25], "texture": "#0"}, "down": {"uv": [8.75, 12.5, 9.5, 13.25], "texture": "#0"}}}
+  ]
+}

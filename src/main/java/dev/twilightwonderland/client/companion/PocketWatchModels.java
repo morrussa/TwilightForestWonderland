@@ -17,6 +17,9 @@ public final class PocketWatchModels {
     static final ResourceLocation BODY = id("body");
     static final ResourceLocation LID = id("lid");
     static final ResourceLocation NEEDLE = id("needle");
+    static final ResourceLocation PAST_BODY = past("body");
+    static final ResourceLocation PAST_CHAIN = past("chain");
+    static final ResourceLocation PAST_NEEDLE = past("needle");
     private static final Map<PocketWatchMotion.Signal, ResourceLocation> JEWELS = new EnumMap<>(PocketWatchMotion.Signal.class);
 
     static {
@@ -27,6 +30,16 @@ public final class PocketWatchModels {
 
     private static ResourceLocation id(String name) {
         return new ResourceLocation(TwilightWonderland.MOD_ID, "item/pocket_watch/" + name);
+    }
+
+    private static ResourceLocation past(String name) {
+        return new ResourceLocation(TwilightWonderland.MOD_ID, "item/past_watch/" + name);
+    }
+
+    static boolean pastAvailable(ModelManager models) {
+        var missing = models.getMissingModel();
+        return models.getModel(PAST_BODY) != missing && models.getModel(PAST_CHAIN) != missing
+                && models.getModel(PAST_NEEDLE) != missing;
     }
 
     static ResourceLocation jewel(PocketWatchMotion.Signal signal) {
@@ -44,6 +57,9 @@ public final class PocketWatchModels {
         event.register(BODY);
         event.register(LID);
         event.register(NEEDLE);
+        event.register(PAST_BODY);
+        event.register(PAST_CHAIN);
+        event.register(PAST_NEEDLE);
         JEWELS.values().forEach(event::register);
     }
 

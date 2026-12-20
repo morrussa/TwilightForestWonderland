@@ -1,5 +1,6 @@
 package dev.twilightwonderland.mixin;
 
+import dev.twilightwonderland.client.lake.PastWatchClient;
 import dev.twilightwonderland.client.timestop.ClientTimeStopState;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.entity.Entity;
@@ -17,7 +18,7 @@ public abstract class TimeStopClientLevelMixin {
 
     @Inject(method = "tickNonPassenger", at = @At("HEAD"), cancellable = true)
     private void twilightWonderland$freezeClientEntityInTimeStop(Entity entity, CallbackInfo ci) {
-        if (ClientTimeStopState.isEntityFrozen(entity)) {
+        if (ClientTimeStopState.isEntityFrozen(entity) || PastWatchClient.skipPhysics(entity)) {
             ci.cancel();
         }
     }

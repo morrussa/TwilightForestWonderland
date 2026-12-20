@@ -43,7 +43,10 @@ public final class IsolationAccess {
     public interface RegionStorage {
         java.util.Set<ChunkPos> isolation$existing(IsolationArea area) throws java.io.IOException;
     }
-    public interface PoiCache { void isolation$forget(ChunkPos pos); }
+    public interface PoiCache {
+        void isolation$forget(ChunkPos pos);
+        void isolation$retire();
+    }
     public interface StructureCache { void isolation$clear(IsolationArea area); }
     private IsolationAccess() {}
 }

@@ -46,6 +46,7 @@
     "CraftingMenuAccessor",
     "InventoryMenuAccessor",
     "WonderlandBoatSinkingMixin",
+    "ArrowInGroundAccessor",
     "TimeStopServerLevelMixin",
     "TimeStopLevelBlockTickMixin",
     "TimeStopPlayerAttackMixin",

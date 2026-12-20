@@ -3,7 +3,10 @@ package dev.twilightwonderland;
 import com.mojang.authlib.GameProfile;
 import dev.twilightwonderland.combat.naga.NagaAccess;
 import dev.twilightwonderland.combat.naga.NagaEntities;
+import dev.twilightwonderland.companion.CompanionVessel;
+import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.isolation.*;
+import dev.twilightwonderland.timestop.TimeStopSystem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.*;
 import net.minecraft.nbt.CompoundTag;
@@ -14,13 +17,18 @@ import net.minecraft.server.level.*;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.sounds.*;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.village.poi.PoiTypes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.entity.Visibility;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.gametest.*;
 import twilightforest.events.ProgressionEvents;
 import twilightforest.init.TFEntities;
@@ -31,6 +39,87 @@ import java.util.*;
 @GameTestHolder(TwilightWonderland.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class IsolationGameTests {
+    @GameTest(template = "empty", timeoutTicks = 1200, batch = "time_stop_fork")
+    public static void sameDimensionTimeStopsAreIndependent(GameTestHelper helper) throws Exception {
+        var server = helper.getLevel().getServer();
+        var service = IsolationService.get(server);
+        var root = service.root;
+        var pos = new BlockPos(70, 204, 70);
+        var fork = service.open(IsolationArea.at(pos), UUID.randomUUID(), 0);
+        var caster = new PlayerFixture(fork);
+        var control = new PlayerFixture(root);
+        var a = EntityType.IRON_GOLEM.create(root);
+        var b = EntityType.IRON_GOLEM.create(fork);
+        var freezeBlocks = WonderlandConfig.TIME_STOP_FREEZE_BLOCK_ENTITIES;
+        boolean previous = freezeBlocks.get();
+        try {
+            freezeBlocks.set(true);
+            for (var player : List.of(caster, control)) {
+                var level = player.serverLevel();
+                level.getChunkAt(pos);
+                ((IsolationAccess.Level) level).isolation$entities().updateChunkStatus(new ChunkPos(pos), Visibility.TICKING);
+                player.moveTo(pos.getX() + .5, pos.getY(), pos.getZ() + .5, 0, 0);
+                level.addNewPlayer(player);
+                CompanionVessel.record(player).setEmbodiedAsRabbit(true);
+            }
+            a.moveTo(caster.position().add(2, 0, 0));
+            b.moveTo(a.position());
+            b.setUUID(a.getUUID()); // Even identical target IDs must not alias across worlds.
+            helper.assertTrue(root.addFreshEntity(a) && fork.addFreshEntity(b)
+                    && root.getEntity(a.getUUID()) == a && fork.getEntity(b.getUUID()) == b, "Both golems must be visible");
+            control.packets.clear();
+            caster.packets.clear();
+            helper.assertTrue(TimeStopSystem.toggle(caster) && TimeStopSystem.isEntityFrozen(b)
+                    && !TimeStopSystem.isEntityFrozen(a) && TimeStopSystem.isBlockPosFrozen(fork, pos)
+                    && !TimeStopSystem.isBlockPosFrozen(root, pos), "Time stop leaked across two worlds with one dimension ID");
+            helper.assertTrue(zoneCount(caster) == 1 && zoneCount(control) == -1,
+                    "Only players inside the casting scene should receive its zone list");
+            helper.assertTrue(TimeStopSystem.toggle(control) && zoneCount(control) == 1, "Root snapshot must exclude fork zones");
+            float rootHealth = a.getHealth(), forkHealth = b.getHealth();
+            for (int i = 0; i < 2; i++) {
+                helper.assertTrue(TimeStopSystem.tryBankFrozenHit(b, fork.damageSources().playerAttack(caster), 10)
+                        && TimeStopSystem.tryBankFrozenHit(a, root.damageSources().playerAttack(control), 5), "Both hits must bank");
+            }
+            TimeStopSystem.endForOwner(caster);
+            helper.assertTrue(forkHealth - b.getHealth() == 10 && rootHealth == a.getHealth()
+                    && zoneCount(caster) == 0 && TimeStopSystem.isEntityFrozen(a), "Fork release must leave root frozen");
+            TimeStopSystem.endForOwner(control);
+            for (int i = 0; i <= TimeStopSystem.SHATTER_INTERVAL_TICKS; i++) {
+                TimeStopSystem.onServerTick(new TickEvent.ServerTickEvent(TickEvent.Phase.END, () -> true, server));
+            }
+            helper.assertTrue(forkHealth - b.getHealth() == 20 && rootHealth - a.getHealth() == 10,
+                    "Immediate and delayed hits must use the original ServerLevel, including for identical UUIDs");
+            helper.succeed();
+        } finally {
+            freezeBlocks.set(previous);
+            for (var player : List.of(caster, control)) {
+                TimeStopSystem.endForOwner(player);
+                CompanionVessel.forgetRecord(player);
+                player.serverLevel().removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
+            }
+            a.discard();
+            b.discard();
+            service.closeFork(fork);
+        }
+    }
+
+    private static int zoneCount(PlayerFixture player) {
+        for (int i = player.packets.size() - 1; i >= 0; i--) {
+            if (player.packets.get(i) instanceof ClientboundCustomPayloadPacket packet
+                    && packet.getIdentifier().toString().equals("twilight_wonderland:timestop")) {
+                var data = packet.getData();
+                try {
+                    if (data.readVarInt() != 0) continue; // Ignore cast animation packets.
+                    data.readResourceLocation();
+                    return data.readVarInt();
+                } finally {
+                    data.release();
+                }
+            }
+        }
+        return -1;
+    }
+
     @GameTest(template = "empty", timeoutTicks = 1200, batch = "boundary_routing")
     public static void boundaryRoutesDirectlyToRetainedHistory(GameTestHelper helper) throws Exception {
         var service = IsolationService.get(helper.getLevel().getServer());
@@ -132,9 +221,23 @@ public final class IsolationGameTests {
         fork.removeBlock(at, false);
         helper.assertTrue(root.getBlockState(at).is(Blocks.CHEST), "Breaking a fork's block must not remove the retained block");
         fork.setBlock(at, Blocks.GOLD_BLOCK.defaultBlockState(), 3);
+        var job = PoiTypes.forState(Blocks.CARTOGRAPHY_TABLE.defaultBlockState()).orElseThrow();
+        var poi = fork.getPoiManager();
+        var oldSite = at.east();
+        poi.add(oldSite, job);
+        helper.assertTrue(poi.existsAtPosition(job.unwrapKey().orElseThrow(), oldSite), "Live fork accepts POI updates");
         service.closeFork(fork);
+        // Deliver the late callbacks against a cached section, so even a regression fails
+        // by assertion instead of joining a closed disk worker and hanging the test process.
+        poi.remove(oldSite);
+        poi.add(at.west(), job);
+        helper.assertTrue(poi.existsAtPosition(job.unwrapKey().orElseThrow(), oldSite)
+                && !poi.existsAtPosition(job.unwrapKey().orElseThrow(), at.west()), "Retired fork accepted a late POI callback");
         ForkLevel reopened = service.open(area, id, region.epoch);
         helper.assertTrue(reopened.getBlockState(at).is(Blocks.GOLD_BLOCK), "A closed branch must reopen its own saved history");
+        reopened.getPoiManager().add(at.west(), job);
+        helper.assertTrue(reopened.getPoiManager().existsAtPosition(job.unwrapKey().orElseThrow(), at.west()),
+                "Retiring a fork must not mute its replacement");
         service.closeFork(reopened);
         root.removeBlock(at, false);
         region.branches.remove(id);

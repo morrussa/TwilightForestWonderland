@@ -217,6 +217,11 @@ public final class CompanionNetwork {
                 new StartHugCinematicPacket(rabbitPos.x, rabbitPos.y, rabbitPos.z, kiss, durationTicks));
     }
 
+    static void cancelHugCinematic(ServerPlayer player) {
+        // Zero duration cancels the current scene on the same ordered channel.
+        sendStartHugCinematic(player, Vec3.ZERO, false, 0);
+    }
+
     public static boolean sendRabbitSpeech(ServerPlayer player, @Nullable Entity speaker, Component text) {
         return sendRabbitSpeech(player, speaker, text, DEFAULT_RABBIT_SPEECH_TICKS);
     }
@@ -455,8 +460,13 @@ public final class CompanionNetwork {
 
         static void handle(StartHugCinematicPacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
             NetworkEvent.Context ctx = ctxSupplier.get();
-            ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
-                    () -> () -> RabbitHugCinematicClient.start(new Vec3(msg.x, msg.y, msg.z), msg.kiss, msg.durationTicks)));
+            ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
+                if (msg.durationTicks == 0) {
+                    if (RabbitHugCinematicClient.isActive()) RabbitHugCinematicClient.abort();
+                } else {
+                    RabbitHugCinematicClient.start(new Vec3(msg.x, msg.y, msg.z), msg.kiss, msg.durationTicks);
+                }
+            }));
             ctx.setPacketHandled(true);
         }
     }
