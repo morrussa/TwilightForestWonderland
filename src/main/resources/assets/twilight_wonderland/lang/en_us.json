@@ -1,4 +1,8 @@
 {
+  "item.twilight_wonderland.altered_phantom_helmet": "Phantom Helm · Absence",
+  "item.twilight_wonderland.altered_phantom_chestplate": "Phantom Plate · Absence",
+  "relic.twilight_wonderland.phantom_helmet": "Full pair: sneak facing a thin wall within 3s of losing your last gold heart.",
+  "relic.twilight_wonderland.phantom_chestplate": "Full pair: step through a wall on shield break. Range 5, cooldown 15s.",
   "item.twilight_wonderland.altered_experiment_115": "Experiment 115 · An Extra Slice",
   "relic.twilight_wonderland.experiment_115": "Heal 8 and raise watch absorption capacity by 8 for 30s. Does not stack.",
   "item.twilight_wonderland.altered_lifedrain_scepter": "Scepter of Life Draining · Refill",

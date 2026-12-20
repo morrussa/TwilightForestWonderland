@@ -1,4 +1,8 @@
 {
+  "item.twilight_wonderland.altered_phantom_helmet": "幻影头盔 · 缺席",
+  "item.twilight_wonderland.altered_phantom_chestplate": "幻影胸甲 · 缺席",
+  "relic.twilight_wonderland.phantom_helmet": "穿齐两件，黄心击破后3秒内面向薄墙潜行穿过。",
+  "relic.twilight_wonderland.phantom_chestplate": "穿齐两件，破盾时可穿墙一步，距离5格，冷却15秒。",
   "item.twilight_wonderland.altered_experiment_115": "试验物品115 · 多分的一块",
   "relic.twilight_wonderland.experiment_115": "吃下后治疗8点，怀表黄心上限提高8点，持续30秒，不叠加。",
   "item.twilight_wonderland.altered_lifedrain_scepter": "吸血权杖 · 续杯",

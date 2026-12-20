@@ -15,6 +15,7 @@ public abstract class PlayerAliceBarrierMixin {
     private float twilightWonderland$trackAliceBarrier(float remaining) {
         if ((Object) this instanceof ServerPlayer player) {
             AliceArmorEffects.onAbsorptionSpent(player, remaining);
+            dev.twilightwonderland.relic.PhantomStep.broken(player, remaining);
         }
         return remaining;
     }

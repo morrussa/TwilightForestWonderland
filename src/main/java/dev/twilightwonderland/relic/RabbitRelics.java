@@ -58,6 +58,14 @@ public final class RabbitRelics {
         }
     });
 
+    static final RegistryObject<Item> HELM = pair(TFItems.PHANTOM_HELMET, () -> phantom(ArmorItem.Type.HELMET));
+    static final RegistryObject<Item> MAIL = pair(TFItems.PHANTOM_CHESTPLATE, () -> phantom(ArmorItem.Type.CHESTPLATE));
+
+    private static ArmorItem phantom(ArmorItem.Type type) {
+        return new twilightforest.item.PhantomArmorItem(twilightforest.enums.TwilightArmorMaterial.ARMOR_PHANTOM,
+                type, rare());
+    }
+
     public static float capacity(ServerPlayer p) {
         float base = Math.max(0, SevenCursesWatch.computePanelMaxHealthWithoutClamp(p) - 1);
         return p.getPersistentData().getLong("twilight_wonderland:extra_slice") > p.level().getGameTime()
