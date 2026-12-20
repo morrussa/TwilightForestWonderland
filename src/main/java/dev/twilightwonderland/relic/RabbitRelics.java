@@ -42,6 +42,8 @@ public final class RabbitRelics {
                 }
             });
 
+    static final RegistryObject<Item> WARD = pair(TFItems.FORTIFICATION_SCEPTER, HeartWard::new);
+
     private static Item.Properties rare() {
         return new Item.Properties().rarity(Rarity.RARE);
     }
