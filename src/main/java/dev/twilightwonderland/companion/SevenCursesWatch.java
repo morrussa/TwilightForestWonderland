@@ -695,7 +695,7 @@ public final class SevenCursesWatch {
         if (overflow <= 0.0F) return;
 
         CompanionRecord rec = CompanionVessel.record(player);
-        float tempCap = Math.max(0.0F, computePanelMaxHealthWithoutClamp(player) - 1.0F);
+        float tempCap = dev.twilightwonderland.relic.RabbitRelics.capacity(player);
         float currentPool = Math.min(rec.watchTempHpPool(), player.getAbsorptionAmount());
         float room = Math.max(0.0F, tempCap - currentPool);
         if (room > 0.001F) {
@@ -847,8 +847,7 @@ public final class SevenCursesWatch {
             return;
         }
 
-        float panelMax = computePanelMaxHealthWithoutClamp(player);
-        float tempCap = Math.max(0.0F, panelMax - 1.0F);
+        float tempCap = dev.twilightwonderland.relic.RabbitRelics.capacity(player);
         float currentAbsorption = player.getAbsorptionAmount();
 
         if (!rec.oneHpInitialized()) {

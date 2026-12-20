@@ -45,6 +45,24 @@ public final class RabbitRelics {
     static final RegistryObject<Item> WARD = pair(TFItems.FORTIFICATION_SCEPTER, HeartWard::new);
     static final RegistryObject<Item> DRAIN = pair(TFItems.LIFEDRAIN_SCEPTER,
             () -> new twilightforest.item.LifedrainScepterItem(rare().durability(99)));
+    static final RegistryObject<Item> CAKE = pair(TFItems.EXPERIMENT_115, () -> new Item(rare()
+            .food(new net.minecraft.world.food.FoodProperties.Builder().nutrition(4).saturationMod(0.3F)
+                    .alwaysEat().build())) {
+        @Override
+        public ItemStack finishUsingItem(ItemStack stack, net.minecraft.world.level.Level level, LivingEntity eater) {
+            if (eater instanceof ServerPlayer p && SevenCursesWatch.isOneHpActive(p)) {
+                p.getPersistentData().putLong("twilight_wonderland:extra_slice", level.getGameTime() + 600);
+                p.heal(8);
+            }
+            return super.finishUsingItem(stack, level, eater);
+        }
+    });
+
+    public static float capacity(ServerPlayer p) {
+        float base = Math.max(0, SevenCursesWatch.computePanelMaxHealthWithoutClamp(p) - 1);
+        return p.getPersistentData().getLong("twilight_wonderland:extra_slice") > p.level().getGameTime()
+                ? base + 8 : base;
+    }
 
     @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public static void drain(net.minecraftforge.event.entity.living.LivingDamageEvent event) {
