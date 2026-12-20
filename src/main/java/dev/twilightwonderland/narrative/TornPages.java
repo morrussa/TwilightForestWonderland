@@ -21,7 +21,10 @@ public final class TornPages {
                 || p.tickCount % 40 != 0 || p.isSpectator() || p.getPersistentData().getBoolean(SEEN)
                 || !p.level().dimension().location().toString().equals("twilightforest:twilight_forest")) return;
         var level = p.serverLevel();
-        var castle = level.structureManager().getStructureAt(p.blockPosition(), TFStructures.FINAL_CASTLE);
+        var structure = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE)
+                .get(TFStructures.FINAL_CASTLE);
+        if (structure == null) return;
+        var castle = level.structureManager().getStructureAt(p.blockPosition(), structure);
         if (!castle.isValid() || !PortalTravel.hasEntryProgress(p)) return;
         for (var piece : castle.getPieces()) {
             if (!(piece instanceof FinalCastleBossGazeboComponent)
