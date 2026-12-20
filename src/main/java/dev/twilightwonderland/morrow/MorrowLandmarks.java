@@ -18,6 +18,7 @@ public final class MorrowLandmarks {
         Plot p = new Plot(put, cx, y, cz, Rotation.NONE);
         switch (district) {
             case 0 -> MorrowQuarter.build(p);
+            case 1 -> MorrowBelfry.build(p);
         }
     }
 
