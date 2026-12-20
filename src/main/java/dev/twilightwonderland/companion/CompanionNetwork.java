@@ -515,6 +515,7 @@ public final class CompanionNetwork {
             ctx.enqueueWork(() -> {
                 ServerPlayer player = ctx.getSender();
                 if (player == null) return;
+                if (msg.action == DialogueAction.OPEN && dev.twilightwonderland.morrow.MorrowStory.talk(player)) return;
                 CompanionSync.handleDialogueRequest(player, msg.action);
             });
             ctx.setPacketHandled(true);
