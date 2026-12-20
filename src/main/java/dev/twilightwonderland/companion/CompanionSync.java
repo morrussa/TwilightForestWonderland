@@ -300,6 +300,7 @@ public final class CompanionSync {
     }
 
     public static void openDialogueMenu(ServerPlayer player, @Nullable WonderlandCompanion companion) {
+        if (RabbitMemory.silentDimension(player.level().dimension().location())) return;
         CompanionRecord rec = CompanionVessel.record(player);
         if (rec.embodiedAsRabbit()) {
             player.playNotifySound(SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.4F, 0.65F);
@@ -370,7 +371,8 @@ public final class CompanionSync {
     }
 
     public static void handleDialogueRequest(ServerPlayer player, CompanionNetwork.DialogueAction action) {
-        if (!player.isAlive() || player.isSpectator()) return;
+        if (!player.isAlive() || player.isSpectator()
+                || RabbitMemory.silentDimension(player.level().dimension().location())) return;
         CompanionRecord rec = CompanionVessel.record(player);
         WonderlandCompanion active = resolveNearbyCompanion(player, null);
         if (!SevenCursesWatch.isEquipped(player) && active == null && !player.getAbilities().instabuild) return;
@@ -727,6 +729,7 @@ public final class CompanionSync {
      *                         conversation; ambient progression only whispers when she is present.
      */
     private static boolean tryDeliverLateCalibrationHint(ServerPlayer player, boolean allowDialogueBox) {
+        if (RabbitMemory.silentDimension(player.level().dimension().location())) return false;
         CompanionRecord rec = CompanionVessel.record(player);
         if (!isEligibleForLateCalibrationHint(rec)) return false;
         WonderlandCompanion companion = CompanionVessel.active(player);

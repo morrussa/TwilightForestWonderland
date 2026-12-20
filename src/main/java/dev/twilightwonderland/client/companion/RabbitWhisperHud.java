@@ -8,6 +8,7 @@ import dev.twilightwonderland.client.lich.LichGrabCinematicClient;
 import dev.twilightwonderland.companion.CompanionDialogue;
 import dev.twilightwonderland.companion.CompanionNetwork.DialogueSpeaker;
 import dev.twilightwonderland.companion.CompanionNetwork.WhisperSpeaker;
+import dev.twilightwonderland.companion.RabbitMemory;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -15,6 +16,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.minecraftforge.api.distmarker.Dist;
@@ -68,6 +70,10 @@ public final class RabbitWhisperHud {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
         if (player == null || mc.level == null || text == null) return;
+        if (!actionBarFallback && (speaker == WhisperSpeaker.WATCH || speaker == WhisperSpeaker.COMPANION
+                || speaker == WhisperSpeaker.MESSENGER) && RabbitMemory.silentDimension(mc.level.dimension().location())) return;
+        if (speaker == WhisperSpeaker.WATCH && text.getContents() instanceof TranslatableContents tr
+                && RabbitMemory.isCoverLine(tr.getKey())) RabbitCoverGesture.start(player);
         if (actionBarFallback) {
             // Tactical order receipts stay vanilla action-bar feedback, not character voice.
             player.displayClientMessage(text, true);
@@ -102,7 +108,8 @@ public final class RabbitWhisperHud {
         Line line = current;
         if (line == null) return;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.level == null || cinematicLocked()) {
+        if (mc.player == null || mc.level == null || cinematicLocked()
+                || line.speaker() == WhisperSpeaker.WATCH && RabbitMemory.silentDimension(mc.level.dimension().location())) {
             // Never leave a stale line floating over a logout or a cutscene.
             current = null;
             return;

@@ -100,6 +100,8 @@ public final class CompanionDialogue {
                             .withStyle(ChatFormatting.WHITE),
                     Mood.FLUSTERED);
         }
+        Reply reunion = RabbitMemoryEvents.conversation(player, rec, true);
+        if (reunion != null) return reunion;
         String key = (lowSen
                 ? "dialogue.twilight_wonderland.companion.greet_low.lv"
                 : "dialogue.twilight_wonderland.companion.greet_high.lv") + tier;
@@ -142,6 +144,8 @@ public final class CompanionDialogue {
      * time of day, calibration tier, and recent dialogue history to prevent repetition.
      */
     public static Reply smallTalk(ServerPlayer player, CompanionRecord rec, @Nullable WonderlandCompanion companion) {
+        Reply memory = RabbitMemoryEvents.conversation(player, rec, false);
+        if (memory != null) return memory;
         ServerLevel level = player.serverLevel();
         boolean lowSen = isLowSen(player);
         int tier = rec.covenantLevel();

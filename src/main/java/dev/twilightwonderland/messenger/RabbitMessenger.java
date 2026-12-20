@@ -1,6 +1,7 @@
 package dev.twilightwonderland.messenger;
 
 import dev.twilightwonderland.companion.CompanionNetwork;
+import dev.twilightwonderland.companion.RabbitMemoryEvents;
 import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.item.WonderlandItems;
 import dev.twilightwonderland.sen.PlayerSen;
@@ -170,6 +171,7 @@ public final class RabbitMessenger extends PathfinderMob implements GeoEntity {
         if (lifecycle.phase() == MessengerLifecycle.Phase.FINISHED) {
             settled = true;
             if (lifecycle.gift() && available && MessengerEncounters.claimDelivery(player)) {
+                RabbitMemoryEvents.accepted(player);
                 give(player, MessengerBook.create());
                 give(player, new ItemStack(WonderlandItems.RABBIT_CHARM.get()));
                 player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, .6F, 1.4F);
@@ -300,6 +302,7 @@ public final class RabbitMessenger extends PathfinderMob implements GeoEntity {
         if (lifecycle != null) lifecycle.finishWithoutReward();
         if (source.getEntity() instanceof ServerPlayer player && belongsTo(player)
                 && MessengerEncounters.claimDelivery(player)) {
+            RabbitMemoryEvents.slain(player, source);
             ItemEntity book = spawnAtLocation(MessengerBook.create(), .25F);
             if (book != null) {
                 book.setTarget(player.getUUID());

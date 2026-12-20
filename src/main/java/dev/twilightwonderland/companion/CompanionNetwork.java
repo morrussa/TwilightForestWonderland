@@ -150,6 +150,8 @@ public final class CompanionNetwork {
     }
 
     public static boolean sendOpenDialogue(ServerPlayer player, OpenDialoguePacket packet) {
+        if (packet.speaker() == DialogueSpeaker.WHITE_RABBIT
+                && RabbitMemory.silentDimension(player.level().dimension().location())) return false;
         if (player instanceof FakePlayer || player.connection == null
                 || !player.connection.connection.isConnected()) return false;
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
@@ -162,6 +164,8 @@ public final class CompanionNetwork {
      * only a player-initiated conversation or deliberate record reading may take over the screen.
      */
     public static boolean sendRabbitWhisper(ServerPlayer player, DialogueSpeaker speaker, Component speech) {
+        if (speaker == DialogueSpeaker.WHITE_RABBIT
+                && RabbitMemory.silentDimension(player.level().dimension().location())) return false;
         if (player instanceof FakePlayer || player.connection == null
                 || !player.connection.connection.isConnected()) return false;
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
@@ -237,6 +241,7 @@ public final class CompanionNetwork {
 
     private static boolean sendRabbitSpeech(ServerPlayer player, @Nullable Entity speaker, Component text,
                                             int durationTicks, boolean actionBarFallback) {
+        if (!actionBarFallback && RabbitMemory.silentDimension(player.level().dimension().location())) return false;
         if (speaker == null || !speaker.isAlive()) return false;
         boolean owned = speaker instanceof WonderlandCompanion companion && companion.belongsTo(player)
                 || speaker instanceof RabbitMessenger messenger && messenger.belongsTo(player);

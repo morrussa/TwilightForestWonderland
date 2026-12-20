@@ -77,6 +77,10 @@ public final class MessengerGameTests {
         rabbit.advanceEncounter(owner);
         rabbit.die(helper.getLevel().damageSources().playerAttack(owner));
         helper.assertTrue(owner.getInventory().countItem(Items.WRITTEN_BOOK) == 1, "Reentry cannot duplicate rewards");
+        PlayerSen.set(owner, 100);
+        var memory = owner.getPersistentData().getCompound(TwilightWonderland.MOD_ID).getCompound("rabbitMemory");
+        helper.assertTrue("gift".equals(memory.getString("Meeting")) && !memory.contains("Weapon"),
+                "A completed peaceful audience stays peaceful even at high SEN");
         helper.succeed();
     }
 
@@ -86,9 +90,19 @@ public final class MessengerGameTests {
             TestPlayer owner = player(helper, sen);
             RabbitMessenger rabbit = rabbit(owner);
             rabbit.setPos(rabbit.position().add(sen == 0 ? 0 : 5, 0, 0));
+            var blade = new ItemStack(Items.IRON_SWORD);
+            blade.setHoverName(net.minecraft.network.chat.Component.literal("March Hare"));
+            owner.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, blade);
             var source = helper.getLevel().damageSources().playerAttack(owner);
             rabbit.hurt(source, 100);
+            owner.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
             rabbit.die(source);
+            var memory = owner.getPersistentData().getCompound(TwilightWonderland.MOD_ID).getCompound("rabbitMemory");
+            var weapon = memory.getCompound("Weapon");
+            helper.assertTrue("slain".equals(memory.getString("Meeting"))
+                            && "minecraft:iron_sword".equals(weapon.getString("Id"))
+                            && "March Hare".equals(weapon.getString("Name")),
+                    "Both forms remember the killing weapon, not the next held item");
             List<ItemEntity> drops = helper.getLevel().getEntitiesOfClass(ItemEntity.class, rabbit.getBoundingBox().inflate(1));
             helper.assertTrue(drops.stream().filter(e -> e.getItem().is(Items.WRITTEN_BOOK)).count() == 1,
                     "Each killed form must leave exactly one book");
@@ -120,6 +134,8 @@ public final class MessengerGameTests {
         helper.assertTrue(restored.isRemoved() && !MessengerEncounters.delivered(owner), "Restored transient state expires without a reward");
         for (int i = 0; i < 40; i++) rabbit.advanceEncounter(null);
         helper.assertTrue(rabbit.isRemoved() && owner.getInventory().countItem(Items.WRITTEN_BOOK) == 0, "Lost recipients cannot collect a delayed payout");
+        helper.assertTrue(!owner.getPersistentData().getCompound(TwilightWonderland.MOD_ID)
+                .getCompound("rabbitMemory").contains("Meeting"), "Interrupted dialogue cannot decide a relationship");
         helper.succeed();
     }
 
