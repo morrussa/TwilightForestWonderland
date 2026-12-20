@@ -2,6 +2,7 @@ package dev.twilightwonderland.item;
 
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.WonderlandLevels;
+import dev.twilightwonderland.charcoal.CharcoalReward;
 import net.minecraft.ChatFormatting;
 import net.minecraft.advancements.Advancement;
 import net.minecraft.nbt.CompoundTag;
@@ -73,6 +74,8 @@ public final class AliceArmorRewards {
 
     private static void reconcile(ServerPlayer player) {
         if (player instanceof FakePlayer || player.isSpectator() || !player.isAlive()) return;
+        boolean defeatedLich = completed(player, LICH);
+        if (defeatedLich) CharcoalReward.grant(player, false);
         CompoundTag data = player.getPersistentData().getCompound(TwilightWonderland.MOD_ID);
         boolean entered = WonderlandLevels.isWonderland(player.level());
         if (!data.getBoolean(RIBBON_GRANTED)) {
@@ -84,7 +87,7 @@ public final class AliceArmorRewards {
         }
 
         int claimed = data.getInt(REWARD_MASK);
-        if ((claimed & SKIRT) == 0 && completed(player, LICH)) {
+        if ((claimed & SKIRT) == 0 && defeatedLich) {
             claim(player, data, claimed | SKIRT, new ItemStack(WonderlandItems.ALICE_SKIRT.get()));
         }
     }

@@ -2,6 +2,7 @@ package dev.twilightwonderland.item;
 
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.boat.PaperBoatItem;
+import dev.twilightwonderland.charcoal.PainterCharcoalItem;
 import dev.twilightwonderland.combat.revolver.RevolverItem;
 import dev.twilightwonderland.combat.revolver.ScalpelItem;
 import dev.twilightwonderland.config.WonderlandConfig;
@@ -49,6 +50,7 @@ public final class WonderlandItems {
     public static final RegistryObject<Item> SCATTER_CARTRIDGE = ITEMS.register("scatter_cartridge", () -> new Item(new Item.Properties()));
     public static final RegistryObject<Item> BLANK_CARTRIDGE = ITEMS.register("blank_cartridge", () -> new Item(new Item.Properties()));
     public static final RegistryObject<Item> SCALPEL = ITEMS.register("scalpel", ScalpelItem::new);
+    public static final RegistryObject<Item> PAINTER_CHARCOAL = ITEMS.register("painter_charcoal", PainterCharcoalItem::new);
     public static final RegistryObject<Item> PAPER_BOAT = ITEMS.register("paper_boat", PaperBoatItem::new);
     public static final RegistryObject<Item> NAGA_STEAK = ITEMS.register("naga_steak",
             () -> new Item(new Item.Properties().food(new FoodProperties.Builder()
@@ -80,6 +82,7 @@ public final class WonderlandItems {
                         output.accept(BLANK_CARTRIDGE.get());
                         output.accept(dev.twilightwonderland.lake.WonderlandLakeContent.BRINE_CARTRIDGE.get());
                         output.accept(SCALPEL.get());
+                        output.accept(PAINTER_CHARCOAL.get());
                         output.accept(dev.twilightwonderland.lake.WonderlandLakeContent.DIVING_PEARL_WEIGHT.get());
                         output.accept(PAPER_BOAT.get());
                         output.accept(WonderlandDecorContent.TEAR_REEDS_ITEM.get());

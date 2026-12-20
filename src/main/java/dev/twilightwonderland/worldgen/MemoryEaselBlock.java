@@ -1,11 +1,13 @@
 package dev.twilightwonderland.worldgen;
 
 import dev.twilightwonderland.WonderlandLevels;
+import dev.twilightwonderland.charcoal.CharcoalReward;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
@@ -40,6 +42,7 @@ public final class MemoryEaselBlock extends Block {
     public static final BooleanProperty WALL = BooleanProperty.create("wall");
     public static final BooleanProperty SOLVED = BooleanProperty.create("solved");
     public static final int ART_CROWNED_TRUTH = 3;
+    private static final int ART_SHATTERED_MIRROR = 4;
 
     private static final VoxelShape EASEL_SHAPE = Block.box(2.0, 0.0, 2.0, 14.0, 16.0, 14.0);
     private static final VoxelShape WALL_NORTH = Block.box(1.0, 1.0, 13.0, 15.0, 15.0, 16.0);
@@ -101,6 +104,13 @@ public final class MemoryEaselBlock extends Block {
             return InteractionResult.CONSUME;
         }
 
+        // Only the scriptorium has a freestanding shattered mirror. Leave the false draft
+        // unsolved for the other visitors; it must never advance the shared seal.
+        if (art == ART_SHATTERED_MIRROR && player instanceof ServerPlayer visitor
+                && LichSealBlock.findNearestSeal(server, pos, 0, 30, 7) != null
+                && CharcoalReward.grant(visitor, true)) {
+            return InteractionResult.CONSUME;
+        }
         if (art == ART_CROWNED_TRUTH) {
             level.setBlockAndUpdate(pos, state.setValue(SOLVED, true));
             server.sendParticles(ParticleTypes.END_ROD, pos.getX() + 0.5, pos.getY() + 1.0, pos.getZ() + 0.5,

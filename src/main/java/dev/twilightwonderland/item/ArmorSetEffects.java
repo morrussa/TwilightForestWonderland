@@ -1,6 +1,7 @@
 package dev.twilightwonderland.item;
 
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.charcoal.CharcoalDamage;
 import dev.twilightwonderland.companion.SevenCursesWatch;
 import dev.twilightwonderland.config.WonderlandConfig;
 import net.minecraft.server.level.ServerPlayer;
@@ -104,7 +105,7 @@ public final class ArmorSetEffects {
         if ((melee || projectile && source.getDirectEntity() instanceof Projectile)
                 && source.getEntity() instanceof ServerPlayer attacker
                 && !(attacker instanceof FakePlayer) && attacker != target) {
-            damage = outgoing(damage, melee, attacker, target, extra);
+            damage = outgoing(damage, melee, attacker, target, extra, source);
         }
 
         if (target instanceof ServerPlayer player && !(player instanceof FakePlayer)) {
@@ -125,7 +126,8 @@ public final class ArmorSetEffects {
         event.setAmount(damage);
     }
 
-    private static float outgoing(float damage, boolean melee, ServerPlayer attacker, LivingEntity target, boolean extra) {
+    private static float outgoing(float damage, boolean melee, ServerPlayer attacker, LivingEntity target, boolean extra,
+                                  DamageSource source) {
         ArmorSet.Worn worn = ArmorSet.inspect(attacker);
         if (extra) {
             if (melee && worn.hasPair(ArmorSet.STEELEAF)) damage *= 1.08F;
@@ -134,6 +136,7 @@ public final class ArmorSetEffects {
             if (worn.hasFour(ArmorSet.YETI) && (target.hasEffect(TFMobEffects.FROSTY.get())
                     || target.hasEffect(MobEffects.MOVEMENT_SLOWDOWN))) damage *= 1.18F;
         }
+        if (source instanceof CharcoalDamage) return damage;
         // Add to the accepted hit so armor, blocking and other damage handling still apply once.
         if (AliceDreamCharmItem.isEquipped(attacker)) {
             damage += AliceDreamCharmItem.bonusDamage(attacker.getAbsorptionAmount());
