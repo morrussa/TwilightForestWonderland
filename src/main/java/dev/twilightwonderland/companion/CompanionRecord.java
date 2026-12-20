@@ -292,6 +292,11 @@ public final class CompanionRecord {
     }
 
     /** Returns true on the tick the 10-minute Future Rabbit mutation ends and reverts to normal. */
+    public void windBack(int ticks) {
+        // Leave the last tick to the ordinary completion, bond and sync path.
+        if (rewinding() && ticks > 0) rewindTicks = Math.max(1, rewindTicks - ticks);
+    }
+
     public boolean tickRewind() {
         if (rewindTicks <= 0) return false;
         rewindTicks--;

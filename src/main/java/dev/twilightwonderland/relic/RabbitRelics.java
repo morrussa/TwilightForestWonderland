@@ -61,6 +61,28 @@ public final class RabbitRelics {
     static final RegistryObject<Item> HELM = pair(TFItems.PHANTOM_HELMET, () -> phantom(ArmorItem.Type.HELMET));
     static final RegistryObject<Item> MAIL = pair(TFItems.PHANTOM_CHESTPLATE, () -> phantom(ArmorItem.Type.CHESTPLATE));
     static final RegistryObject<Item> BOW = pair(TFItems.TRIPLE_BOW, HeartBow::new);
+    static final RegistryObject<Item> LIFE = pair(TFItems.CHARM_OF_LIFE_1, () -> windingCharm(600));
+    static final RegistryObject<Item> LIFE_II = pair(TFItems.CHARM_OF_LIFE_2, () -> windingCharm(2400));
+
+    private static Item windingCharm(int ticks) {
+        return new Item(rare()) {
+            @Override
+            public net.minecraft.world.InteractionResultHolder<ItemStack> use(net.minecraft.world.level.Level level,
+                    net.minecraft.world.entity.player.Player player, net.minecraft.world.InteractionHand hand) {
+                var stack = player.getItemInHand(hand);
+                if (player instanceof ServerPlayer p) {
+                    var rec = dev.twilightwonderland.companion.CompanionVessel.record(p);
+                    if (!SevenCursesWatch.isEquipped(p) || rec.rewindTicks() <= 1)
+                        return net.minecraft.world.InteractionResultHolder.fail(stack);
+                    rec.windBack(ticks);
+                    dev.twilightwonderland.companion.CompanionVessel.commitChanges(p);
+                    if (!p.isCreative()) stack.shrink(1);
+                    p.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, p.getSoundSource(), 1, 1.4F);
+                }
+                return net.minecraft.world.InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
+            }
+        };
+    }
 
     private static ArmorItem phantom(ArmorItem.Type type) {
         return new twilightforest.item.PhantomArmorItem(twilightforest.enums.TwilightArmorMaterial.ARMOR_PHANTOM,
