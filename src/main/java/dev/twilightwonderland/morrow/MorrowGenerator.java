@@ -33,6 +33,21 @@ public final class MorrowGenerator extends ChunkGenerator {
     private static final Codec<MorrowGenerator> CODEC = Biome.CODEC.fieldOf("biome")
             .xmap(MorrowGenerator::new, generator -> generator.biome).codec();
     private final Holder<Biome> biome;
+    // Only the five fixed story islands use blueprints. Never cache procedural frontier chunks.
+    private final java.util.Map<Integer, java.util.Map<Long, java.util.Map<BlockPos, BlockState>>> plans =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    private void landmarks(WorldGenLevel level, ChunkPos pos, Archipelago.Island island) {
+        var plan = plans.computeIfAbsent(island.district(), district -> {
+            var byChunk = new java.util.HashMap<Long, java.util.Map<BlockPos, BlockState>>();
+            MorrowLandmarks.build((at, state) ->
+                    byChunk.computeIfAbsent(ChunkPos.asLong(at), ignored -> new java.util.LinkedHashMap<>())
+                            .put(at.immutable(), state), district, island.x(), island.y(), island.z());
+            return byChunk;
+        });
+        var blocks = plan.get(pos.toLong());
+        if (blocks != null) blocks.forEach((at, state) -> level.setBlock(at, state, 2));
+    }
 
     public MorrowGenerator(Holder<Biome> biome) {
         super(new FixedBiomeSource(biome));
@@ -113,6 +128,7 @@ public final class MorrowGenerator extends ChunkGenerator {
         ChunkPos pos = chunk.getPos();
         var state = level.getLevel().getChunkSource().randomState();
         var island = Archipelago.island(seed(state), pos.getMinBlockX(), pos.getMinBlockZ());
+        if (island.district() >= 0) landmarks(level, pos, island);
         if (pos.equals(new ChunkPos(MorrowTravel.RETURN))) {
             level.setBlock(MorrowTravel.RETURN, twilightforest.init.TFBlocks.HUGE_STALK.get().defaultBlockState(), 2);
         }
