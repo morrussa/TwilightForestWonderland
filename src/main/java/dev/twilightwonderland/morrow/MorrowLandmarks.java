@@ -19,6 +19,7 @@ public final class MorrowLandmarks {
         switch (district) {
             case 0 -> MorrowQuarter.build(p);
             case 1 -> MorrowBelfry.build(p);
+            case 2 -> MorrowCourt.build(p);
         }
     }
 
