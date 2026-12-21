@@ -1,1 +1,6 @@
-{"parent":"twilightforest:item/experiment_115"}
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "twilight_wonderland:item/altered_experiment_115"
+  }
+}

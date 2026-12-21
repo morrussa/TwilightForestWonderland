@@ -1,1 +1,6 @@
-{"parent":"twilightforest:item/charm_of_life_1"}
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "twilight_wonderland:item/altered_charm_of_life_1"
+  }
+}

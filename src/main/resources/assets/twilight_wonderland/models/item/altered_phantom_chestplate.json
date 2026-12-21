@@ -1,1 +1,6 @@
-{"parent":"twilightforest:item/phantom_chestplate"}
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "twilight_wonderland:item/altered_phantom_chestplate"
+  }
+}

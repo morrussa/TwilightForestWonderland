@@ -1,1 +1,28 @@
-{"parent":"twilightforest:item/triple_bow"}
+{
+  "parent": "minecraft:item/bow",
+  "textures": {
+    "layer0": "twilight_wonderland:item/altered_triple_bow"
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "minecraft:pulling": 1
+      },
+      "model": "twilight_wonderland:item/altered_triple_bow_pulling_0"
+    },
+    {
+      "predicate": {
+        "minecraft:pulling": 1,
+        "minecraft:pull": 0.65
+      },
+      "model": "twilight_wonderland:item/altered_triple_bow_pulling_1"
+    },
+    {
+      "predicate": {
+        "minecraft:pulling": 1,
+        "minecraft:pull": 0.9
+      },
+      "model": "twilight_wonderland:item/altered_triple_bow_pulling_2"
+    }
+  ]
+}

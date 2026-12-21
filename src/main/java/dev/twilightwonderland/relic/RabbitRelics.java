@@ -85,8 +85,7 @@ public final class RabbitRelics {
     }
 
     private static ArmorItem phantom(ArmorItem.Type type) {
-        return new twilightforest.item.PhantomArmorItem(twilightforest.enums.TwilightArmorMaterial.ARMOR_PHANTOM,
-                type, rare());
+        return new AlteredPhantomArmorItem(type, rare());
     }
 
     public static float capacity(ServerPlayer p) {

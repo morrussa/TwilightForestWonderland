@@ -1,4 +1,7 @@
 {
+  "charcoal.stroke": {"sounds": ["twilight_wonderland:charcoal/stroke"], "subtitle": "subtitles.twilight_wonderland.charcoal.stroke"},
+  "charcoal.cuff": {"sounds": ["twilight_wonderland:charcoal/cuff"], "subtitle": "subtitles.twilight_wonderland.charcoal.cuff"},
+  "charcoal.tear": {"sounds": ["twilight_wonderland:charcoal/tear"], "subtitle": "subtitles.twilight_wonderland.charcoal.tear"},
   "revolver.fire": {"sounds": ["twilight_wonderland:revolver/fire", "twilight_wonderland:revolver/fire_2", "twilight_wonderland:revolver/fire_3"], "subtitle": "subtitles.twilight_wonderland.revolver.fire"},
   "revolver.dry": {"sounds": ["twilight_wonderland:revolver/dry"], "subtitle": "subtitles.twilight_wonderland.revolver.dry"},
   "revolver.open": {"sounds": ["twilight_wonderland:revolver/open"], "subtitle": "subtitles.twilight_wonderland.revolver.open"},

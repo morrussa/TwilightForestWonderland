@@ -37,6 +37,9 @@ public final class WonderlandSounds {
     public static final RegistryObject<SoundEvent> GLASS_KNOCK = sound("horror.glass_knock");
     public static final RegistryObject<SoundEvent> TINNITUS_RING = sound("horror.tinnitus_ring");
     public static final RegistryObject<SoundEvent> VOID_HUM = sound("horror.void_hum");
+    public static final RegistryObject<SoundEvent> CHARCOAL_STROKE = sound("charcoal.stroke");
+    public static final RegistryObject<SoundEvent> CHARCOAL_CUFF = sound("charcoal.cuff");
+    public static final RegistryObject<SoundEvent> CHARCOAL_TEAR = sound("charcoal.tear");
 
     public static void register(IEventBus bus) {
         SOUNDS.register(bus);

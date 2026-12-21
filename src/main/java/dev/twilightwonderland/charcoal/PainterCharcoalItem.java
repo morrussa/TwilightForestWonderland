@@ -7,7 +7,7 @@ import dev.twilightwonderland.item.AliceArmorEffects;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
+import dev.twilightwonderland.sound.WonderlandSounds;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
@@ -128,7 +128,7 @@ public final class PainterCharcoalItem extends Item {
         LivingEntity target = drawing.target.owner();
         boolean clone = target instanceof Lich lich && lich.isShadowClone();
         CharcoalNetwork.send(player, Phase.RELEASE, target, ticks, hit.damage());
-        level.playSound(null, player.blockPosition(), SoundEvents.PAINTING_BREAK, SoundSource.PLAYERS, 1F, 1.25F);
+        level.playSound(null, player.blockPosition(), WonderlandSounds.CHARCOAL_TEAR.get(), SoundSource.PLAYERS, .78F, 1F);
         boolean accepted = drawing.target.part().hurt(new CharcoalDamage(player), hit.damage());
         message(player, clone ? "clone" : accepted ? "strike" : "defended");
     }

@@ -1,1 +1,27 @@
-{"parent":"twilightforest:item/lifedrain_scepter"}
+{
+  "loader": "forge:separate_transforms",
+  "gui_light": "front",
+  "textures": {
+    "particle": "twilight_wonderland:item/altered_lifedrain_scepter"
+  },
+  "base": {
+    "parent": "twilight_wonderland:item/altered_lifedrain_scepter_handheld"
+  },
+  "perspectives": {
+    "gui": {
+      "loader": "forge:item_layers",
+      "parent": "minecraft:item/generated",
+      "textures": {
+        "layer0": "twilight_wonderland:item/altered_lifedrain_scepter"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "twilight_wonderland:feeding": 1
+      },
+      "model": "twilight_wonderland:item/altered_lifedrain_scepter_feeding"
+    }
+  ]
+}

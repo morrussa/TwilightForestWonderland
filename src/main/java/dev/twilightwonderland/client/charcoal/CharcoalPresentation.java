@@ -12,6 +12,9 @@ import dev.twilightwonderland.client.firstperson.FirstPersonController;
 import dev.twilightwonderland.client.firstperson.FirstPersonFrame;
 import dev.twilightwonderland.client.firstperson.FirstPersonItemRenderer;
 import dev.twilightwonderland.client.firstperson.FirstPersonLayer;
+import dev.twilightwonderland.client.firstperson.UseTimeline;
+import dev.twilightwonderland.config.WonderlandClientConfig;
+import dev.twilightwonderland.sound.WonderlandSounds;
 import dev.twilightwonderland.cognitive.SenTier;
 import dev.twilightwonderland.sen.ClientSen;
 import net.minecraft.client.Minecraft;
@@ -39,11 +42,16 @@ import java.util.Set;
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class CharcoalPresentation implements FirstPersonLayer {
     private static final CharcoalPresentation INSTANCE = new CharcoalPresentation();
-    private static final Set<FirstPersonChannel> DRAW = Set.of(FirstPersonChannel.HANDS, FirstPersonChannel.HUD);
+    private static final Set<FirstPersonChannel> DRAW = Set.of(FirstPersonChannel.HANDS, FirstPersonChannel.HUD,
+            FirstPersonChannel.AUDIO);
+    private static final ResourceLocation FOLIO = ResourceLocation.fromNamespaceAndPath(
+            TwilightWonderland.MOD_ID, "textures/gui/charcoal_folio.png");
+    private final UseTimeline<Portrait> cues = new UseTimeline<>();
     private Portrait portrait;
     private CharcoalSketch sketch;
     private Component name;
     private int releaseTicks;
+    private int drawingSide = 1;
     private PlayerModel<LivingEntity> rabbit;
 
     @SubscribeEvent
@@ -61,7 +69,12 @@ public final class CharcoalPresentation implements FirstPersonLayer {
             if (mc.player.getUseItem().getItem() instanceof PainterCharcoalItem) mc.player.stopUsingItem();
             return;
         }
-        if (packet.phase() == Phase.LOCK) INSTANCE.reset();
+        if (packet.phase() == Phase.LOCK) {
+            INSTANCE.reset();
+            HumanoidArm arm = mc.player.getUsedItemHand() == InteractionHand.MAIN_HAND
+                    ? mc.player.getMainArm() : mc.player.getMainArm().getOpposite();
+            INSTANCE.drawingSide = arm == HumanoidArm.RIGHT ? 1 : -1;
+        }
         INSTANCE.portrait = packet;
         INSTANCE.releaseTicks = packet.phase() == Phase.RELEASE ? 9 : 0;
         if (mc.level.getEntity(packet.target()) instanceof LivingEntity target) INSTANCE.name = target.getDisplayName();
@@ -73,18 +86,37 @@ public final class CharcoalPresentation implements FirstPersonLayer {
         sketch = null;
         name = null;
         releaseTicks = 0;
+        cues.reset();
+        rabbit = null;
     }
 
     @Override
     public void tick(FirstPersonFrame frame) {
         if (releaseTicks > 0 && --releaseTicks == 0) reset();
+        cues.advance(portrait != null && portrait.phase() == Phase.LOCK
+                && frame.player().getUseItem().getItem() instanceof PainterCharcoalItem ? portrait : null,
+                frame.player().getTicksUsingItem());
+    }
+
+    @Override
+    public void audioTick(FirstPersonFrame frame, boolean ownsAudio) {
+        if (!ownsAudio) return;
+        var player = frame.player();
+        if (cues.crossed(2) || cues.crossed(10)) player.playSound(WonderlandSounds.CHARCOAL_STROKE.get(),
+                .46F, cues.crossed(2) ? 1.12F : .89F);
+        if (cues.crossed(20)) player.playSound(WonderlandSounds.CHARCOAL_CUFF.get(), .45F, .95F);
+        if (cues.crossed(Identification.FULL_TICKS)) player.playSound(WonderlandSounds.HEARTBEAT_CLOSE.get(), .38F, 1.12F);
     }
 
     @Override
     public Set<FirstPersonChannel> channels(FirstPersonFrame frame) {
         if (portrait == null) return Set.of();
         if (releaseTicks > 0) return Set.of(FirstPersonChannel.HUD);
-        return frame.player().getUseItem().getItem() instanceof PainterCharcoalItem ? DRAW : Set.of();
+        if (!(frame.player().getUseItem().getItem() instanceof PainterCharcoalItem)) return Set.of();
+        return WonderlandClientConfig.customFirstPersonAnimationsEnabled() && frame.firstPerson()
+                && frame.minecraft().getEntityRenderDispatcher().getRenderer(frame.player())
+                instanceof net.minecraft.client.renderer.entity.player.PlayerRenderer
+                ? DRAW : Set.of(FirstPersonChannel.HUD, FirstPersonChannel.AUDIO);
     }
 
     @Override
@@ -96,10 +128,11 @@ public final class CharcoalPresentation implements FirstPersonLayer {
         float time = player.getTicksUsingItem() + frame.partialTick();
         float grip = (float) Mth.smoothstep(Mth.clamp((time - 14) / 16, 0, 1));
         float motion = (1 - grip) * frame.effectScale();
+        float draw = Mth.sin(time * 1.45F) * motion;
         var pose = event.getPoseStack();
         pose.pushPose();
-        pose.translate(side * (.32F + .036F * motion * Mth.sin(time * 1.45F)),
-                -.20F + .022F * motion * Mth.cos(time * .8F), -.78F);
+        pose.translate(side * (.36F + .04F * draw - .03F * grip),
+                -.20F + .018F * motion * Mth.cos(time * .8F) - .06F * Mth.clamp(time / 30F, 0, 1), -.78F);
         pose.pushPose();
         pose.mulPose(Axis.ZP.rotationDegrees(-side * 25));
         pose.mulPose(Axis.XP.rotationDegrees(-18));
@@ -107,9 +140,10 @@ public final class CharcoalPresentation implements FirstPersonLayer {
         pose.popPose();
 
         pose.pushPose();
-        pose.translate(-side * .055F, .07F, .04F);
-        pose.mulPose(Axis.ZP.rotationDegrees(45 + side * 33 + motion * Mth.sin(time) * 6));
-        pose.scale(.41F, .41F, .41F);
+        pose.translate(-side * .063F, .073F, .047F);
+        pose.mulPose(Axis.ZP.rotationDegrees(side * (32 + draw * 8 - grip * 7)));
+        pose.mulPose(Axis.YP.rotationDegrees(side * -18));
+        pose.scale(.53F, .53F, .53F);
         frame.minecraft().getItemRenderer().renderStatic(player.getUseItem(), ItemDisplayContext.NONE,
                 event.getPackedLight(), OverlayTexture.NO_OVERLAY, pose, event.getMultiBufferSource(), player.level(), 0);
         pose.popPose();
@@ -141,38 +175,44 @@ public final class CharcoalPresentation implements FirstPersonLayer {
         float progress = Math.min(1, (ticks + frame.partialTick()) / Identification.FULL_TICKS);
         SenTier tier = SenTier.classify(ClientSen.get());
         boolean anatomy = tier == SenTier.LOW;
-        float scale = Math.min(1.25F, Math.min(g.guiHeight() / 230F, g.guiWidth() / 320F));
+        float scale = Math.min(1.10F, Math.min(g.guiHeight() / 250F, g.guiWidth() / 360F));
         var pose = g.pose();
         pose.pushPose();
-        pose.translate(g.guiWidth() * .21F, g.guiHeight() * .45F, 0);
+        int side = drawingSide;
+        float tear = releaseTicks == 0 ? 0 : Mth.clamp((9 - releaseTicks + frame.partialTick()) / 9F, 0, 1);
+        pose.translate(g.guiWidth() * (side > 0 ? .21F : .79F),
+                g.guiHeight() * .395F + frame.effectScale() * (tear * tear * 6 + Math.max(0, 1 - ticks / 6F) * 9), 0);
+        pose.mulPose(Axis.ZP.rotationDegrees(side * frame.effectScale() * (-3 + progress * 3 - tear * 7)));
         pose.scale(scale, scale, 1);
         pose.translate(-28, -31, 0);
+        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+        g.blit(FOLIO, -12, -15, 0, 0, 80, 96, 80, 96);
+        com.mojang.blaze3d.systems.RenderSystem.disableBlend();
         g.drawManaged(() -> {
-            g.fill(-3, -3, 60, 69, 0x90241A1C);
-            g.fill(-4, -5, 59, 67, anatomy ? 0xF9E5B591 : 0xF5EAD8B4);
-            g.fill(-1, -2, 56, 1, 0x6646322C);
-            g.fill(0, 59, 56, 60, 0x6046322C);
+            if (anatomy) g.fill(-1, 0, 57, 61, 0x21A93028);
             if (sketch != null) sketch.draw(g, progress, anatomy, tier == SenTier.HIGH ? 0xFF29242A : 0xFF6F2427);
-            int filled = Math.round(progress * 54);
-            for (int i = 0; i < 54; i += 18) {
-                g.fill(1 + i, 62, 17 + i, 64, 0x70453329);
-                if (filled > i) g.fill(1 + i, 62, 1 + Math.min(i + 16, filled), 64, anatomy ? 0xFF9F2430 : 0xFF302629);
+            for (int i = 0; i < 3; i++) {
+                int x = 2 + i * 18;
+                int width = Mth.clamp((ticks - 10 * i) * 15 / 10, 0, 15);
+                if (width > 0) g.fill(x, 66, x + width, 68, width == 15 ? 0xFFFFDF79 : anatomy ? 0xFFD54548 : 0xFFA58169);
             }
             if (releaseTicks > 0) {
-                for (int i = 0; i < 52; i++) {
+                for (int i = 0; i < Math.min(52, (int)(tear * 180) + 3); i++) {
                     int y = 54 - i + (i / 7) % 2;
                     g.fill(i + 2, y, i + 3, y + 4, 0xFF2A1718);
                     g.fill(i + 2, y - 1, i + 3, y, 0xFFFFE6C1);
                 }
             }
         });
-        if (name != null) g.drawCenteredString(mc.font, mc.font.plainSubstrByWidth(name.getString(), 108), 28, -17, 0xFFFFE5AD);
+        if (name != null) g.drawCenteredString(mc.font, mc.font.plainSubstrByWidth(name.getString(), 108), 28, -25, 0xFFFFE5AD);
         Identification quote = Identification.quote(ticks, absorption);
         Component caption = quote.damage() > 0
                 ? Component.translatable("hud.twilight_wonderland.charcoal.price", Identification.percent(ticks),
                         String.format(Locale.ROOT, "%.1f", quote.cost()))
                 : Component.translatable("hud.twilight_wonderland.charcoal.drawing");
-        g.drawCenteredString(mc.font, caption, 28, 72, 0xFFFFD063);
+        int half = mc.font.width(caption) / 2 + 4;
+        g.fill(28 - half, 81, 28 + half, 94, 0xBB211B28);
+        g.drawCenteredString(mc.font, caption, 28, 83, 0xFFFFD986);
         pose.popPose();
     }
 }

@@ -1,0 +1,58 @@
+{
+  "loader": "forge:separate_transforms",
+  "gui_light": "front",
+  "textures": {
+    "particle": "twilight_wonderland:item/altered_lifedrain_scepter"
+  },
+  "base": {
+    "parent": "twilight_wonderland:item/altered_lifedrain_scepter_handheld",
+    "textures": {
+      "heart": "twilight_wonderland:item/altered_lifedrain_scepter_feeding"
+    },
+    "display": {
+      "firstperson_righthand": {
+        "rotation": [
+          -4,
+          9,
+          -11
+        ],
+        "translation": [
+          1.35,
+          0.4,
+          -4.9
+        ],
+        "scale": [
+          0.74,
+          0.74,
+          0.74
+        ]
+      },
+      "firstperson_lefthand": {
+        "rotation": [
+          -4,
+          9,
+          -11
+        ],
+        "translation": [
+          1.35,
+          0.4,
+          -4.9
+        ],
+        "scale": [
+          0.74,
+          0.74,
+          0.74
+        ]
+      }
+    }
+  },
+  "perspectives": {
+    "gui": {
+      "loader": "forge:item_layers",
+      "parent": "minecraft:item/generated",
+      "textures": {
+        "layer0": "twilight_wonderland:item/altered_lifedrain_scepter"
+      }
+    }
+  }
+}

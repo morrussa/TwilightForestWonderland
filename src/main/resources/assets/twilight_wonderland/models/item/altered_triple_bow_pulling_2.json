@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/bow",
+  "textures": {
+    "layer0": "twilight_wonderland:item/altered_triple_bow_pulling_2"
+  }
+}
