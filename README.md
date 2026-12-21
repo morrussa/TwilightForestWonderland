@@ -86,7 +86,7 @@ $env:JAVA_HOME = '<path to JDK 17>'
 .\build.ps1 build
 ```
 
-The release artifact is written to `build/libs/twilight_wonderland-0.7.4.jar`. Editable Blockbench models are in [`src/art/blockbench`](src/art/blockbench).
+The release artifact is written to `build/libs/twilight_wonderland-0.8.0.jar`. Editable Blockbench models are in [`src/art/blockbench`](src/art/blockbench).
 
 ## License
 
