@@ -1,0 +1,6 @@
+{
+  "type": "twilight_wonderland:lost_time_office",
+  "biomes": ["twilight_wonderland:morrow_cloud_sea", "twilight_wonderland:morrow_viaducts"],
+  "step": "surface_structures",
+  "spawn_overrides": {}
+}

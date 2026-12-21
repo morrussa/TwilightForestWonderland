@@ -4,23 +4,23 @@ import com.mojang.serialization.Codec;
 import dev.twilightwonderland.TwilightWonderland;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.world.level.*;
-import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeManager;
-import net.minecraft.world.level.biome.FixedBiomeSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkGenerator;
+import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
 import net.minecraft.world.level.levelgen.GenerationStep;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.blending.Blender;
+import net.minecraft.world.level.levelgen.structure.StructureSet;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.registries.RegisterEvent;
@@ -35,9 +35,9 @@ import static dev.twilightwonderland.morrow.MorrowLandmarks.*;
 
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class MorrowGenerator extends ChunkGenerator {
-    private static final Codec<MorrowGenerator> CODEC = Biome.CODEC.fieldOf("biome")
-            .xmap(MorrowGenerator::new, generator -> generator.biome).codec();
-    private final Holder<Biome> biome;
+    private static final Codec<MorrowGenerator> CODEC = MorrowBiomes.FIELDS
+            .xmap(MorrowGenerator::new, generator -> generator.biomes).codec();
+    private final MorrowBiomes biomes;
     // Only the five fixed story islands use blueprints. Never cache procedural frontier chunks.
     private final java.util.Map<Integer, java.util.Map<Long, java.util.Map<BlockPos, BlockState>>> plans =
             new java.util.concurrent.ConcurrentHashMap<>();
@@ -54,14 +54,21 @@ public final class MorrowGenerator extends ChunkGenerator {
         if (blocks != null) blocks.forEach((at, state) -> level.setBlock(at, state, 2));
     }
 
-    public MorrowGenerator(Holder<Biome> biome) {
-        super(new FixedBiomeSource(biome));
-        this.biome = biome;
+    private MorrowGenerator(MorrowBiomes biomes) {
+        super(biomes);
+        this.biomes = biomes;
+    }
+
+    @Override public ChunkGeneratorStructureState createState(HolderLookup<StructureSet> sets, RandomState random, long seed) {
+        biomes.setSeed(seed(random));
+        return super.createState(sets, random, seed);
     }
 
     @SubscribeEvent
     public static void register(RegisterEvent event) {
         event.register(Registries.CHUNK_GENERATOR, Morrow.ID, () -> CODEC);
+        event.register(Registries.BIOME_SOURCE, Morrow.ID, () -> MorrowBiomes.CODEC);
+        event.register(Registries.FEATURE, MorrowScenery.ID, MorrowScenery::new);
     }
 
     @Override protected Codec<? extends ChunkGenerator> codec() { return CODEC; }
@@ -69,14 +76,13 @@ public final class MorrowGenerator extends ChunkGenerator {
     @Override public int getGenDepth() { return 320; }
     @Override public int getSeaLevel() { return 0; }
     @Override public void spawnOriginalMobs(WorldGenRegion region) {}
-    @Override public void buildSurface(WorldGenRegion region, StructureManager manager, RandomState random, ChunkAccess chunk) {}
     @Override public void applyCarvers(WorldGenRegion region, long seed, RandomState random, BiomeManager biomes,
                                        StructureManager manager, ChunkAccess chunk, GenerationStep.Carving step) {}
     @Override public void addDebugScreenInfo(List<String> lines, RandomState state, BlockPos pos) {
-        lines.add("00:01 / " + Archipelago.island(seed(state), pos.getX(), pos.getZ()));
+        lines.add("00:01 / " + MorrowFrontier.region(seed(state), pos.getX(), pos.getZ()));
     }
 
-    private static long seed(RandomState state) {
+    static long seed(RandomState state) {
         return state.getOrCreateRandomFactory(Morrow.ID).at(0, 0, 0).nextLong();
     }
 
@@ -108,14 +114,32 @@ public final class MorrowGenerator extends ChunkGenerator {
     }
 
     // Sampling, chunk filling and the base height queries see the same disjoint layers of air and rock.
-    private record Terrain(Archipelago.Island main, Archipelago.Drift drift) {
+    private record Terrain(long seed, Archipelago.Island main, Archipelago.Drift drift) {
         static Terrain at(long seed, int x, int z) {
+            if (!MorrowFrontier.heart(x, z)) return new Terrain(seed, null, null);
             var main = Archipelago.island(seed, x, z);
-            return new Terrain(main, Archipelago.drift(main, x, z));
+            return new Terrain(seed, main, Archipelago.drift(main, x, z));
         }
 
         int sample(int x, int z, BiConsumer<Integer, BlockState> sink) {
-            int top = layer(main, Archipelago.column(main, x, z), x, z, sink);
+            if (main == null) {
+                var ground = MorrowFrontier.ground(seed, x, z);
+                var column = ground.column();
+                if (sink != null) for (int y = column.bottom(); y < column.top(); y++) {
+                    int depth = column.top() - y;
+                    Block block = column.bridge() ? depth == 1 ? STONE : depth == 2 ? FLUTE : INK
+                            : depth == 1 ? MorrowScenery.surface(seed, x, z, ground)
+                            : y < column.bottom() + 5 ? Blocks.BASALT
+                            : Math.floorMod(y + Math.floorDiv(x + z, 7), 14) < 4 ? Blocks.DIORITE : Blocks.CALCITE;
+                    sink.accept(y, block.defaultBlockState());
+                }
+                return column.top();
+            }
+            var core = Archipelago.column(main, x, z);
+            if (core.empty() && MorrowFrontier.span(seed, MorrowFrontier.Region.HEART, x, z).present()) {
+                core = new Archipelago.Column(Archipelago.STREET - 3, Archipelago.STREET, true);
+            }
+            int top = layer(main, core, x, z, sink);
             top = Math.max(top, layer(drift.sunken(), Archipelago.fragment(drift.sunken(), x, z), x, z, sink));
             top = Math.max(top, layer(drift.crag(), Archipelago.fragment(drift.crag(), x, z), x, z, sink));
             return Math.max(top, layer(drift.chip(), Archipelago.fragment(drift.chip(), x, z), x, z, sink));
@@ -127,6 +151,25 @@ public final class MorrowGenerator extends ChunkGenerator {
                 sink.accept(y, material(island, col, x, y, z));
             }
             return col.top();
+        }
+    }
+
+    @Override
+    public void buildSurface(WorldGenRegion region, StructureManager structures, RandomState random, ChunkAccess chunk) {
+        var pos = chunk.getPos();
+        if (MorrowFrontier.heart(pos.getMinBlockX(), pos.getMinBlockZ())) return;
+        long seed = seed(random);
+        var cursor = new BlockPos.MutableBlockPos();
+        for (int x = pos.getMinBlockX(); x <= pos.getMaxBlockX(); x++) {
+            for (int z = pos.getMinBlockZ(); z <= pos.getMaxBlockZ(); z++) {
+                var g = MorrowFrontier.ground(seed, x, z);
+                var col = g.column();
+                if (col.empty() || col.bridge()) continue;
+                if (MorrowScenery.surface(seed, x, z, g) != ASH) continue;
+                int layers = 1 + (int)(Archipelago.mix(seed + 19, x, z) & 1);
+                for (int i = 1; i <= layers; i++)
+                    chunk.setBlockState(cursor.set(x, col.top() - 1 - i, z), Blocks.TUFF.defaultBlockState(), false);
+            }
         }
     }
 
@@ -161,14 +204,12 @@ public final class MorrowGenerator extends ChunkGenerator {
 
     @Override
     public void applyBiomeDecoration(WorldGenLevel level, ChunkAccess chunk, StructureManager manager) {
+        super.applyBiomeDecoration(level, chunk, manager);
         ChunkPos pos = chunk.getPos();
+        if (!MorrowFrontier.heart(pos.getMinBlockX(), pos.getMinBlockZ())) return;
         var state = level.getLevel().getChunkSource().randomState();
         var terrain = Terrain.at(seed(state), pos.getMinBlockX(), pos.getMinBlockZ());
         var island = terrain.main();
-        BiConsumer<BlockPos, BlockState> local = (at, block) -> {
-            if (ChunkPos.asLong(at) == pos.toLong()) level.setBlock(at, block, 2);
-        };
-        MorrowGrove.decorate(local, pos, island, terrain.drift());
         if (island.district() >= 0) landmarks(level, pos, island);
         if (pos.equals(new ChunkPos(Handover.DESK))) Handover.place(level);
         if (pos.equals(new ChunkPos(MorrowTravel.RETURN))) {
@@ -177,6 +218,10 @@ public final class MorrowGenerator extends ChunkGenerator {
         for (int x = pos.getMinBlockX(); x <= pos.getMaxBlockX(); x++) {
             for (int z = pos.getMinBlockZ(); z <= pos.getMaxBlockZ(); z++) {
                 var column = Archipelago.column(island, x, z);
+                if (wayHome(x, z)) {
+                    level.setBlock(new BlockPos(x, Archipelago.STREET - 1, z),
+                            Blocks.SMOOTH_QUARTZ.defaultBlockState(), 2);
+                }
                 if (column.bridge() && Math.min(Math.abs(x), Math.abs(z)) == 3) {
                     int n = Math.max(Math.abs(x), Math.abs(z));
                     var rail = new BlockPos(x, Archipelago.STREET, z);

@@ -46,7 +46,7 @@ final class MorrowGrove {
         }
     }
 
-    private static boolean near(ChunkPos pos, int x, int z, int reach) {
+    static boolean near(ChunkPos pos, int x, int z, int reach) {
         return x >= pos.getMinBlockX() - reach && x <= pos.getMaxBlockX() + reach
                 && z >= pos.getMinBlockZ() - reach && z <= pos.getMaxBlockZ() + reach;
     }

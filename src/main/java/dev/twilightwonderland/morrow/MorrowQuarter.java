@@ -17,6 +17,17 @@ import static net.minecraft.world.level.block.Blocks.*;
 final class MorrowQuarter {
     private enum Use { HOME, RABBIT, BAKER, BOOKS, SCHOOL }
 
+    /** The far streets share the same trades and carpentry, but never her room or its crest. */
+    static void tenement(Plot p, long salt) {
+        int style = (int)(salt & 15);
+        house(p, (int)((salt >>> 5) % 12), switch (style) {
+            case 0 -> Use.BAKER;
+            case 1 -> Use.SCHOOL;
+            case 2 -> Use.BOOKS;
+            default -> Use.HOME;
+        });
+    }
+
     static void build(Plot p) {
         p.avenues(6);
         for (Rotation turn : Rotation.values()) {

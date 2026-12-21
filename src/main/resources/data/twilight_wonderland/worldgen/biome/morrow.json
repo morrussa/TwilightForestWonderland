@@ -6,5 +6,6 @@
     "grass_color": 12167819, "foliage_color": 7698030,
     "particle": { "options": { "type": "minecraft:white_ash" }, "probability": 0.006 }
   },
-  "carvers": {}, "features": [], "spawn_costs": {}, "spawners": {}
+  "carvers": {}, "features": [[], [], [], [], [], [], [], [], [], ["twilight_wonderland:morrow_scenery"]],
+  "spawn_costs": {}, "spawners": {}
 }

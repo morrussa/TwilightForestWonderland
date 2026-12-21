@@ -13,7 +13,9 @@ import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.worldselection.WorldOpenFlows;
 import net.minecraft.client.tutorial.TutorialSteps;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderSet;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.*;
 import net.minecraft.world.entity.EntityType;
@@ -49,12 +51,22 @@ public final class MorrowVisualFixture {
             new View("swings", -137.2, 161.66, 17.7, 18, -10, 80),
             new View("lookout", -138.5, 171.62, 31.8, -4, 15, 75),
             new View("city", -53, 199, 23, -140, 13, 95),
+            new View("west_walk", -4, 166, 2, 91, 19, 50),
+            new View("blue_line", 9, 169, -207, 175, -4, 95),
+            new View("bell_stop", 26, 189, -286, 146, 6, 100),
+            new View("gate_stop", -271, 161, -14, 75, 6, 95),
+            new View("chalk", 292, 193, -27, -63, 28, 130),
+            new View("ashwood", -5, 166, 321, -26, -7, 115),
+            new View("lost_office", 18.5, 173, 41.5, 156, 12, 155),
+            new View("lost_office_back", .5, 168, -32, 0, 4, 45),
+            new View("lost_office_hall", .5, 162, 6.5, 180, -11, 36),
             new View("key", .5, 161.62, -20, 180, 6, 34),
             new View("glass_sword", .5, 161.62, -20, 180, 6, 25),
             new View("fortification_scepter", .5, 161.62, -20, 180, 6, 25),
             new View("lifedrain_scepter", .5, 161.62, -20, 180, 6, 25),
             new View("portrait", .5, 161.62, -20, 180, 6, 88),
     };
+    private static final int FIRST_HELD = VIEWS.length - 5;
     private static volatile int request = -1, arrived = -1;
     private static ServerPlayer visitor;
     private static int serverAge;
@@ -103,9 +115,22 @@ public final class MorrowVisualFixture {
         if (request <= arrived || request < 0 || request >= VIEWS.length) return;
         var view = VIEWS[request];
         boolean draw = view.name.equals("portrait");
-        boolean held = request >= 10;
+        boolean held = request >= FIRST_HELD;
         p.setGameMode(held ? GameType.CREATIVE : GameType.SPECTATOR);
-        p.teleportTo(p.serverLevel(), view.x, view.eye - p.getEyeHeight(), view.z, view.yaw, view.pitch);
+        int dx = 0, dz = 0;
+        if (view.name.startsWith("lost_office")) {
+            var world = p.serverLevel();
+            var holder = world.registryAccess().registryOrThrow(Registries.STRUCTURE)
+                    .getHolderOrThrow(ResourceKey.create(Registries.STRUCTURE, LostTimeOffice.ID));
+            var hit = world.getChunkSource().getGenerator().findNearestMapStructure(
+                    world, HolderSet.direct(holder), MorrowTravel.SPAWN, 12, false);
+            if (hit == null) throw new AssertionError("Missing lost office");
+            var chunk = new ChunkPos(hit.getFirst());
+            dx = chunk.getMiddleBlockX();
+            dz = chunk.getMiddleBlockZ();
+            LogUtils.getLogger().info("MORROW_VISUAL office centre {}, {}", dx, dz);
+        }
+        p.teleportTo(p.serverLevel(), dx + view.x, view.eye - p.getEyeHeight(), dz + view.z, view.yaw, view.pitch);
         p.setDeltaMovement(Vec3.ZERO);
         if (held) {
             var item = switch (view.name) {
@@ -157,7 +182,7 @@ public final class MorrowVisualFixture {
         if (request >= VIEWS.length) { if (++ticks >= 15) mc.stop(); return; }
         if (arrived < 0 || arrived != request || mc.player == null || mc.level == null || !Morrow.in(mc.level)) return;
         var view = VIEWS[arrived];
-        mc.options.hideGui = arrived < 10;
+        mc.options.hideGui = arrived < FIRST_HELD;
         mc.player.setYRot(view.yaw); mc.player.setXRot(view.pitch);
         mc.player.yRotO = view.yaw; mc.player.xRotO = view.pitch;
         int t = ++ticks - view.waitTicks;

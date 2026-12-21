@@ -205,7 +205,7 @@ final class MorrowBelfry {
         p.set(0, 86, 19, SEAL);
     }
 
-    private static void wheel(Plot p, int x, int y, int z, int radius, Block metal, boolean missing) {
+    static void wheel(Plot p, int x, int y, int z, int radius, Block metal, boolean missing) {
         for (int u = -radius - 1; u <= radius + 1; u++) for (int v = -radius - 1; v <= radius + 1; v++) {
             int r = radial(u, v);
             if (r > radius + 1 || missing && r < 3) continue;

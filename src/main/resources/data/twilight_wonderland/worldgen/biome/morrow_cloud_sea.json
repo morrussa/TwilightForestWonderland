@@ -1,0 +1,9 @@
+{
+  "has_precipitation": false, "temperature": 0.28, "downfall": 0.0,
+  "effects": {
+    "fog_color": 15330284, "sky_color": 13949919,
+    "water_color": 9014407, "water_fog_color": 4935761
+  },
+  "carvers": {}, "features": [[], [], [], [], [], [], [], [], [], ["twilight_wonderland:morrow_scenery"]],
+  "spawn_costs": {}, "spawners": {}
+}

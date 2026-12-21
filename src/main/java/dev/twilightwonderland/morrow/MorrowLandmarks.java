@@ -134,6 +134,17 @@ public final class MorrowLandmarks {
         }
     }
 
+    // Her front door, the bakery window, then the west bridge and the stairs beside the swings.
+    // This is a worn strip in the paving, not a quest marker. It never crosses the stalk.
+    static boolean wayHome(int x, int z) {
+        return x == -9 && z >= -6 && z <= -3
+                || z == -3 && x >= -9 && x <= 4
+                || x == 4 && z >= -9 && z <= -3
+                || x == 3 && z >= -9 && z <= 1
+                || z == 1 && x >= -147 && x <= 3
+                || x == -147 && z >= 1 && z <= 15;
+    }
+
     // One long count = six bays. Keep the centre walk flat, including the expansion joints.
     static Block paving(int lane, int along, int x, int z) {
         if (lane == 3 && along % 14 == 0) return MARK;

@@ -1,0 +1,11 @@
+{
+  "has_precipitation": false, "temperature": 0.33, "downfall": 0.0,
+  "effects": {
+    "fog_color": 12039347, "sky_color": 12040899,
+    "water_color": 7437439, "water_fog_color": 4935761,
+    "grass_color": 12167819, "foliage_color": 7698030,
+    "particle": { "options": { "type": "minecraft:white_ash" }, "probability": 0.028 }
+  },
+  "carvers": {}, "features": [[], [], [], [], [], [], [], [], [], ["twilight_wonderland:morrow_scenery"]],
+  "spawn_costs": {}, "spawners": {}
+}

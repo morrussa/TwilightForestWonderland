@@ -1,0 +1,9 @@
+{
+  "structures": [{ "structure": "twilight_wonderland:lost_time_office", "weight": 1 }],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "spacing": 44,
+    "separation": 27,
+    "salt": 23590001
+  }
+}
