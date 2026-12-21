@@ -1,14 +1,17 @@
 package dev.twilightwonderland.morrow;
 
 import dev.twilightwonderland.TwilightWonderland;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockBehaviour.Properties;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.registries.DeferredRegister;
@@ -33,16 +36,16 @@ public final class MorrowBlocks {
             block("fluted_pillar", () -> new RotatedPillarBlock(ivory()));
     public static final RegistryObject<Block> BROKEN_CREST = block("broken_crest", () -> new Block(ivory()));
     public static final RegistryObject<Block> FADED_COPPER_TILES =
-            block("faded_copper_tiles", () -> new Block(metal(MapColor.COLOR_CYAN)));
+            block("faded_copper_tiles", () -> new Block(metal(MapColor.TERRACOTTA_WHITE)));
     public static final RegistryObject<SlabBlock> FADED_COPPER_TILE_SLAB = slab("faded_copper_tile_slab", FADED_COPPER_TILES);
     public static final RegistryObject<StairBlock> FADED_COPPER_TILE_STAIRS = stairs("faded_copper_tile_stairs", FADED_COPPER_TILES);
-    public static final RegistryObject<Block> VERDIGRIS = block("verdigris", () -> new Block(metal(MapColor.WARPED_STEM)));
-    public static final RegistryObject<Block> BRASS = block("brass", () -> new Block(metal(MapColor.GOLD)));
-    public static final RegistryObject<Block> DIAL_BRICKS = block("dial_bricks", () -> new Block(metal(MapColor.GOLD)));
+    public static final RegistryObject<Block> VERDIGRIS = block("verdigris", () -> new Block(metal(MapColor.TERRACOTTA_CYAN)));
+    public static final RegistryObject<Block> BRASS = block("brass", () -> new Block(metal(MapColor.TERRACOTTA_YELLOW)));
+    public static final RegistryObject<Block> DIAL_BRICKS = block("dial_bricks", () -> new Block(metal(MapColor.TERRACOTTA_YELLOW)));
     public static final RegistryObject<Block> INKSTONE =
             block("inkstone", () -> new Block(Properties.copy(Blocks.DEEPSLATE_TILES)));
     public static final RegistryObject<Block> TIMEKEEPER_TILES = block("timekeeper_tiles", () ->
-            new Block(Properties.copy(Blocks.DEEPSLATE_BRICKS).mapColor(MapColor.TERRACOTTA_LIGHT_BLUE)));
+            new Block(Properties.copy(Blocks.DEEPSLATE_BRICKS).mapColor(MapColor.STONE)));
     public static final RegistryObject<SlabBlock> TIMEKEEPER_TILE_SLAB = slab("timekeeper_tile_slab", TIMEKEEPER_TILES);
     public static final RegistryObject<StairBlock> TIMEKEEPER_TILE_STAIRS = stairs("timekeeper_tile_stairs", TIMEKEEPER_TILES);
     public static final RegistryObject<Block> LAMP = block("lamp", () -> new Block(metal(MapColor.SAND)
@@ -53,6 +56,22 @@ public final class MorrowBlocks {
                     .isRedstoneConductor((state, level, pos) -> false)
                     .isSuffocating((state, level, pos) -> false)
                     .isViewBlocking((state, level, pos) -> false)));
+    public static final RegistryObject<RotatedPillarBlock> CHARRED_LOG = block("charred_log", () ->
+            new RotatedPillarBlock(Properties.of().mapColor(MapColor.TERRACOTTA_BLACK).strength(1.6F).sound(SoundType.WOOD)));
+    public static final RegistryObject<Block> PALE_PLANKS = block("pale_planks", () ->
+            new Block(Properties.copy(Blocks.BIRCH_PLANKS).mapColor(MapColor.TERRACOTTA_WHITE)));
+    public static final RegistryObject<Block> ASH = block("ash", () ->
+            new Block(Properties.of().mapColor(MapColor.SAND).strength(.55F).sound(SoundType.SOUL_SOIL)));
+    // Mineralised crowns, not living leaves: no decay, scheduled leaf updates or biome tint.
+    public static final RegistryObject<Block> ASHEN_LEAVES = block("ashen_leaves", () ->
+            new HalfTransparentBlock(Properties.of().mapColor(MapColor.COLOR_GRAY).strength(.2F)
+                    .sound(SoundType.AZALEA_LEAVES).noOcclusion().isViewBlocking((s, l, p) -> false)));
+    public static final RegistryObject<Block> DRY_GRASS = block("dry_grass", () ->
+            new BushBlock(Properties.copy(Blocks.DEAD_BUSH).offsetType(net.minecraft.world.level.block.state.BlockBehaviour.OffsetType.XZ)) {
+                @Override protected boolean mayPlaceOn(BlockState ground, BlockGetter world, BlockPos pos) {
+                    return ground.is(ASH.get()) || super.mayPlaceOn(ground, world, pos);
+                }
+            });
     public static final RegistryObject<CreativeModeTab> TAB = TABS.register("morrow", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.twilight_wonderland.morrow"))
             .icon(() -> new ItemStack(BROKEN_CREST.get()))

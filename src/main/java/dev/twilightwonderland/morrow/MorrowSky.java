@@ -32,29 +32,30 @@ public final class MorrowSky {
         var camera = event.getCamera();
         if (level == null || !Morrow.in(level) || camera.getFluidInCamera() != FogType.NONE
                 || camera.getEntity() instanceof LivingEntity eye
-                && (eye.hasEffect(MobEffects.BLINDNESS) || eye.hasEffect(MobEffects.DARKNESS))) return 0;
-        // Keep the streets clear, and soften distant rock as the player flies below the deck.
+                && (eye.hasEffect(MobEffects.BLINDNESS) || eye.hasEffect(MobEffects.DARKNESS))) return -1;
+        // A long, silvery falloff on the streets; almost opaque below the cloud bank.
         double t = (Archipelago.CLOUD_DECK + 19 - camera.getPosition().y) / 36.0;
         return (float) Mth.smoothstep(Mth.clamp(t, 0, 1));
     }
 
     @SubscribeEvent
     public static void color(ViewportEvent.ComputeFogColor event) {
-        float t = mist(event) * .8F;
-        if (t <= 0) return;
-        event.setRed(Mth.lerp(t, event.getRed(), .95F));
-        event.setGreen(Mth.lerp(t, event.getGreen(), .94F));
-        event.setBlue(Mth.lerp(t, event.getBlue(), .91F));
+        float t = mist(event);
+        if (t < 0) return;
+        event.setRed(Mth.lerp(.72F, event.getRed(), .835F + t * .12F));
+        event.setGreen(Mth.lerp(.72F, event.getGreen(), .852F + t * .09F));
+        event.setBlue(Mth.lerp(.72F, event.getBlue(), .86F + t * .06F));
     }
 
     @SubscribeEvent
     public static void fog(ViewportEvent.RenderFog event) {
         if (event.getMode() != FogRenderer.FogMode.FOG_TERRAIN) return;
         float t = mist(event);
-        if (t <= 0) return;
+        if (t < 0) return;
         float far = event.getFarPlaneDistance();
-        event.setNearPlaneDistance(Mth.lerp(t, event.getNearPlaneDistance(), 0));
-        event.setFarPlaneDistance(Mth.lerp(t, far, Math.min(far, 38)));
+        float end = Math.min(far, Mth.lerp(t, 218, 38));
+        event.setNearPlaneDistance(Math.min(event.getNearPlaneDistance(), (1 - t) * Math.min(10, end * .07F)));
+        event.setFarPlaneDistance(end);
         event.setCanceled(true);
     }
 

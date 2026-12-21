@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "L"
+  ],
+  "key": {
+    "L": {
+      "item": "twilight_wonderland:morrow_charred_log"
+    }
+  },
+  "result": {
+    "item": "twilight_wonderland:morrow_pale_planks",
+    "count": 4
+  }
+}

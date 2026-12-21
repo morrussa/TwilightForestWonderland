@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "twilight_wonderland:block/morrow_dry_grass"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "twilight_wonderland:block/morrow_ash",
+        "weight": 12
+      },
+      {
+        "model": "twilight_wonderland:block/morrow_ash_2",
+        "weight": 5
+      },
+      {
+        "model": "twilight_wonderland:block/morrow_ash_3",
+        "weight": 3
+      }
+    ]
+  }
+}

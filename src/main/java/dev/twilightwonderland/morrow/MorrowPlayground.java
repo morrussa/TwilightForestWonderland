@@ -41,19 +41,19 @@ final class MorrowPlayground {
     }
 
     private static void swings(Plot p) {
-        p.box(-4, -1, -3, 4, -1, 3, BIRCH_PLANKS);
+        p.box(-4, -1, -3, 4, -1, 3, WOOD);
         for (int s : new int[]{-1, 1}) {
-            p.set(3 * s, -1, 0, MOSSY_STONE_BRICKS);
-            p.column(3 * s, 0, 4, 0, DARK_OAK_LOG);
+            p.set(3 * s, -1, 0, INK);
+            p.column(3 * s, 0, 4, 0, CHAR);
             p.set(4 * s, 0, 0, facing(DARK_OAK_STAIRS, s > 0 ? WEST : EAST));
             p.set(3 * s, 4, -1, bracket(DARK_OAK_STAIRS, SOUTH));
             p.set(3 * s, 4, 1, bracket(DARK_OAK_STAIRS, NORTH));
             p.pendant(4 * s, 4, 3, 0);
             p.set(3 * s, 6, 0, DARK_OAK_SLAB);
-            p.set(s, 6, 0, MOSS_CARPET);
+            p.set(s, 6, 0, LIGHT_GRAY_CARPET);
         }
         for (int x = -4; x <= 4; x++) {
-            p.set(x, 5, 0, DARK_OAK_LOG.defaultBlockState().setValue(BlockStateProperties.AXIS, Axis.X));
+            p.set(x, 5, 0, beam(Axis.X));
         }
         for (int x : new int[]{-1, 1}) {
             p.set(x, 1, 0, WonderlandDecorContent.WONDERLAND_SWING.get().defaultBlockState()
@@ -76,7 +76,7 @@ final class MorrowPlayground {
         }
         for (int x = -21; x <= -6; x++) {
             int end = x < -16 ? 28 : x < -14 ? 30 : 32;
-            p.box(x, 9, 26, x, 9, end, BIRCH_PLANKS);
+            p.box(x, 9, 26, x, 9, end, WOOD);
             p.set(x, 9, end, (x + 11) % 7 == 0 ? MARK : BLUE);
             // Recess the middle balustrade: its top edge used to bisect the entire roofscape.
             p.set(x, 10, end, x >= -14 && x <= -8 ? BLUE_CAP : DAWN);
@@ -125,7 +125,7 @@ final class MorrowPlayground {
 
     private static void carousel(Plot p) {
         p.disc(-1, 10, GREEN, BLUE);
-        p.disc(0, 8, BIRCH_PLANKS, BRASS);
+        p.disc(0, 8, WOOD, BRASS);
         p.box(-1, 1, -1, 1, 8, 1, FLUTE);
         for (Rotation turn : Rotation.values()) {
             Plot q = p.at(0, 0, 0, turn);
@@ -133,7 +133,7 @@ final class MorrowPlayground {
             q.box(0, 7, 0, 0, 7, 8, BRASS);
             q.pendant(0, 7, 5, 8);
             horse(q, 0, 5, 2, IVORY);
-            horse(q, -4, 4, 1, STRIPPED_SPRUCE_WOOD);
+            horse(q, -4, 4, 1, CHAR);
         }
         for (int x = -9; x <= 9; x++) for (int z = -9; z <= 9; z++) {
             int r = radial(x, z);
@@ -153,7 +153,7 @@ final class MorrowPlayground {
     private static void horse(Plot p, int x, int z, int h, Block body) {
         p.column(x, 1, 9, z, DARK_OAK_FENCE);
         p.set(x, h + 1, z, body);
-        p.set(x, h + 2, z, RED_CARPET);
+        p.set(x, h + 2, z, GRAY_CARPET);
         p.set(x - 1, h + 1, z, facing(SPRUCE_STAIRS, EAST));
         p.set(x + 1, h + 1, z, body);
         p.set(x + 1, h + 2, z, body);

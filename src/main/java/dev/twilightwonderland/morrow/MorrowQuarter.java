@@ -7,12 +7,13 @@ import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 import static dev.twilightwonderland.morrow.MorrowLandmarks.*;
+import static dev.twilightwonderland.morrow.MorrowLandmarks.GRASS;
 import static dev.twilightwonderland.morrow.MorrowLandmarks.LIGHT;
 import static dev.twilightwonderland.morrow.MorrowLandmarks.STONE;
 import static net.minecraft.core.Direction.*;
 import static net.minecraft.world.level.block.Blocks.*;
 
-/** Four short lanes of inhabited-scale buildings. The little blue room has no exterior sign. */
+/** A fire crossed the tiled street. One blue room is still set for tea. */
 final class MorrowQuarter {
     private enum Use { HOME, RABBIT, BAKER, BOOKS, SCHOOL }
 
@@ -31,10 +32,8 @@ final class MorrowQuarter {
                 lane.set(-i, -1, -16, BLUE);
                 lane.set(-16, -1, -i, BLUE);
             }
-            lane.lamp(-5, -5);
-            lane.lamp(-16, -16);
-            lane.lamp(-5, -26);
-            lane.lamp(-26, -5);
+            if ((n & 1) == 0) lane.lamp(-16, -16);
+            else lane.lamp(-5, -26);
             house(lane.at(-10, 0, -10, Rotation.NONE), n, switch (turn) {
                 case NONE -> Use.RABBIT;
                 case CLOCKWISE_90 -> Use.BAKER;
@@ -45,33 +44,73 @@ final class MorrowQuarter {
             if (turn == Rotation.CLOCKWISE_180 || turn == Rotation.NONE) garden(lane.at(-10, 0, -22, Rotation.NONE));
             else house(lane.at(-10, 0, -22, Rotation.NONE), n + 2,
                     turn == Rotation.CLOCKWISE_90 ? Use.SCHOOL : Use.HOME);
-            tree(lane, -20, -20);
+            MorrowGrove.tree(lane.at(-22, 0, -22, Rotation.NONE), 43 + n, 9 + n / 3, n == 3);
+            verge(lane, n);
         }
+    }
+
+    private static void verge(Plot p, int n) {
+        // The side of each former garden nearest the fire is missing.
+        for (int i = 6; i < 34; i++) {
+            long s = Archipelago.mix(42 + n, i, 8);
+            if ((s & 7) < 5) p.set(-4, -1, -i, ASH);
+            if ((s & 7) == 1) p.set(-4, 0, -i, GRASS);
+            if (i >= 14 && i <= 17 || i >= 25 && i < 28) continue;
+            if ((s & 24) != 0) p.set(-4, 0, -i, LEAF);
+            if ((s & 63) == 17) p.set(-4, 1, -i, LEAF);
+        }
+        for (int i = 8; i < 24; i++) {
+            if (i % 8 == 0) continue;
+            p.set(-i, -1, -29, ASH);
+            p.set(-i, 0, -29, i % 3 == 0 ? GRASS : LEAF);
+        }
+        // Frames of the outer terrace; the roof and the last bay have fallen into the void.
+        for (int i = 0; i < 4; i++) {
+            int x = -9 - i * 6, h = 7 + (n + i) % 4;
+            p.column(x, -2, 0, -32, STONE);
+            p.column(x, 1, i == 3 ? 2 : h, -32, CHAR);
+            if (i == 3) continue;
+            p.set(x, h, -32, IVORY);
+            if (i < 2) for (int j = 0; j <= 6; j++) {
+                int y = 9 - (j - 3) * (j - 3) / 3;
+                p.column(x - j, y, 9, -32, WOOD);
+                p.set(x - j, 10, -32, STONE_CAP);
+                if (j == 1 || j == 5) p.column(x - j, y - 1, y, -32, LEAF);
+            }
+        }
+        if (n != 6) MorrowGrove.tree(p.at(-10, 0, -31, Rotation.CLOCKWISE_90), 129 + n, 12, n == 9);
     }
 
     private static void house(Plot p, int time, Use use) {
         boolean publicHall = use == Use.SCHOOL;
         boolean shop = use == Use.BAKER || use == Use.BOOKS;
-        int eave = publicHall ? 6 : 4;
-        Block roof = time % 3 == 1 ? BLUE_STEP : JADE_STEP;
+        boolean burned = use == Use.HOME && time % 2 != 0;
+        int eave = publicHall ? 7 : shop ? 5 : 4;
+        Block roof = time % 3 == 1 ? STONE_STEP : JADE_STEP;
         p.box(-4, -1, -4, 4, -1, 4, STONE);
-        p.box(-3, -1, -3, 3, -1, 3, BIRCH_PLANKS);
+        p.box(-3, -1, -3, 3, -1, 3, WOOD);
         for (Rotation rot : Rotation.values()) {
             Plot wall = p.at(0, 0, 0, rot);
-            wall.column(-4, 0, eave, 4, FLUTE);
-            wall.set(-4, 0, 4, BLUE);
-            wall.set(-4, eave, 4, MARK);
+            wall.column(-4, 0, eave, 4, CHAR);
+            wall.set(-4, 0, 4, IVORY);
+            wall.set(-4, eave, 4, beam(Axis.Z));
             for (int x = -3; x <= 3; x++) {
                 if (rot == Rotation.NONE && x == 1) {
                     wall.column(x, 3, eave - 1, 4, IVORY);
                 } else {
                     boolean window = Math.abs(x) >= 2 || shop && x == -1;
-                    wall.set(x, 0, 4, BLUE);
-                    wall.column(x, 1, eave - 2, 4, window ? DAWN : IVORY);
-                    wall.set(x, eave - 1, 4, window ? STONE : IVORY);
+                    wall.set(x, 0, 4, STONE);
+                    if (!window || !burned || (x + rot.ordinal()) % 2 == 0)
+                        wall.column(x, 1, eave - 2, 4, window ? DAWN : x == -1 ? CHAR : IVORY);
+                    wall.set(x, eave - 1, 4, window ? WOOD : IVORY);
                 }
-                wall.set(x, eave, 4, WOOD);
-                wall.set(x, eave, 5, bracket(x % 3 == 0 ? BLUE_STEP : DARK_OAK_STAIRS, NORTH));
+                wall.set(x, eave, 4, beam(Axis.X));
+                wall.set(x, eave, 5, bracket(x % 3 == 0 ? BLUE_STEP : JADE_STEP, NORTH));
+            }
+            for (int x : new int[]{-4, 4}) wall.set(x, eave, 5, beam(Axis.Z));
+            if ((rot.ordinal() + time) % 3 == 0) {
+                wall.column(-3, eave - 2, eave + 1, 5, LEAF);
+                wall.set(-2, eave, 5, LEAF);
             }
         }
         for (int i = 0; i <= 4; i++) {
@@ -82,7 +121,11 @@ final class MorrowQuarter {
                     p.box(0, eave + 1 + i, -4, 0, eave + 1 + i, 4, GREEN);
                 } else {
                     var pitch = facing(roof, side < 0 ? EAST : WEST);
-                    for (int z = -4; z <= 4; z++) p.set(w * side, eave + 1 + i, z, pitch);
+                    for (int z = -4; z <= 4; z++) {
+                        if (burned && side > 0 && Math.abs(z + 1) + Math.abs(w - 2) < 4) {
+                            if (z % 3 == 0) p.set(w, eave + 1 + i, z, beam(Axis.X));
+                        } else p.set(w * side, eave + 1 + i, z, pitch);
+                    }
                 }
                 for (int z : new int[]{-5, 5}) {
                     p.set(side * w, eave + 1 + i, z, w == 0 ? MARK : STONE);
@@ -90,21 +133,23 @@ final class MorrowQuarter {
                 if (w == 0) break;
             }
         }
-        p.column(3, eave + 1, eave + 4, -2, BRICKS);
-        p.set(3, eave + 5, -2, BRICK_SLAB);
-        p.pendant(0, eave + 4, eave - 1, 0);
+        if (time % 3 != 0) {
+            p.column(3, eave + 1, eave + 4, -2, INK);
+            p.set(3, eave + 5, -2, BLUE_CAP);
+        }
+        if (!burned) p.pendant(0, eave + 4, eave - 1, 0);
         p.box(-1, eave + 1, 4, 1, eave + 3, 4, INK);
         // Radius two resolves all twelve hours, including the 4/5 and 10/11 diagonals.
         double angle = time * Math.PI / 6;
         p.set(0, eave + 2, 5, SEAL);
         p.set((int) Math.round(2 * Math.sin(angle)), eave + 2 + (int) Math.round(2 * Math.cos(angle)), 5, BRASS);
         p.set(0, 0, 4, facing(CHISELED_BOOKSHELF, SOUTH));
-        p.set(0, 1, 4, use == Use.RABBIT ? POTTED_BLUE_ORCHID : POTTED_AZURE_BLUET);
+        p.set(0, 1, 4, use == Use.RABBIT ? POTTED_BLUE_ORCHID : FLOWER_POT);
         p.set(-3, 0, 5, BARREL);
-        p.set(-3, 1, 5, time % 2 == 0 ? POTTED_POPPY : POTTED_DANDELION);
-        p.box(0, 0, 2, 1, 0, 3, LIGHT_BLUE_CARPET);
+        p.set(-3, 1, 5, time % 2 == 0 ? POTTED_DEAD_BUSH : FLOWER_POT);
+        p.box(0, 0, 2, 1, 0, 3, use == Use.RABBIT ? LIGHT_BLUE_CARPET : LIGHT_GRAY_CARPET);
         if (publicHall) {
-            p.box(-2, 1, -4, 2, 3, -4, GREEN_TERRACOTTA);
+            p.box(-2, 1, -4, 2, 3, -4, INK);
             p.set(0, 0, -2, facing(LECTERN, SOUTH));
             for (int x : new int[]{-2, 0, 2}) {
                 for (int z : new int[]{0, 2}) {
@@ -118,15 +163,15 @@ final class MorrowQuarter {
             p.set(0, eave + 9, 0, JADE_CAP);
         } else if (shop) {
             for (int x = -4; x <= 4; x++) {
-                p.set(x, 3, 5, x % 2 == 0 ? WHITE_WOOL : (use == Use.BAKER ? ORANGE_WOOL : CYAN_WOOL));
+                if (x != -2) p.set(x, 3, 5, x % 2 == 0 ? STONE_CAP : JADE_CAP);
             }
             p.box(-3, 0, -1, 1, 0, -1, SPRUCE_PLANKS);
-            p.box(-3, 0, -3, 3, 2, -3, use == Use.BAKER ? BRICKS : BOOKSHELF);
+            p.box(-3, 0, -3, 3, 2, -3, use == Use.BAKER ? INK : BOOKSHELF);
             if (use == Use.BAKER) {
                 for (int x = -2; x <= 2; x += 2) p.set(x, 1, -3, facing(SMOKER, SOUTH));
             }
             p.set(-2, 1, -1, use == Use.BAKER ? CAKE : LECTERN);
-            p.set(0, 1, -1, use == Use.BAKER ? PUMPKIN : BOOKSHELF);
+            p.set(0, 1, -1, use == Use.BAKER ? FLOWER_POT : CHISELED_BOOKSHELF);
             p.set(1, 1, -1, LANTERN);
             p.set(3, 0, 2, CRAFTING_TABLE);
         } else {
@@ -164,9 +209,9 @@ final class MorrowQuarter {
             p.set(1, 1, -3, WHITE_CANDLE.defaultBlockState().setValue(BlockStateProperties.CANDLES, 2));
         } else if (time % 3 == 1) {
             p.set(3, 0, 1, LOOM);
-            p.set(2, 0, -2, LIGHT_BLUE_WOOL);
+            p.set(2, 0, -2, LIGHT_GRAY_WOOL);
             p.set(2, 1, -2, WHITE_CARPET);
-            p.set(-2, 1, 1, POTTED_POPPY);
+            p.set(-2, 1, 1, POTTED_DEAD_BUSH);
         } else {
             p.set(1, 0, -3, CARTOGRAPHY_TABLE);
             p.set(1, 1, -3, CANDLE.defaultBlockState().setValue(BlockStateProperties.CANDLES, 3));
@@ -175,32 +220,17 @@ final class MorrowQuarter {
     }
 
     private static void garden(Plot p) {
-        p.disc(-1, 5, MOSS_BLOCK, STONE);
+        p.disc(-1, 5, ASH, STONE);
         p.box(-1, -1, -4, 1, -1, 5, IVORY);
         p.box(-5, -1, -1, 5, -1, 1, IVORY);
         for (Rotation turn : Rotation.values()) {
             Plot q = p.at(0, 0, 0, turn);
-            q.set(2, 0, 2, BLUE_ORCHID);
-            q.set(3, 0, 2, ALLIUM);
-            q.set(2, 0, 3, WHITE_TULIP);
-            q.box(2, 0, 4, 3, 0, 4, MOSS_BLOCK);
+            q.set(2, 0, 2, GRASS);
+            q.set(3, 0, 2, GRASS);
+            q.set(2, 0, 3, LEAF);
+            q.box(2, 0, 4, 3, 0, 4, LEAF);
             for (int x = -1; x <= 1; x++) q.set(x, 0, 4, facing(SPRUCE_STAIRS, SOUTH));
         }
-        p.set(0, 0, 0, SEAL);
-        p.set(0, 1, 0, FLUTE);
-        p.set(0, 2, 0, FLOWERING_AZALEA);
-    }
-
-    static void tree(Plot p, int x, int z) {
-        p.column(x, 0, 5, z, BIRCH_LOG);
-        for (int h = 4; h <= 7; h++) {
-            int radius = h == 7 ? 1 : h == 5 ? 3 : 2;
-            for (int u = -radius; u <= radius; u++) for (int v = -radius; v <= radius; v++) {
-                if (radial(u, v) <= radius && (h > 5 || u != 0 || v != 0)) {
-                    Block leaves = (h + u + v) % 4 == 0 ? FLOWERING_AZALEA_LEAVES : AZALEA_LEAVES;
-                    p.set(x + u, h, z + v, leaves.defaultBlockState().setValue(BlockStateProperties.PERSISTENT, true));
-                }
-            }
-        }
+        MorrowGrove.tree(p, 87, 10, false);
     }
 }

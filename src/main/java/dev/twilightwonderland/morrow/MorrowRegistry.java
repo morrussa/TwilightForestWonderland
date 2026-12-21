@@ -14,7 +14,7 @@ final class MorrowRegistry {
         p.disc(-1, 25, STONE, JADE);
         p.disc(-1, 18, IVORY, BLUE);
         p.avenues(0);
-        p.disc(-1, 6, BIRCH_PLANKS, BLUE);
+        p.disc(-1, 6, WOOD, BLUE);
         for (Rotation turn : Rotation.values()) {
             Plot wing = p.at(0, 0, 0, turn);
             wing.lamp(5, 24);
@@ -22,7 +22,7 @@ final class MorrowRegistry {
             wing.lamp(16, 16);
             wing.box(7, 0, 7, 11, 0, 11, INK);
             wing.box(8, 1, 8, 10, 13, 10, FLUTE);
-            wing.column(9, 1, 12, 7, BLUE);
+            wing.column(9, 1, 12, 7, CHAR);
             wing.set(9, 3, 7, MARK);
             wing.set(9, 12, 7, SEAL);
             wing.box(7, 13, 7, 11, 14, 11, IVORY);
@@ -31,10 +31,10 @@ final class MorrowRegistry {
             wing.set(9, 17, 9, LIGHTNING_ROD);
             // Pigeonholes and desks face the four aisles. Avoid rows of ticking containers.
             wing.box(5, 0, 14, 14, 0, 14, WOOD);
-            wing.box(5, 1, 14, 14, 3, 14, BOOKSHELF);
+            wing.box(5, 1, 14, 14, 3, 14, CHISELED_BOOKSHELF);
             wing.box(5, 4, 14, 14, 4, 14, BLUE);
             for (int x : new int[]{5, 8, 11, 14}) {
-                wing.column(x, 0, 3, 14, WOOD);
+                wing.column(x, 0, 3, 14, CHAR);
                 wing.set(x, 2, 14, facing(CHISELED_BOOKSHELF, NORTH));
                 wing.set(x, 4, 14, MARK);
                 wing.set(x, 5, 14, LANTERN);
@@ -42,7 +42,9 @@ final class MorrowRegistry {
             wing.set(6, 0, 12, BARREL);
             wing.set(7, 0, 12, CARTOGRAPHY_TABLE);
             wing.set(8, 0, 12, SPRUCE_PLANKS);
-            wing.set(8, 1, 12, POTTED_FERN);
+            wing.set(8, 1, 12, POTTED_DEAD_BUSH);
+            MorrowGrove.tree(wing.at(15, 0, 20, Rotation.CLOCKWISE_90), 391 + turn.ordinal(),
+                    11 + turn.ordinal(), turn == Rotation.NONE);
             wing.set(5, 0, 5, facing(DARK_OAK_STAIRS, SOUTH));
             wing.set(6, 0, 5, facing(DARK_OAK_STAIRS, SOUTH));
         }
@@ -68,7 +70,7 @@ final class MorrowRegistry {
         p.box(0, 18, -11, 0, 18, 11, BRASS);
         for (int z = -7; z <= 7; z += 7) p.set(0, 18, z, LIGHT);
         p.pendant(0, 17, 8, 0);
-        p.box(-1, 0, 1, 1, 0, 5, CYAN_CARPET);
+        p.box(-1, 0, 1, 1, 0, 5, LIGHT_GRAY_CARPET);
         // Insert the signed book through the block entity at this position after generation.
         p.set(0, 0, 0, facing(LECTERN, SOUTH));
     }

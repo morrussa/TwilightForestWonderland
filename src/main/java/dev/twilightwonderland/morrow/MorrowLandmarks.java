@@ -31,7 +31,9 @@ public final class MorrowLandmarks {
             JADE = MorrowBlocks.FADED_COPPER_TILES.get(), GREEN = MorrowBlocks.VERDIGRIS.get(),
             BRASS = MorrowBlocks.BRASS.get(), MARK = MorrowBlocks.DIAL_BRICKS.get(),
             INK = MorrowBlocks.INKSTONE.get(), BLUE = MorrowBlocks.TIMEKEEPER_TILES.get(),
-            LIGHT = MorrowBlocks.LAMP.get(), DAWN = MorrowBlocks.GLASS.get(), WOOD = Blocks.DARK_OAK_PLANKS,
+            LIGHT = MorrowBlocks.LAMP.get(), DAWN = MorrowBlocks.GLASS.get(), WOOD = MorrowBlocks.PALE_PLANKS.get(),
+            CHAR = MorrowBlocks.CHARRED_LOG.get(), ASH = MorrowBlocks.ASH.get(),
+            LEAF = MorrowBlocks.ASHEN_LEAVES.get(), GRASS = MorrowBlocks.DRY_GRASS.get(),
             STONE_STEP = MorrowBlocks.IVORY_BRICK_STAIRS.get(), STONE_CAP = MorrowBlocks.IVORY_BRICK_SLAB.get(),
             JADE_STEP = MorrowBlocks.FADED_COPPER_TILE_STAIRS.get(), JADE_CAP = MorrowBlocks.FADED_COPPER_TILE_SLAB.get(),
             BLUE_STEP = MorrowBlocks.TIMEKEEPER_TILE_STAIRS.get(), BLUE_CAP = MorrowBlocks.TIMEKEEPER_TILE_SLAB.get();
@@ -42,6 +44,10 @@ public final class MorrowLandmarks {
 
     static BlockState bracket(Block b, Direction dir) {
         return facing(b, dir).setValue(StairBlock.HALF, Half.TOP);
+    }
+
+    static BlockState beam(Direction.Axis axis) {
+        return CHAR.defaultBlockState().setValue(BlockStateProperties.AXIS, axis);
     }
 
     static int radial(int x, int z) {
@@ -109,7 +115,7 @@ public final class MorrowLandmarks {
 
         void lamp(int x, int z) {
             set(x, 0, z, BLUE);
-            column(x, 1, 3, z, Blocks.DARK_OAK_FENCE);
+            column(x, 1, 3, z, Blocks.NETHER_BRICK_FENCE);
             set(x, 4, z, LIGHT);
             set(x, 5, z, JADE_CAP);
         }
@@ -120,7 +126,8 @@ public final class MorrowLandmarks {
                 Plot side = at(0, 0, 0, turn);
                 for (int z = start; z <= 33; z++) {
                     for (int x = -3; x <= 3; x++) {
-                        side.set(x, -1, z, paving(Math.abs(x), z));
+                        BlockPos at = side.pos(x, -1, z);
+                        side.set(x, -1, z, paving(Math.abs(x), z, at.getX(), at.getZ()));
                     }
                 }
             }
@@ -128,10 +135,14 @@ public final class MorrowLandmarks {
     }
 
     // One long count = six bays. Keep the centre walk flat, including the expansion joints.
-    static Block paving(int lane, int along) {
-        if (lane == 3) return along % 7 == 0 ? LIGHT : BLUE;
-        if (lane == 2) return along % 7 == 0 ? MARK : IVORY;
+    static Block paving(int lane, int along, int x, int z) {
+        if (lane == 3 && along % 14 == 0) return MARK;
         if (lane == 0 && along % 42 == 0) return SEAL;
+        double ash = Archipelago.field(42, x, z, 5) + Archipelago.field(27, x, z, 2) * .4;
+        if (lane > 0 && ash > .57 - lane * .085) return ASH;
+        if (lane == 3) return ash < -.41 ? STONE : BLUE;
+        if (lane == 2) return ash < -.6 ? GREEN : IVORY;
+        if (lane > 0 && ash < -.38) return Blocks.CALCITE;
         return STONE;
     }
 

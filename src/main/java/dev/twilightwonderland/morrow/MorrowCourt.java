@@ -10,7 +10,7 @@ import static net.minecraft.world.level.block.Blocks.*;
 
 /** Court 42. Sixteen different punched constellations in the backs of the empty chairs. */
 final class MorrowCourt {
-    private static final Block[] STARS = {LIGHT, JADE, BRASS, LAPIS_BLOCK};
+    private static final Block[] STARS = {LIGHT, JADE, BRASS, INK};
 
     static void build(Plot p) {
         p.disc(-1, 29, STONE, GREEN);
@@ -34,7 +34,7 @@ final class MorrowCourt {
             p.set((int) Math.round(18 * Math.sin(a)), -1, (int) Math.round(18 * Math.cos(a)), MARK);
             if (i % 7 == 0) p.set((int) Math.round(17 * Math.sin(a)), -1, (int) Math.round(17 * Math.cos(a)), LIGHT);
         }
-        p.set(0, 2, 0, LIGHT);
+        witness(p);
         for (Rotation rot : Rotation.values()) {
             Plot q = p.at(0, 0, 0, rot);
             int index = rot.ordinal() * 4;
@@ -49,7 +49,7 @@ final class MorrowCourt {
                 q.box(x - 1, 1, 22, x + 1, 1, 24, STONE);
                 q.box(x - 1, 2, 22, x + 1, 2, 24, GREEN);
                 q.column(x, 3, top, 23, FLUTE);
-                q.column(x, 3, top - 2, 24, STONE);
+                q.column(x, 3, top - 2, 24, CHAR);
                 q.box(x - 1, top - 1, 22, x + 1, top, 24, IVORY);
                 q.set(x, top, 22, SEAL);
                 q.set(x, top + 1, 23, LIGHT);
@@ -67,6 +67,42 @@ final class MorrowCourt {
             q.lamp(16, 16);
             q.lamp(-4, 29);
             q.lamp(4, 29);
+            // Four vaults sweep inwards, broken at different heights around the open oculus.
+            for (int x : new int[]{-5, 5}) {
+                int end = 13 + (rot.ordinal() + x + 5) % 5;
+                for (int i = 0; i <= end; i++) {
+                    int z = 23 - i, h = 32 - (18 - i) * (18 - i) / 21;
+                    q.column(x, h - 1, h + 1, z, CHAR);
+                    q.set(x - 1, h, z, IVORY);
+                    q.set(x + 1, h, z, IVORY);
+                    q.set(x, h + 2, z, i % 6 == 0 ? GREEN : WOOD);
+                    if (i == end - 1) q.column(x + 1, h - 4, h + 1, z, LEAF);
+                }
+            }
+        }
+    }
+
+    private static void witness(Plot p) {
+        // Roots lifted the dial, but stop inside its rim, short of all sixteen seats.
+        p.box(-1, 0, -1, 1, 17, 1, CHAR);
+        for (Rotation rot : Rotation.values()) {
+            Plot q = p.at(0, 0, 0, rot);
+            int n = rot.ordinal();
+            q.box(-1, 3, 2, 1, 9 + n, 2, CHAR);
+            for (int j = 2; j < 8; j++) {
+                q.column(0, 3, 3 + (8 - j) * (8 - j) / 9, j, CHAR);
+                q.set(1, 3, j, beam(net.minecraft.core.Direction.Axis.Z));
+            }
+            for (int i = 0; i < 10; i++) {
+                int h = 10 + n + i * 3 / 4;
+                q.box(-1, h, i + 1, 0, h + (i < 5 ? 3 : 1), i + 1, CHAR);
+                if (i >= 5) q.set(1, h, i, CHAR);
+            }
+            q.column(-1, 17 + n, 20 + n, 10, CHAR);
+            MorrowGrove.crown(q, -1, 21 + n, 10, 5, 161 + n);
+            MorrowGrove.crown(q, 3, 19 + n, 6, 4, 322 + n);
+            q.column(0, 17, 23 + n, 1, CHAR);
+            MorrowGrove.crown(q, 1, 23 + n, 3, 5, 42 + n);
         }
     }
 
@@ -85,11 +121,11 @@ final class MorrowCourt {
             p.set(x + 1, 0, z - 1, WHITE_CARPET);
         } else {
             p.set(x, 1, z, IVORY);
-            p.set(x, 2, z, CYAN_CARPET);
+            p.set(x, 2, z, LIGHT_GRAY_CARPET);
             p.set(x - 1, 0, z, STONE);
             p.set(x + 1, 0, z, STONE);
         }
-        p.column(x, 0, top, z + 1, WOOD);
+        p.column(x, 0, top, z + 1, CHAR);
         p.set(x, top, z + 1, index == 0 ? SEAL : trim);
         p.set(x, top - 1, z + 1, STARS[index % 4]);
         p.set(x, top + 1, z + 1, DARK_OAK_SLAB);

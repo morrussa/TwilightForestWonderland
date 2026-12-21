@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column_horizontal",
+  "textures": {
+    "end": "twilight_wonderland:block/morrow_charred_log_end",
+    "side": "twilight_wonderland:block/morrow_charred_log"
+  }
+}

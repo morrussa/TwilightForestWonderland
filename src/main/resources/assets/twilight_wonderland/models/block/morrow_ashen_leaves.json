@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_all",
+  "textures": {
+    "all": "twilight_wonderland:block/morrow_ashen_leaves"
+  },
+  "render_type": "minecraft:cutout_mipped"
+}

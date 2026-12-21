@@ -1,0 +1,12 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "twilight_wonderland:block/morrow_dry_grass"
+      },
+      {
+        "model": "twilight_wonderland:block/morrow_dry_grass_2"
+      }
+    ]
+  }
+}

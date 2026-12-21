@@ -59,6 +59,74 @@ final class MorrowBelfry {
         p.box(4, 35, 3, 14, 35, 3, INK);
         stairs(p);
         crown(p);
+        brokenProcession(p);
+        gate(p.at(0, 0, 36, Rotation.NONE));
+    }
+
+    /** The old processional gallery winds up the outside, stopping short of the clock faces. */
+    private static void brokenProcession(Plot p) {
+        for (int x = -29; x <= 29; x++) for (int z = -29; z <= 29; z++) {
+            double radius = Math.hypot(x, z);
+            if (radius < 21 || radius >= 29) continue;
+            double turn = (Math.atan2(x, z) + Math.PI) / (2 * Math.PI);
+            for (int lap = 0; lap < 2; lap++) {
+                double sweep = lap + turn;
+                int h = 7 + (int)Math.floor(sweep * 39);
+                if (h > 70 || sweep < .12 || sweep > .64 && sweep < .705 || sweep > 1.29 && sweep < 1.34) continue;
+                int bay = (int)Math.floor(sweep * 48);
+                if (radius < 24 && Math.max(Math.abs(x), Math.abs(z)) < 18) continue;
+                if (radius < 27) {
+                    p.set(x, h, z, radius < 22 ? BLUE : IVORY);
+                    p.set(x, h - 1, z, radius < 25 ? INK : CHAR);
+                    if (bay % 4 == 0 && radius < 25) p.column(x, h - 4, h - 2, z, FLUTE);
+                } else if (radius < 28) {
+                    p.column(x, h - 2, h, z, STONE);
+                    p.set(x, h + 1, z, bay % 4 == 0 ? GREEN : IVORY);
+                    if (bay % 4 == 0) p.set(x, h + 2, z, STONE_CAP);
+                    if (bay % 9 == 1) p.column(x, h - 5 - Math.floorMod(x + z, 5), h - 3, z, LEAF);
+                } else p.set(x, h - 1, z, bay % 8 == 1 ? MARK : WOOD);
+            }
+        }
+        for (Rotation rot : Rotation.values()) {
+            Plot side = p.at(0, 0, 0, rot);
+            for (int x : new int[]{-10, 10}) {
+                side.column(x, 1, 62, 15, CHAR);
+                for (int h : new int[]{19, 43, 67}) {
+                    for (int z = 15; z <= 22; z++) {
+                        int y = h - (22 - z) * (22 - z) / 5;
+                        side.column(x, y, y + 2, z, IVORY);
+                        side.set(x + 1, y, z, STONE);
+                    }
+                    side.box(x - 1, h, 15, x + 1, h, 22, IVORY);
+                }
+            }
+        }
+    }
+
+    private static void gate(Plot p) {
+        for (int s : new int[]{-1, 1}) {
+            int x = s * 10;
+            p.box(x - 2, -6, -2, x + 2, 1, 2, STONE);
+            p.box(x - 1, 2, -1, x + 1, 18, 1, CHAR);
+            p.column(x, 2, 19, 2, FLUTE);
+            p.column(x + 2 * s, 1, 15, 0, FLUTE);
+            p.set(x, 3, 2, GREEN);
+            p.set(x, 16, 2, SEAL);
+            p.box(x - 2, 18, -2, x + 2, 19, 2, IVORY);
+            p.box(x - 1, 20, -1, x + 1, 21, 1, STONE);
+            p.column(x, 22, 25, 0, FLUTE);
+            p.set(x, 26, 0, LIGHT);
+            p.set(x, 27, 0, LIGHTNING_ROD);
+            for (int i = 0; i < 10; i++) {
+                int h = 23 - i * i / 8;
+                p.box(i * s, h, -1, i * s, h + 3, 1, CHAR);
+                p.column(i * s, h + 1, h + 2, 2, IVORY);
+                p.set(i * s, h + 3, 2, i % 4 == 0 ? GREEN : STONE_CAP);
+                if (i == 6 || i == 7) p.column(i * s, h - 5 + s, h, 2, LEAF);
+            }
+        }
+        p.set(0, 24, 3, SEAL);
+        p.pendant(0, 22, 18, 0);
     }
 
     private static void facade(Plot p) {
