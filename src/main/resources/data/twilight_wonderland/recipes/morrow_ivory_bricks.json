@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "II",
+    "II"
+  ],
+  "key": {
+    "I": {
+      "item": "twilight_wonderland:morrow_ivory_stone"
+    }
+  },
+  "result": {
+    "item": "twilight_wonderland:morrow_ivory_bricks",
+    "count": 4
+  }
+}

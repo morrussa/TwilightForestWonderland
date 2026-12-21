@@ -65,7 +65,7 @@ final class MorrowPlayground {
         // Approach from the west of the swings; no posts, deck or handrails in their sightline.
         for (int i = 0; i < 10; i++) {
             for (int x = -20; x <= -18; x++) {
-                p.set(x, i, 16 + i, facing(QUARTZ_STAIRS, SOUTH));
+                p.set(x, i, 16 + i, facing(x == -19 ? STONE_STEP : BLUE_STEP, SOUTH));
                 p.set(x, i - 1, 16 + i, STONE);
             }
             for (int x : new int[]{-21, -17}) {
@@ -77,8 +77,9 @@ final class MorrowPlayground {
         for (int x = -21; x <= -6; x++) {
             int end = x < -16 ? 28 : x < -14 ? 30 : 32;
             p.box(x, 9, 26, x, 9, end, BIRCH_PLANKS);
-            p.set(x, 9, end, JADE);
-            p.set(x, 10, end, LIGHT_BLUE_STAINED_GLASS);
+            p.set(x, 9, end, (x + 11) % 7 == 0 ? MARK : BLUE);
+            // Recess the middle balustrade: its top edge used to bisect the entire roofscape.
+            p.set(x, 10, end, x >= -14 && x <= -8 ? BLUE_CAP : DAWN);
             if (x >= -16 || x == -21) p.set(x, 10, 26, BIRCH_FENCE);
         }
         for (int x : new int[]{-20, -16, -7}) {
@@ -101,14 +102,18 @@ final class MorrowPlayground {
             p.box(2 * side, 6, -1, 2 * side, 6, 1, BIRCH_FENCE);
         }
         p.box(-3, 9, -3, 3, 9, 3, JADE);
-        p.box(-2, 10, -2, 2, 10, 2, WHITE_WOOL);
+        p.box(-2, 10, -2, 2, 10, 2, IVORY);
+        for (Rotation turn : Rotation.values()) {
+            Plot edge = p.at(0, 0, 0, turn);
+            for (int i = -2; i <= 2; i++) edge.set(i, 10, 3, i == 0 ? MARK : JADE_CAP);
+        }
         p.set(0, 11, 0, LIGHT);
         for (int i = 0; i < 6; i++) {
             int z = 3 + i;
             for (int x = -1; x <= 1; x++) {
                 p.set(x, i, -8 + i, facing(BIRCH_STAIRS, SOUTH));
                 p.set(x, i - 1, -8 + i, BLUE);
-                p.set(x, 5 - i, z, facing(WAXED_OXIDIZED_CUT_COPPER_STAIRS, NORTH));
+                p.set(x, 5 - i, z, facing(JADE_STEP, NORTH));
                 p.set(x, 4 - i, z, GREEN);
             }
             for (int s : new int[]{-2, 2}) {
@@ -124,7 +129,7 @@ final class MorrowPlayground {
         p.box(-1, 1, -1, 1, 8, 1, FLUTE);
         for (Rotation turn : Rotation.values()) {
             Plot q = p.at(0, 0, 0, turn);
-            for (int x = -2; x <= 2; x++) q.set(x, 0, 9, facing(QUARTZ_STAIRS, NORTH));
+            for (int x = -2; x <= 2; x++) q.set(x, 0, 9, facing(STONE_STEP, NORTH));
             q.box(0, 7, 0, 0, 7, 8, BRASS);
             q.pendant(0, 7, 5, 8);
             horse(q, 0, 5, 2, IVORY);
@@ -136,9 +141,12 @@ final class MorrowPlayground {
             int stripe = (int) Math.round(Math.atan2(x, z) * 8 / Math.PI);
             int h = 8 + (9 - r) / 2;
             p.set(x, h, z, stripe % 2 == 0 ? JADE : IVORY);
-            if (r == 9) p.set(x, 7, z, (x + z) % 3 == 0 ? LIGHT : BRASS);
+            if (r == 9) {
+                p.set(x, 7, z, (x + z) % 3 == 0 ? LIGHT : BLUE);
+                p.set(x, h + 1, z, stripe % 2 == 0 ? JADE_CAP : STONE_CAP);
+            }
         }
-        p.set(0, 13, 0, GOLD_BLOCK);
+        p.set(0, 13, 0, MARK);
         p.set(0, 14, 0, LIGHTNING_ROD);
     }
 

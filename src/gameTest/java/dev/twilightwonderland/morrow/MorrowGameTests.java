@@ -81,7 +81,11 @@ public final class MorrowGameTests {
         helper.assertTrue(world.getBlockState(new BlockPos(-10, 161, -6)).is(Blocks.POTTED_BLUE_ORCHID), "Missing key pot");
         helper.assertTrue(world.getBlockState(MorrowTravel.RETURN).is(TFBlocks.HUGE_STALK.get()), "Missing return stem");
         helper.assertTrue(world.getBlockState(MorrowTravel.SPAWN).isAir(), "Arrival obstructed");
-        helper.assertTrue(world.getBlockState(new BlockPos(0, 159, -64)).is(Blocks.QUARTZ_BRICKS), "Disconnected bridge");
+        helper.assertTrue(world.getBlockState(new BlockPos(0, 159, -64)).is(MorrowBlocks.IVORY_BRICKS.get()), "Disconnected bridge");
+        for (var item : net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKeys()) {
+            if (item.getNamespace().equals(TwilightWonderland.MOD_ID) && item.getPath().startsWith("morrow_"))
+                helper.assertTrue(net.minecraftforge.registries.ForgeRegistries.ITEMS.containsKey(item), "Missing block item: " + item);
+        }
         world.getChunk(0, -8);
         world.getChunk(-1287, 1234);
         helper.succeed();

@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column_horizontal",
+  "textures": {
+    "end": "twilight_wonderland:block/morrow_fluted_pillar_end",
+    "side": "twilight_wonderland:block/morrow_fluted_pillar"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/inner_stairs",
+  "textures": {
+    "bottom": "twilight_wonderland:block/morrow_faded_copper_tiles",
+    "top": "twilight_wonderland:block/morrow_faded_copper_tiles",
+    "side": "twilight_wonderland:block/morrow_faded_copper_tiles"
+  }
+}

@@ -24,7 +24,7 @@ final class MorrowBelfry {
             } else {
                 p.column(x, -64, -2, z, AIR);
                 int lane = Math.min(Math.abs(x), Math.abs(z));
-                p.set(x, -1, z, lane < 2 ? LIGHT_BLUE_STAINED_GLASS : lane == 2 ? BRASS : AIR);
+                p.set(x, -1, z, lane < 2 ? DAWN : lane == 2 ? BRASS : AIR);
                 if (lane == 2 && Math.max(Math.abs(x), Math.abs(z)) > 2) p.set(x, 0, z, IVORY);
             }
         }
@@ -40,7 +40,7 @@ final class MorrowBelfry {
             side.column(5, bottom + 10, 71, 4, CHAIN);
             side.box(4, bottom, 4, 5, bottom + 9, 5, BLUE);
             for (int h : new int[]{bottom, bottom + 2, bottom + 7, bottom + 9}) {
-                side.box(4, h, 4, 5, h, 5, BRASS);
+                side.box(4, h, 4, 5, h, 5, h == bottom || h == bottom + 9 ? INK : BRASS);
             }
             side.box(4, 72, 4, 5, 72, 14, INK);
             side.box(4, 72, 4, 14, 72, 5, INK);
@@ -62,6 +62,24 @@ final class MorrowBelfry {
     }
 
     private static void facade(Plot p) {
+        // Recessed ribs behind the arches. The lower chamber is dim and enclosed;
+        // keep a tall entrance on each axis, open clockwork and a sunlit crown.
+        for (int x = -13; x <= 13; x++) {
+            int d = Math.abs(x);
+            int sill = d <= 3 ? 11 - d * d / 3 : 0;
+            for (int h = sill; h <= 42; h++) {
+                boolean lancet = (d == 6 || d == 7 || d == 10) && (h > 3 && h < 14 || h > 24 && h < 38);
+                boolean oculus = d <= 4 && h > 25 && h < 38 && d * d + (h - 32) * (h - 32) < 20;
+                p.set(x, h, 14, lancet || oculus ? DAWN : d == 4 || d == 9 ? FLUTE
+                        : h % 12 == 0 ? INK : h < 4 ? BLUE : STONE);
+            }
+            if (d == 4 || d == 9) {
+                p.column(x, 0, 17, 16, FLUTE);
+                p.set(x, 3, 16, MARK);
+                p.set(x, 15, 16, SEAL);
+            }
+            if (d < 4) p.set(x, sill, 15, d == 0 ? SEAL : BRASS);
+        }
         // Four piers flare into flying buttresses at the street, then slim into pinnacles.
         p.box(14, 0, 14, 16, 109, 16, STONE);
         p.column(16, 0, 117, 16, FLUTE);
@@ -70,10 +88,14 @@ final class MorrowBelfry {
         for (int i = 0; i < 7; i++) {
             p.box(14, 0, 18 + i, 16, 17 - 2 * i, 18 + i, STONE);
             p.set(15, 18 - 2 * i, 18 + i, JADE);
+            p.set(14, 18 - 2 * i, 18 + i, facing(STONE_STEP, NORTH));
+            p.set(16, 18 - 2 * i, 18 + i, facing(STONE_STEP, NORTH));
         }
         for (int h : new int[]{0, 19, 43, 67, 104, 109}) {
-            p.box(13, h, 13, 17, h + 1, 17, IVORY);
+            p.box(13, h, 13, 17, h, 17, INK);
+            p.box(13, h + 1, 13, 17, h + 1, 17, IVORY);
             p.set(15, h + 1, 18, SEAL);
+            p.set(18, h + 1, 15, MARK);
         }
         for (int h : new int[]{19, 43, 67, 104}) {
             p.box(-14, h, 14, 14, h + 1, 16, STONE);
@@ -84,6 +106,7 @@ final class MorrowBelfry {
                     int level = h - 1 - i * i / 16;
                     p.column(s * (i + 1), level - 1, level, 15, IVORY);
                     p.set(s * (i + 1), level - 1, 16, GREEN);
+                    p.set(s * (i + 1), level, 16, i == 6 ? MARK : BLUE);
                 }
                 p.column(12 * s, h - 18, h - 1, 15, FLUTE);
                 p.pendant(9 * s, h - 7, h - 10, 15);
@@ -98,8 +121,9 @@ final class MorrowBelfry {
         for (int x = -15; x <= 15; x++) for (int v = -15; v <= 15; v++) {
             int r = radial(x, v);
             if (r > 15) continue;
-            p.set(x, 86 + v, 16, r == 15 ? BLUE : r >= 13 ? JADE : r == 12 ? BRASS : IVORY);
-            if (r == 14) p.set(x, 86 + v, 17, GREEN);
+            boolean breakInRing = x >= 5 && x <= 7 && v > 0;
+            p.set(x, 86 + v, 16, r == 15 ? INK : r >= 13 ? JADE : r == 12 && !breakInRing ? BRASS : IVORY);
+            if (r == 14 && !breakInRing) p.set(x, 86 + v, 17, GREEN);
         }
         for (int i = 0; i < 60; i++) {
             double a = i * Math.PI / 30;
@@ -110,7 +134,7 @@ final class MorrowBelfry {
         }
         for (int i = 0; i <= 9; i++) p.set(i / 3, 86 + i, 18, BLUE);
         for (int i = 0; i <= 7; i++) p.set(-i, 86 + i / 2, 18, INK);
-        p.set(0, 86, 19, GOLD_BLOCK);
+        p.set(0, 86, 19, SEAL);
     }
 
     private static void wheel(Plot p, int x, int y, int z, int radius, Block metal, boolean missing) {
@@ -119,7 +143,7 @@ final class MorrowBelfry {
             if (r > radius + 1 || missing && r < 3) continue;
             int tooth = (int) Math.round(Math.atan2(u, v) * 16 / Math.PI);
             if (r == radius + 1 ? tooth % 2 == 0 : r >= radius - 1 || r <= 3 || u == 0 || v == 0 || Math.abs(u) == Math.abs(v)) {
-                p.set(x + u, y + v, z, r == 3 ? GOLD_BLOCK : metal);
+                p.set(x + u, y + v, z, r == 3 ? MARK : metal);
             }
         }
     }
@@ -134,7 +158,7 @@ final class MorrowBelfry {
                 int x = i - 10, h = i * 12 / 21;
                 int next = (i + 1) * 12 / 21;
                 q.box(x, h - 1, 11, x, h - 1, 12, i % 5 == 0 ? LIGHT : STONE);
-                if (next > h) for (int z = 11; z <= 12; z++) q.set(x, h, z, facing(QUARTZ_STAIRS, EAST));
+                if (next > h) for (int z = 11; z <= 12; z++) q.set(x, h, z, facing(STONE_STEP, EAST));
                 q.set(x, h - 1, 10, BLUE);
                 q.set(x, h, 10, JADE);
             }
@@ -155,6 +179,7 @@ final class MorrowBelfry {
                 q.set(x, 119, 14, LIGHT);
             }
             q.box(-14, 120, 13, 14, 121, 14, IVORY);
+            for (int x = -12; x <= 12; x += 3) q.set(x, 120, 15, bracket(BLUE_STEP, NORTH));
             for (int i = 0; i <= 13; i++) {
                 int w = 14 - i, h = 122 + i + Math.max(0, i - 8);
                 q.box(-w, h, w, w, h + (i >= 8 ? 1 : 0), w, i % 3 == 0 ? GREEN : JADE);

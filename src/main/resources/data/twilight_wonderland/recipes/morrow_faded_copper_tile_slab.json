@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "twilight_wonderland:morrow_faded_copper_tiles"
+  },
+  "result": "twilight_wonderland:morrow_faded_copper_tile_slab",
+  "count": 2
+}

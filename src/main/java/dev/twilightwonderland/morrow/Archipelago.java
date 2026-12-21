@@ -4,6 +4,7 @@ package dev.twilightwonderland.morrow;
 public final class Archipelago {
     public static final int SPACING = 128;
     public static final int STREET = 160;
+    static final int CLOUD_DECK = 116;
     public record Island(int x, int z, int y, int radius, int district, long salt) {}
     public record Column(int bottom, int top, boolean bridge) {
         public boolean empty() { return bottom >= top; }
@@ -23,8 +24,21 @@ public final class Archipelago {
                 : v < 0 ? 1 : u > 0 ? 2 : u < 0 ? 3 : v > 0 ? 4 : 0;
         long s = mix(seed, u, v);
         if (district >= 0) return new Island(u * SPACING, v * SPACING, STREET, 43, district, s);
+        // The south-facing swing and lookout frame this single cell. A low residential
+        // terrace keeps the next rank of distant spires visible above the rooftops.
+        if (u == -1 && v == 1) {
+            return new Island(-SPACING - 12 + (int)(s & 15), SPACING - 12 + (int)((s >>> 5) & 15),
+                    132 + (int)((s >>> 10) & 7), 32 + (int)((s >>> 17) & 7), -1, s);
+        }
         return new Island(u * SPACING + (int)(s & 31) - 16, v * SPACING + (int)((s >>> 5) & 31) - 16,
                 104 + (int)((s >>> 10) & 127), 12 + (int)((s >>> 17) & 31), -1, s);
+    }
+
+    static int buildingHeight(Island island, long style) {
+        int storeys = (int)((style >>> 3) & 7);
+        if (Math.floorDiv(island.x + 64, SPACING) == -1 && Math.floorDiv(island.z + 64, SPACING) == 1)
+            storeys %= 2; // 139 + 11 + 6 blocks of copper spire = 156, below street level.
+        return 6 + 5 * storeys;
     }
 
     public static Column column(Island island, int x, int z) {

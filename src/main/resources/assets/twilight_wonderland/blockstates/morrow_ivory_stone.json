@@ -1,0 +1,18 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "twilight_wonderland:block/morrow_ivory_stone",
+        "weight": 12
+      },
+      {
+        "model": "twilight_wonderland:block/morrow_ivory_stone_2",
+        "weight": 5
+      },
+      {
+        "model": "twilight_wonderland:block/morrow_ivory_stone_3",
+        "weight": 3
+      }
+    ]
+  }
+}

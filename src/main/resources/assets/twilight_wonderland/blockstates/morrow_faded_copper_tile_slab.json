@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "twilight_wonderland:block/morrow_faded_copper_tile_slab"
+    },
+    "type=double": {
+      "model": "twilight_wonderland:block/morrow_faded_copper_tiles"
+    },
+    "type=top": {
+      "model": "twilight_wonderland:block/morrow_faded_copper_tile_slab_top"
+    }
+  }
+}

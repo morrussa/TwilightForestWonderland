@@ -121,6 +121,7 @@ public final class CompanionVessel {
         CompanionRecord rec = CACHE.get(player);
         if (rec == null) return;
         boolean unlockedNow = rec.unlockPocketWatchLanding(WonderlandConfig.COMPANION_TELEPORT_WATCH_BOND.get());
+        grantMorrowKey(player, rec);
         writeSnapshot(player);
         WonderlandCompanion active = active(player);
         if (active != null) active.syncRecordFlags(rec);
@@ -650,6 +651,19 @@ public final class CompanionVessel {
         }
     }
 
+    private static void grantMorrowKey(ServerPlayer player, CompanionRecord rec) {
+        if (rec.morrowKeyGranted() || rec.bond() < CompanionRecord.CALIBRATION_LV2
+                || !player.isAlive() || player.isSpectator() || player instanceof FakePlayer
+                || player.connection == null || !SevenCursesWatch.isEquipped(player)) return;
+        Item item = WonderlandItems.MORROW_KEY.get();
+        // A full bag defers the gift. Never leave the only copy floating above the void.
+        if (!player.getInventory().hasAnyMatching(stack -> stack.is(item))
+                && (player.getInventory().getFreeSlot() < 0 || !player.getInventory().add(new ItemStack(item)))) return;
+        if (!rec.claimMorrowKeyGrant()) return;
+        player.sendSystemMessage(Component.translatable("message.twilight_wonderland.morrow_key.received")
+                .withStyle(ChatFormatting.LIGHT_PURPLE));
+    }
+
     private static void announceLandingUnlock(ServerPlayer player, @Nullable WonderlandCompanion companion) {
         if (companion != null) {
             companion.gestureTalk(70);
@@ -979,6 +993,10 @@ public final class CompanionVessel {
     public static void tick(ServerPlayer player) {
         CompanionRecord rec = record(player);
         rec.tickAuxiliary();
+        if (player.tickCount % 40 == 0 && !rec.morrowKeyGranted() && rec.bond() >= CompanionRecord.CALIBRATION_LV2) {
+            grantMorrowKey(player, rec);
+            if (rec.morrowKeyGranted()) writeSnapshot(player);
+        }
 
         PendingHug hug = PENDING_HUGS.get(player);
         if (hug != null) tickHug(player, rec, hug);

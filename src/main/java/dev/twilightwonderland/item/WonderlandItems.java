@@ -29,6 +29,7 @@ public final class WonderlandItems {
                     .nutrition(4).saturationMod(0.3F).alwaysEat().build()), false, WonderlandConfig.EAT_ME_SEN_CHANGE::get));
     public static final RegistryObject<Item> RABBIT_CHARM = ITEMS.register("rabbit_charm", RabbitCharmItem::new);
     public static final RegistryObject<Item> RABBIT_POCKET_WATCH = ITEMS.register("rabbit_pocket_watch", RabbitPocketWatchItem::new);
+    public static final RegistryObject<Item> MORROW_KEY = ITEMS.register("morrow_key", MorrowKeyItem::new);
     public static final RegistryObject<Item> SEDATIVE_SYRINGE = ITEMS.register("sedative_syringe", SedativeSyringeItem::new);
     public static final RegistryObject<Item> SEDATIVE_TABLETS = ITEMS.register("sedative_tablets", () -> new SedativeItem(false));
     public static final RegistryObject<Item> MUSHROOM_CHARM = ITEMS.register("mushroom_charm", MushroomCharmItem::new);
@@ -74,6 +75,7 @@ public final class WonderlandItems {
                     .displayItems((parameters, output) -> {
                         output.accept(RABBIT_CHARM.get());
                         output.accept(RABBIT_POCKET_WATCH.get());
+                        output.accept(MORROW_KEY.get());
                         output.accept(REVOLVER.get());
                         output.accept(INVITATION.get());
                         output.accept(STANDARD_CARTRIDGE.get());

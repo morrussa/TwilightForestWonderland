@@ -4,6 +4,23 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class ArchipelagoTest {
+    @Test void lookoutFramesARoofscapeEvenWithTheTallestSpire() {
+        assertTrue(Archipelago.CLOUD_DECK < Archipelago.STREET);
+        for (int seed = 0; seed < 4096; seed++) {
+            var front = Archipelago.island(seed, -139, 128);
+            assertEquals(-1, front.district());
+            assertTrue(front.y() > Archipelago.CLOUD_DECK);
+            assertTrue(front.radius() >= Math.hypot(15, 15) + 10); // At least nine plots.
+            assertEquals(front, Archipelago.island(seed, -192, 64));
+            assertEquals(front, Archipelago.island(seed, -65, 191));
+            for (int style = 0; style < 128; style++) {
+                int tip = (style & 64) == 0 ? 0 : 3 + (style & 3);
+                assertTrue(front.y() + Archipelago.buildingHeight(front, style) + tip <= 156);
+            }
+        }
+        assertEquals(41, Archipelago.buildingHeight(Archipelago.island(42, -128, 256), 127));
+    }
+
     @Test void connectedAndStableAcrossChunkEdges() {
         for (long seed : new long[]{0, 42, -1, Long.MIN_VALUE}) {
             for (int i = -128; i <= 128; i++) for (int lane = -3; lane <= 3; lane++) {

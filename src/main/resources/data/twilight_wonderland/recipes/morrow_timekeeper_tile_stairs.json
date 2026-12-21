@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "twilight_wonderland:morrow_timekeeper_tiles"
+  },
+  "result": "twilight_wonderland:morrow_timekeeper_tile_stairs",
+  "count": 1
+}

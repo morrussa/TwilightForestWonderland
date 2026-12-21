@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "twilight_wonderland:block/morrow_ivory_brick_slab"
+    },
+    "type=double": {
+      "model": "twilight_wonderland:block/morrow_ivory_bricks"
+    },
+    "type=top": {
+      "model": "twilight_wonderland:block/morrow_ivory_brick_slab_top"
+    }
+  }
+}

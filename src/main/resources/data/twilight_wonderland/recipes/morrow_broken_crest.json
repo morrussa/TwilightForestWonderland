@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "twilight_wonderland:morrow_ivory_bricks"
+  },
+  "result": "twilight_wonderland:morrow_broken_crest",
+  "count": 1
+}

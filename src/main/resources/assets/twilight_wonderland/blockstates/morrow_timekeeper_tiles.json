@@ -1,0 +1,18 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "twilight_wonderland:block/morrow_timekeeper_tiles",
+        "weight": 12
+      },
+      {
+        "model": "twilight_wonderland:block/morrow_timekeeper_tiles_2",
+        "weight": 5
+      },
+      {
+        "model": "twilight_wonderland:block/morrow_timekeeper_tiles_3",
+        "weight": 3
+      }
+    ]
+  }
+}

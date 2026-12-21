@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "twilight_wonderland:block/morrow_timekeeper_tiles",
+    "side": "twilight_wonderland:block/morrow_timekeeper_tiles_side"
+  }
+}

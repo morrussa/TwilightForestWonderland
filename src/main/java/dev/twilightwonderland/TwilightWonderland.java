@@ -41,6 +41,7 @@ public final class TwilightWonderland {
         context.registerConfig(ModConfig.Type.CLIENT, WonderlandClientConfig.SPEC);
         WonderlandBlocks.BLOCKS.register(context.getModEventBus());
         dev.twilightwonderland.worldgen.LichTowerBlocks.register(context.getModEventBus());
+        dev.twilightwonderland.morrow.MorrowBlocks.register(context.getModEventBus());
         dev.twilightwonderland.decor.WonderlandDecorContent.register(context.getModEventBus());
         dev.twilightwonderland.lake.WonderlandLakeContent.register(context.getModEventBus());
         GuillotineContent.register(context.getModEventBus());

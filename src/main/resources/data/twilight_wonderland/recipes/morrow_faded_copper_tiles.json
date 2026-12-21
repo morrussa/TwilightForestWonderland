@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "CC",
+    "CC"
+  ],
+  "key": {
+    "C": {
+      "item": "minecraft:weathered_cut_copper"
+    }
+  },
+  "result": {
+    "item": "twilight_wonderland:morrow_faded_copper_tiles",
+    "count": 4
+  }
+}

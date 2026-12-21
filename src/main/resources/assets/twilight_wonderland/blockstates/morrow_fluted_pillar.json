@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "axis=x": {
+      "model": "twilight_wonderland:block/morrow_fluted_pillar_horizontal",
+      "x": 90,
+      "y": 90
+    },
+    "axis=y": {
+      "model": "twilight_wonderland:block/morrow_fluted_pillar"
+    },
+    "axis=z": {
+      "model": "twilight_wonderland:block/morrow_fluted_pillar_horizontal",
+      "x": 90
+    }
+  }
+}

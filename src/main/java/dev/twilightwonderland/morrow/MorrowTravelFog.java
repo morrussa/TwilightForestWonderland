@@ -12,7 +12,7 @@ import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-/** Local visual only. A server-authenticated site is still required for travel. */
+/** The cloud-house stalk guides the eye; it never activates a transfer by itself. */
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID, value = Dist.CLIENT)
 public final class MorrowTravelFog {
     private static float strength;

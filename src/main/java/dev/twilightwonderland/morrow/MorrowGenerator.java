@@ -3,6 +3,7 @@ package dev.twilightwonderland.morrow;
 import com.mojang.serialization.Codec;
 import dev.twilightwonderland.TwilightWonderland;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.WorldGenRegion;
@@ -12,6 +13,7 @@ import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.biome.FixedBiomeSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkGenerator;
@@ -27,6 +29,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+
+import static dev.twilightwonderland.morrow.MorrowLandmarks.*;
 
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class MorrowGenerator extends ChunkGenerator {
@@ -75,20 +79,23 @@ public final class MorrowGenerator extends ChunkGenerator {
         return state.getOrCreateRandomFactory(Morrow.ID).at(0, 0, 0).nextLong();
     }
 
-    private static BlockState material(Archipelago.Column column, int x, int y, int z) {
+    static BlockState material(Archipelago.Column column, int x, int y, int z) {
         int depth = column.top() - y;
-        if (column.bridge()) {
-            if (depth == 1) return (Math.min(Math.abs(x), Math.abs(z)) == 3 ? Blocks.WAXED_OXIDIZED_CUT_COPPER
-                    : Blocks.QUARTZ_BRICKS).defaultBlockState();
-            return (depth == 2 ? Blocks.POLISHED_ANDESITE : Blocks.DEEPSLATE_TILES).defaultBlockState();
-        }
         if (depth == 1) {
-            int d = Math.min(Math.abs(x), Math.abs(z));
-            if (d <= 3) return (d == 3 ? Blocks.WAXED_WEATHERED_CUT_COPPER : Blocks.QUARTZ_BRICKS).defaultBlockState();
-            if (Math.floorMod(x, 7) == 0 || Math.floorMod(z, 7) == 0) return Blocks.POLISHED_DIORITE.defaultBlockState();
-            return Blocks.SMOOTH_QUARTZ.defaultBlockState();
+            int lane = Math.min(Math.abs(x), Math.abs(z));
+            int along = Math.max(Math.abs(x), Math.abs(z));
+            if (lane <= 3 && along <= Archipelago.SPACING) {
+                return paving(lane, Math.min(along, Archipelago.SPACING - along)).defaultBlockState();
+            }
+            boolean u = x % 7 == 0, v = z % 7 == 0;
+            return (u && v ? BLUE : u || v ? STONE : IVORY).defaultBlockState();
         }
-        if (depth < 5) return (depth == 3 ? Blocks.WAXED_WEATHERED_COPPER : Blocks.CALCITE).defaultBlockState();
+        if (column.bridge()) {
+            if (depth != 2) return INK.defaultBlockState();
+            Direction.Axis axis = Math.abs(x) > Math.abs(z) ? Direction.Axis.X : Direction.Axis.Z;
+            return FLUTE.defaultBlockState().setValue(RotatedPillarBlock.AXIS, axis);
+        }
+        if (depth < 5) return (depth == 3 ? GREEN : depth == 2 ? BLUE : STONE).defaultBlockState();
         int layer = Math.floorMod(y + Math.floorDiv(x, 4) + Math.floorDiv(z, 5), 13);
         return (layer == 0 ? Blocks.TUFF : layer < 5 ? Blocks.ANDESITE : Blocks.DIORITE).defaultBlockState();
     }
@@ -138,8 +145,9 @@ public final class MorrowGenerator extends ChunkGenerator {
                 var column = Archipelago.column(island, x, z);
                 if (column.bridge() && Math.min(Math.abs(x), Math.abs(z)) == 3) {
                     int n = Math.max(Math.abs(x), Math.abs(z));
-                    level.setBlock(new BlockPos(x, 160, z), (n % 8 == 0 ? Blocks.QUARTZ_PILLAR : Blocks.DIORITE_WALL).defaultBlockState(), 2);
-                    if (n % 8 == 0) level.setBlock(new BlockPos(x, 161, z), Blocks.SEA_LANTERN.defaultBlockState(), 2);
+                    var rail = new BlockPos(x, Archipelago.STREET, z);
+                    level.setBlock(rail, (n % 8 == 0 ? FLUTE : Blocks.DIORITE_WALL).defaultBlockState(), 2);
+                    if (n % 8 == 0) level.setBlock(rail.above(), LIGHT.defaultBlockState(), 2);
                 }
                 if (island.district() < 0 && !column.empty()) skyline(level, island, x, z);
             }
@@ -155,21 +163,28 @@ public final class MorrowGenerator extends ChunkGenerator {
         int radius = (int)(3 + (style & 3));
         int d = Math.max(a, b);
         if (d > radius + 1) return;
-        int height = 6 + 5 * (int)((style >>> 3) & 7);
+        int height = Archipelago.buildingHeight(island, style);
         boolean tower = (style & 64) != 0;
-        boolean pillar = d == radius && Math.min(a, b) == radius;
+        int bay = Math.min(a, b);
+        Block roof = (style & 4) == 0 ? JADE : BLUE;
         for (int h = 0; h <= height + radius; h++) {
             Block block;
             if (h > height) {
                 if (!tower || d != radius - (h - height)) continue;
-                block = Blocks.WAXED_OXIDIZED_CUT_COPPER;
+                block = d == 0 ? LIGHT : bay == d ? GREEN : roof;
             } else if (h == height || h == height - 1 && d == radius + 1) {
-                block = h == height ? Blocks.WAXED_WEATHERED_CUT_COPPER : Blocks.QUARTZ_BRICKS;
-            } else if (pillar) block = Blocks.QUARTZ_PILLAR;
-            else if (d == radius && Math.min(a, b) <= 1 && h <= 3) continue;
-            else if (d == radius && h % 5 == 0) block = Blocks.POLISHED_ANDESITE;
-            else if (d == radius && !tower) block = h % 5 <= 2 ? Blocks.LIGHT_BLUE_STAINED_GLASS : Blocks.CALCITE;
-            else if (d < radius && !tower && h % 5 == 0 && h > 0) block = Blocks.BIRCH_PLANKS;
+                block = h == height ? roof : bay == radius + 1 ? MARK : STONE_CAP;
+            } else if (d == radius && bay == radius) {
+                block = h == 0 ? INK : h == height - 1 ? SEAL : FLUTE;
+            } else if (d == radius && bay <= 1 && h <= 3) continue;
+            else if (d == radius && h % 5 == 0) block = bay == 0 && h == 5 ? LIGHT : BLUE;
+            // Open belfries alternate with inhabited bays; the vertical ribs bind storeys together.
+            else if (d == radius && bay == radius - 1) block = tower ? IVORY : STONE;
+            else if (d == radius && !tower) {
+                boolean mullion = (bay & 1) == (style >>> 7 & 1);
+                block = h % 5 == 4 ? IVORY : mullion ? STONE : DAWN;
+            }
+            else if (d < radius && !tower && h % 5 == 0 && h > 0) block = WOOD;
             else continue;
             level.setBlock(new BlockPos(x, island.y() + h, z), block.defaultBlockState(), 2);
         }

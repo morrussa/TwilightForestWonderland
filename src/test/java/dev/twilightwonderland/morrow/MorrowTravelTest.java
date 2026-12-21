@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 final class MorrowTravelTest {
     @Test
     void shortStalkStillReachesFullMistBelowTheCeiling() {
-        assertEquals(32, MorrowTravelStalk.height(168, 256));
+        assertEquals(85, MorrowTravelStalk.height(168, 256));
         assertEquals(0, MorrowTravelStalk.height(255, 256));
         for (int y = 220; y <= 249; y++) {
             int height = MorrowTravelStalk.height(y, 256);
@@ -25,6 +25,19 @@ final class MorrowTravelTest {
             assertEquals(0, climb.progress(y - 1));
             assertTrue(climb.progress(y + 1) > 0 && climb.progress(y + 1) < 1);
             assertEquals(1, climb.progress(y + height - 1));
+        }
+    }
+
+    @Test void keyTurnsOnlyInTheLastFourBlocksAndOnTheCutEnd() {
+        for (int ceiling : new int[]{256, 320}) {
+            int soil = 168;
+            int cutEnd = soil + MorrowTravelStalk.height(soil, ceiling);
+            assertFalse(MorrowTravel.atLimit(soil + 32, ceiling));
+            assertFalse(MorrowTravel.atLimit(ceiling - 4.01, ceiling));
+            assertTrue(MorrowTravel.atLimit(cutEnd - 1, ceiling));
+            assertTrue(MorrowTravel.atLimit(cutEnd + 1, ceiling));
+            assertTrue(MorrowTravel.atLimit(ceiling, ceiling));
+            assertFalse(MorrowTravel.atLimit(ceiling + 1, ceiling));
         }
     }
 

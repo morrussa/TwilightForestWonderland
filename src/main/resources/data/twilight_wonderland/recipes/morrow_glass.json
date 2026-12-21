@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "GG",
+    "GB"
+  ],
+  "key": {
+    "G": {
+      "item": "minecraft:glass"
+    },
+    "B": {
+      "item": "twilight_wonderland:morrow_brass"
+    }
+  },
+  "result": {
+    "item": "twilight_wonderland:morrow_glass",
+    "count": 4
+  }
+}

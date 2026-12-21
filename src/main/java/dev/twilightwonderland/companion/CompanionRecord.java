@@ -41,6 +41,7 @@ public final class CompanionRecord {
     private boolean pickupEnabled = true;
     private boolean teleportWatchUnlocked;
     private boolean commandWatchGranted;
+    private boolean morrowKeyGranted;
     private float health = MAX_HEALTH;
     private int rewindTicks;
     private int sedationTicks;
@@ -112,6 +113,15 @@ public final class CompanionRecord {
     boolean claimCommandWatchGrant() {
         if (commandWatchGranted) return false;
         commandWatchGranted = true;
+        return true;
+    }
+
+    /** Claims the hidden Morrow entrance gift once. */
+    public boolean morrowKeyGranted() { return morrowKeyGranted; }
+
+    boolean claimMorrowKeyGrant() {
+        if (morrowKeyGranted || bond < CALIBRATION_LV2) return false;
+        morrowKeyGranted = true;
         return true;
     }
 
@@ -532,6 +542,7 @@ public final class CompanionRecord {
         tag.putBoolean("PickupEnabled", pickupEnabled);
         tag.putBoolean("TeleportWatchUnlocked", teleportWatchUnlocked);
         tag.putBoolean("CommandWatchGranted", commandWatchGranted);
+        tag.putBoolean("MorrowKeyGranted", morrowKeyGranted);
         tag.putFloat("Health", health);
         tag.putInt("RewindTicks", rewindTicks);
         tag.putInt("SedationTicks", sedationTicks);
@@ -613,6 +624,7 @@ public final class CompanionRecord {
         boolean legacyGift = tag.getBoolean("TeleportWatchGranted");
         record.teleportWatchUnlocked = legacyGift || tag.getBoolean("TeleportWatchUnlocked");
         record.commandWatchGranted = legacyGift || tag.getBoolean("CommandWatchGranted");
+        record.morrowKeyGranted = tag.getBoolean("MorrowKeyGranted");
         if (tag.contains("Health", Tag.TAG_ANY_NUMERIC)) {
             record.setHealth(tag.getFloat("Health"));
         }

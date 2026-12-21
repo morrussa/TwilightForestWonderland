@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/stairs",
+  "textures": {
+    "bottom": "twilight_wonderland:block/morrow_timekeeper_tiles",
+    "top": "twilight_wonderland:block/morrow_timekeeper_tiles",
+    "side": "twilight_wonderland:block/morrow_timekeeper_tiles"
+  }
+}

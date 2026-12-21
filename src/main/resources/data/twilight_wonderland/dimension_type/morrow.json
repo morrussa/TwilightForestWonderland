@@ -5,6 +5,6 @@
   "ambient_light": 0.12, "fixed_time": 5400,
   "min_y": 0, "height": 320, "logical_height": 320,
   "infiniburn": "#minecraft:infiniburn_overworld",
-  "effects": "minecraft:overworld",
+  "effects": "twilight_wonderland:morrow",
   "monster_spawn_block_light_limit": 0, "monster_spawn_light_level": 0
 }

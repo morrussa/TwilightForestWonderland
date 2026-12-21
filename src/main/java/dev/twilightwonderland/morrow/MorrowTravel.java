@@ -9,6 +9,8 @@ import dev.twilightwonderland.isolation.ForkLevel;
 import dev.twilightwonderland.isolation.IsolationArea;
 import dev.twilightwonderland.isolation.IsolationDirectory;
 import dev.twilightwonderland.isolation.IsolationService;
+import dev.twilightwonderland.item.WonderlandItems;
+import dev.twilightwonderland.companion.RuleFortyTwo;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
@@ -20,6 +22,10 @@ import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
@@ -41,7 +47,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
 
-/** Only Wonderland's second beanstalk and the central Morrow plaza participate in this route. */
+/** Turning the key near Wonderland's ceiling opens the way; the plaza always offers a free return. */
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID)
 public final class MorrowTravel {
     public static final BlockPos SPAWN = new BlockPos(0, 160, 0);
@@ -61,6 +67,23 @@ public final class MorrowTravel {
         if (!(event.getEntity() instanceof ServerPlayer player) || player instanceof FakePlayer
                 || !WonderlandLevels.isWonderland(player.level()) || !player.isAlive()
                 || event.getUseBlock() == Event.Result.DENY || event.getUseItem() == Event.Result.DENY) return;
+        var level = player.serverLevel();
+        // The spare used to be under her orchid. Personal unlock survives handover.
+        if (player.isShiftKeyDown() && event.getItemStack().is(Items.GOLD_INGOT)
+                && level.getBlockState(event.getPos()).is(Blocks.POTTED_BLUE_ORCHID)
+                && !player.isSpectator() && level.mayInteract(player, event.getPos())
+                && (CompanionVessel.record(player).morrowKeyGranted() || RuleFortyTwo.signedOff(player))) {
+            event.setCancellationResult(InteractionResult.CONSUME);
+            event.setCanceled(true);
+            if (player.getInventory().hasAnyMatching(s -> s.is(WonderlandItems.MORROW_KEY.get()))) {
+                hint(player, "already");
+            } else if (player.getInventory().getFreeSlot() >= 0
+                    && player.getInventory().add(new ItemStack(WonderlandItems.MORROW_KEY.get()))) {
+                if (!player.getAbilities().instabuild) event.getItemStack().shrink(1);
+                hint(player, "spare");
+            } else hint(player, "full");
+            return;
+        }
         MorrowTravelStalk.plant(player, event);
     }
 
@@ -98,37 +121,17 @@ public final class MorrowTravel {
         UUID branch = level instanceof ForkLevel fork ? fork.branch : null;
         double y = player.getY();
         Ascent last = ASCENTS.get(player);
-        boolean same = last != null && root.equals(last.root()) && java.util.Objects.equals(branch, last.branch());
-        boolean below = climb.progress(y) < 0.8 || same && last.startedBelow();
-        ASCENTS.put(player, new Ascent(root, branch, y, below));
         double progress = climb.progress(y);
+        boolean same = last != null && root.equals(last.root()) && java.util.Objects.equals(branch, last.branch());
+        boolean below = progress < 0.8 || same && last.startedBelow();
+        ASCENTS.put(player, new Ascent(root, branch, y, below));
         if (player.tickCount % 4 == 0 && progress > 0.2) {
             level.sendParticles(player, ParticleTypes.CLOUD, true, player.getX(), y + 1.6, player.getZ(),
                     (int) (progress * 7), 1.1, .6, 1.1, .015);
         }
         if (!same || !below || progress < 1 || y <= last.y() || !canTravel(player)) return;
         ASCENTS.remove(player);
-        if (level instanceof ForkLevel fork && !fork.area.equals(IsolationArea.at(root))) return;
-        var service = IsolationService.get(player.server);
-        if (service.isPreparing(player.getUUID())) return;
-        var region = service.directory.region(IsolationArea.at(root));
-        if (region.resetting) return;
-        ServerLevel target = player.server.getLevel(Morrow.KEY);
-        BlockPos landing = target == null ? null : plaza(target, player);
-        if (landing == null) {
-            hint(player, "unsafe");
-            return;
-        }
-        CompoundTag trip = new CompoundTag();
-        trip.putLong("Root", root.asLong());
-        trip.putLong("Epoch", region.epoch);
-        if (branch != null) trip.putUUID("Branch", branch);
-        if (transfer(player, target, landing)) {
-            CompoundTag data = player.getPersistentData().getCompound(TwilightWonderland.MOD_ID);
-            data.put(TRIP, trip);
-            player.getPersistentData().put(TwilightWonderland.MOD_ID, data);
-            hint(player, "arrived");
-        }
+        hint(player, atLimit(y, level.getMaxBuildHeight()) ? "key" : "higher");
     }
 
     private static void inMorrow(ServerPlayer player, ServerLevel level) {
@@ -213,7 +216,7 @@ public final class MorrowTravel {
                 return false;
             }
         }
-        BlockPos landing = known ? nearby(target, player, root.west(2), 7, area) : null;
+        BlockPos landing = known ? nearby(target, player, trip.getBoolean("FromLedge") ? root : root.west(2), 7, area) : null;
         if (landing == null) {
             // The cloud or its branch may have disappeared while the player was in Morrow.
             for (BlockPos column : BlockPos.withinManhattan(root, 8, 0, 8)) {
@@ -252,6 +255,63 @@ public final class MorrowTravel {
         return true;
     }
 
+    static boolean atLimit(double feetY, int ceiling) {
+        return feetY >= ceiling - 4 && feetY <= ceiling;
+    }
+
+    public static boolean enterWithKey(ServerPlayer player, InteractionHand hand) {
+        if (player instanceof FakePlayer || !player.isAlive() || player.isSpectator()
+                || !player.getItemInHand(hand).is(WonderlandItems.MORROW_KEY.get()) || !canTravel(player)) return false;
+        ServerLevel level = player.serverLevel();
+        if (!WonderlandLevels.isWonderland(level)) {
+            hint(player, "elsewhere");
+            return false;
+        }
+        if (!CompanionVessel.record(player).morrowKeyGranted() && !RuleFortyTwo.signedOff(player)) {
+            hint(player, "unearned");
+            return false;
+        }
+        if (!atLimit(player.getY(), level.getMaxBuildHeight())) {
+            hint(player, "higher");
+            return false;
+        }
+        var climb = MorrowTravelStalk.top(level, player.blockPosition());
+        if (player.isFallFlying() || player.getAbilities().flying || !player.onGround()
+                && (climb == null || !player.onClimbable())) {
+            hint(player, "land");
+            return false;
+        }
+        BlockPos root = climb == null ? player.blockPosition() : climb.root();
+        if (!level.getWorldBorder().isWithinBounds(root)) return false;
+        UUID branch = level instanceof ForkLevel fork ? fork.branch : null;
+        IsolationArea area = IsolationArea.at(root);
+        var service = IsolationService.get(player.server);
+        if (level instanceof ForkLevel fork && !fork.area.equals(area)) return false;
+        if (service.isPreparing(player.getUUID())) return false;
+        var region = service.directory.region(area);
+        if (region.resetting || IsolationService.readBarrier(level, new ChunkPos(root)) != null) return false;
+        ServerLevel target = player.server.getLevel(Morrow.KEY);
+        BlockPos landing = target == null ? null : plaza(target, player);
+        if (landing == null) {
+            hint(player, "unsafe");
+            return false;
+        }
+        CompoundTag trip = new CompoundTag();
+        trip.putLong("Root", root.asLong());
+        if (climb == null) trip.putBoolean("FromLedge", true);
+        trip.putLong("Epoch", region.epoch);
+        if (branch != null) trip.putUUID("Branch", branch);
+        if (!transfer(player, target, landing)) return false;
+        player.getCooldowns().addCooldown(WonderlandItems.MORROW_KEY.get(), 20);
+        player.playNotifySound(net.minecraft.sounds.SoundEvents.IRON_DOOR_OPEN,
+                net.minecraft.sounds.SoundSource.PLAYERS, .45F, .65F);
+        CompoundTag data = player.getPersistentData().getCompound(TwilightWonderland.MOD_ID);
+        data.put(TRIP, trip);
+        player.getPersistentData().put(TwilightWonderland.MOD_ID, data);
+        hint(player, "arrived");
+        return true;
+    }
+
     @Nullable
     private static BlockPos plaza(ServerLevel level, ServerPlayer player) {
         return nearby(level, player, SPAWN, 5, null);
@@ -276,7 +336,7 @@ public final class MorrowTravel {
         var standing = player.getDimensions(Pose.STANDING);
         Vec3 at = Vec3.atBottomCenterOf(feet);
         AABB box = standing.makeBoundingBox(at);
-        if (feet.getY() <= level.getMinBuildHeight() || box.maxY > level.getMaxBuildHeight()
+        if (feet.getY() <= level.getMinBuildHeight() || feet.getY() > level.getMaxBuildHeight()
                 || !level.getWorldBorder().isWithinBounds(BlockPos.containing(box.minX, box.minY, box.minZ))
                 || !level.getWorldBorder().isWithinBounds(BlockPos.containing(box.maxX, box.maxY, box.maxZ))) return false;
         BlockPos floor = feet.below();

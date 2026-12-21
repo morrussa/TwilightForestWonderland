@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "GBG",
+    "BGB",
+    "GBG"
+  ],
+  "key": {
+    "G": {
+      "item": "minecraft:glowstone"
+    },
+    "B": {
+      "item": "twilight_wonderland:morrow_brass"
+    }
+  },
+  "result": {
+    "item": "twilight_wonderland:morrow_lamp",
+    "count": 1
+  }
+}

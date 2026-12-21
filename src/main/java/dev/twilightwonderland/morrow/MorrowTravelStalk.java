@@ -40,7 +40,7 @@ import java.util.Map;
 final class MorrowTravelStalk {
     private static final String ROOT = "twilight_wonderland:morrow_root";
     private static final String HEIGHT = "twilight_wonderland:morrow_height";
-    private static final int MAX = 32;
+    private static final int MAX = 256;
     private static final int MIN = 4;
 
     static int height(int soilY, int ceiling) {
@@ -168,7 +168,8 @@ final class MorrowTravelStalk {
                 break;
             }
         }
-        if (top < MIN || !level.isEmptyBlock(root.west()) || !level.mayInteract(player, root.west())) {
+        if (top < MIN || top != height(root.getY(), level.getMaxBuildHeight())
+                || !level.isEmptyBlock(root.west()) || !level.mayInteract(player, root.west())) {
             MorrowTravel.hint(player, "blocked");
             return;
         }
@@ -237,6 +238,14 @@ final class MorrowTravelStalk {
         }
         if (top < MIN || top > height(root.getY(), level.getMaxBuildHeight()) || down > top) return null;
         return new Climb(root, top);
+    }
+
+    @Nullable
+    static Climb top(Level level, BlockPos feet) {
+        var climb = climb(level, feet);
+        if (climb == null && level.getBlockState(feet.below()).is(TFBlocks.HUGE_STALK.get()))
+            climb = climb(level, feet.below().west());
+        return climb != null && climb.progress(feet.getY()) >= 1 ? climb : null;
     }
 
     private MorrowTravelStalk() {}

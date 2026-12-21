@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "BB",
+    "BB"
+  ],
+  "key": {
+    "B": {
+      "item": "twilight_wonderland:morrow_brass"
+    }
+  },
+  "result": {
+    "item": "twilight_wonderland:morrow_dial_bricks",
+    "count": 4
+  }
+}

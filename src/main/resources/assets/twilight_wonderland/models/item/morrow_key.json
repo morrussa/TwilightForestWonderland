@@ -1,0 +1,10 @@
+{
+  "parent": "minecraft:item/handheld",
+  "display": {
+    "firstperson_righthand": { "rotation": [0, -32, 8], "translation": [-1.2, 2.8, -1], "scale": [0.52, 0.52, 0.52] },
+    "firstperson_lefthand": { "rotation": [0, -32, 8], "translation": [-1.2, 2.8, -1], "scale": [0.52, 0.52, 0.52] }
+  },
+  "textures": {
+    "layer0": "twilight_wonderland:item/morrow_key"
+  }
+}

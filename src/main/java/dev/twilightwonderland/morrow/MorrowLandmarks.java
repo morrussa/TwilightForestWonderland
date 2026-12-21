@@ -25,11 +25,16 @@ public final class MorrowLandmarks {
         }
     }
 
-    static final Block IVORY = Blocks.SMOOTH_QUARTZ, STONE = Blocks.QUARTZ_BRICKS,
-            FLUTE = Blocks.QUARTZ_PILLAR, SEAL = Blocks.CHISELED_QUARTZ_BLOCK,
-            JADE = Blocks.WAXED_OXIDIZED_CUT_COPPER, GREEN = Blocks.WAXED_WEATHERED_CUT_COPPER,
-            BRASS = Blocks.WAXED_EXPOSED_CUT_COPPER, INK = Blocks.DEEPSLATE_TILES,
-            BLUE = Blocks.CYAN_TERRACOTTA, LIGHT = Blocks.SEA_LANTERN, WOOD = Blocks.DARK_OAK_PLANKS;
+    // Resolved on first generation, never during registration of the generator codec.
+    static final Block IVORY = MorrowBlocks.IVORY_STONE.get(), STONE = MorrowBlocks.IVORY_BRICKS.get(),
+            FLUTE = MorrowBlocks.FLUTED_PILLAR.get(), SEAL = MorrowBlocks.BROKEN_CREST.get(),
+            JADE = MorrowBlocks.FADED_COPPER_TILES.get(), GREEN = MorrowBlocks.VERDIGRIS.get(),
+            BRASS = MorrowBlocks.BRASS.get(), MARK = MorrowBlocks.DIAL_BRICKS.get(),
+            INK = MorrowBlocks.INKSTONE.get(), BLUE = MorrowBlocks.TIMEKEEPER_TILES.get(),
+            LIGHT = MorrowBlocks.LAMP.get(), DAWN = MorrowBlocks.GLASS.get(), WOOD = Blocks.DARK_OAK_PLANKS,
+            STONE_STEP = MorrowBlocks.IVORY_BRICK_STAIRS.get(), STONE_CAP = MorrowBlocks.IVORY_BRICK_SLAB.get(),
+            JADE_STEP = MorrowBlocks.FADED_COPPER_TILE_STAIRS.get(), JADE_CAP = MorrowBlocks.FADED_COPPER_TILE_SLAB.get(),
+            BLUE_STEP = MorrowBlocks.TIMEKEEPER_TILE_STAIRS.get(), BLUE_CAP = MorrowBlocks.TIMEKEEPER_TILE_SLAB.get();
 
     static BlockState facing(Block b, Direction dir) {
         return b.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, dir);
@@ -103,10 +108,10 @@ public final class MorrowLandmarks {
         }
 
         void lamp(int x, int z) {
-            set(x, 0, z, SEAL);
+            set(x, 0, z, BLUE);
             column(x, 1, 3, z, Blocks.DARK_OAK_FENCE);
             set(x, 4, z, LIGHT);
-            set(x, 5, z, Blocks.WAXED_OXIDIZED_CUT_COPPER_SLAB);
+            set(x, 5, z, JADE_CAP);
         }
 
         // All four approaches reach a common plaza. Leave the arrival pad to the portal generator.
@@ -115,12 +120,19 @@ public final class MorrowLandmarks {
                 Plot side = at(0, 0, 0, turn);
                 for (int z = start; z <= 33; z++) {
                     for (int x = -3; x <= 3; x++) {
-                        side.set(x, -1, z, Math.abs(x) == 3 ? (z % 6 == 0 ? LIGHT : BLUE)
-                                : x == 0 && z % 6 == 0 ? SEAL : STONE);
+                        side.set(x, -1, z, paving(Math.abs(x), z));
                     }
                 }
             }
         }
+    }
+
+    // One long count = six bays. Keep the centre walk flat, including the expansion joints.
+    static Block paving(int lane, int along) {
+        if (lane == 3) return along % 7 == 0 ? LIGHT : BLUE;
+        if (lane == 2) return along % 7 == 0 ? MARK : IVORY;
+        if (lane == 0 && along % 42 == 0) return SEAL;
+        return STONE;
     }
 
     private MorrowLandmarks() {}

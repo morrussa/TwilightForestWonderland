@@ -32,6 +32,25 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class CompanionSystemTest {
     @Test
+    void morrowKeyIsPersonalAndOnlyEarnedOnceEvenAcrossLegacyReloads() {
+        var data = new CompoundTag();
+        data.putInt("Bond", 39);
+        data.putBoolean("TeleportWatchGranted", true);
+        var rec = CompanionRecord.load(data);
+        assertFalse(rec.claimMorrowKeyGrant());
+        assertFalse(rec.morrowKeyGranted());
+        rec.addBond(1);
+        assertTrue(rec.claimMorrowKeyGrant());
+        rec.setBond(0);
+        var reloaded = CompanionRecord.load(rec.save());
+        assertTrue(reloaded.morrowKeyGranted());
+        reloaded.setBond(100);
+        assertFalse(reloaded.claimMorrowKeyGrant());
+        data.putInt("Bond", 75);
+        assertTrue(CompanionRecord.load(data).claimMorrowKeyGrant());
+    }
+
+    @Test
     void packagedModelsAnimationsAndNewItemAssetsAreComplete() throws Exception {
         assertTrue(MessengerResources.packaged(), "Both maiden and beast geo/png/animation resources must be packaged");
         assertNotNull(CompanionSystemTest.class.getResource(

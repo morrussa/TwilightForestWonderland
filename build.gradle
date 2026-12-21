@@ -225,6 +225,16 @@ if (providers.gradleProperty('rabbitBodyVisualTest').isPresent()) {
     }
 }
 
+// Isolated opt-in client pass. Its world, player and screenshots never touch the normal run directory.
+if (providers.gradleProperty('morrowVisualTest').isPresent()) {
+    sourceSets.main.java.srcDir('src/morrowVisualTest/java')
+    minecraft.runs.named('client') {
+        workingDir = layout.projectDirectory.dir('build/verification/morrow-client')
+        systemProperty 'wonderland.morrowVisualTest', 'true'
+        args '--width', '1280', '--height', '720'
+    }
+}
+
 // Isolated, opt-in visual capture for naturally generated Paper-Boat Jetties and Broken-Chain Swing Memorials.
 if (providers.gradleProperty('darkFairyTaleVisualTest').isPresent()) {
     sourceSets.main.java.srcDir('src/worldgenVisualTest/java')

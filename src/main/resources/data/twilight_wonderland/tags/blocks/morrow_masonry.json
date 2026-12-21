@@ -1,0 +1,23 @@
+{
+  "replace": false,
+  "values": [
+    "twilight_wonderland:morrow_ivory_stone",
+    "twilight_wonderland:morrow_ivory_bricks",
+    "twilight_wonderland:morrow_ivory_brick_slab",
+    "twilight_wonderland:morrow_ivory_brick_stairs",
+    "twilight_wonderland:morrow_fluted_pillar",
+    "twilight_wonderland:morrow_broken_crest",
+    "twilight_wonderland:morrow_faded_copper_tiles",
+    "twilight_wonderland:morrow_faded_copper_tile_slab",
+    "twilight_wonderland:morrow_faded_copper_tile_stairs",
+    "twilight_wonderland:morrow_verdigris",
+    "twilight_wonderland:morrow_brass",
+    "twilight_wonderland:morrow_dial_bricks",
+    "twilight_wonderland:morrow_inkstone",
+    "twilight_wonderland:morrow_timekeeper_tiles",
+    "twilight_wonderland:morrow_timekeeper_tile_slab",
+    "twilight_wonderland:morrow_timekeeper_tile_stairs",
+    "twilight_wonderland:morrow_lamp",
+    "twilight_wonderland:morrow_glass"
+  ]
+}

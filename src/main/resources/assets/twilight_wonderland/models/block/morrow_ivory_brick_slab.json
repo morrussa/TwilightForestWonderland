@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/slab",
+  "textures": {
+    "bottom": "twilight_wonderland:block/morrow_ivory_bricks",
+    "top": "twilight_wonderland:block/morrow_ivory_bricks",
+    "side": "twilight_wonderland:block/morrow_ivory_bricks"
+  }
+}
