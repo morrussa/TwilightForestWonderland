@@ -144,7 +144,8 @@ public final class CompanionVessel {
         var focus = target == null ? null : new CompanionNetwork.FocusState(target.getId(), target.getUUID(), target.getDisplayName());
         var state = new CompanionNetwork.SyncWatchStatePacket(equipped,
                 rec.hasUnlockedPocketWatch(WonderlandConfig.COMPANION_TELEPORT_WATCH_BOND.get()),
-                rec.manifested(), rec.rewinding(), rec.embodiedAsRabbit(), rec.taskId(), focus);
+                rec.manifested(), rec.rewinding(), rec.embodiedAsRabbit(), rec.taskId(),
+                SevenCursesWatch.isOneHpActive(player), SevenCursesWatch.basePool(player), focus);
         var previous = WATCH_STATES.put(player, state);
         if (state.equals(previous)) return;
         CompanionNetwork.syncWatchState(player, state);
@@ -599,6 +600,7 @@ public final class CompanionVessel {
             rabbit.discard();
         }
         rec.setEmbodiedAsRabbit(true);
+        RabbitBodyWatchBridge.refresh(player);
         commitChanges(player);
         CompanionNetwork.broadcastRabbitBody(player, true);
     }
@@ -610,6 +612,7 @@ public final class CompanionVessel {
         cancelHug(player);
         dev.twilightwonderland.timestop.TimeStopSystem.endForOwner(player);
         rec.setEmbodiedAsRabbit(false);
+        RabbitBodyWatchBridge.refresh(player);
         commitChanges(player);
         CompanionNetwork.broadcastRabbitBody(player, false);
 
@@ -787,9 +790,9 @@ public final class CompanionVessel {
             existing.smoke(28);
             existing.discard();
         }
-        SevenCursesWatch.restoreFromOneHpMode(owner, rec, !fromReviveArmor);
         int baseCooldown = WonderlandConfig.COMPANION_REWIND_COOLDOWN.get();
         rec.triggerRewind(baseCooldown);
+        SevenCursesWatch.restoreFromOneHpMode(owner, rec, !fromReviveArmor);
         commitChanges(owner);
         if (wasEmbodied) {
             dev.twilightwonderland.timestop.TimeStopSystem.endForOwner(owner);
@@ -992,6 +995,7 @@ public final class CompanionVessel {
 
     public static void tick(ServerPlayer player) {
         CompanionRecord rec = record(player);
+        RabbitBodyWatchBridge.refresh(player);
         rec.tickAuxiliary();
         if (player.tickCount % 40 == 0 && !rec.morrowKeyGranted() && rec.bond() >= CompanionRecord.CALIBRATION_LV2) {
             grantMorrowKey(player, rec);

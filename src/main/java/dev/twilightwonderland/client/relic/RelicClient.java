@@ -1,7 +1,9 @@
 package dev.twilightwonderland.client.relic;
 
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.client.companion.ClientCompanionState;
 import dev.twilightwonderland.companion.SevenCursesWatch;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.resources.ResourceLocation;
@@ -55,6 +57,9 @@ public final class RelicClient {
 
     private static float glassBraced(ItemStack stack, ClientLevel level,
                                      net.minecraft.world.entity.LivingEntity entity, int seed) {
+        if (entity != null && entity == Minecraft.getInstance().player) {
+            return ClientCompanionState.isOneHpWatchActive() && ClientCompanionState.watchBasePool() >= 6 ? 1 : 0;
+        }
         return entity instanceof Player player && player.getAbsorptionAmount() >= 6.0F
                 && SevenCursesWatch.isOneHpActive(player) ? 1.0F : 0.0F;
     }

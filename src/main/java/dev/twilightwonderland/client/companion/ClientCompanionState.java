@@ -32,6 +32,14 @@ public final class ClientCompanionState {
         return watch.equipped();
     }
 
+    public static float watchBasePool() {
+        return watch.basePool();
+    }
+
+    public static boolean isOneHpWatchActive() {
+        return watch.oneHpActive();
+    }
+
     static boolean isManifested() {
         return watch.manifested();
     }
@@ -54,8 +62,9 @@ public final class ClientCompanionState {
     }
 
     public static void setWatchState(boolean equipped, boolean unlocked, boolean manifested, boolean rewinding,
-                                     boolean embodied, ResourceLocation taskId, @Nullable FocusState activeFocus) {
-        watch = new WatchState(equipped, unlocked, manifested, rewinding, embodied, taskId);
+                                     boolean embodied, ResourceLocation taskId, boolean oneHpActive, float basePool,
+                                     @Nullable FocusState activeFocus) {
+        watch = new WatchState(equipped, unlocked, manifested, rewinding, embodied, taskId, oneHpActive, basePool);
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null) {
             ClientRabbitBodyState.setEmbodied(mc.player.getUUID(), embodied);
@@ -89,8 +98,9 @@ public final class ClientCompanionState {
     }
 
     private record WatchState(boolean equipped, boolean unlocked, boolean manifested, boolean rewinding,
-                              boolean embodied, ResourceLocation taskId) {
-        private static final WatchState EMPTY = new WatchState(false, false, false, false, false, CompanionTasks.IDLE_ID);
+                              boolean embodied, ResourceLocation taskId, boolean oneHpActive, float basePool) {
+        private static final WatchState EMPTY = new WatchState(false, false, false, false, false,
+                CompanionTasks.IDLE_ID, false, 0.0F);
     }
 
     private ClientCompanionState() {}

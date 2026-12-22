@@ -51,20 +51,26 @@ public final class RuleFortyTwo {
         return Math.max(0, p.getAbsorptionAmount() - p.getPersistentData().getCompound(KEY).getFloat("loan"));
     }
 
-    public static void spent(ServerPlayer p, float remaining) {
+    /** Removing a particular source (e.g. an expiring potion) is not a hit against the loan. */
+    static void setOrdinary(ServerPlayer p, float amount) {
         var data = p.getPersistentData().getCompound(KEY);
-        if (data.contains("loan")) {
-            data.putFloat("loan", Math.max(0, data.getFloat("loan") - Math.max(0, p.getAbsorptionAmount() - remaining)));
-            data.putFloat("last", remaining);
-        }
+        float total = Math.max(0, amount) + data.getFloat("loan");
+        if (data.contains("loan")) data.putFloat("last", total);
+        p.setAbsorptionAmount(total);
+    }
+
+    static void observeTotal(ServerPlayer p) {
+        var data = p.getPersistentData().getCompound(KEY);
+        if (data.contains("loan")) reconcile(data, p.getAbsorptionAmount());
     }
 
     private static void settle(ServerPlayer p, CompoundTag data) {
         if (data.contains("loan")) {
             reconcile(data, p.getAbsorptionAmount());
-            p.setAbsorptionAmount(ordinary(p));
+            float remaining = ordinary(p);
             data.remove("loan");
             data.remove("last");
+            p.setAbsorptionAmount(remaining);
             RuleDisplay.send(p, 0);
         }
         data.remove("ticks");
@@ -110,8 +116,6 @@ public final class RuleFortyTwo {
             data.putFloat("loan", LOAN);
             data.putFloat("last", p.getAbsorptionAmount());
             say(p, "first");
-        } else if (data.contains("loan")) {
-            reconcile(data, p.getAbsorptionAmount());
         }
         if (t == 40) {
             p.playNotifySound(SoundEvents.WOODEN_DOOR_CLOSE, p.getSoundSource(), 1, 1.5F);
@@ -153,6 +157,11 @@ public final class RuleFortyTwo {
     public static void login(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer p && p.getPersistentData().getCompound(KEY).contains("loan"))
             RuleDisplay.send(p, p.getPersistentData().getCompound(KEY).getInt("ticks"));
+    }
+
+    @SubscribeEvent
+    public static void respawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (!event.isEndConquered() && event.getEntity() instanceof ServerPlayer p) RuleDisplay.send(p, 0);
     }
 
     @SubscribeEvent

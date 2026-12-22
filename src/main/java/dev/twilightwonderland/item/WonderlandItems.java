@@ -32,6 +32,7 @@ public final class WonderlandItems {
     public static final RegistryObject<Item> MORROW_KEY = ITEMS.register("morrow_key", MorrowKeyItem::new);
     public static final RegistryObject<Item> SEDATIVE_SYRINGE = ITEMS.register("sedative_syringe", SedativeSyringeItem::new);
     public static final RegistryObject<Item> SEDATIVE_TABLETS = ITEMS.register("sedative_tablets", () -> new SedativeItem(false));
+    public static final RegistryObject<Item> FUTURE_SUGAR = ITEMS.register("future_sugar", FutureSugarItem::new);
     public static final RegistryObject<Item> MUSHROOM_CHARM = ITEMS.register("mushroom_charm", MushroomCharmItem::new);
     public static final RegistryObject<Item> ALICE_RIBBON = ITEMS.register("alice_ribbon",
             () -> new AliceArmorItem(ArmorItem.Type.HELMET, "ribbon"));
@@ -111,6 +112,7 @@ public final class WonderlandItems {
                         output.accept(EAT_ME.get());
                         output.accept(SEDATIVE_SYRINGE.get());
                         output.accept(SEDATIVE_TABLETS.get());
+                        output.accept(FUTURE_SUGAR.get());
                         output.accept(MUSHROOM_CHARM.get());
                         output.accept(GuillotineContent.BLADE_ITEM.get());
                         output.accept(ALICE_RIBBON.get());

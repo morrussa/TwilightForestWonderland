@@ -1,9 +1,7 @@
 package dev.twilightwonderland.charcoal;
 
 import dev.twilightwonderland.TwilightWonderland;
-import dev.twilightwonderland.companion.CompanionVessel;
 import dev.twilightwonderland.companion.SevenCursesWatch;
-import dev.twilightwonderland.item.AliceArmorEffects;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -79,7 +77,7 @@ public final class PainterCharcoalItem extends Item {
                 return InteractionResultHolder.fail(stack);
             }
             DRAWINGS.put(player, new Drawing(target, stack));
-            CharcoalNetwork.send(player, Phase.LOCK, target.owner(), 0, player.getAbsorptionAmount());
+            CharcoalNetwork.send(player, Phase.LOCK, target.owner(), 0, SevenCursesWatch.basePool(player));
             message(player, "lock");
         } else {
             user.startUsingItem(hand);
@@ -89,7 +87,7 @@ public final class PainterCharcoalItem extends Item {
 
     private static String unavailable(ServerPlayer player) {
         if (!player.isAlive() || player.isSpectator() || !SevenCursesWatch.isWatchActive(player)) return "absent";
-        float amount = player.getAbsorptionAmount();
+        float amount = SevenCursesWatch.basePool(player);
         return amount > 0 && Float.isFinite(amount) ? null : "empty";
     }
 
@@ -118,12 +116,12 @@ public final class PainterCharcoalItem extends Item {
             return;
         }
 
-        Identification hit = Identification.quote(ticks, player.getAbsorptionAmount());
+        Identification hit = Identification.quote(ticks, SevenCursesWatch.basePool(player));
         // Commit before hurt: shield, i-frames, thorns or a clone vanishing must not refund a stroke.
-        AliceArmorEffects.onAbsorptionSpent(player, hit.remaining());
-        player.setAbsorptionAmount(hit.remaining());
-        var record = CompanionVessel.record(player);
-        record.setWatchTempHpPool(Math.min(record.watchTempHpPool(), hit.remaining()));
+        if (!SevenCursesWatch.spendBasePool(player, hit.cost())) {
+            cancel(player, "empty");
+            return;
+        }
         if (!player.getPersistentData().getBoolean(USED)) player.getPersistentData().putBoolean(USED, true);
         LivingEntity target = drawing.target.owner();
         boolean clone = target instanceof Lich lich && lich.isShadowClone();

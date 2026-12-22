@@ -11,6 +11,7 @@ import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -23,6 +24,17 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(value = LivingEntity.class, priority = 2000)
 public abstract class LivingEntityWatchMixin {
+
+    // The call only runs for a live entity after all Forge heal listeners have accepted/adjusted it.
+    @ModifyArg(method = "heal", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/LivingEntity;setHealth(F)V"))
+    private float twilightWonderland$healWatchOverflow(float target) {
+        if ((Object) this instanceof ServerPlayer player && target > 1.0F && SevenCursesWatch.isOneHpActive(player)) {
+            SevenCursesWatch.refillWatch(player, target - Math.max(1.0F, player.getHealth()));
+            return 1.0F;
+        }
+        return target;
+    }
 
     @Inject(method = "getMaxHealth", at = @At("RETURN"), cancellable = true)
     private void twilightWonderland$clampWatchMaxHealth(CallbackInfoReturnable<Float> cir) {

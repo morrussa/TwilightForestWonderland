@@ -21,6 +21,7 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
@@ -61,8 +62,10 @@ public final class CharcoalGameTests {
             Vec3 start = Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(2, 3, 1)));
             moveTo(start.x, start.y, start.z, 0, 0);
             setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(WonderlandItems.PAINTER_CHARCOAL.get()));
-            setAbsorptionAmount(8);
+            getAttribute(Attributes.MAX_HEALTH).setBaseValue(21);
+            setHealth(9);
             watch(true);
+            SevenCursesWatch.tick(this);
             var target = EntityType.IRON_GOLEM.create(level());
             target.setNoAi(true);
             target.setPos(start.add(0, 0, 4));
@@ -96,15 +99,17 @@ public final class CharcoalGameTests {
             player.setItemSlot(EquipmentSlot.FEET, new ItemStack(WonderlandItems.ALICE_SHOES.get()));
             helper.assertTrue(player.draw(), "Expected an unobstructed lock");
             player.setYRot(180);
-            player.setAbsorptionAmount(20);
+            SevenCursesWatch.refillWatch(player, 12);
+            player.setAbsorptionAmount(24); // 20 violet + 4 unrelated yellow; only violet pays.
             target.setPos(target.position().add(1, 0, 0));
             player.release(30);
-            helper.assertTrue(target.getHealth() == 80 && player.getAbsorptionAmount() == 17,
-                    "Turning away must still deal 20 once, not 20 plus an Alice bonus");
+            helper.assertTrue(target.getHealth() == 80 && SevenCursesWatch.basePool(player) == 17
+                            && player.getAbsorptionAmount() == 21,
+                    "Deal 20 once, pay 15% of violet only and keep all four yellow hearts");
             helper.assertTrue(player.getPersistentData().getBoolean("TWCharcoalUsed"), "Missing memory signal");
             target.invulnerableTime = 0;
             target.hurt(player.damageSources().playerAttack(player), 2);
-            helper.assertTrue(target.getHealth() == 52.5F, "Ordinary attack while holding charcoal keeps +25.5");
+            helper.assertTrue(target.getHealth() == 46.5F, "Ordinary attack still uses all 21 ordinary HP at 1.5x");
             target.discard();
         }
         helper.succeed();

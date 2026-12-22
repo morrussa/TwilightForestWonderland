@@ -81,6 +81,10 @@ class CompanionSystemTest {
                 "/assets/twilight_wonderland/models/item/rabbit_pocket_watch.json"));
         assertNotNull(CompanionSystemTest.class.getResource(
                 "/data/twilight_wonderland/recipes/rabbit_pocket_watch.json"));
+        assertNotNull(CompanionSystemTest.class.getResource(
+                "/assets/twilight_wonderland/models/item/future_sugar.json"));
+        assertNotNull(CompanionSystemTest.class.getResource(
+                "/data/twilight_wonderland/recipes/future_sugar.json"));
 
         try (var reader = new InputStreamReader(Objects.requireNonNull(
                 CompanionSystemTest.class.getResourceAsStream(
@@ -204,6 +208,22 @@ class CompanionSystemTest {
     }
 
     @Test
+    void watchPoolSaveMigratesTheKeyWithoutRescalingActualHp() {
+        CompoundTag legacy = new CompoundTag();
+        legacy.putBoolean("OneHpInit", true);
+        legacy.putFloat("WatchTempHp", 11.5F);
+
+        CompanionRecord migrated = CompanionRecord.load(legacy);
+        assertTrue(migrated.oneHpInitialized());
+        assertEquals(11.5F, migrated.watchBaseHpPool(), 1e-4F);
+        CompoundTag saved = migrated.save();
+        assertEquals(11.5F, saved.getFloat("WatchBaseHp"), 1e-4F);
+        assertEquals(11.5F, CompanionRecord.load(saved).watchBaseHpPool(), 1e-4F);
+        assertFalse(saved.contains("WatchTempHp"));
+        assertFalse(saved.getBoolean("WatchBaseHpLegacy"));
+    }
+
+    @Test
     void watchRequestAndStatePacketsRoundTrip() {
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         try {
@@ -227,10 +247,10 @@ class CompanionSystemTest {
 
             var focus = new CompanionNetwork.FocusState(318, preview, Component.translatable("entity.minecraft.zombie"));
             for (var state : List.of(
-                    new CompanionNetwork.SyncWatchStatePacket(true, false, true, false, false, CompanionTasks.GUARD_ID, focus),
-                    new CompanionNetwork.SyncWatchStatePacket(true, false, true, false, false, CompanionTasks.GUARD_ID, null),
-                    new CompanionNetwork.SyncWatchStatePacket(true, true, false, false, true, CompanionTasks.IDLE_ID, null),
-                    new CompanionNetwork.SyncWatchStatePacket(false, true, false, true, false, CompanionTasks.STAY_ID, null))) {
+                    new CompanionNetwork.SyncWatchStatePacket(true, false, true, false, false, CompanionTasks.GUARD_ID, true, 143.5F, focus),
+                    new CompanionNetwork.SyncWatchStatePacket(true, false, true, false, false, CompanionTasks.GUARD_ID, true, 143.5F, null),
+                    new CompanionNetwork.SyncWatchStatePacket(true, true, false, false, true, CompanionTasks.IDLE_ID, true, 19.0F, null),
+                    new CompanionNetwork.SyncWatchStatePacket(false, true, false, true, false, CompanionTasks.STAY_ID, false, 0.0F, null))) {
                 CompanionNetwork.SyncWatchStatePacket.encode(state, buf);
                 assertEquals(state, CompanionNetwork.SyncWatchStatePacket.decode(buf));
                 assertEquals(0, buf.readableBytes());
@@ -332,18 +352,29 @@ class CompanionSystemTest {
         assertEquals(11.0F, SevenCursesWatch.applyRiftPursuit(10.0F, true, false), 1e-4F);
         assertEquals(11.2F, SevenCursesWatch.applyRiftPursuit(10.0F, true, true), 1e-4F);
 
-        // Reversed watch marks (1-HP + SEN DR, Fall +90%, Potion x2) and meltdown suspension
+        // Reversed watch marks (1-HP pool, Fall +90%, Potion x2) and meltdown suspension
         int nagaBit = SevenCursesWatch.Stage.NAGA.bit();
         int lichBit = SevenCursesWatch.Stage.LICH.bit();
-        assertEquals(0.90F, SevenCursesWatch.senDamageMultiplier(100), 1e-4F);
-        assertEquals(0.70F, SevenCursesWatch.senDamageMultiplier(70), 1e-4F);
-        assertEquals(0.40F, SevenCursesWatch.senDamageMultiplier(40), 1e-4F);
-        assertEquals(0.10F, SevenCursesWatch.senDamageMultiplier(15), 1e-4F);
+        for (int sen : new int[] {0, 25}) assertEquals(0.10F, SevenCursesWatch.senDamageMultiplier(sen));
+        for (int sen : new int[] {26, 50}) assertEquals(0.40F, SevenCursesWatch.senDamageMultiplier(sen));
+        for (int sen : new int[] {51, 75}) assertEquals(0.70F, SevenCursesWatch.senDamageMultiplier(sen));
+        for (int sen : new int[] {76, 100}) assertEquals(0.90F, SevenCursesWatch.senDamageMultiplier(sen));
 
         assertEquals(1.0F, SevenCursesWatch.adjustIncomingWatchDamage(10.0F, nagaBit, false, 10, false), 1e-4F);
         assertEquals(19.0F, SevenCursesWatch.adjustIncomingWatchDamage(10.0F, lichBit, false, 10, true), 1e-4F);
         assertEquals(1.9F, SevenCursesWatch.adjustIncomingWatchDamage(10.0F, nagaBit | lichBit, false, 10, true), 1e-4F);
         assertEquals(10.0F, SevenCursesWatch.adjustIncomingWatchDamage(10.0F, nagaBit | lichBit, true, 10, true), 1e-4F);
+
+        SevenCursesWatch.PoolDamage poolDamage = SevenCursesWatch.allocatePoolDamage(24.0F, 4.0F, 15.0F);
+        assertEquals(4.0F, poolDamage.temporarySpent(), 1e-4F);
+        assertEquals(15.0F, poolDamage.baseSpent(), 1e-4F);
+        assertEquals(5.0F, poolDamage.redHealthDamage(), 1e-4F);
+        assertEquals(new SevenCursesWatch.PoolDamage(2.0F, 0.0F, 0.0F),
+                SevenCursesWatch.allocatePoolDamage(2.0F, 5.0F, 15.0F));
+        assertEquals(new SevenCursesWatch.PoolDamage(0.0F, 3.0F, 0.0F),
+                SevenCursesWatch.allocatePoolDamage(3.0F, 0.0F, 15.0F));
+        assertEquals(new SevenCursesWatch.PoolDamage(0.0F, 0.0F, 0.0F),
+                SevenCursesWatch.allocatePoolDamage(-1.0F, -2.0F, -3.0F));
 
         assertEquals(400, SevenCursesWatch.computeDoubledEffectDuration(200, false, false, false));
         assertEquals(-1, SevenCursesWatch.computeDoubledEffectDuration(-1, true, false, false));

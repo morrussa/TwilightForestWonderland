@@ -6,6 +6,7 @@ import dev.twilightwonderland.charcoal.CharcoalNetwork.Phase;
 import dev.twilightwonderland.charcoal.CharcoalNetwork.Portrait;
 import dev.twilightwonderland.charcoal.Identification;
 import dev.twilightwonderland.charcoal.PainterCharcoalItem;
+import dev.twilightwonderland.client.companion.ClientCompanionState;
 import dev.twilightwonderland.client.companion.ClientRabbitBodyState;
 import dev.twilightwonderland.client.firstperson.FirstPersonChannel;
 import dev.twilightwonderland.client.firstperson.FirstPersonController;
@@ -171,7 +172,7 @@ public final class CharcoalPresentation implements FirstPersonLayer {
             sketch = new CharcoalSketch(target);
         }
         int ticks = releaseTicks > 0 ? portrait.ticks() : frame.player().getTicksUsingItem();
-        float absorption = releaseTicks > 0 ? portrait.absorption() : frame.player().getAbsorptionAmount();
+        float absorption = releaseTicks > 0 ? portrait.absorption() : ClientCompanionState.watchBasePool();
         float progress = Math.min(1, (ticks + frame.partialTick()) / Identification.FULL_TICKS);
         SenTier tier = SenTier.classify(ClientSen.get());
         boolean anatomy = tier == SenTier.LOW;

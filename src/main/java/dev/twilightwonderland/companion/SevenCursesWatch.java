@@ -36,15 +36,12 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.food.FoodData;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.GameRules;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingChangeTargetEvent;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
-import net.minecraftforge.event.entity.living.LivingHealEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.living.LivingKnockBackEvent;
 import net.minecraftforge.event.entity.living.MobEffectEvent;
@@ -76,8 +73,8 @@ import java.util.UUID;
  * <p>Unreversed marks provide restrained offensive traits. As each Twilight Forest milestone is
  * conquered, the corresponding mark permanently flips into an anomalous/foreshadowing body trait:
  * <ol>
- *   <li>Stage I (Naga): Final-priority base max HP clamped to 1, excess panel max HP converted to
- *       temporary health (Absorption), all-source damage reduced by 10%/30%/60%/90% based on SEN.</li>
+ *   <li>Stage I (Naga): Keep one red HP, convert remaining health into a healable violet pool
+ *       capped by the unclamped panel. Independently reduce incoming damage by 10/30/60/90% by SEN.</li>
  *   <li>Stage II (Lich): Fall damage increased by +90% (settled normally with damage reduction).</li>
  *   <li>Stage III (Labyrinth/Hydra): Armor value doubled.</li>
  *   <li>Stage IV (Ur-Ghast/Knights): Armor durability loss reduced by 50%.</li>
@@ -94,7 +91,17 @@ public final class SevenCursesWatch {
     public static final String SLOT_CHARM = "charm";
     public static final UUID WATCH_ONE_HP_MOD_ID =
             UUID.nameUUIDFromBytes("twilight_wonderland:watch_one_hp_clamp".getBytes(StandardCharsets.UTF_8));
-    private static final double PANEL_MAX_CAP = 1024.0D;
+
+    public record PoolDamage(float temporarySpent, float baseSpent, float redHealthDamage) {}
+
+    public static PoolDamage allocatePoolDamage(float damage, float temporaryPool, float basePool) {
+        float remaining = Math.max(0.0F, damage);
+        float temporarySpent = Math.min(Math.max(0.0F, temporaryPool), remaining);
+        remaining -= temporarySpent;
+        float baseSpent = Math.min(Math.max(0.0F, basePool), remaining);
+        remaining -= baseSpent;
+        return new PoolDamage(temporarySpent, baseSpent, remaining);
+    }
 
     private static final Map<UUID, CombatState> STATES = new HashMap<>();
 
@@ -161,7 +168,6 @@ public final class SevenCursesWatch {
 
         // Reversed state helpers
         int armorDurabilityParity;
-        int tempRegenTimer;
         boolean phaseInvisApplied;
         final Map<MobEffect, Long> lastDoubledEffectTick = new HashMap<>();
 
@@ -184,7 +190,7 @@ public final class SevenCursesWatch {
     }
 
     public static boolean isEquipped(LivingEntity entity) {
-        return CuriosApi.getCuriosInventory(entity)
+        return RabbitBodyWatchBridge.providesWatch(entity) || CuriosApi.getCuriosInventory(entity)
                 .map(inv -> inv.isEquipped(WonderlandItems.RABBIT_CHARM.get()))
                 .orElse(false);
     }
@@ -196,7 +202,7 @@ public final class SevenCursesWatch {
     }
 
     public static boolean isWatchActive(ServerPlayer player) {
-        return isEquipped(player) && !CompanionVessel.record(player).rewinding();
+        return player != null && isEquipped(player) && !CompanionVessel.record(player).rewinding();
     }
 
     /**
@@ -205,8 +211,7 @@ public final class SevenCursesWatch {
     public static boolean isOneHpActive(Player player) {
         if (player == null || player instanceof FakePlayer) return false;
         if (player instanceof ServerPlayer serverPlayer) {
-            return isWatchActive(serverPlayer)
-                    && (CompanionVessel.record(serverPlayer).progressMask() & Stage.NAGA.bit()) != 0;
+            return isWatchActive(serverPlayer) && CompanionVessel.record(serverPlayer).hasStage(Stage.NAGA.ordinal());
         }
         Optional<SlotResult> slot = findEquipped(player);
         if (slot.isEmpty()) return false;
@@ -362,6 +367,7 @@ public final class SevenCursesWatch {
     public static float computePanelMaxHealthWithoutClamp(ServerPlayer player) {
         AttributeInstance inst = player.getAttribute(Attributes.MAX_HEALTH);
         if (inst == null) return 20.0F;
+        if (inst.getModifier(WATCH_ONE_HP_MOD_ID) == null) return (float) inst.getValue();
         double base = inst.getBaseValue();
         for (AttributeModifier mod : inst.getModifiers(AttributeModifier.Operation.ADDITION)) {
             if (!WATCH_ONE_HP_MOD_ID.equals(mod.getId())) {
@@ -379,7 +385,7 @@ public final class SevenCursesWatch {
                 value *= 1.0D + mod.getAmount();
             }
         }
-        return (float) Math.max(1.0D, Math.min(PANEL_MAX_CAP, value));
+        return (float) inst.getAttribute().sanitizeValue(value);
     }
 
     // ---- Pure deterministic helpers (used by runtime & unit tests) ----
@@ -408,10 +414,7 @@ public final class SevenCursesWatch {
         return damage;
     }
 
-    /**
-     * Stage I (Naga) reversed damage multiplier by SEN:
-     * 0–25 -> -90% (0.10x), 26–50 -> -60% (0.40x), 51–75 -> -30% (0.70x), 76–100 -> -10% (0.90x).
-     */
+    /** Damage taken, independent of the watch's capacity, current balance and healing. */
     public static float senDamageMultiplier(int sen) {
         if (sen <= 25) return 0.10F;
         if (sen <= 50) return 0.40F;
@@ -419,9 +422,7 @@ public final class SevenCursesWatch {
         return 0.90F;
     }
 
-    /**
-     * Applies Stage II (+90% fall) and Stage I (SEN all-source reduction) cleanly in a single formula.
-     */
+    /** Apply the Lich's fall penalty and the Naga's SEN reduction once, before absorption. */
     public static float adjustIncomingWatchDamage(float baseDamage, int progressMask, boolean rewinding,
                                                   int sen, boolean isFall) {
         if (rewinding || baseDamage <= 0.0F) return baseDamage;
@@ -429,10 +430,7 @@ public final class SevenCursesWatch {
         if (isFall && (progressMask & Stage.LICH.bit()) != 0) {
             dmg *= 1.90F;
         }
-        if ((progressMask & Stage.NAGA.bit()) != 0) {
-            dmg *= senDamageMultiplier(sen);
-        }
-        return dmg;
+        return (progressMask & Stage.NAGA.bit()) != 0 ? dmg * senDamageMultiplier(sen) : dmg;
     }
 
     /**
@@ -680,30 +678,44 @@ public final class SevenCursesWatch {
         event.setAmount(adjusted);
     }
 
-    /**
-     * Stage I (Naga) reversed: healing overflow above 1.0 base HP refills the watch's temporary
-     * health pool (Absorption) up to (panelMaxHealth - 1.0), without disturbing external absorption.
-     */
-    @SubscribeEvent(priority = EventPriority.LOW)
-    public static void onLivingHeal(LivingHealEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer player) || player instanceof FakePlayer) return;
-        if (!isOneHpActive(player)) return;
-        float heal = event.getAmount();
-        if (heal <= 0.0F) return;
+    public static boolean needsHealing(ServerPlayer player) {
+        return player.isAlive() && isOneHpActive(player) && CompanionVessel.record(player).oneHpInitialized()
+                && AbsorptionPools.watch(player) < basePoolCapacity(player);
+    }
 
-        float missingBase = Math.max(0.0F, 1.0F - player.getHealth());
-        float overflow = heal - missingBase;
-        if (overflow <= 0.0F) return;
+    public static float basePool(ServerPlayer player) {
+        return isOneHpActive(player) ? AbsorptionPools.watch(player) : 0;
+    }
 
+    /** Absorption supplied by food, effects or other equipment remains temporary and refillable. */
+    public static float temporaryAbsorptionPool(ServerPlayer player) {
+        return totalExtraHealth(player) - AbsorptionPools.watch(player);
+    }
+
+    public static float totalExtraHealth(ServerPlayer player) {
+        return RuleFortyTwo.ordinary(player);
+    }
+
+    public static float basePoolCapacity(ServerPlayer player) {
+        return dev.twilightwonderland.relic.RabbitRelics.capacity(player);
+    }
+
+    /** Amount is already in watch HP. Relic charges and consumed slices pay this cost directly. */
+    public static void refillWatch(ServerPlayer player, float amount) {
+        if (!(amount > 0) || !Float.isFinite(amount) || !player.isAlive() || !isOneHpActive(player)) return;
         CompanionRecord rec = CompanionVessel.record(player);
-        float tempCap = dev.twilightwonderland.relic.RabbitRelics.capacity(player);
-        float currentPool = Math.min(rec.watchTempHpPool(), player.getAbsorptionAmount());
-        float room = Math.max(0.0F, tempCap - currentPool);
-        if (room > 0.001F) {
-            float add = Math.min(overflow, room);
-            rec.setWatchTempHpPool(currentPool + add);
-            player.setAbsorptionAmount(player.getAbsorptionAmount() + add);
-        }
+        if (!rec.oneHpInitialized()) tickOneHpShell(player, rec);
+        float current = AbsorptionPools.watch(player);
+        float next = Math.min(basePoolCapacity(player), current + amount);
+        if (next > current) AbsorptionPools.setWatch(player, next);
+    }
+
+    public static boolean spendBasePool(ServerPlayer player, float amount) {
+        if (!(amount > 0.0F) || !Float.isFinite(amount) || !isOneHpActive(player)) return false;
+        float current = AbsorptionPools.watch(player);
+        if (current < amount) return false;
+        AbsorptionPools.setWatch(player, current - amount);
+        return true;
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
@@ -753,8 +765,7 @@ public final class SevenCursesWatch {
         // Only triggers when the White Rabbit is NOT manifested on the field.
         if (CompanionVessel.active(player) != null) return false;
 
-        // Shatter watch first (this transitions watch to rewinding and suspends the 1-HP lock)
-        restoreFromOneHpMode(player, rec, false);
+        // Shattering owns the transition out of the shell, including disposal of its remaining HP.
         CompanionVessel.shatterWatchIntoFuture(player, true);
 
         int phaseTicks = WonderlandConfig.WATCH_PHASE_INVULNERABILITY_TICKS.get();
@@ -835,99 +846,32 @@ public final class SevenCursesWatch {
         }
 
         // Maintain Stage I (Naga) reversed 1-HP + temporary health conversion
-        tickOneHpShell(player, rec, st);
+        tickOneHpShell(player, rec);
     }
 
-    private static void tickOneHpShell(ServerPlayer player, CompanionRecord rec, CombatState st) {
+    private static void tickOneHpShell(ServerPlayer player, CompanionRecord rec) {
         boolean active = isOneHpActive(player);
         if (!active) {
             if (rec.oneHpInitialized()) {
                 restoreFromOneHpMode(player, rec, true);
             }
-            st.tempRegenTimer = 0;
             return;
         }
 
-        float tempCap = dev.twilightwonderland.relic.RabbitRelics.capacity(player);
-        float currentAbsorption = player.getAbsorptionAmount();
-
+        float cap = basePoolCapacity(player);
+        float health = player.getHealth();
         if (!rec.oneHpInitialized()) {
-            // Initial conversion: keep 1 base HP, turn remaining existing HP into temporary health
-            float currentHp = player.getHealth();
-            float converted = Math.min(tempCap, Math.max(0.0F, currentHp - 1.0F));
-            if (currentHp <= 1.0F && rec.watchTempHpPool() > 0.0F) {
-                converted = Math.min(tempCap, rec.watchTempHpPool());
-            }
-            rec.setOneHpInitialized(true);
-            rec.setWatchTempHpPool(converted);
-            if (currentHp > 1.0F) {
-                player.setHealth(1.0F);
-            }
-            if (converted > 0.0F) {
-                player.setAbsorptionAmount(currentAbsorption + converted);
-            }
+            // A staged balance survives Curios applying the clamp before our first tick.
+            float excess = health > 1 ? health - 1 : rec.watchBaseHpPool();
+            if (health > 1) player.setHealth(1);
+            AbsorptionPools.setWatch(player, Math.min(cap, excess));
             return;
         }
 
-        // Keep base HP strictly <= 1.0F
-        if (player.getHealth() > 1.0F) {
-            float excessBase = player.getHealth() - 1.0F;
-            player.setHealth(1.0F);
-            float room = Math.max(0.0F, tempCap - Math.min(rec.watchTempHpPool(), currentAbsorption));
-            float add = Math.min(excessBase, room);
-            if (add > 0.001F) {
-                float nextPool = Math.min(tempCap, Math.min(rec.watchTempHpPool(), currentAbsorption) + add);
-                rec.setWatchTempHpPool(nextPool);
-                player.setAbsorptionAmount(currentAbsorption + add);
-                currentAbsorption = player.getAbsorptionAmount();
-            }
-        }
-
-        // Sync tracked pool down when absorption took damage
-        float trackedPool = Math.min(rec.watchTempHpPool(), currentAbsorption);
-
-        // If panel max health decreased (e.g., Mushroom Charm reverted), trim only the watch's own pool
-        if (trackedPool > tempCap) {
-            float trim = trackedPool - tempCap;
-            trackedPool = tempCap;
-            player.setAbsorptionAmount(Math.max(0.0F, currentAbsorption - trim));
-            currentAbsorption = player.getAbsorptionAmount();
-        }
-        rec.setWatchTempHpPool(trackedPool);
-
-        // Mirror vanilla natural regeneration into the temporary health pool when well-fed
-        if (trackedPool < tempCap - 0.01F
-                && player.level().getGameRules().getBoolean(GameRules.RULE_NATURAL_REGENERATION)) {
-            FoodData food = player.getFoodData();
-            if (food.getFoodLevel() >= 20 && food.getSaturationLevel() > 0.0F) {
-                st.tempRegenTimer++;
-                if (st.tempRegenTimer >= 10) {
-                    st.tempRegenTimer = 0;
-                    float rate = Math.min(food.getSaturationLevel(), 6.0F) / 6.0F;
-                    float heal = Math.min(rate, tempCap - trackedPool);
-                    if (heal > 0.01F) {
-                        rec.setWatchTempHpPool(trackedPool + heal);
-                        player.setAbsorptionAmount(currentAbsorption + heal);
-                        food.addExhaustion(heal * 6.0F);
-                    }
-                }
-            } else if (food.getFoodLevel() >= 18) {
-                st.tempRegenTimer++;
-                if (st.tempRegenTimer >= 80) {
-                    st.tempRegenTimer = 0;
-                    float heal = Math.min(1.0F, tempCap - trackedPool);
-                    if (heal > 0.01F) {
-                        rec.setWatchTempHpPool(trackedPool + heal);
-                        player.setAbsorptionAmount(currentAbsorption + heal);
-                        food.addExhaustion(6.0F);
-                    }
-                }
-            } else {
-                st.tempRegenTimer = 0;
-            }
-        } else {
-            st.tempRegenTimer = 0;
-        }
+        // A shrinking panel / expiring 115 slice trims only violet HP, never another mod's hearts.
+        float next = Math.min(cap, AbsorptionPools.watch(player) + Math.max(0, health - 1));
+        if (health > 1) player.setHealth(1);
+        if (next != rec.watchBaseHpPool()) AbsorptionPools.setWatch(player, next);
     }
 
     /**
@@ -936,15 +880,14 @@ public final class SevenCursesWatch {
      */
     public static void restoreFromOneHpMode(ServerPlayer player, CompanionRecord rec, boolean restoreHealth) {
         if (!rec.oneHpInitialized()) return;
-        float pool = Math.min(rec.watchTempHpPool(), player.getAbsorptionAmount());
+        float pool = AbsorptionPools.watch(player);
+        AbsorptionPools.setWatch(player, 0);
         rec.setOneHpInitialized(false);
-        rec.setWatchTempHpPool(0.0F);
-        if (pool > 0.0F) {
-            player.setAbsorptionAmount(Math.max(0.0F, player.getAbsorptionAmount() - pool));
-            if (restoreHealth && player.isAlive()) {
-                float panelMax = computePanelMaxHealthWithoutClamp(player);
-                player.setHealth(Math.min(panelMax, Math.max(1.0F, player.getHealth() + pool)));
-            }
+        // Curios can leave the old transient modifier attached until the next equipment tick.
+        var maxHealth = player.getAttribute(Attributes.MAX_HEALTH);
+        if (maxHealth != null) maxHealth.removeModifier(WATCH_ONE_HP_MOD_ID);
+        if (restoreHealth && player.isAlive() && pool > 0) {
+            player.setHealth(Math.min(player.getMaxHealth(), player.getHealth() + pool));
         }
     }
 
@@ -960,11 +903,7 @@ public final class SevenCursesWatch {
     public static void announceReversals(ServerPlayer player, int newlyUnlockedBits) {
         CompanionRecord rec = CompanionVessel.record(player);
         if ((newlyUnlockedBits & Stage.NAGA.bit()) != 0 && !rec.oneHpInitialized()) {
-            float excess = Math.max(0.0F, player.getHealth() - 1.0F);
-            if (excess <= 0.0F) {
-                excess = Math.max(0.0F, computePanelMaxHealthWithoutClamp(player) - 1.0F);
-            }
-            rec.setWatchTempHpPool(excess);
+            rec.setWatchBaseHpPool(Math.max(0, player.getHealth() - 1));
         }
         WonderlandCompanion active = CompanionVessel.active(player);
         int highestTier = -1;
@@ -991,11 +930,11 @@ public final class SevenCursesWatch {
 
     @SubscribeEvent
     public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) {
+        if (!event.isEndConquered() && event.getEntity() instanceof ServerPlayer player) {
             CompanionRecord rec = CompanionVessel.record(player);
             rec.setOneHpInitialized(false);
-            float panelMax = computePanelMaxHealthWithoutClamp(player);
-            rec.setWatchTempHpPool(Math.max(0.0F, panelMax - 1.0F));
+            rec.setWatchBaseHpPool(rec.hasStage(Stage.NAGA.ordinal())
+                    ? Math.max(0, computePanelMaxHealthWithoutClamp(player) - 1) : 0);
         }
     }
 

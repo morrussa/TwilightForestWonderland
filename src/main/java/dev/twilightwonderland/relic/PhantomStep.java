@@ -21,8 +21,8 @@ public final class PhantomStep {
     }
 
     public static void broken(ServerPlayer p, float remaining) {
-        if (remaining > 0 || p.getAbsorptionAmount() <= 0 || !equipped(p)
-                || p.getCooldowns().isOnCooldown(RabbitRelics.MAIL.get()) || !SevenCursesWatch.isOneHpActive(p)) return;
+        if (remaining > 0 || !equipped(p) || SevenCursesWatch.basePool(p) <= 0
+                || p.getCooldowns().isOnCooldown(RabbitRelics.MAIL.get())) return;
         p.getPersistentData().putLong(WINDOW, p.level().getGameTime() + 60);
         p.displayClientMessage(Component.translatable("relic.twilight_wonderland.phantom_helmet"), true);
     }

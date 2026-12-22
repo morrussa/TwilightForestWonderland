@@ -22,7 +22,7 @@ public final class RuleHud {
         var p = Minecraft.getInstance().player;
         if (!(event.getScreen() instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen)
                 || p == null || dev.twilightwonderland.sen.ClientSen.get() > 25
-                || !dev.twilightwonderland.companion.SevenCursesWatch.isOneHpActive(p)) return;
+                || !ClientCompanionState.isOneHpWatchActive()) return;
         if (++glances % 42 == 0)
             p.displayClientMessage(net.minecraft.network.chat.Component.translatable("rule.twilight_wonderland.half"), false);
     }
@@ -39,13 +39,17 @@ public final class RuleHud {
     public static void draw(RenderGuiOverlayEvent.Pre event) {
         var mc = Minecraft.getInstance();
         var p = mc.player;
-        if (!loan || p == null || !event.getOverlay().id().equals(VanillaGuiOverlay.PLAYER_HEALTH.id())
-                || p.getAbsorptionAmount() < 100) return;
+        if (p == null || !event.getOverlay().id().equals(VanillaGuiOverlay.PLAYER_HEALTH.id())
+                || !(loan || ClientCompanionState.isOneHpWatchActive())) return;
         event.setCanceled(true);
         var g = event.getGuiGraphics();
         int x = g.guiWidth() / 2 - 91, y = g.guiHeight() - 40;
         g.drawString(mc.font, "♥ " + (int)Math.ceil(p.getHealth()), x, y, 0xffff6666);
-        g.drawString(mc.font, "+" + (int)Math.ceil(p.getAbsorptionAmount()), x + 33, y, 0xffffcc45);
-        if (net.minecraft.Util.getMillis() < flash) g.renderItem(new ItemStack(WonderlandItems.RABBIT_CHARM.get()), x, y - 19);
+        float basePool = ClientCompanionState.watchBasePool();
+        float temporaryPool = Math.max(0.0F, p.getAbsorptionAmount() - basePool);
+        g.drawString(mc.font, "+" + (int)Math.ceil(temporaryPool), x + 33, y, 0xffffcc45);
+        g.drawString(mc.font, "◈" + (int)Math.ceil(basePool), x + 74, y, 0xffb989ff);
+        if (loan && net.minecraft.Util.getMillis() < flash)
+            g.renderItem(new ItemStack(WonderlandItems.RABBIT_CHARM.get()), x, y - 19);
     }
 }

@@ -2,6 +2,7 @@ package dev.twilightwonderland.item;
 
 import dev.twilightwonderland.companion.CompanionRecord;
 import dev.twilightwonderland.companion.CompanionVessel;
+import dev.twilightwonderland.companion.AbsorptionPools;
 import dev.twilightwonderland.sen.PlayerSen;
 import net.minecraft.ChatFormatting;
 import net.minecraft.advancements.CriteriaTriggers;
@@ -103,16 +104,12 @@ public class SedativeItem extends Item {
     /** Deducts sting from temporary absorption first, then base health, never dropping base health below 1. */
     private static void applyNonLethalSting(ServerPlayer player, float sting) {
         if (sting <= 0.0F) return;
-        float remaining = sting;
-        float absorption = player.getAbsorptionAmount();
-        if (absorption > 0.0F) {
-            float absorbed = Math.min(absorption, remaining);
-            player.setAbsorptionAmount(absorption - absorbed);
-            remaining -= absorbed;
-            CompanionRecord rec = CompanionVessel.record(player);
-            if (rec.watchTempHpPool() > 0.0F) {
-                rec.setWatchTempHpPool(Math.max(0.0F, rec.watchTempHpPool() - absorbed));
-            }
+        float total = player.getAbsorptionAmount();
+        float remaining = Math.max(0, sting - total);
+        if (total > 0) {
+            float next = Math.max(0, total - sting);
+            AbsorptionPools.beforeHit(player, next);
+            player.setAbsorptionAmount(next);
         }
         if (remaining > 0.0F && player.getHealth() > 1.0F) {
             player.setHealth(Math.max(1.0F, player.getHealth() - remaining));

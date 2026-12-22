@@ -3,7 +3,6 @@ package dev.twilightwonderland.relic;
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.companion.SevenCursesWatch;
 import dev.twilightwonderland.companion.WonderlandCompanion;
-import dev.twilightwonderland.item.AliceArmorEffects;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -52,7 +51,7 @@ public final class RabbitRelics {
         public ItemStack finishUsingItem(ItemStack stack, net.minecraft.world.level.Level level, LivingEntity eater) {
             if (eater instanceof ServerPlayer p && SevenCursesWatch.isOneHpActive(p)) {
                 p.getPersistentData().putLong("twilight_wonderland:extra_slice", level.getGameTime() + 600);
-                p.heal(8);
+                SevenCursesWatch.refillWatch(p, 8);
             }
             return super.finishUsingItem(stack, level, eater);
         }
@@ -110,7 +109,7 @@ public final class RabbitRelics {
         data.putUUID(key, id);
         data.putLong(key + "Time", now);
         data.putInt(key + "Chain", chain);
-        if (chain > 0) p.heal(chain * 0.25F);
+        if (chain > 0) SevenCursesWatch.refillWatch(p, chain * 0.25F);
     }
 
     private static Item.Properties rare() {
@@ -124,11 +123,7 @@ public final class RabbitRelics {
     }
 
     public static boolean spend(ServerPlayer player, float cost) {
-        float total = player.getAbsorptionAmount();
-        if (!(cost > 0) || !Float.isFinite(total) || total < cost || !SevenCursesWatch.isOneHpActive(player)) return false;
-        AliceArmorEffects.onAbsorptionSpent(player, total - cost);
-        player.setAbsorptionAmount(total - cost);
-        return true;
+        return SevenCursesWatch.spendBasePool(player, cost);
     }
 
     private static void exchange(PlayerInteractEvent event, Item destination) {

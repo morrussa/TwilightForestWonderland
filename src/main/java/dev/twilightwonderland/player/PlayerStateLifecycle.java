@@ -2,6 +2,7 @@ package dev.twilightwonderland.player;
 
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.combat.revolver.FirearmItem;
+import dev.twilightwonderland.companion.AbsorptionPools;
 import dev.twilightwonderland.companion.CompanionVessel;
 import dev.twilightwonderland.companion.SevenCursesWatch;
 import dev.twilightwonderland.hallucination.HallucinationSystem;
@@ -58,7 +59,7 @@ public final class PlayerStateLifecycle {
     public static void clonePlayer(PlayerEvent.Clone event) {
         if (event.getOriginal() instanceof ServerPlayer original) beforeSave(original);
         CompoundTag data = event.getOriginal().getPersistentData().getCompound(TwilightWonderland.MOD_ID).copy();
-        if (event.isWasDeath()) data.remove(AliceArmorEffects.SHIELD_POOL_KEY);
+        if (event.isWasDeath()) AbsorptionPools.clearOnDeath(data);
         event.getEntity().getPersistentData().put(TwilightWonderland.MOD_ID, data);
 
         // A respawned player has the same UUID, but owns a new record and container listeners.
@@ -66,7 +67,13 @@ public final class PlayerStateLifecycle {
             beforeLoad(original);
         }
         // Constructors and other clone listeners may already have queried the destination.
-        if (event.getEntity() instanceof ServerPlayer replacement) beforeLoad(replacement);
+        if (event.getEntity() instanceof ServerPlayer replacement) {
+            beforeLoad(replacement);
+            // ServerPlayer.restoreFrom copies red HP but not absorption on return from the End.
+            if (!event.isWasDeath() && replacement.getAbsorptionAmount() == 0) {
+                replacement.setAbsorptionAmount(event.getOriginal().getAbsorptionAmount());
+            }
+        }
     }
 
     @SubscribeEvent

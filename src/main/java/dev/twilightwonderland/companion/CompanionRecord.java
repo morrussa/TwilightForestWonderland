@@ -62,7 +62,11 @@ public final class CompanionRecord {
     private boolean lichGrabFailed;
     private boolean lichGrabHintShown;
     private boolean oneHpInitialized;
-    private float watchTempHpPool;
+    /**
+     * Persistent health reserve converted by the pocket watch. The old field/key names are kept
+     * as migration aliases because existing worlds already contain WatchTempHp.
+     */
+    private float watchBaseHpPool;
     private boolean pastRabbitMet;
     private boolean pastRabbitSlain;
     private boolean pastRabbitEmbodiedSeen;
@@ -214,11 +218,19 @@ public final class CompanionRecord {
     }
 
     public float watchTempHpPool() {
-        return watchTempHpPool;
+        return watchBaseHpPool();
     }
 
     public void setWatchTempHpPool(float value) {
-        this.watchTempHpPool = Math.max(0.0F, value);
+        setWatchBaseHpPool(value);
+    }
+
+    public float watchBaseHpPool() {
+        return watchBaseHpPool;
+    }
+
+    public void setWatchBaseHpPool(float value) {
+        this.watchBaseHpPool = Float.isFinite(value) ? Math.max(0, value) : 0;
     }
 
     public int reversedCount() {
@@ -561,7 +573,7 @@ public final class CompanionRecord {
         tag.putBoolean("LichGrabFailed", lichGrabFailed);
         tag.putBoolean("LichGrabHintShown", lichGrabHintShown);
         tag.putBoolean("OneHpInit", oneHpInitialized);
-        tag.putFloat("WatchTempHp", watchTempHpPool);
+        tag.putFloat("WatchBaseHp", watchBaseHpPool);
         tag.putBoolean("PastRabbitMet", pastRabbitMet);
         tag.putBoolean("PastRabbitSlain", pastRabbitSlain);
         tag.putBoolean("PastRabbitEmbodiedSeen", pastRabbitEmbodiedSeen);
@@ -646,7 +658,9 @@ public final class CompanionRecord {
         record.lichGrabFailed = tag.getBoolean("LichGrabFailed");
         record.lichGrabHintShown = tag.getBoolean("LichGrabHintShown");
         record.oneHpInitialized = tag.getBoolean("OneHpInit");
-        record.watchTempHpPool = Math.max(0.0F, tag.getFloat("WatchTempHp"));
+        // Both names represent actual HP already included in AbsorptionAmount, never a percentage.
+        record.setWatchBaseHpPool(tag.contains("WatchBaseHp", Tag.TAG_ANY_NUMERIC)
+                ? tag.getFloat("WatchBaseHp") : tag.getFloat("WatchTempHp"));
         record.pastRabbitMet = tag.getBoolean("PastRabbitMet");
         record.pastRabbitSlain = tag.getBoolean("PastRabbitSlain");
         record.pastRabbitEmbodiedSeen = tag.getBoolean("PastRabbitEmbodiedSeen");

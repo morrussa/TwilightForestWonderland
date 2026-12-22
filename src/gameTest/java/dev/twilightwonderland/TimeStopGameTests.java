@@ -2,6 +2,7 @@ package dev.twilightwonderland;
 
 import com.mojang.authlib.GameProfile;
 import dev.twilightwonderland.companion.CompanionVessel;
+import dev.twilightwonderland.companion.SevenCursesWatch;
 import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.timestop.TimeStopSystem;
 import net.minecraft.core.BlockPos;
@@ -123,6 +124,9 @@ public final class TimeStopGameTests {
         player.setGameMode(GameType.SURVIVAL);
         player.setNoGravity(true);
         player.setPos(pos.x, pos.y, pos.z);
+        // Compare the same raw hit, not two different rolls of watch offense: the first target
+        // can consume the shared pierce cooldown and a frozen one rejects Opening Strike's slow.
+        CompanionVessel.record(player).setProgressMask(0x3F);
         CompanionVessel.record(player).setEmbodiedAsRabbit(true);
         registerInPlayerList(level.getServer().getPlayerList(), player, true);
         return player;
@@ -171,6 +175,27 @@ public final class TimeStopGameTests {
         pig.setPos(pos);
         if (!level.addFreshEntity(pig)) throw new IllegalStateException("Could not spawn test pig");
         return pig;
+    }
+
+    @GameTest(template = "empty", batch = "timestop_watch_offense")
+    public static void embodiedOpeningStrikeAppliesJustOnceAtThaw(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerPlayer player = createEmbodiedPlayer(level, helper.absolutePos(new BlockPos(3, 3, 3)).getCenter());
+        // Keep Opening Strike live, but isolate it from Rift Pursuit's bonus against slowed targets.
+        CompanionVessel.record(player).setProgressMask(0x3F & ~SevenCursesWatch.Stage.NAGA.bit());
+        Pig target = pig(level, player.position().add(0, 0, 2));
+        try {
+            helper.assertTrue(TimeStopSystem.toggle(player), "Sphere should start");
+            float before = target.getHealth();
+            target.hurt(level.damageSources().playerAttack(player), 4);
+            helper.assertTrue(target.getHealth() == before, "No premature strike");
+            TimeStopSystem.endForOwner(player);
+            helper.assertTrue(Math.abs(before - target.getHealth() - 4.6F) < 0.001F,
+                    "Exactly one 15% opening bonus on thaw");
+            helper.succeed();
+        } finally {
+            cleanup(level, player, target);
+        }
     }
 
     private static final class ScaledPig extends Pig {

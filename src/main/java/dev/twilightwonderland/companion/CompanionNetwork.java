@@ -30,7 +30,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 public final class CompanionNetwork {
-    private static final String VERSION = "14";
+    private static final String VERSION = "15";
     private static final int DEFAULT_RABBIT_SPEECH_TICKS = 100;
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(TwilightWonderland.MOD_ID, "companion"),
@@ -397,7 +397,8 @@ public final class CompanionNetwork {
     public record FocusState(int targetId, UUID targetUuid, Component targetName) {}
 
     record SyncWatchStatePacket(boolean equipped, boolean unlocked, boolean manifested, boolean rewinding,
-                                boolean embodied, ResourceLocation taskId, @Nullable FocusState focus) {
+                                boolean embodied, ResourceLocation taskId, boolean oneHpActive, float basePool,
+                                @Nullable FocusState focus) {
         boolean canCraft() {
             return equipped || unlocked;
         }
@@ -409,6 +410,8 @@ public final class CompanionNetwork {
             buf.writeBoolean(msg.rewinding);
             buf.writeBoolean(msg.embodied);
             buf.writeResourceLocation(msg.taskId);
+            buf.writeBoolean(msg.oneHpActive);
+            buf.writeFloat(msg.basePool);
             buf.writeNullable(msg.focus, (out, focus) -> {
                 out.writeVarInt(focus.targetId());
                 out.writeUUID(focus.targetUuid());
@@ -418,7 +421,7 @@ public final class CompanionNetwork {
 
         static SyncWatchStatePacket decode(FriendlyByteBuf buf) {
             return new SyncWatchStatePacket(buf.readBoolean(), buf.readBoolean(), buf.readBoolean(),
-                    buf.readBoolean(), buf.readBoolean(), buf.readResourceLocation(),
+                    buf.readBoolean(), buf.readBoolean(), buf.readResourceLocation(), buf.readBoolean(), buf.readFloat(),
                     buf.readNullable(in -> new FocusState(in.readVarInt(), in.readUUID(), in.readComponent())));
         }
 
@@ -426,7 +429,7 @@ public final class CompanionNetwork {
             NetworkEvent.Context ctx = ctxSupplier.get();
             ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
                     () -> () -> ClientCompanionState.setWatchState(msg.equipped, msg.unlocked, msg.manifested,
-                            msg.rewinding, msg.embodied, msg.taskId, msg.focus)));
+                            msg.rewinding, msg.embodied, msg.taskId, msg.oneHpActive, msg.basePool, msg.focus)));
             ctx.setPacketHandled(true);
         }
     }
