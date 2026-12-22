@@ -31,6 +31,12 @@ public final class RuleFortyTwo {
         var persisted = data.getCompound(Player.PERSISTED_NBT_TAG);
         persisted.putBoolean(RELEASED, true);
         data.put(Player.PERSISTED_NBT_TAG, persisted);
+        endContract(p);
+    }
+
+    /** A dead messenger also cancels the loan, but does not earn the Morrow handover ending. */
+    static void endContract(ServerPlayer p) {
+        var data = p.getPersistentData();
         settle(p, data.getCompound(KEY));
         data.remove(KEY);
     }
@@ -93,6 +99,11 @@ public final class RuleFortyTwo {
                 || p instanceof FakePlayer || !p.isAlive() || signedOff(p)) return;
         var root = p.getPersistentData();
         var data = root.getCompound(KEY);
+        if (CompanionVessel.record(p).whiteRabbitSlain()) {
+            settle(p, data);
+            root.remove(KEY);
+            return;
+        }
         if (p.isCreative() || p.isSpectator()) {
             settle(p, data);
             root.remove(KEY);

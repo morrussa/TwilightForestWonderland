@@ -56,8 +56,17 @@ public final class RabbitCharmItem extends Item implements ICurioItem {
         return mirror != null && mirror.getInt("RewindTicks") > 0;
     }
 
+    public static boolean isSilent(ItemStack stack) {
+        CompoundTag mirror = stack.getTagElement(CompanionVessel.CHARM_MIRROR_TAG);
+        return mirror != null && mirror.getBoolean("WhiteRabbitSlain");
+    }
+
     @Override
     public Component getName(ItemStack stack) {
+        if (isSilent(stack)) {
+            return Component.translatable("item.twilight_wonderland.rabbit_charm_silent")
+                    .withStyle(ChatFormatting.DARK_GRAY);
+        }
         if (isFutureState(stack)) {
             return Component.translatable("item.twilight_wonderland.rabbit_charm_future")
                     .withStyle(ChatFormatting.DARK_RED);
@@ -91,7 +100,8 @@ public final class RabbitCharmItem extends Item implements ICurioItem {
     @Override
     public boolean canEquip(SlotContext slotContext, ItemStack stack) {
         return !(slotContext.entity() instanceof ServerPlayer p)
-                || p.isCreative() || !dev.twilightwonderland.companion.RuleFortyTwo.signedOff(p);
+                || !CompanionVessel.record(p).whiteRabbitSlain()
+                && (p.isCreative() || !dev.twilightwonderland.companion.RuleFortyTwo.signedOff(p));
     }
 
     @Override
@@ -101,6 +111,9 @@ public final class RabbitCharmItem extends Item implements ICurioItem {
 
     @Override
     public boolean canUnequip(SlotContext slotContext, ItemStack stack) {
+        if (slotContext.entity() instanceof ServerPlayer p ? CompanionVessel.record(p).whiteRabbitSlain() : isSilent(stack)) {
+            return true;
+        }
         if (slotContext.entity() instanceof Player player && player.isCreative()) {
             return true;
         }
@@ -147,7 +160,7 @@ public final class RabbitCharmItem extends Item implements ICurioItem {
     @Override
     public ICurio.DropRule getDropRule(SlotContext slotContext, DamageSource source,
                                        int lootingLevel, boolean recentlyHit, ItemStack stack) {
-        return ICurio.DropRule.ALWAYS_KEEP;
+        return isSilent(stack) ? ICurio.DropRule.DEFAULT : ICurio.DropRule.ALWAYS_KEEP;
     }
 
     @Override
@@ -168,6 +181,7 @@ public final class RabbitCharmItem extends Item implements ICurioItem {
         if (player == null) return InteractionResult.PASS;
         if (context.getLevel().isClientSide) return InteractionResult.SUCCESS;
         if (player instanceof ServerPlayer serverPlayer) {
+            if (CompanionVessel.record(serverPlayer).whiteRabbitSlain()) return InteractionResult.FAIL;
             ItemStack held = context.getItemInHand();
             if (!player.isCreative() && SevenCursesWatch.tryForceEquip(serverPlayer, held)) {
                 return InteractionResult.CONSUME;
@@ -183,6 +197,7 @@ public final class RabbitCharmItem extends Item implements ICurioItem {
         ItemStack stack = player.getItemInHand(hand);
         if (level.isClientSide) return InteractionResultHolder.success(stack);
         if (player instanceof ServerPlayer serverPlayer) {
+            if (CompanionVessel.record(serverPlayer).whiteRabbitSlain()) return InteractionResultHolder.fail(stack);
             if (!player.isCreative() && SevenCursesWatch.tryForceEquip(serverPlayer, stack)) {
                 return InteractionResultHolder.consume(stack);
             }
@@ -204,6 +219,11 @@ public final class RabbitCharmItem extends Item implements ICurioItem {
 
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> lines, TooltipFlag flags) {
+        if (isSilent(stack)) {
+            lines.add(Component.translatable("message.twilight_wonderland.white_rabbit_slain")
+                    .withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC));
+            return;
+        }
         CompoundTag mirror = stack.getTagElement(CompanionVessel.CHARM_MIRROR_TAG);
         boolean future = isFutureState(stack);
 

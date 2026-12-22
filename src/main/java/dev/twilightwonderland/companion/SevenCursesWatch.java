@@ -190,6 +190,7 @@ public final class SevenCursesWatch {
     }
 
     public static boolean isEquipped(LivingEntity entity) {
+        if (entity instanceof ServerPlayer player && CompanionVessel.record(player).whiteRabbitSlain()) return false;
         return RabbitBodyWatchBridge.providesWatch(entity) || CuriosApi.getCuriosInventory(entity)
                 .map(inv -> inv.isEquipped(WonderlandItems.RABBIT_CHARM.get()))
                 .orElse(false);
@@ -259,7 +260,8 @@ public final class SevenCursesWatch {
      * Welds a Rabbit Charm into the player's Curios 'charm' slot if they are not already wearing one.
      */
     public static boolean tryForceEquip(ServerPlayer player, ItemStack sourceStack) {
-        if (RuleFortyTwo.signedOff(player) || RuleFortyTwo.absent(player)) return false;
+        if (CompanionVessel.record(player).whiteRabbitSlain()
+                || RuleFortyTwo.signedOff(player) || RuleFortyTwo.absent(player)) return false;
         if (sourceStack.isEmpty() || !sourceStack.is(WonderlandItems.RABBIT_CHARM.get())) return false;
         if (isEquipped(player)) return false;
 
@@ -322,6 +324,7 @@ public final class SevenCursesWatch {
     /** Recomputes and persists the player's Wonderland progression reversal mask; returns newly unlocked bits. */
     public static int refreshProgressMask(ServerPlayer player) {
         CompanionRecord rec = CompanionVessel.record(player);
+        if (rec.whiteRabbitSlain()) return 0;
         int oldMask = rec.progressMask();
         int computed = oldMask | computeAdvancementMask(player);
         if (rec.setProgressMask(computed)) {

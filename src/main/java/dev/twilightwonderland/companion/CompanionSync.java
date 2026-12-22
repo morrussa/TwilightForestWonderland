@@ -234,6 +234,7 @@ public final class CompanionSync {
 
     /** Records a salvaged Ward-115 Lake of Tears case note for +8 calibration once per variant. */
     public static void recordLakeNote(ServerPlayer player, @Nullable WonderlandCompanion companion, int variant) {
+        if (CompanionVessel.record(player).whiteRabbitSlain()) return;
         int clamped = Math.max(0, Math.min(dev.twilightwonderland.lake.SoakedCaseNoteItem.VARIANT_COUNT - 1, variant));
         var root = player.getPersistentData().getCompound(dev.twilightwonderland.TwilightWonderland.MOD_ID);
         int mask = root.getInt("lakeNoteMask");
@@ -302,6 +303,7 @@ public final class CompanionSync {
     public static void openDialogueMenu(ServerPlayer player, @Nullable WonderlandCompanion companion) {
         if (RabbitMemory.silentDimension(player.level().dimension().location())) return;
         CompanionRecord rec = CompanionVessel.record(player);
+        if (rec.whiteRabbitSlain()) return;
         if (rec.embodiedAsRabbit()) {
             player.playNotifySound(SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.4F, 0.65F);
             return;
@@ -374,6 +376,7 @@ public final class CompanionSync {
         if (!player.isAlive() || player.isSpectator()
                 || RabbitMemory.silentDimension(player.level().dimension().location())) return;
         CompanionRecord rec = CompanionVessel.record(player);
+        if (rec.whiteRabbitSlain()) return;
         WonderlandCompanion active = resolveNearbyCompanion(player, null);
         if (!SevenCursesWatch.isEquipped(player) && active == null && !player.getAbilities().instabuild) return;
         if (rec.embodiedAsRabbit()) return;
@@ -559,7 +562,7 @@ public final class CompanionSync {
 
     public static boolean askWonderlandLore(ServerPlayer player) {
         CompanionRecord rec = CompanionVessel.record(player);
-        if (rec.rewinding()) return false;
+        if (rec.whiteRabbitSlain() || rec.rewinding()) return false;
         WonderlandCompanion companion = CompanionVessel.active(player);
         if (companion != null) companion.gestureTalk(65);
         player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.45F, 1.0F);
@@ -600,12 +603,13 @@ public final class CompanionSync {
 
     @Nullable
     private static CompanionDialogue.Reply performCalibrationInternal(ServerPlayer player, boolean emitSpeech) {
+        CompanionRecord rec = CompanionVessel.record(player);
+        if (rec.whiteRabbitSlain()) return null;
         if (!WonderlandConfig.COMPANION_CALIBRATION_ENABLED.get()) {
             return emitSpeech ? null : new CompanionDialogue.Reply(
                     Component.translatable("message.twilight_wonderland.calibration_too_low").withStyle(ChatFormatting.GRAY),
                     CompanionDialogue.Mood.NEUTRAL);
         }
-        CompanionRecord rec = CompanionVessel.record(player);
         if (rec.rewinding()) {
             return emitSpeech ? null : new CompanionDialogue.Reply(
                     Component.translatable("message.twilight_wonderland.companion_rewinding", "00:00").withStyle(ChatFormatting.DARK_RED),

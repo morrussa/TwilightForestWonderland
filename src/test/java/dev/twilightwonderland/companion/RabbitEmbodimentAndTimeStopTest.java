@@ -20,6 +20,37 @@ import static org.junit.jupiter.api.Assertions.*;
 class RabbitEmbodimentAndTimeStopTest {
 
     @Test
+    void slainMessengerCannotRewindOrRebindEvenWithStaleVesselData() {
+        var record = new CompanionRecord();
+        record.setBond(100);
+        assertTrue(record.unlockPocketWatchLanding(15));
+        assertTrue(record.claimMorrowKeyGrant());
+        record.triggerRewind(120);
+        record.markWhiteRabbitSlain();
+        var saved = record.save();
+        saved.putBoolean("Manifested", true);
+        saved.putBoolean("EmbodiedAsRabbit", true);
+        saved.putInt("RewindTicks", 1);
+        saved.putBoolean("TeleportWatchGranted", true);
+        var restored = CompanionRecord.load(saved);
+        restored.clearRewind();
+        restored.triggerRewind(20);
+        restored.setManifested(true);
+        restored.setEmbodiedAsRabbit(true);
+        restored.setHealth(40);
+        restored.addBond(100);
+        restored.resetPastRabbitState();
+        assertTrue(restored.whiteRabbitSlain());
+        assertFalse(restored.manifested() || restored.embodiedAsRabbit() || restored.rewinding());
+        assertEquals(0, restored.health());
+        assertEquals(0, restored.bond());
+        assertFalse(restored.hasUnlockedPocketWatch(0));
+        assertFalse(restored.morrowKeyGranted() || restored.claimMorrowKeyGrant());
+        assertFalse(restored.claimCommandWatchGrant());
+        assertFalse(restored.pastRabbitSlain());
+    }
+
+    @Test
     void companionRecordPersistsEmbodiedAsRabbitFlag() {
         CompanionRecord rec = new CompanionRecord();
         assertFalse(rec.embodiedAsRabbit());

@@ -52,7 +52,7 @@ public final class CompanionRecord {
     private int syncBoostTicks;
     // A manifested rabbit may still be waiting for a safe place to spawn. A hug is
     // transient and belongs to that entity, never to the persistent vessel.
-    private enum Vessel { STORED, MANIFESTED, EMBODIED }
+    private enum Vessel { STORED, MANIFESTED, EMBODIED, SLAIN }
     private Vessel vessel = Vessel.STORED;
     private int progressMask;
     private int bond;
@@ -115,7 +115,7 @@ public final class CompanionRecord {
 
     /** Claims the starter watch once, independently of the calibration unlock. */
     boolean claimCommandWatchGrant() {
-        if (commandWatchGranted) return false;
+        if (whiteRabbitSlain() || commandWatchGranted) return false;
         commandWatchGranted = true;
         return true;
     }
@@ -124,7 +124,7 @@ public final class CompanionRecord {
     public boolean morrowKeyGranted() { return morrowKeyGranted; }
 
     boolean claimMorrowKeyGrant() {
-        if (morrowKeyGranted || bond < CALIBRATION_LV2) return false;
+        if (whiteRabbitSlain() || morrowKeyGranted || bond < CALIBRATION_LV2) return false;
         morrowKeyGranted = true;
         return true;
     }
@@ -137,7 +137,7 @@ public final class CompanionRecord {
     }
 
     public boolean hasUnlockedPocketWatch(int threshold) {
-        return teleportWatchUnlocked || bond >= Math.max(0, threshold);
+        return !whiteRabbitSlain() && (teleportWatchUnlocked || bond >= Math.max(0, threshold));
     }
 
     public static int equipmentSlotIndex(EquipmentSlot slot) {
@@ -152,7 +152,7 @@ public final class CompanionRecord {
     }
 
     public void setHealth(float value) {
-        this.health = Mth.clamp(value, 1.0F, MAX_HEALTH);
+        this.health = whiteRabbitSlain() ? 0 : Mth.clamp(value, 1.0F, MAX_HEALTH);
     }
 
     public int rewindTicks() {
@@ -254,6 +254,7 @@ public final class CompanionRecord {
     }
 
     public void triggerRewind(int cooldownTicks) {
+        if (whiteRabbitSlain()) return;
         this.rewindTicks = Math.max(20, cooldownTicks);
         this.sedationTicks = 0;
         this.strongSedation = false;
@@ -336,12 +337,33 @@ public final class CompanionRecord {
         this.rewindSurvivedClean = false;
     }
 
+    /** Killing the messenger ends 00:00, unlike a broken watch or the death of 23:59. */
+    public boolean whiteRabbitSlain() {
+        return vessel == Vessel.SLAIN;
+    }
+
+    void markWhiteRabbitSlain() {
+        vessel = Vessel.SLAIN;
+        health = 0;
+        clearRewind();
+        sedationTicks = 0;
+        strongSedation = false;
+        phaseInvulnTicks = 0;
+        syncBoostTicks = 0;
+        oneHpInitialized = false;
+        watchBaseHpPool = 0;
+        progressMask = 0;
+        bond = 0;
+        teleportWatchUnlocked = false;
+        morrowKeyGranted = false;
+    }
+
     public boolean manifested() {
         return vessel == Vessel.MANIFESTED;
     }
 
     public void setManifested(boolean value) {
-        if (rewinding() || embodiedAsRabbit()) return;
+        if (whiteRabbitSlain() || rewinding() || embodiedAsRabbit()) return;
         vessel = value ? Vessel.MANIFESTED : Vessel.STORED;
     }
 
@@ -350,7 +372,7 @@ public final class CompanionRecord {
     }
 
     public void setEmbodiedAsRabbit(boolean value) {
-        if (rewinding() || (!value && !embodiedAsRabbit())) return;
+        if (whiteRabbitSlain() || rewinding() || (!value && !embodiedAsRabbit())) return;
         vessel = value ? Vessel.EMBODIED : Vessel.STORED;
     }
 
@@ -359,6 +381,7 @@ public final class CompanionRecord {
     }
 
     public boolean setProgressMask(int mask) {
+        if (whiteRabbitSlain()) return false;
         int clamped = mask & 0x3F;
         if (this.progressMask == clamped) return false;
         this.progressMask = clamped;
@@ -374,6 +397,7 @@ public final class CompanionRecord {
     }
 
     public void setBond(int value) {
+        if (whiteRabbitSlain()) return;
         this.bond = Mth.clamp(value, 0, MAX_BOND);
     }
 
@@ -565,6 +589,7 @@ public final class CompanionRecord {
         tag.putInt("SyncBoostTicks", syncBoostTicks);
         tag.putBoolean("Manifested", manifested());
         tag.putBoolean("EmbodiedAsRabbit", embodiedAsRabbit());
+        tag.putBoolean("WhiteRabbitSlain", whiteRabbitSlain());
         tag.putInt("ProgressMask", progressMask);
         tag.putInt("Bond", bond);
         tag.putInt("ArchiveMask", archiveMask);
@@ -698,6 +723,8 @@ public final class CompanionRecord {
         if (tag.contains("Curios", Tag.TAG_LIST)) {
             record.curiosInventory = tag.getList("Curios", Tag.TAG_COMPOUND).copy();
         }
+        // The terminal outcome takes precedence over stale summon, body and rewind flags.
+        if (tag.getBoolean("WhiteRabbitSlain")) record.markWhiteRabbitSlain();
         return record;
     }
 }

@@ -1,6 +1,7 @@
 package dev.twilightwonderland.messenger;
 
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.companion.CompanionVessel;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
@@ -21,6 +22,10 @@ public final class MessengerCommands {
     }
 
     private static int summon(ServerPlayer player) {
+        if (CompanionVessel.record(player).whiteRabbitSlain()) {
+            player.sendSystemMessage(Component.translatable("message.twilight_wonderland.white_rabbit_slain"));
+            return 0;
+        }
         if (!MessengerResources.packaged()) {
             player.sendSystemMessage(Component.translatable("message.twilight_wonderland.rabbit_assets_pending"));
             return 0;

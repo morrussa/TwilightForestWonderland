@@ -33,6 +33,7 @@ public final class WonderlandItemTooltips {
     public static void onItemTooltip(ItemTooltipEvent event) {
         ItemStack stack = event.getItemStack();
         if (stack.isEmpty()) return;
+        if (stack.is(WonderlandItems.RABBIT_CHARM.get()) && RabbitCharmItem.isSilent(stack)) return;
         List<Component> toolTip = event.getToolTip();
 
         if (stack.is(WonderlandItems.RABBIT_POCKET_WATCH.get())

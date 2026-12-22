@@ -1,6 +1,8 @@
 package dev.twilightwonderland;
 
 import com.mojang.authlib.GameProfile;
+import dev.twilightwonderland.companion.CompanionVessel;
+import dev.twilightwonderland.companion.SevenCursesWatch;
 import dev.twilightwonderland.item.WonderlandItems;
 import dev.twilightwonderland.messenger.*;
 import dev.twilightwonderland.sen.PlayerSen;
@@ -81,6 +83,11 @@ public final class MessengerGameTests {
         var memory = owner.getPersistentData().getCompound(TwilightWonderland.MOD_ID).getCompound("rabbitMemory");
         helper.assertTrue("gift".equals(memory.getString("Meeting")) && !memory.contains("Weapon"),
                 "A completed peaceful audience stays peaceful even at high SEN");
+        ItemStack gift = owner.getInventory().items.stream().filter(stack -> stack.is(WonderlandItems.RABBIT_CHARM.get()))
+                .findFirst().orElseThrow();
+        helper.assertTrue(!CompanionVessel.record(owner).whiteRabbitSlain() && SevenCursesWatch.tryForceEquip(owner, gift),
+                "Peaceful delivery still permits the contract");
+        CompanionVessel.forgetRecord(owner);
         helper.succeed();
     }
 
@@ -109,9 +116,27 @@ public final class MessengerGameTests {
             helper.assertTrue(drops.stream().noneMatch(e -> e.getItem().is(WonderlandItems.RABBIT_CHARM.get())),
                     "Killing does not complete the peaceful keepsake transformation");
             helper.assertTrue(MessengerEncounters.delivered(owner), "Death payout must be claimed once");
+            helper.assertTrue(CompanionVessel.record(owner).whiteRabbitSlain()
+                            && !owner.getPersistentData().getCompound(TwilightWonderland.MOD_ID).contains("rabbitParasiteLatchAt"),
+                    "Both SEN forms end the route without scheduling a delayed binding");
+            helper.assertTrue(!SevenCursesWatch.tryForceEquip(owner, WonderlandItems.RABBIT_CHARM.get().getDefaultInstance()),
+                    "A spare charm cannot undo the kill");
+            CompanionVessel.forgetRecord(owner);
             drops.forEach(ItemEntity::discard);
             rabbit.discard();
         }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void onlyTheRecipientsKillEndsTheRoute(GameTestHelper helper) {
+        TestPlayer owner = player(helper, 100);
+        RabbitMessenger rabbit = rabbit(owner);
+        rabbit.hurt(helper.getLevel().damageSources().generic(), 100);
+        helper.assertTrue(!MessengerEncounters.delivered(owner) && !CompanionVessel.record(owner).whiteRabbitSlain(),
+                "Environmental death must leave the personal encounter open");
+        rabbit.discard();
+        CompanionVessel.forgetRecord(owner);
         helper.succeed();
     }
 

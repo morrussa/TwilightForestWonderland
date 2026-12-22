@@ -116,6 +116,23 @@ public final class CompanionVessel {
         return record(player).satchel();
     }
 
+    /** The messenger and the watch are the same rabbit, even if a borrowed charm was used first. */
+    public static void onMessengerSlain(ServerPlayer player) {
+        CompanionRecord rec = record(player);
+        boolean wasEmbodied = rec.embodiedAsRabbit();
+        SevenCursesWatch.restoreFromOneHpMode(player, rec, true);
+        rec.markWhiteRabbitSlain();
+        RuleFortyTwo.endContract(player);
+        if (player.containerMenu instanceof CompanionMenu) player.closeContainer();
+        if (wasEmbodied) {
+            dev.twilightwonderland.timestop.TimeStopSystem.endForOwner(player);
+            CompanionNetwork.broadcastRabbitBody(player, false);
+        }
+        RabbitBodyWatchBridge.refresh(player);
+        // Also cancels pending hugs, detaches any live body and commits the terminal state.
+        recall(player, true);
+    }
+
     /** Commit a gameplay change, then publish its presentation. Saving a player uses writeSnapshot only. */
     public static void commitChanges(ServerPlayer player) {
         CompanionRecord rec = CACHE.get(player);
@@ -201,6 +218,8 @@ public final class CompanionVessel {
 
     @Nullable
     public static WonderlandCompanion manifest(ServerPlayer player, @Nullable Vec3 preferredPos) {
+        CompanionRecord rec = record(player);
+        if (rec.whiteRabbitSlain()) return null;
         if (RuleFortyTwo.signedOff(player) && !player.isCreative()) return null;
         if (!MessengerResources.packaged()) {
             return null;
@@ -210,7 +229,6 @@ public final class CompanionVessel {
         if (!player.isAlive() || player.isSpectator()) return null;
 
         SevenCursesWatch.refreshProgressMask(player);
-        CompanionRecord rec = record(player);
         if (rec.embodiedAsRabbit()) {
             // Hollow brass tick + subtle atmospheric hint pointing toward No. 115 injection
             var tickSound = PocketWatchSounds.TICK.isPresent()
@@ -582,6 +600,7 @@ public final class CompanionVessel {
     /** Direct admin/script toggle into or out of the White Rabbit's body. */
     public static void setRabbitBodyDirectly(ServerPlayer player, boolean embodied) {
         CompanionRecord rec = record(player);
+        if (rec.whiteRabbitSlain()) return;
         cancelHug(player);
         if (embodied) {
             if (!rec.rewinding()) enterRabbitBody(player, rec, active(player));
@@ -684,6 +703,8 @@ public final class CompanionVessel {
      */
     public static boolean teleportWithWatch(ServerPlayer player, Vec3 requestedTarget) {
         if (!player.isAlive() || player.isSpectator() || !isFinitePosition(requestedTarget)) return false;
+        CompanionRecord rec = record(player);
+        if (rec.whiteRabbitSlain()) return false;
         Item watch = WonderlandItems.RABBIT_POCKET_WATCH.get();
         if ((!player.getMainHandItem().is(watch) && !player.getOffhandItem().is(watch))
                 || player.getCooldowns().isOnCooldown(watch)) return false;
@@ -692,7 +713,6 @@ public final class CompanionVessel {
                     WonderlandConfig.COMPANION_TELEPORT_WATCH_BOND.get()).withStyle(ChatFormatting.GRAY), true);
             return false;
         }
-        CompanionRecord rec = record(player);
         if (rec.rewinding() && !player.getAbilities().instabuild) {
             int totalSec = Math.max(1, (rec.rewindTicks() + 19) / 20);
             String clock = "%02d:%02d".formatted(totalSec / 60, totalSec % 60);
@@ -778,11 +798,12 @@ public final class CompanionVessel {
      * by the manifested companion taking fatal damage or by Stage VI Revive Armor saving the owner).
      */
     public static void shatterWatchIntoFuture(ServerPlayer owner, boolean fromReviveArmor) {
+        CompanionRecord rec = record(owner);
+        if (rec.whiteRabbitSlain()) return;
         cancelHug(owner);
         // active() drops dying entities. Take ownership first so even a direct die()
         // (zero health, before removal) flushes equipment and discards the body.
         WonderlandCompanion existing = ACTIVE.remove(owner.getUUID());
-        CompanionRecord rec = record(owner);
         boolean wasEmbodied = rec.embodiedAsRabbit();
         if (existing != null && !existing.isRemoved()) {
             existing.saveEquipmentToRecord(rec);
@@ -842,6 +863,7 @@ public final class CompanionVessel {
         if (stack.isEmpty() || !stack.is(WonderlandItems.RABBIT_CHARM.get())) return false;
         CompoundTag mirror = stack.getOrCreateTagElement(CHARM_MIRROR_TAG);
         boolean changed = !rec.taskId().toString().equals(mirror.getString("Task"))
+                || mirror.getBoolean("WhiteRabbitSlain") != rec.whiteRabbitSlain()
                 || Math.abs(mirror.getFloat("Health") - rec.health()) > 0.01F
                 || mirror.getInt("UsedSlots") != rec.occupiedSlots()
                 || mirror.getInt("RewindTicks") != rec.rewindTicks()
@@ -853,6 +875,7 @@ public final class CompanionVessel {
                 || mirror.getInt("ArchiveMask") != rec.archiveMask();
         if (!changed) return false;
         mirror.putString("Task", rec.taskId().toString());
+        mirror.putBoolean("WhiteRabbitSlain", rec.whiteRabbitSlain());
         mirror.putFloat("Health", rec.health());
         mirror.putInt("UsedSlots", rec.occupiedSlots());
         mirror.putInt("RewindTicks", rec.rewindTicks());

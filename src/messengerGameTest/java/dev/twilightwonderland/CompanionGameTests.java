@@ -10,6 +10,8 @@ import dev.twilightwonderland.isolation.IsolationService;
 import dev.twilightwonderland.item.RabbitCharmItem;
 import dev.twilightwonderland.item.RabbitPocketWatchItem;
 import dev.twilightwonderland.item.WonderlandItems;
+import dev.twilightwonderland.messenger.MessengerEncounters;
+import dev.twilightwonderland.messenger.MessengerEntities;
 import dev.twilightwonderland.narrative.WonderlandArchiveBooks;
 import dev.twilightwonderland.scale.PlayerScaleState;
 import dev.twilightwonderland.scale.PlayerScaleSystem;
@@ -59,6 +61,7 @@ import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import top.theillusivec4.curios.api.SlotContext;
+import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.type.capability.ICurio;
 
 import java.io.IOException;
@@ -1014,6 +1017,70 @@ public final class CompanionGameTests {
         helper.assertTrue(!SevenCursesWatch.isEquipped(rejoined) && CompanionVessel.canCraftPocketWatch(rejoined),
                 "The earned landing unlock independently preserves replacement crafting");
         CompanionVessel.logout(new PlayerEvent.PlayerLoggedOutEvent(rejoined));
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void killingTheMessengerOutlastsLogoutDeathAndBorrowedWatches(GameTestHelper helper) {
+        var level = helper.getLevel().getServer().getLevel(WonderlandLevels.KEY);
+        var owner = createPlayer(level, new BlockPos(80, 200, 80));
+        owner.setGameMode(GameType.SURVIVAL);
+        var charm = WonderlandItems.RABBIT_CHARM.get();
+        var slots = CuriosApi.getCuriosInventory(owner).resolve().orElseThrow()
+                .getStacksHandler("charm").orElseThrow().getStacks();
+        slots.setStackInSlot(0, charm.getDefaultInstance());
+        var tick = new TickEvent.PlayerTickEvent(TickEvent.Phase.END, owner);
+        RuleFortyTwo.tick(tick);
+        slots.setStackInSlot(0, ItemStack.EMPTY);
+        for (int i = 0; i < 10; i++) RuleFortyTwo.tick(tick);
+        helper.assertTrue(owner.getAbsorptionAmount() > 400000, "Expected an outstanding Rule 42 loan");
+
+        var messenger = MessengerEntities.RABBIT.get().create(level);
+        messenger.moveTo(owner.position().add(0, 0, 2));
+        messenger.bind(owner);
+        messenger.hurt(level.damageSources().playerAttack(owner), 100);
+        messenger.discard();
+        for (int i = 0; i < 220; i++) RuleFortyTwo.tick(tick);
+        helper.assertTrue(slots.getStackInSlot(0).isEmpty() && owner.getAbsorptionAmount() == 0
+                        && !RuleFortyTwo.signedOff(owner), "Death settles the loan without a replacement or handover");
+        helper.assertTrue(!owner.getInventory().hasAnyMatching(s -> s.is(charm)), "No late inventory payout");
+
+        CompoundTag save = owner.saveWithoutId(new CompoundTag());
+        MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(owner));
+        var loaded = new CompanionTestPlayer(level, owner.getGameProfile());
+        loaded.load(save);
+        var respawn = new CompanionTestPlayer(level, owner.getGameProfile());
+        MinecraftForge.EVENT_BUS.post(new PlayerEvent.Clone(respawn, loaded, true));
+        var stack = charm.getDefaultInstance();
+        var slot = new SlotContext("charm", respawn, 0, false, true);
+        helper.assertTrue(MessengerEncounters.delivered(respawn) && CompanionVessel.record(respawn).whiteRabbitSlain()
+                        && !MessengerEncounters.claimDelivery(respawn), "Save/load and respawn preserve the outcome");
+        helper.assertTrue(!SevenCursesWatch.tryForceEquip(respawn, stack) && stack.getCount() == 1
+                        && !((RabbitCharmItem) charm).canEquip(slot, stack), "Neither Curios nor auto-equip may bind a traded charm");
+        respawn.setGameMode(GameType.CREATIVE);
+        CompanionVessel.setRabbitBodyDirectly(respawn, true);
+        CompanionVessel.shatterWatchIntoFuture(respawn, false);
+        helper.assertTrue(!CompanionVessel.isEmbodiedAsRabbit(respawn) && !CompanionVessel.record(respawn).rewinding()
+                        && !CompanionVessel.canCraftPocketWatch(respawn) && CompanionVessel.manifest(respawn, null) == null,
+                "Creative, embodiment, rewind and the pocket watch cannot restore a dead messenger");
+        respawn.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(WonderlandItems.MORROW_KEY.get()));
+        helper.assertTrue(!dev.twilightwonderland.morrow.MorrowTravel.enterWithKey(respawn, InteractionHand.MAIN_HAND),
+                "A previously owned Morrow key cannot reopen the severed route");
+        MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(respawn));
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void legacyPendingLatchIsConsumedWithoutRebinding(GameTestHelper helper) {
+        var owner = createPlayer(helper.getLevel(), helper.absolutePos(new BlockPos(4, 3, 4)));
+        var root = owner.getPersistentData().getCompound(TwilightWonderland.MOD_ID);
+        root.putLong("rabbitParasiteLatchAt", 1L);
+        owner.getPersistentData().put(TwilightWonderland.MOD_ID, root);
+        MessengerEncounters.login(new PlayerEvent.PlayerLoggedInEvent(owner));
+        helper.assertTrue(!root.contains("rabbitParasiteLatchAt") && MessengerEncounters.delivered(owner)
+                        && CompanionVessel.record(owner).whiteRabbitSlain() && !SevenCursesWatch.isEquipped(owner),
+                "An unfinished legacy kill cannot pay out on login");
+        CompanionVessel.forgetRecord(owner);
         helper.succeed();
     }
 

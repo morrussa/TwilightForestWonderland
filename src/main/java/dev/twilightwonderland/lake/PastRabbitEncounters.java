@@ -52,12 +52,15 @@ public final class PastRabbitEncounters {
             dissolveFor(player.getUUID());
             return;
         }
-        tickDelayedSlayApplause(player);
-        tickDelayedStrangleAftermath(player);
+        CompanionRecord rec = CompanionVessel.record(player);
+        // 23:59 is a different keeper. She can still be found, but a dead 00:00 cannot answer.
+        if (!rec.whiteRabbitSlain()) {
+            tickDelayedSlayApplause(player);
+            tickDelayedStrangleAftermath(player);
+        }
 
         if (player.tickCount % 20 != 0) return;
 
-        CompanionRecord rec = CompanionVessel.record(player);
         boolean whiteManifested = CompanionVessel.active(player) != null;
         boolean anchorEquipped = AbyssalAnchorCharmItem.isEquipped(player);
         int sen = PlayerSen.get(player);
@@ -208,6 +211,7 @@ public final class PastRabbitEncounters {
         rec.setPastRabbitSlain(true);
         rec.setPastRabbitConfronted(true);
         CompanionVessel.commitChanges(player);
+        if (rec.whiteRabbitSlain()) return;
 
         var data = player.getPersistentData().getCompound(TwilightWonderland.MOD_ID);
         data.putLong(SLAY_APPLAUSE_AT, player.serverLevel().getGameTime() + PastRabbitLogic.SLAY_APPLAUSE_DELAY_TICKS);

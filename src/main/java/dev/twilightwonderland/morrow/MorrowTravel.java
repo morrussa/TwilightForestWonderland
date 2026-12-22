@@ -67,6 +67,7 @@ public final class MorrowTravel {
         if (!(event.getEntity() instanceof ServerPlayer player) || player instanceof FakePlayer
                 || !WonderlandLevels.isWonderland(player.level()) || !player.isAlive()
                 || event.getUseBlock() == Event.Result.DENY || event.getUseItem() == Event.Result.DENY) return;
+        if (CompanionVessel.record(player).whiteRabbitSlain()) return;
         var level = player.serverLevel();
         // The spare used to be under her orchid. Personal unlock survives handover.
         if (player.isShiftKeyDown() && event.getItemStack().is(Items.GOLD_INGOT)
@@ -261,6 +262,7 @@ public final class MorrowTravel {
 
     public static boolean enterWithKey(ServerPlayer player, InteractionHand hand) {
         if (player instanceof FakePlayer || !player.isAlive() || player.isSpectator()
+                || CompanionVessel.record(player).whiteRabbitSlain()
                 || !player.getItemInHand(hand).is(WonderlandItems.MORROW_KEY.get()) || !canTravel(player)) return false;
         ServerLevel level = player.serverLevel();
         if (!WonderlandLevels.isWonderland(level)) {

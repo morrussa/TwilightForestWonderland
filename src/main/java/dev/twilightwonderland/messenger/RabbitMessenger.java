@@ -1,6 +1,7 @@
 package dev.twilightwonderland.messenger;
 
 import dev.twilightwonderland.companion.CompanionNetwork;
+import dev.twilightwonderland.companion.CompanionVessel;
 import dev.twilightwonderland.companion.RabbitMemoryEvents;
 import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.item.WonderlandItems;
@@ -298,10 +299,13 @@ public final class RabbitMessenger extends PathfinderMob implements GeoEntity {
     @Override public void die(DamageSource source) {
         if (level().isClientSide) { super.die(source); return; }
         if (settled) return;
+        super.die(source);
+        if (!dead) return; // A canceled Forge death must not close the player's route.
         settled = true;
         if (lifecycle != null) lifecycle.finishWithoutReward();
         if (source.getEntity() instanceof ServerPlayer player && belongsTo(player)
                 && MessengerEncounters.claimDelivery(player)) {
+            CompanionVessel.onMessengerSlain(player);
             RabbitMemoryEvents.slain(player, source);
             ItemEntity book = spawnAtLocation(MessengerBook.create(), .25F);
             if (book != null) {
@@ -316,10 +320,7 @@ public final class RabbitMessenger extends PathfinderMob implements GeoEntity {
                 player.playNotifySound(dev.twilightwonderland.sound.WonderlandSounds.WET_SQUELCH.get(),
                         SoundSource.HOSTILE, 0.55F, 0.85F);
             }
-            MessengerEncounters.scheduleParasiticLatch(player);
-            smoke(player, 12);
         }
-        super.die(source);
     }
 
     @Override protected void dropFromLootTable(DamageSource source, boolean recentlyHit) {}

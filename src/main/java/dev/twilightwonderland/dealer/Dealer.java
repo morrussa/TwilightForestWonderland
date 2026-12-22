@@ -182,7 +182,7 @@ public final class Dealer extends Entity implements GeoEntity {
     private void allow(Action action) { choices |= 1 << action.ordinal(); }
     private boolean hasWatch(ServerPlayer player) {
         var watch = WonderlandItems.RABBIT_POCKET_WATCH.get();
-        return !player.getCooldowns().isOnCooldown(watch)
+        return !CompanionVessel.record(player).whiteRabbitSlain() && !player.getCooldowns().isOnCooldown(watch)
                 && (SevenCursesWatch.isEquipped(player) || player.getInventory().contains(new ItemStack(watch)));
     }
 

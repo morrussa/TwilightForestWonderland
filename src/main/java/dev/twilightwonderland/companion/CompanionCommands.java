@@ -151,8 +151,13 @@ public final class CompanionCommands {
     }
 
     private static int status(ServerPlayer player) {
-        SevenCursesWatch.refreshProgressMask(player);
         CompanionRecord rec = CompanionVessel.record(player);
+        if (rec.whiteRabbitSlain()) {
+            player.sendSystemMessage(Component.translatable("message.twilight_wonderland.white_rabbit_slain")
+                    .withStyle(ChatFormatting.GRAY));
+            return 1;
+        }
+        SevenCursesWatch.refreshProgressMask(player);
         WonderlandCompanion active = CompanionVessel.active(player);
         String presence;
         if (active != null) {
