@@ -1,0 +1,9 @@
+{
+  "type": "twilight_wonderland:mushroom_tower",
+  "biomes": [
+    "twilightforest:mushroom_forest",
+    "twilightforest:dense_mushroom_forest"
+  ],
+  "step": "top_layer_modification",
+  "spawn_overrides": {}
+}

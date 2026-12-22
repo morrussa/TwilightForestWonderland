@@ -1,0 +1,9 @@
+{
+  "structures": [{ "structure": "twilight_wonderland:mushroom_tower", "weight": 1 }],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "spacing": 64,
+    "separation": 40,
+    "salt": 18000612
+  }
+}

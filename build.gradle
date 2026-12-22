@@ -226,6 +226,15 @@ if (providers.gradleProperty('rabbitBodyVisualTest').isPresent()) {
 }
 
 // Isolated opt-in client pass. Its world, player and screenshots never touch the normal run directory.
+if (providers.gradleProperty('mushroomVisualTest').isPresent()) {
+    sourceSets.main.java.srcDir('src/mushroomVisualTest/java')
+    minecraft.runs.named('client') {
+        workingDir = layout.projectDirectory.dir('build/verification/mushroom-client')
+        systemProperty 'wonderland.mushroomVisualTest', 'true'
+        args '--width', '1280', '--height', '880'
+    }
+}
+
 if (providers.gradleProperty('morrowVisualTest').isPresent()) {
     sourceSets.main.java.srcDir('src/morrowVisualTest/java')
     minecraft.runs.named('client') {
@@ -406,6 +415,7 @@ if (providers.gradleProperty('enableGameTests').isPresent()) {
     def gameTestDirectory = providers.gradleProperty('gameTestDir').orElse('run-gametest').get()
     def revolverOnly = providers.gradleProperty('revolverGameTests').isPresent()
     sourceSets.main.java.srcDir(revolverOnly ? 'src/gameTest/java'
+            : providers.gradleProperty('mushroomTowerTests').isPresent() ? 'src/mushroomTowerGameTest/java'
             : providers.gradleProperty('dealerGameTests').isPresent() ? 'src/dealerGameTest/java'
             : providers.gradleProperty('lichTowerTests').isPresent() ? 'src/lichTowerGameTest/java'
             : providers.gradleProperty('lichInteractionTests').isPresent() ? 'src/lichInteractionGameTest/java'
