@@ -37,6 +37,12 @@ Rather than relying on jumpscares or world-griefing gimmicks, **Twilight Wonderl
 
 - Wonderland generates a **single unique Final Plateau & Final Castle** per world. At its summit stands the ceremonial **Guillotine**, triggering a first-person awakening sequence back to the Overworld (with automatic Iris/Oculus shader-safe 2D fallback) and awarding the final piece of **Alice's Set** (which can be combined into the **Alice Dreaming of Wonderland** charm).
 
+### Six O’Clock & the Capfolk
+
+- Look for a red mushroom with a brass clock in Wonderland’s mushroom forests. The tower is rare, optional, and open even if the White Rabbit is gone. The tea table is one flight above the bakery, through the arch marked **VI**.
+- Seven shopkeepers take turns minding their counters, visiting neighbours and having tea. They return to shelter in rain. **Right-click** to trade, or **sneak + right-click with an empty hand** to talk. What you hear depends on your SEN.
+- Each shop has four offers, with six uses per offer. Stock is shared by visitors and replenished back at the shop at least 12,000 game ticks after the first sale. Previously generated empty towers welcome their first residents on approach; a lost shopkeeper is not replaced on the next visit.
+
 ### Lake of Tears & the Devil's Revolver
 
 - **Lakes of Tears**: Multi-tier abyssal lakes featuring gothic, classic, and ruined lighthouses, sunken wards, tear vents, bell lanterns, and underwater diving curios. Regular wooden boats sink in Wonderland's water; fold a **paper boat** from a single sheet of paper to cross safely.

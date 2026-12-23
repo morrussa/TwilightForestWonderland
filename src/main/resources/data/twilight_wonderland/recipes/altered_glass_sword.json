@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    { "item": "twilightforest:glass_sword" },
+    { "item": "minecraft:redstone" }
+  ],
+  "result": { "item": "twilight_wonderland:altered_glass_sword", "count": 1 }
+}

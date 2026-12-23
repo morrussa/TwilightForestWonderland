@@ -58,11 +58,14 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.ProjectileImpactEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.registries.ForgeRegistries;
 import top.theillusivec4.curios.api.SlotContext;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.type.capability.ICurio;
+import twilightforest.init.TFItems;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -856,6 +859,49 @@ public final class CompanionGameTests {
 
         clearPlatform(level, center);
         helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void alteredWeaponsAreNotRabbitOffers(GameTestHelper helper) {
+        var center = preparePlatform(helper);
+        var level = helper.getLevel();
+        var owner = createPlayer(level, center);
+        owner.setGameMode(GameType.SURVIVAL);
+        try {
+            var grid = owner.inventoryMenu.getSlot(1).container;
+            grid.setItem(0, new ItemStack(Items.REDSTONE));
+            grid.setItem(3, new ItemStack(TFItems.GLASS_SWORD.get()));
+            var result = owner.inventoryMenu.getSlot(0).getItem();
+            helper.assertTrue(result.getCount() == 1 && new ResourceLocation(TwilightWonderland.MOD_ID, "altered_glass_sword")
+                    .equals(ForgeRegistries.ITEMS.getKey(result.getItem())), "Glass sword must craft before meeting the rabbit");
+
+            helper.assertTrue(SevenCursesWatch.tryForceEquip(owner, new ItemStack(WonderlandItems.RABBIT_CHARM.get())),
+                    "Watch must equip");
+            CompanionVessel.record(owner).setProgressMask(SevenCursesWatch.Stage.NAGA.bit());
+            var rabbit = CompanionVessel.manifest(owner, Vec3.atBottomCenterOf(center.east(2)));
+            helper.assertTrue(rabbit != null && SevenCursesWatch.isOneHpActive(owner), "Expected active Naga reversal");
+            owner.setShiftKeyDown(true);
+            for (var weapon : List.of(TFItems.GLASS_SWORD, TFItems.TRIPLE_BOW, TFItems.LIFEDRAIN_SCEPTER,
+                    TFItems.FORTIFICATION_SCEPTER)) {
+                owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(weapon.get()));
+                var event = new PlayerInteractEvent.EntityInteract(owner, InteractionHand.MAIN_HAND, rabbit);
+                MinecraftForge.EVENT_BUS.post(event);
+                helper.assertTrue(!event.isCanceled() && owner.getMainHandItem().is(weapon.get()),
+                        "Rabbit must leave weapon alone: " + weapon.getId());
+            }
+            for (var relic : List.of(TFItems.EXPERIMENT_115, TFItems.PHANTOM_HELMET, TFItems.PHANTOM_CHESTPLATE,
+                    TFItems.CHARM_OF_LIFE_1, TFItems.CHARM_OF_LIFE_2)) {
+                owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(relic.get()));
+                MinecraftForge.EVENT_BUS.post(new PlayerInteractEvent.EntityInteract(owner, InteractionHand.MAIN_HAND, rabbit));
+                var expected = new ResourceLocation(TwilightWonderland.MOD_ID, "altered_" + relic.getId().getPath());
+                helper.assertTrue(expected.equals(ForgeRegistries.ITEMS.getKey(owner.getMainHandItem().getItem())),
+                        "Missing rabbit conversion: " + relic.getId());
+            }
+            helper.succeed();
+        } finally {
+            MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(owner));
+            clearPlatform(level, center);
+        }
     }
 
     @GameTest(template = "empty", timeoutTicks = 120)

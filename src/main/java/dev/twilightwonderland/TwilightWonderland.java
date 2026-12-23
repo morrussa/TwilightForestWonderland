@@ -27,6 +27,7 @@ import dev.twilightwonderland.narrative.WonderlandLootModifiers;
 import dev.twilightwonderland.guillotine.GuillotineContent;
 import dev.twilightwonderland.guillotine.GuillotineNetwork;
 import dev.twilightwonderland.guillotine.GuillotineStructure;
+import dev.twilightwonderland.town.TownResidents;
 import dev.twilightwonderland.portal.GuillotineReturn;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.config.ModConfig;
@@ -63,6 +64,7 @@ public final class TwilightWonderland {
         LichNetwork.register();
         dev.twilightwonderland.dealer.DealerBossNetwork.register();
         MessengerEntities.ENTITIES.register(context.getModEventBus());
+        TownResidents.register(context.getModEventBus());
         CompanionEntities.ENTITIES.register(context.getModEventBus());
         BoatEntities.ENTITIES.register(context.getModEventBus());
         CompanionMenus.MENUS.register(context.getModEventBus());

@@ -2,6 +2,8 @@ package dev.twilightwonderland.worldgen;
 
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.WonderlandLevels;
+import dev.twilightwonderland.town.Capfolk;
+import dev.twilightwonderland.town.TownAddress;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
@@ -14,6 +16,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
@@ -23,6 +26,7 @@ import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.level.storage.LevelStorageSource;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.AABB;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -50,7 +54,13 @@ public final class MushroomVisualFixture {
             new View("gate", -2.7, 4.6, 23, -165, -13),
             new View("shelves", 69, 57, -54, 49, 0),
             new View("dovecote", -3, 108, 5.5, -139, 0),
-            new View("aisle", 5.4, 47.7, 20, 51, 3)
+            new View("aisle", 5.4, 47.7, 20, 51, 3),
+            new View("baker", -25.9, 38.35, 6.5, 90, 12),
+            new View("market", -25.9, 38.35, 6.5, 90, 12),
+            new View("guests", .5, 47.85, 34.1, 180, 10),
+            new View("tea-party", -4.1, 47.8, 32.35, -126, 11),
+            new View("post", 4.8, 47.65, 31.8, 134, 12),
+            new View("grower", -23, 74.26, 6.55, 90, 8)
     };
     private static volatile int request, arrived = -1;
     private static volatile Path output;
@@ -80,9 +90,19 @@ public final class MushroomVisualFixture {
             world.setWeatherParameters(12000, 0, false, false);
         }
         var view = VIEWS[request];
+        if (view.name.equals("baker")) player.setGameMode(GameType.CREATIVE);
+        if (view.name.equals("guests")) {
+            player.closeContainer();
+            player.setGameMode(GameType.SPECTATOR);
+        }
         player.teleportTo(world, base.getX() + view.x, base.getY() + view.y - player.getEyeHeight(),
                 base.getZ() + view.z, view.yaw, view.pitch);
         player.setDeltaMovement(Vec3.ZERO);
+        if (view.name.equals("market")) {
+            var baker = world.getEntitiesOfClass(Capfolk.class, new AABB(player.blockPosition()).inflate(5),
+                    npc -> npc.address() == TownAddress.BAKER).stream().findFirst().orElseThrow();
+            baker.mobInteract(player, InteractionHand.MAIN_HAND);
+        }
         arrived = request;
     }
 
@@ -111,7 +131,7 @@ public final class MushroomVisualFixture {
         if (request == VIEWS.length) { if (++ticks > 10) mc.stop(); return; }
         if (arrived != request || mc.player == null || mc.level == null || !WonderlandLevels.isWonderland(mc.level)) return;
         var view = VIEWS[arrived];
-        mc.options.hideGui = true;
+        mc.options.hideGui = !view.name.equals("market");
         mc.player.setYRot(view.yaw);
         mc.player.setXRot(view.pitch);
         mc.player.yRotO = view.yaw;

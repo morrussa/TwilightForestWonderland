@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_glass_sword": { "trigger": "minecraft:inventory_changed", "conditions": { "items": [ { "items": [ "twilightforest:glass_sword" ] } ] } },
+    "has_the_recipe": { "trigger": "minecraft:recipe_unlocked", "conditions": { "recipe": "twilight_wonderland:altered_glass_sword" } }
+  },
+  "requirements": [ [ "has_glass_sword", "has_the_recipe" ] ],
+  "rewards": { "recipes": [ "twilight_wonderland:altered_glass_sword" ] }
+}

@@ -21,6 +21,7 @@ import twilightforest.util.TwilightItemTier;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID)
@@ -62,6 +63,9 @@ public final class RabbitRelics {
     static final RegistryObject<Item> BOW = pair(TFItems.TRIPLE_BOW, HeartBow::new);
     static final RegistryObject<Item> LIFE = pair(TFItems.CHARM_OF_LIFE_1, () -> windingCharm(600));
     static final RegistryObject<Item> LIFE_II = pair(TFItems.CHARM_OF_LIFE_2, () -> windingCharm(2400));
+
+    // All pairs can be restored at the uncrafting table; only these can be made by the rabbit.
+    private static final Set<RegistryObject<Item>> RABBIT_OFFERS = Set.of(CAKE, HELM, MAIL, LIFE, LIFE_II);
 
     private static Item windingCharm(int ticks) {
         return new Item(rare()) {
@@ -147,7 +151,7 @@ public final class RabbitRelics {
                 || rabbit.ownerId().filter(player.getUUID()::equals).isEmpty()
                 || !SevenCursesWatch.isOneHpActive(player)) return;
         for (var pair : PAIRS.entrySet()) {
-            if (event.getItemStack().is(pair.getKey().get())) {
+            if (RABBIT_OFFERS.contains(pair.getValue()) && event.getItemStack().is(pair.getKey().get())) {
                 exchange(event, pair.getValue().get());
                 return;
             }

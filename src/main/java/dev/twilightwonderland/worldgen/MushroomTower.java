@@ -2,12 +2,15 @@ package dev.twilightwonderland.worldgen;
 
 import com.mojang.serialization.Codec;
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.town.TownAddress;
+import dev.twilightwonderland.town.TownResidents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.QuartPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.StructureManager;
@@ -15,6 +18,7 @@ import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.ChunkGenerator;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.Structure;
@@ -30,6 +34,7 @@ import net.minecraftforge.registries.RegisterEvent;
 import twilightforest.util.LegacyLandmarkPlacements;
 
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.Optional;
 
 /** Six O'Clock. The south-facing dial is the town map, independent of the world's time. */
@@ -50,6 +55,22 @@ public final class MushroomTower extends Structure {
     }
 
     @Override public StructureType<?> type() { return TYPE; }
+
+    /** A roll call belongs to the saved structure, not to the visiting player. An old, empty
+     * tower gets its first occupants on first approach. Death or travel never frees a slot. */
+    public void populate(ServerLevel level, LevelChunk center) {
+        var start = center.getStartForStructure(this);
+        if (start == null || !start.isValid()) return;
+        for (var piece : start.getPieces()) {
+            if (!(piece instanceof TownPiece town)) continue;
+            for (var address : TownAddress.values()) {
+                if (!town.arrivals.contains(address) && TownResidents.moveIn(level, town.anchor, address)) {
+                    town.arrivals.add(address);
+                    center.setUnsaved(true);
+                }
+            }
+        }
+    }
 
     @Override
     protected Optional<GenerationStub> findGenerationPoint(GenerationContext context) {
@@ -91,6 +112,7 @@ public final class MushroomTower extends Structure {
     private static final class TownPiece extends StructurePiece {
         private final BlockPos anchor;
         private final StructureTemplateManager templates;
+        private final EnumSet<TownAddress> arrivals = EnumSet.noneOf(TownAddress.class);
 
         TownPiece(BlockPos anchor, StructureTemplateManager templates) {
             super(PIECE, 0, BoundingBox.fromCorners(anchor.offset(-40, -12, -40), anchor.offset(39, HEIGHT - 1, 39)));
@@ -102,10 +124,14 @@ public final class MushroomTower extends Structure {
             super(PIECE, tag);
             anchor = BlockPos.of(tag.getLong("Anchor"));
             templates = context.structureTemplateManager();
+            for (var job : TownAddress.values()) {
+                if (tag.getBoolean("Resident_" + job.getSerializedName())) arrivals.add(job);
+            }
         }
 
         @Override protected void addAdditionalSaveData(StructurePieceSerializationContext context, CompoundTag tag) {
             tag.putLong("Anchor", anchor.asLong());
+            for (var job : arrivals) tag.putBoolean("Resident_" + job.getSerializedName(), true);
         }
 
         @Override
