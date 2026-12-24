@@ -1,0 +1,153 @@
+{
+  "loader": "forge:separate_transforms",
+  "gui_light": "front",
+  "textures": {
+    "particle": "twilight_wonderland:item/hatter_grapple_hook"
+  },
+  "base": {
+    "loader": "forge:composite",
+    "children": {
+      "chassis": {
+        "parent": "twilight_wonderland:item/hatter_grapple_hook_chassis"
+      },
+      "reel": {
+        "parent": "twilight_wonderland:item/hatter_grapple_hook_reel"
+      },
+      "spool": {
+        "parent": "twilight_wonderland:item/hatter_grapple_hook_spool"
+      }
+    },
+    "display": {
+      "thirdperson_righthand": {
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "translation": [
+          0,
+          -2,
+          2.35
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "thirdperson_lefthand": {
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "translation": [
+          0,
+          -2,
+          2.35
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "firstperson_righthand": {
+        "rotation": [
+          10,
+          25,
+          -10
+        ],
+        "translation": [
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          0.79,
+          0.79,
+          0.79
+        ]
+      },
+      "firstperson_lefthand": {
+        "rotation": [
+          10,
+          25,
+          -10
+        ],
+        "translation": [
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          0.79,
+          0.79,
+          0.79
+        ]
+      },
+      "ground": {
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "translation": [
+          0,
+          1.7,
+          2
+        ],
+        "scale": [
+          0.47,
+          0.47,
+          0.47
+        ]
+      },
+      "gui": {
+        "rotation": [
+          70,
+          0,
+          -38
+        ],
+        "translation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.74,
+          0.74,
+          0.74
+        ]
+      },
+      "fixed": {
+        "rotation": [
+          90,
+          0,
+          0
+        ],
+        "translation": [
+          0,
+          -2,
+          0
+        ],
+        "scale": [
+          0.62,
+          0.62,
+          0.62
+        ]
+      }
+    },
+    "textures": {
+      "particle": "twilight_wonderland:item/hatter_grapple_hook"
+    }
+  },
+  "perspectives": {
+    "gui": {
+      "parent": "minecraft:item/generated",
+      "textures": {
+        "layer0": "twilight_wonderland:item/hatter_grapple_hook_icon"
+      }
+    }
+  }
+}

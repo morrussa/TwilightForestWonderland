@@ -4,6 +4,7 @@ import dev.twilightwonderland.WonderlandLevels;
 import dev.twilightwonderland.bond.NpcBondManager;
 import dev.twilightwonderland.bond.WonderlandNpc;
 import dev.twilightwonderland.config.WonderlandConfig;
+import dev.twilightwonderland.decor.TeaSeat;
 import dev.twilightwonderland.sen.PlayerSen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -50,6 +51,7 @@ public final class Capfolk extends AbstractVillager {
     private static final int RESTOCK_DELAY = 12000;
     @Nullable private BlockPos anchor;
     private long restockAt;
+    private long servedShift = -1;
 
     public Capfolk(EntityType<? extends Capfolk> type, Level level) {
         super(type, level);
@@ -144,7 +146,8 @@ public final class Capfolk extends AbstractVillager {
                 || !(customer.containerMenu instanceof MerchantMenu) || isInWater() || hurtTime > 0)) stopTrading();
         if (anchor == null || !WonderlandLevels.isWonderland(level()) || (tickCount + getId()) % 10 != 0) return;
         var job = address();
-        boolean tea = anchor.offset(job.destination(TownAddress.Activity.TEA)).closerToCenterThan(position(), 1.8);
+        boolean tea = getVehicle() instanceof TeaSeat ||
+                anchor.offset(job.destination(TownAddress.Activity.TEA)).closerToCenterThan(position(), 1.8);
         boolean home = anchor.offset(job.shop()).closerToCenterThan(position(), 1.8);
         entityData.set(TASK, isTrading() ? IDLE : tea ? TEA : home ? WORK : IDLE);
         if (working() && (tickCount + getId()) % 180 == 0) {
@@ -176,12 +179,14 @@ public final class Capfolk extends AbstractVillager {
         tag.putString("Trade", address().getSerializedName());
         if (anchor != null) tag.putLong("Tower", anchor.asLong());
         tag.putLong("RestockAt", restockAt);
+        tag.putLong("TeaShift", servedShift);
     }
 
     @Override public void readAdditionalSaveData(CompoundTag tag) {
         entityData.set(JOB, TownAddress.byId(tag.getString("Trade")).ordinal());
         anchor = tag.contains("Tower", Tag.TAG_LONG) ? BlockPos.of(tag.getLong("Tower")) : null;
         restockAt = tag.getLong("RestockAt");
+        servedShift = tag.contains("TeaShift") ? tag.getLong("TeaShift") : -1;
         super.readAdditionalSaveData(tag);
     }
 
@@ -210,8 +215,18 @@ public final class Capfolk extends AbstractVillager {
             var destination = job.destination(activity);
             if (anchor.offset(destination).closerToCenterThan(position(), 1.05)) {
                 if (!getNavigation().isDone()) getNavigation().stop();
-                if (activity == TownAddress.Activity.TEA && !getLookControl().isLookingAtTarget()) {
-                    getLookControl().setLookAt(anchor.getX() + .5, getEyeY(), anchor.getZ() + 23.5);
+                if (activity == TownAddress.Activity.TEA) {
+                    if (!getLookControl().isLookingAtTarget()) {
+                        getLookControl().setLookAt(anchor.getX() + .5, getEyeY(), anchor.getZ() + 23.5);
+                    }
+                    long shift = level().getGameTime() / TownAddress.CYCLE;
+                    var chair = anchor.offset(job.chair());
+                    if (servedShift != shift && level().hasChunkAt(chair) && level().isEmptyBlock(chair.relative(
+                            job.chair().getX() < 0 ? net.minecraft.core.Direction.WEST : net.minecraft.core.Direction.EAST))
+                            && TeaSeat.sit(Capfolk.this, chair)) {
+                        servedShift = shift;
+                        entityData.set(TASK, TEA);
+                    }
                 }
                 return;
             }

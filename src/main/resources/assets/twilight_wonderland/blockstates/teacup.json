@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "": {
+      "model": "twilight_wonderland:block/cup_anchor",
+      "y": 0
+    }
+  }
+}

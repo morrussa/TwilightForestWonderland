@@ -1,14 +1,15 @@
 package dev.twilightwonderland.hatter;
 
+import dev.twilightwonderland.bond.BondScene;
 import dev.twilightwonderland.bond.NpcBondManager;
 import dev.twilightwonderland.bond.NpcBondRecord;
+import dev.twilightwonderland.bond.SeatTagBroochItem;
 import dev.twilightwonderland.bond.WonderlandNpc;
 import dev.twilightwonderland.client.hatter.MadHatterTeaTimeline;
 import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.grapple.GrappleManager;
 import dev.twilightwonderland.item.WonderlandItems;
 import dev.twilightwonderland.sen.PlayerSen;
-import dev.twilightwonderland.sound.WonderlandSounds;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -30,6 +31,7 @@ public final class MadHatterDialogue {
     public static final long GIFT_COOLDOWN_TICKS = 600L;      // 30s soft cooldown
     public static final long TEA_COOLDOWN_TICKS = 4800L;      // 4m tea buff cooldown
     public static final double INTERACT_RANGE_SQ = 12.0D * 12.0D;
+    private static final double INTIMATE_SCENE_RANGE_SQ = 3.5D * 3.5D;
 
     public enum Action {
         CHAT,
@@ -53,7 +55,8 @@ public final class MadHatterDialogue {
 
     public static void handleAction(ServerPlayer player, int entityId, Action action) {
         Entity e = player.level().getEntity(entityId);
-        if (!(e instanceof MadHatterEntity hatter) || !hatter.isAlive() || hatter.distanceToSqr(player) > INTERACT_RANGE_SQ) {
+        if (!(e instanceof MadHatterEntity hatter) || !hatter.isAlive() || hatter.inBondScene()
+                || !player.isAlive() || player.isSpectator() || hatter.distanceToSqr(player) > INTERACT_RANGE_SQ) {
             return;
         }
         NpcBondRecord rec = NpcBondManager.get(player, WonderlandNpc.MAD_HATTER);
@@ -78,11 +81,11 @@ public final class MadHatterDialogue {
     }
 
     private static void handleAskGrapple(ServerPlayer player, MadHatterEntity hatter, NpcBondRecord rec, boolean lowSen) {
-        boolean firstClaim = rec.claimRewardBit(NpcBondRecord.BIT_INTRO_GIFT);
-        boolean alreadyHas = player.getInventory().contains(new ItemStack(WonderlandItems.HATTER_GRAPPLE_HOOK.get()));
-
-        if (firstClaim || !alreadyHas) {
-            ItemStack hook = new ItemStack(WonderlandItems.HATTER_GRAPPLE_HOOK.get());
+        // Inventory.contains compares tags, including GrappleMode. Count the item across all slots instead.
+        var hookItem = WonderlandItems.HATTER_GRAPPLE_HOOK.get();
+        if (player.getInventory().countItem(hookItem) == 0 && !player.containerMenu.getCarried().is(hookItem)) {
+            boolean firstClaim = rec.claimRewardBit(NpcBondRecord.BIT_INTRO_GIFT);
+            ItemStack hook = new ItemStack(hookItem);
             if (!player.getInventory().add(hook)) {
                 player.drop(hook, false);
             }
@@ -197,7 +200,8 @@ public final class MadHatterDialogue {
             return;
         }
         boolean first = rec.claimRewardBit(NpcBondRecord.BIT_LV2_KEEPSAKE);
-        boolean alreadyHas = player.getInventory().contains(new ItemStack(WonderlandItems.SEAT_TAG_BROOCH.get()));
+        boolean alreadyHas = player.getInventory().contains(new ItemStack(WonderlandItems.SEAT_TAG_BROOCH.get()))
+                || SeatTagBroochItem.isEquipped(player);
         if (first || !alreadyHas) {
             ItemStack brooch = new ItemStack(WonderlandItems.SEAT_TAG_BROOCH.get());
             if (!player.getInventory().add(brooch)) {
@@ -228,29 +232,35 @@ public final class MadHatterDialogue {
                     (byte) 0, false);
             return;
         }
+        if (player.isPassenger() || player.isSleeping() || BondScene.busy(player)) return;
+        if (hatter.distanceToSqr(player) > INTIMATE_SCENE_RANGE_SQ || !hatter.hasLineOfSight(player)) {
+            sendState(player, hatter, rec,
+                    Component.translatable("dialogue.twilight_wonderland.mad_hatter.intimate.too_far"),
+                    (byte) 0, false);
+            return;
+        }
         // Strictly player-initiated! Detach any active grapple before starting first-person scene.
         GrappleManager.forceDetach(player, true);
-        rec.claimRewardBit(NpcBondRecord.BIT_LV3_SCENE_SEEN);
+        hatter.beginTea(player);
+        MadHatterNetwork.sendStartTeaScene(player, hatter, lowSen, MadHatterTeaTimeline.DURATION_TICKS);
+    }
+
+    static void returnCup(ServerPlayer player) {
+        NpcBondRecord rec = NpcBondManager.get(player, WonderlandNpc.MAD_HATTER);
+        boolean first = rec.claimRewardBit(NpcBondRecord.BIT_LV3_SCENE_SEEN);
+        if (rec.claimRewardBit(NpcBondRecord.BIT_TEACUP_RETURNED)) {
+            var cup = new ItemStack(WonderlandItems.HATTER_TEACUP.get());
+            if (!player.getInventory().add(cup)) player.drop(cup, false);
+        }
+        long now = player.level().getGameTime();
+        if (first || rec.canBlessing(now, TEA_COOLDOWN_TICKS)) {
+            rec.recordBlessing(now);
+            PlayerSen.add(player, 20);
+            player.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 300, 1, true, false, true));
+            player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 3600, 0, true, false, true));
+            player.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 3600, 1, true, false, true));
+        }
         NpcBondManager.save(player, WonderlandNpc.MAD_HATTER, rec);
-
-        int dur = MadHatterTeaTimeline.DURATION_TICKS;
-        hatter.triggerAnimState(MadHatterEntity.ANIM_EMBRACE_TEA, dur + 10, player);
-
-        // Grant "Warmth of Six O'Clock" blessing after sharing her cup & stolen whisper/kiss
-        PlayerSen.add(player, 20);
-        player.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 300, 1, true, false, true));
-        player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 3600, 0, true, false, true));
-        player.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 3600, 1, true, false, true));
-
-        if (player.level() instanceof ServerLevel server) {
-            server.sendParticles(ParticleTypes.HEART, hatter.getX(), hatter.getY() + 1.55D, hatter.getZ(),
-                    10, 0.4D, 0.3D, 0.4D, 0.02D);
-        }
-        if (WonderlandSounds.RABBIT_GIGGLE.isPresent()) {
-            player.level().playSound(null, hatter.getX(), hatter.getY(), hatter.getZ(),
-                    WonderlandSounds.RABBIT_GIGGLE.get(), SoundSource.PLAYERS, 0.55F, 0.94F);
-        }
-        MadHatterNetwork.sendStartTeaScene(player, hatter, lowSen, dur);
     }
 
     private static Component pickGreeting(NpcBondRecord rec, boolean firstTime, boolean lowSen) {

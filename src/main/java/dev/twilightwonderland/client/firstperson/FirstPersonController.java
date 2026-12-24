@@ -3,6 +3,7 @@ package dev.twilightwonderland.client.firstperson;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.client.bond.BondDialogueScreen;
 import dev.twilightwonderland.client.companion.PocketWatchPresentation;
 import dev.twilightwonderland.client.companion.RabbitHugCinematicClient;
 import dev.twilightwonderland.client.grapple.GrappleHandRenderer;
@@ -122,6 +123,10 @@ public final class FirstPersonController {
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void hands(RenderHandEvent event) {
         if (event.isCanceled()) return;
+        if (Minecraft.getInstance().screen instanceof BondDialogueScreen) {
+            event.setCanceled(true);
+            return;
+        }
         FirstPersonFrame frame = frame(event.getPartialTick());
         if (frame == null || !frame.firstPerson()) return;
         FirstPersonLayer owner = owners(frame).get(FirstPersonChannel.HANDS);
@@ -150,7 +155,7 @@ public final class FirstPersonController {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void tableHud(RenderGuiEvent.Pre event) {
-        if (DealerScene.atTable()) event.setCanceled(true);
+        if (DealerScene.atTable() || Minecraft.getInstance().screen instanceof BondDialogueScreen) event.setCanceled(true);
     }
 
     @SubscribeEvent

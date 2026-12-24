@@ -20,7 +20,7 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 public final class GrappleNetwork {
-    private static final String VERSION = "1";
+    private static final String VERSION = "3";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             ResourceLocation.fromNamespaceAndPath(TwilightWonderland.MOD_ID, "grapple"),
             () -> VERSION, VERSION::equals, VERSION::equals);
@@ -42,10 +42,16 @@ public final class GrappleNetwork {
                 AdjustTetherPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
         CHANNEL.registerMessage(id++, SyncStatePacket.class, SyncStatePacket::encode, SyncStatePacket::decode,
                 SyncStatePacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(id++, HatterBondPacket.class, HatterBondPacket::encode, HatterBondPacket::decode,
+                HatterBondPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 
     public static void sendAction(ActionType action, InteractionHand hand, boolean sneak, boolean quickTrigger) {
-        CHANNEL.sendToServer(new ActionPacket(action, hand, sneak, quickTrigger));
+        sendAction(action, hand, sneak, quickTrigger, 0);
+    }
+
+    public static void sendAction(ActionType action, InteractionHand hand, boolean sneak, boolean quickTrigger, int side) {
+        CHANNEL.sendToServer(new ActionPacket(action, hand, sneak, quickTrigger, (byte) Integer.signum(side)));
     }
 
     public static void sendSwingInput(float strafe, float forward, boolean jumpPressed) {
@@ -54,6 +60,10 @@ public final class GrappleNetwork {
 
     public static void sendAdjustTether(double delta) {
         CHANNEL.sendToServer(new AdjustTetherPacket(delta));
+    }
+
+    public static void syncHatterBond(ServerPlayer player, int bond) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new HatterBondPacket(bond));
     }
 
     public static void broadcastState(ServerPlayer player, GrappleManager.State st) {
@@ -76,12 +86,30 @@ public final class GrappleNetwork {
 
     // ── Packets ──
 
-    public record ActionPacket(ActionType action, InteractionHand hand, boolean sneak, boolean quickTrigger) {
+    // Owner only: aim prediction needs the perk before the very first grapple, even when idle.
+    public record HatterBondPacket(int bond) {
+        static void encode(HatterBondPacket msg, FriendlyByteBuf buf) {
+            buf.writeVarInt(msg.bond);
+        }
+
+        static HatterBondPacket decode(FriendlyByteBuf buf) {
+            return new HatterBondPacket(buf.readVarInt());
+        }
+
+        static void handle(HatterBondPacket msg, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
+                    GrappleClientState.applyHatterBond(msg.bond)));
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    public record ActionPacket(ActionType action, InteractionHand hand, boolean sneak, boolean quickTrigger, byte side) {
         static void encode(ActionPacket msg, FriendlyByteBuf buf) {
             buf.writeEnum(msg.action);
             buf.writeEnum(msg.hand);
             buf.writeBoolean(msg.sneak);
             buf.writeBoolean(msg.quickTrigger);
+            buf.writeByte(msg.side);
         }
 
         static ActionPacket decode(FriendlyByteBuf buf) {
@@ -89,7 +117,8 @@ public final class GrappleNetwork {
                     buf.readEnum(ActionType.class),
                     buf.readEnum(InteractionHand.class),
                     buf.readBoolean(),
-                    buf.readBoolean()
+                    buf.readBoolean(),
+                    buf.readByte()
             );
         }
 
@@ -98,7 +127,7 @@ public final class GrappleNetwork {
                 ServerPlayer player = ctx.get().getSender();
                 if (player == null) return;
                 switch (msg.action) {
-                    case FIRE_OR_INTERACT -> GrappleManager.handleFireOrInteract(player, msg.hand, msg.sneak, msg.quickTrigger);
+                    case FIRE_OR_INTERACT -> GrappleManager.handleFireOrInteract(player, msg.hand, msg.sneak, msg.quickTrigger, msg.side);
                     case RELEASE_SWING -> GrappleManager.handleReleaseSwing(player);
                     case TOGGLE_MODE -> GrappleManager.handleToggleMode(player, msg.hand);
                     case CUT_SEAT -> GrappleManager.handleCutSeat(player);

@@ -2,8 +2,10 @@ package dev.twilightwonderland.client.lake;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.client.audio.WonderlandAudioDirector;
+import dev.twilightwonderland.client.firstperson.BondSceneRig;
 import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.lake.PastRabbitEntity;
 import dev.twilightwonderland.lake.PastRabbitLogic;
@@ -55,6 +57,7 @@ public final class PastRabbitRenderer extends GeoEntityRenderer<PastRabbitEntity
         int lastTick = -1;
         int gazeTicks;
         int preferredTurnSide = 1;
+        float renderYaw;
         float waistYawDeg;
         float bodyYawDeg;
         float headYawDeg;
@@ -74,7 +77,8 @@ public final class PastRabbitRenderer extends GeoEntityRenderer<PastRabbitEntity
 
             @Override
             public ResourceLocation getTextureResource(PastRabbitEntity entity) {
-                return entity.clientPeeled() ? TEXTURE_PEELED : TEXTURE_NORMAL;
+                return entity.clientPeeled() || PastRabbitEmbraceCinematicClient.INSTANCE.revealsSeam(entity)
+                        ? TEXTURE_PEELED : TEXTURE_NORMAL;
             }
 
             @Override
@@ -90,7 +94,7 @@ public final class PastRabbitRenderer extends GeoEntityRenderer<PastRabbitEntity
                 // Pinned / corpse / dissolving poses are authored whole-body inside the animation or
                 // handled by the corpse despawn. Never layer the living look-back twist on top.
                 int poseNow = entity.poseState();
-                if (poseNow == PastRabbitEntity.POSE_STRANGLED || poseNow == PastRabbitEntity.POSE_SLAIN_CORPSE
+                if (entity.inBondScene() || poseNow == PastRabbitEntity.POSE_STRANGLED || poseNow == PastRabbitEntity.POSE_SLAIN_CORPSE
                         || entity.isCorpse() || entity.dissolving()) {
                     return;
                 }
@@ -119,6 +123,13 @@ public final class PastRabbitRenderer extends GeoEntityRenderer<PastRabbitEntity
     }
 
     @Override
+    protected void applyRotations(PastRabbitEntity entity, PoseStack stack, float age, float yaw, float pt) {
+        // GeoEntityRenderer derives yaw from yBodyRot internally, not the yaw argument to render().
+        var ds = VIEW_STATES.get(entity);
+        super.applyRotations(entity, stack, age, ds == null ? entity.anchorYaw() : ds.renderYaw, pt);
+    }
+
+    @Override
     public boolean shouldRender(PastRabbitEntity entity, Frustum frustum, double x, double y, double z) {
         LocalPlayer viewer = Minecraft.getInstance().player;
         return viewer != null && entity.belongsTo(viewer) && super.shouldRender(entity, frustum, x, y, z);
@@ -141,7 +152,7 @@ public final class PastRabbitRenderer extends GeoEntityRenderer<PastRabbitEntity
         if (Math.abs(ds.recoilShiftX) > 1.0E-4F || Math.abs(ds.recoilShiftZ) > 1.0E-4F) {
             pose.translate(ds.recoilShiftX, 0.0D, ds.recoilShiftZ);
         }
-        pose.scale(0.76F, 0.76F, 0.76F);
+        pose.scale(BondSceneRig.SCALE, BondSceneRig.SCALE, BondSceneRig.SCALE);
         if (dissolve > 0.0F) {
             float scale = Math.max(0.02F, 1.0F - dissolve * dissolve * 0.65F);
             pose.translate(0.0D, -dissolve * 0.20D, 0.0D);
@@ -191,6 +202,23 @@ public final class PastRabbitRenderer extends GeoEntityRenderer<PastRabbitEntity
             }
             try {
                 super.render(entity, entity.anchorYaw(), partialTick, pose, buffers, light);
+                var scene = PastRabbitEmbraceCinematicClient.INSTANCE;
+                if (scene.owns(entity)) {
+                    var hand = getGeoModel().getBone("LeftHandLocator").orElse(null);
+                    var collar = getGeoModel().getBone("Ruffled_Collar").orElse(null);
+                    if (hand != null && collar != null) {
+                        pose.pushPose();
+                        try {
+                            float inverse = 1 / BondSceneRig.SCALE;
+                            pose.scale(inverse, inverse, inverse);
+                            pose.mulPose(Axis.YP.rotationDegrees(-ds.renderYaw));
+                            scene.renderGesture(pose, buffers, light, partialTick,
+                                    BondSceneRig.point(hand, 0, 0), BondSceneRig.point(collar, 0, -0.65F));
+                        } finally {
+                            pose.popPose();
+                        }
+                    }
+                }
             } finally {
                 if (warmSkin) {
                     RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
@@ -215,6 +243,7 @@ public final class PastRabbitRenderer extends GeoEntityRenderer<PastRabbitEntity
 
         // 1. Frame-rate independent smooth angular tracking (heavy underwater inertia, zero 20Hz stepping)
         long now = System.nanoTime();
+        if (ds.lastFrameNanos == 0L) ds.renderYaw = entity.anchorYaw();
         float dt = ds.lastFrameNanos == 0L ? (1.0F / 60.0F)
                 : Mth.clamp((now - ds.lastFrameNanos) * 1.0E-9F, 0.0F, 0.08F);
         ds.lastFrameNanos = now;
@@ -222,6 +251,15 @@ public final class PastRabbitRenderer extends GeoEntityRenderer<PastRabbitEntity
         int pose = entity.poseState();
         boolean strangling = pose == PastRabbitEntity.POSE_STRANGLED;
         boolean lying = strangling || pose == PastRabbitEntity.POSE_SLAIN_CORPSE || entity.isCorpse();
+        if (entity.inBondScene()) {
+            ds.renderYaw = entity.sceneYaw();
+            ds.waistYawDeg = ds.bodyYawDeg = ds.headYawDeg = ds.headPitchDeg = 0;
+            ds.recoilShiftX = ds.recoilShiftZ = 0;
+            // Keep the skin she had when the player reached out. No ambient peel cue during the gesture.
+            return ds;
+        }
+        ds.renderYaw = lying ? entity.anchorYaw() : Mth.rotLerp(1 - (float) Math.exp(-1.6F * dt),
+                ds.renderYaw, entity.anchorYaw());
         boolean attentive = !lying && (pose == PastRabbitEntity.POSE_SLOW_TURN || pose == PastRabbitEntity.POSE_THROAT_GESTURE);
         boolean fearful = !lying && (pose == PastRabbitEntity.POSE_RECOIL_EMBODIED || pose == PastRabbitEntity.POSE_STARTLED);
 
@@ -233,7 +271,7 @@ public final class PastRabbitRenderer extends GeoEntityRenderer<PastRabbitEntity
         float rawPitch = 0.0F;
         if (horiz >= 1.0E-4D) {
             float desiredWorldYaw = (float) (Mth.atan2(toViewer.z, toViewer.x) * Mth.RAD_TO_DEG) - 90.0F;
-            relYaw = Mth.wrapDegrees(desiredWorldYaw - entity.anchorYaw());
+            relYaw = Mth.wrapDegrees(desiredWorldYaw - ds.renderYaw);
             rawPitch = (float) (-(Mth.atan2(toViewer.y, horiz) * Mth.RAD_TO_DEG));
         }
 
@@ -290,7 +328,7 @@ public final class PastRabbitRenderer extends GeoEntityRenderer<PastRabbitEntity
         if (!entity.dissolving() && distSq <= PastRabbitLogic.PEEL_MAX_DIST_SQ && sen <= threshold && horiz >= 1.0E-4D) {
             Vec3 toEntity = eye.subtract(viewer.getEyePosition()).normalize();
             double viewerLookDot = viewer.getLookAngle().normalize().dot(toEntity);
-            float currentFaceYaw = entity.anchorYaw() + ds.waistYawDeg + ds.bodyYawDeg + ds.headYawDeg;
+            float currentFaceYaw = ds.renderYaw + ds.waistYawDeg + ds.bodyYawDeg + ds.headYawDeg;
             Vec3 faceForward = Vec3.directionFromRotation(0.0F, currentFaceYaw);
             Vec3 toViewerHoriz = new Vec3(toViewer.x / horiz, 0.0D, toViewer.z / horiz);
             double faceDot = faceForward.dot(toViewerHoriz);

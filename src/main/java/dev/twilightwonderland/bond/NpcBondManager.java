@@ -4,9 +4,11 @@ import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.companion.CompanionRecord;
 import dev.twilightwonderland.companion.CompanionVessel;
 import dev.twilightwonderland.grapple.GrappleBonuses;
+import dev.twilightwonderland.grapple.GrappleNetwork;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
+import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -49,9 +51,12 @@ public final class NpcBondManager {
         }
         CompoundTag root = player.getPersistentData().getCompound(TwilightWonderland.MOD_ID);
         CompoundTag bonds = root.getCompound(BONDS_KEY);
+        boolean syncHatter = npc == WonderlandNpc.MAD_HATTER && player instanceof ServerPlayer
+                && NpcBondRecord.load(bonds.getCompound(npc.id())).bond() != record.bond();
         bonds.put(npc.id(), record.save());
         root.put(BONDS_KEY, bonds);
         player.getPersistentData().put(TwilightWonderland.MOD_ID, root);
+        if (syncHatter) syncHatterBond(player);
     }
 
     public static int bond(Player player, WonderlandNpc npc) {
@@ -82,6 +87,27 @@ public final class NpcBondManager {
         NpcBondRecord rec = get(player, npc);
         rec.reset();
         save(player, npc, rec);
+    }
+
+    private static void syncHatterBond(Player player) {
+        if (player instanceof ServerPlayer sp && !(sp instanceof FakePlayer) && sp.connection != null) {
+            GrappleNetwork.syncHatterBond(sp, bond(sp, WonderlandNpc.MAD_HATTER));
+        }
+    }
+
+    @SubscribeEvent
+    public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
+        syncHatterBond(event.getEntity());
+    }
+
+    @SubscribeEvent
+    public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        syncHatterBond(event.getEntity());
+    }
+
+    @SubscribeEvent
+    public static void onDimensionChange(PlayerEvent.PlayerChangedDimensionEvent event) {
+        syncHatterBond(event.getEntity());
     }
 
     /** Ensure NPC bonds survive player death and End portal clones cleanly. */

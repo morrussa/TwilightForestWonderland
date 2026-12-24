@@ -2,23 +2,20 @@ package dev.twilightwonderland.client.grapple;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.math.Axis;
 import dev.twilightwonderland.TwilightWonderland;
-import dev.twilightwonderland.grapple.GrappleManager;
+import dev.twilightwonderland.client.firstperson.FirstPersonFrame;
+import dev.twilightwonderland.config.WonderlandClientConfig;
 import dev.twilightwonderland.grapple.GrappleMode;
+import dev.twilightwonderland.grapple.HatterGrappleHookItem;
 import dev.twilightwonderland.item.WonderlandItems;
-import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
@@ -27,231 +24,170 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-import org.joml.Matrix3f;
-import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-/**
- * World-space 3D presentation for Mad Hatter's Grappling Hook:
- * <ul>
- *   <li>Braided antique-brass wire in Swing Mode; gleaming wine-crimson silk thread in Seat-Anchor Mode.</li>
- *   <li>Actual baked 3D {@code hatter_grapple_hook_claw} embedded cleanly into the anchored solid surface.</li>
- *   <li>Floating cream-parchment VI seat-tag diamond marker beside the anchor in Seat-Anchor Mode.</li>
- * </ul>
- */
+/** World layer only. Work in camera-relative doubles until the last vertex, including at large coordinates. */
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID, value = Dist.CLIENT)
 public final class GrappleWorldRenderer {
-    private static ItemStack dummyHookStack;
+    private static final RenderType CORD = RenderType.entityCutoutNoCull(
+            ResourceLocation.fromNamespaceAndPath(TwilightWonderland.MOD_ID, "textures/entity/hat_cord.png"));
+    private static final Vec3 UP = new Vec3(0, 1, 0);
+    private static final Vec3 EAST = new Vec3(1, 0, 0);
+    private static final int SIDES = 6;
+    private static ItemStack model;
 
     @SubscribeEvent
     public static void onRenderLevel(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
         Minecraft mc = Minecraft.getInstance();
-        ClientLevel level = mc.level;
-        if (level == null || GrappleClientState.entries().isEmpty()) return;
-
-        Camera camera = event.getCamera();
-        Vec3 camPos = camera.getPosition();
+        if (mc.level == null || mc.player == null || GrappleClientState.entries().isEmpty()) return;
+        var pose = event.getPoseStack();
+        var buffers = mc.renderBuffers().bufferSource();
+        Vec3 camera = event.getCamera().getPosition();
         float pt = event.getPartialTick();
-        PoseStack pose = event.getPoseStack();
-        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
-
-        boolean drewAny = false;
-        for (GrappleClientState.Entry entry : GrappleClientState.entries()) {
-            if (entry.phase == GrappleManager.Phase.IDLE) continue;
-            Entity entity = level.getEntity(entry.entityId);
-            if (!(entity instanceof Player player) || !player.isAlive()) continue;
-
-            Vec3 start = computeRopeOrigin(mc, camera, player, entry, pt);
-            Vec3 end = entry.anchorPos;
-            boolean isSeat = entry.phase == GrappleManager.Phase.SEAT_ANCHORED
-                    || entry.phase == GrappleManager.Phase.SEAT_PULLING
-                    || entry.mode == GrappleMode.SEAT_ANCHOR;
-
-            renderRope(pose, buffers, camPos, start, end, isSeat, entry.tension,
-                    entry.ticksInPhase + pt, entry.maxTetherLength);
-            renderEmbeddedClaw(mc, level, pose, buffers, camPos, end, entry.anchorFace, isSeat,
-                    player.tickCount + pt);
-            drewAny = true;
-        }
-        if (drewAny) {
-            buffers.endBatch();
-        }
-    }
-
-    private static Vec3 computeRopeOrigin(Minecraft mc, Camera camera, Player player,
-                                          GrappleClientState.Entry entry, float pt) {
-        boolean isSeat = entry.phase == GrappleManager.Phase.SEAT_ANCHORED
-                || entry.phase == GrappleManager.Phase.SEAT_PULLING;
-        boolean localFirstPerson = mc.player != null && mc.player.getId() == player.getId()
-                && mc.options.getCameraType().isFirstPerson();
-        if (localFirstPerson) {
-            Vector3f look = camera.getLookVector();
-            Vector3f left = camera.getLeftVector();
-            Vector3f up = camera.getUpVector();
-            if (isSeat) {
-                // Crimson thread spools gracefully from the player's lower left waist/ivory bobbin!
-                return camera.getPosition().add(
-                        look.x() * 0.35 + left.x() * 0.26 - up.x() * 0.32,
-                        look.y() * 0.35 + left.y() * 0.26 - up.y() * 0.32,
-                        look.z() * 0.35 + left.z() * 0.26 - up.z() * 0.32);
+        boolean drew = false;
+        for (var e : GrappleClientState.entries()) {
+            if (!e.deployed(pt) || !(mc.level.getEntity(e.entityId) instanceof Player player) || !player.isAlive()) continue;
+            Vec3 anchored = e.anchorPos;
+            Vec3 start = origin(mc, event, player, e, pt);
+            Vec3 target = anchored.subtract(camera);
+            if (start.distanceToSqr(target) > 128 * 128) continue;
+            var motion = e.motion(pt);
+            Vec3 direction = start.subtract(target).normalize();
+            Vec3 normal = e.phase.boss() ? direction : Vec3.atLowerCornerOf(e.anchorFace.getNormal());
+            // Align with travel first, then bite into the struck surface. Local +Z points to the tail.
+            Vec3 shaft = direction.lerp(normal, Mth.clamp((motion.flight() - .72F) / .28F, 0, 1)).normalize();
+            if (shaft.lengthSqr() < .5) shaft = normal;
+            Vec3 tail = start.lerp(target.add(shaft.scale(.49)), motion.flight());
+            boolean seat = e.mode == GrappleMode.SEAT_ANCHOR;
+            float age = player.tickCount + pt;
+            int light = LevelRenderer.getLightColor(mc.level, BlockPos.containing(anchored.add(normal.scale(.1))));
+            if (tail.distanceToSqr(start) > .01) {
+                var vc = buffers.getBuffer(CORD);
+                cord(pose.last(), vc, start, tail, seat, e.tension, motion, age,
+                        LevelRenderer.getLightColor(mc.level, player.blockPosition()), light);
+                if (motion.friction() > 0) sparks(pose.last(), buffers.getBuffer(RenderType.lightning()),
+                        start, event, age, motion.friction());
             }
-            float side = entry.rightArm ? -0.25F : 0.25F;
-            return camera.getPosition().add(
-                    look.x() * 0.58 + left.x() * side - up.x() * 0.16,
-                    look.y() * 0.58 + left.y() * side - up.y() * 0.16,
-                    look.z() * 0.58 + left.z() * side - up.z() * 0.16);
+            if (model == null) model = new ItemStack(WonderlandItems.HATTER_GRAPPLE_HOOK.get());
+            pose.pushPose();
+            pose.translate(tail.x, tail.y, tail.z);
+            pose.mulPose(new Quaternionf().rotationTo(0, 0, 1, (float)shaft.x, (float)shaft.y, (float)shaft.z));
+            pose.translate(0, -3.32 / 16, 5.0 / 16);
+            mc.getItemRenderer().render(model, ItemDisplayContext.NONE, false, pose, buffers, light,
+                    OverlayTexture.NO_OVERLAY, mc.getModelManager().getModel(GrappleModels.CLAW));
+            pose.popPose();
+            drew = true;
         }
-
-        Vec3 basePos = player.getPosition(pt);
-        float bodyYawRad = Mth.rotLerp(pt, player.yBodyRotO, player.yBodyRot) * Mth.DEG_TO_RAD;
-        double sideSign = isSeat ? -1.0D : (entry.rightArm ? 1.0D : -1.0D);
-        double sideOffset = player.getBbWidth() * 0.55D * sideSign;
-        double ox = -Math.cos(bodyYawRad) * sideOffset;
-        double oz = -Math.sin(bodyYawRad) * sideOffset;
-        double oy = player.getBbHeight() * (isSeat ? 0.52D : 0.72D);
-        return basePos.add(ox, oy, oz);
+        if (drew) buffers.endBatch();
     }
 
-    private static void renderRope(PoseStack pose, MultiBufferSource buffers, Vec3 camPos,
-                                   Vec3 start, Vec3 end, boolean isSeat, float tension,
-                                   float animAge, double maxTether) {
-        double dist = start.distanceTo(end);
-        if (dist < 0.08D) return;
-
-        int segments = Mth.clamp((int) Math.ceil(dist * 1.4D), 8, 28);
-        // Natural catenary sag when slack; pulls taut under load or pullback!
-        double sagBase = isSeat ? Math.min(1.15D, dist * 0.08D) * (1.0D - Mth.clamp(tension, 0.0F, 0.92F))
-                : Math.min(0.45D, dist * 0.04D) * (1.0D - Mth.clamp(tension, 0.0F, 0.95F));
-        double launchWhip = Math.exp(-animAge * 0.32D) * 0.24D;
-
-        // Color & width: wine-crimson silk vs antique braided brass-steel wire
-        float nearLimit = isSeat ? Mth.clamp((float) ((dist - maxTether * 0.78D) / Math.max(2.0D, maxTether * 0.22D)), 0.0F, 1.0F) : 0.0F;
-        float r, g, b;
-        float r2, g2, b2;
-        if (isSeat) {
-            r = Mth.lerp(nearLimit, 0.78F, 1.00F);
-            g = Mth.lerp(nearLimit, 0.11F, 0.34F);
-            b = Mth.lerp(nearLimit, 0.26F, 0.42F);
-            r2 = 0.44F; g2 = 0.05F; b2 = 0.14F;
-        } else {
-            r = 0.88F; g = 0.72F; b = 0.38F;
-            r2 = 0.32F; g2 = 0.36F; b2 = 0.46F;
+    private static Vec3 origin(Minecraft mc, RenderLevelStageEvent event, Player player,
+                               GrappleClientState.Entry e, float pt) {
+        var camera = event.getCamera();
+        if (camera.getEntity() == player && mc.options.getCameraType().isFirstPerson()) {
+            Vector3f v;
+            if (player == mc.player && HatterGrappleHookItem.heldHand(player) != null
+                    && WonderlandClientConfig.customFirstPersonAnimationsEnabled() && !mc.options.hideGui) {
+                v = GrappleHandRenderer.INSTANCE.outlet(new FirstPersonFrame(mc, mc.player, pt), e.rightArm);
+                // The item camera is 70° even with the player's world FOV slider or sprint zoom.
+                float ratio = 1 / (float)(Math.tan(Math.toRadians(35)) * event.getProjectionMatrix().m11());
+                v.mul(ratio, ratio, 1);
+            } else {
+                v = new Vector3f(e.rightArm ? .32F : -.32F, -.55F, -.36F);
+            }
+            // Hand space is +X right and -Z forward. Camera's basis is +X left and +Z forward.
+            return new Vec3(camera.getLeftVector()).scale(-v.x)
+                    .add(new Vec3(camera.getUpVector()).scale(v.y))
+                    .add(new Vec3(camera.getLookVector()).scale(-v.z));
         }
-        float halfW = isSeat ? 0.022F : 0.028F;
-
-        Vec3[] pts = new Vec3[segments + 1];
-        Vec3 forward = end.subtract(start).normalize();
-        Vec3 perp = forward.cross(new Vec3(0.0D, 1.0D, 0.0D));
-        if (perp.lengthSqr() < 1.0E-4D) perp = new Vec3(1.0D, 0.0D, 0.0D);
-        else perp = perp.normalize();
-
-        for (int i = 0; i <= segments; i++) {
-            double t = (double) i / segments;
-            Vec3 p = start.lerp(end, t);
-            double arch = 4.0D * t * (1.0D - t);
-            double wave = Math.sin(t * Math.PI * 3.0D - animAge * 0.85D) * launchWhip * arch;
-            pts[i] = p.add(perp.x * wave, -sagBase * arch, perp.z * wave);
-        }
-
-        pose.pushPose();
-        pose.translate(-camPos.x, -camPos.y, -camPos.z);
-        Matrix4f mat = pose.last().pose();
-        VertexConsumer vc = buffers.getBuffer(RenderType.leash());
-
-        for (int i = 0; i < segments; i++) {
-            Vec3 a = pts[i];
-            Vec3 c = pts[i + 1];
-            Vec3 seg = c.subtract(a);
-            Vec3 viewDir = camPos.subtract(a.lerp(c, 0.5D));
-            Vec3 side = seg.cross(viewDir);
-            if (side.lengthSqr() < 1.0E-6D) side = perp;
-            else side = side.normalize();
-            Vec3 s = side.scale(halfW);
-            Vec3 s2 = side.cross(seg.normalize()).normalize().scale(halfW * 0.85D);
-
-            boolean stripe = (i & 1) == 0;
-            float cr = stripe ? r : r2;
-            float cg = stripe ? g : g2;
-            float cb = stripe ? b : b2;
-            int light = LightTexture.FULL_BRIGHT;
-
-            addRibbonQuad(vc, mat, a, c, s, cr, cg, cb, light);
-            addRibbonQuad(vc, mat, a, c, s2, cr * 0.88F, cg * 0.88F, cb * 0.88F, light);
-        }
-        pose.popPose();
+        float yaw = Mth.rotLerp(pt, player.yBodyRotO, player.yBodyRot) * Mth.DEG_TO_RAD;
+        double side = e.rightArm ? .39 : -.39;
+        return player.getPosition(pt).subtract(camera.getPosition())
+                .add(-Math.cos(yaw) * side - Math.sin(yaw) * .5, player.getBbHeight() * .51,
+                        -Math.sin(yaw) * side + Math.cos(yaw) * .5);
     }
 
-    private static void addRibbonQuad(VertexConsumer vc, Matrix4f mat, Vec3 a, Vec3 b, Vec3 offset,
-                                      float r, float g, float bl, int light) {
-        vc.vertex(mat, (float) (a.x - offset.x), (float) (a.y - offset.y), (float) (a.z - offset.z))
-                .color(r, g, bl, 1.0F).uv2(light).endVertex();
-        vc.vertex(mat, (float) (a.x + offset.x), (float) (a.y + offset.y), (float) (a.z + offset.z))
-                .color(r, g, bl, 1.0F).uv2(light).endVertex();
-        vc.vertex(mat, (float) (b.x + offset.x), (float) (b.y + offset.y), (float) (b.z + offset.z))
-                .color(r, g, bl, 1.0F).uv2(light).endVertex();
-        vc.vertex(mat, (float) (b.x - offset.x), (float) (b.y - offset.y), (float) (b.z - offset.z))
-                .color(r, g, bl, 1.0F).uv2(light).endVertex();
+    private static void cord(PoseStack.Pose pose, VertexConsumer vc, Vec3 a, Vec3 b, boolean seat, float tension,
+                             HarpoonMotion motion, float age, int headLight, int endLight) {
+        Vec3 delta = b.subtract(a);
+        double length = delta.length();
+        Vec3 axis = delta.normalize();
+        Vec3 side = axis.cross(Math.abs(axis.y) > .95 ? EAST : UP).normalize();
+        Vec3 top = side.cross(axis);
+        Vec3[] ring = new Vec3[SIDES];
+        for (int j = 0; j < SIDES; j++) {
+            double angle = j * (Math.PI * 2 / SIDES);
+            ring[j] = side.scale(Math.cos(angle)).add(top.scale(Math.sin(angle)));
+        }
+        int segments = Mth.clamp((int)Math.ceil(length * 1.7), 10, 52);
+        double sag = Math.min(length * .085, seat ? 1.1 : .24)
+                * (1 - Mth.clamp(tension, 0, 1)) * (1 - motion.friction());
+        Vec3 prev = a;
+        float scroll = motion.friction() * age * .48F;
+        float v0 = scroll;
+        for (int i = 1; i <= segments; i++) {
+            double t = i / (double)segments;
+            double arc = 4 * t * (1 - t);
+            double whip = Math.min(.12, length * .025) * Math.sin(7 * t - age) * arc * (1 - motion.flight());
+            Vec3 next = a.lerp(b, t).add(side.scale(whip)).add(0, -arc * sag, 0);
+            float v1 = v0 + (float)prev.distanceTo(next) * 1.36F;
+            int light = i * 2 <= segments ? headLight : endLight;
+            double r0 = radius(prev), r1 = radius(next);
+            for (int j = 0; j < SIDES; j++) {
+                Vec3 p = ring[j], q = ring[(j + 1) % SIDES];
+                Vec3 n = p.add(q).normalize();
+                float u0 = j / (float)SIDES, u1 = (j + 1F) / SIDES;
+                int rgb = seat ? 0xff7781 : 0xffdbab;
+                vertex(vc, pose, prev.add(p.scale(r0)), n, rgb, u0, v0, light);
+                vertex(vc, pose, prev.add(q.scale(r0)), n, rgb, u1, v0, light);
+                vertex(vc, pose, next.add(q.scale(r1)), n, rgb, u1, v1, light);
+                vertex(vc, pose, next.add(p.scale(r1)), n, rgb, u0, v1, light);
+            }
+            prev = next;
+            v0 = v1;
+        }
     }
 
-    private static void renderEmbeddedClaw(Minecraft mc, ClientLevel level, PoseStack pose,
-                                           MultiBufferSource buffers, Vec3 camPos, Vec3 anchorPos,
-                                           Direction face, boolean isSeat, float animTime) {
-        if (!GrappleModels.available(mc.getModelManager())) return;
-        if (dummyHookStack == null) {
-            dummyHookStack = new ItemStack(WonderlandItems.HATTER_GRAPPLE_HOOK.get());
-        }
-
-        int light = LevelRenderer.getLightColor(level, BlockPos.containing(anchorPos));
-        pose.pushPose();
-        pose.translate(anchorPos.x - camPos.x, anchorPos.y - camPos.y, anchorPos.z - camPos.z);
-
-        // Orient the 3D claw's -Z tip directly INTO the anchored block face!
-        Quaternionf orient = switch (face) {
-            case UP -> Axis.XP.rotationDegrees(-90.0F);
-            case DOWN -> Axis.XP.rotationDegrees(90.0F);
-            case NORTH -> Axis.YP.rotationDegrees(180.0F);
-            case SOUTH -> new Quaternionf();
-            case EAST -> Axis.YP.rotationDegrees(90.0F);
-            case WEST -> Axis.YP.rotationDegrees(-90.0F);
-        };
-        pose.pushPose();
-        pose.mulPose(orient);
-        pose.scale(0.82F, 0.82F, 0.82F);
-        mc.getItemRenderer().render(dummyHookStack, ItemDisplayContext.NONE, false, pose, buffers,
-                light, OverlayTexture.NO_OVERLAY, mc.getModelManager().getModel(GrappleModels.CLAW));
-        pose.popPose();
-
-        // In Seat-Anchor mode, draw a crisp floating cream-and-crimson seat-tag diamond marker!
-        if (isSeat) {
-            float bob = Mth.sin(animTime * 0.14F) * 0.045F;
-            pose.translate(face.getStepX() * 0.24F, face.getStepY() * 0.24F + 0.18F + bob, face.getStepZ() * 0.24F);
-            pose.mulPose(mc.gameRenderer.getMainCamera().rotation());
-            renderSeatTagBeacon(pose, buffers);
-        }
-        pose.popPose();
+    private static double radius(Vec3 point) {
+        return Math.min(.047, .013 + point.length() * .008);
     }
 
-    private static void renderSeatTagBeacon(PoseStack pose, MultiBufferSource buffers) {
-        Matrix4f mat = pose.last().pose();
-        Matrix3f nrm = pose.last().normal();
-        VertexConsumer vc = buffers.getBuffer(RenderType.leash());
-        int light = LightTexture.FULL_BRIGHT;
-        // Outer cream parchment diamond
-        float s = 0.11F;
-        vc.vertex(mat, 0, s, 0).color(0.96F, 0.92F, 0.84F, 1.0F).uv2(light).endVertex();
-        vc.vertex(mat, s * 0.78F, 0, 0).color(0.90F, 0.85F, 0.76F, 1.0F).uv2(light).endVertex();
-        vc.vertex(mat, 0, -s, 0).color(0.84F, 0.78F, 0.68F, 1.0F).uv2(light).endVertex();
-        vc.vertex(mat, -s * 0.78F, 0, 0).color(0.96F, 0.92F, 0.84F, 1.0F).uv2(light).endVertex();
-        // Inner wine-crimson wax seal diamond
-        float k = 0.055F;
-        vc.vertex(mat, 0, k, 0.004F).color(0.90F, 0.16F, 0.34F, 1.0F).uv2(light).endVertex();
-        vc.vertex(mat, k * 0.78F, 0, 0.004F).color(0.75F, 0.10F, 0.26F, 1.0F).uv2(light).endVertex();
-        vc.vertex(mat, 0, -k, 0.004F).color(0.60F, 0.08F, 0.20F, 1.0F).uv2(light).endVertex();
-        vc.vertex(mat, -k * 0.78F, 0, 0.004F).color(0.98F, 0.30F, 0.46F, 1.0F).uv2(light).endVertex();
-        // Reference nrm to keep clean symmetry if extended later
-        if (nrm.m00() == Float.NaN) return;
+    private static void vertex(VertexConsumer vc, PoseStack.Pose pose, Vec3 pos, Vec3 n, int rgb, float u, float v, int light) {
+        vc.vertex(pose.pose(), (float)pos.x, (float)pos.y, (float)pos.z)
+                .color(rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255, 255).uv(u, v)
+                .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light)
+                .normal(pose.normal(), (float)n.x, (float)n.y, (float)n.z).endVertex();
+    }
+
+    // Render-time, deterministic sparks. They follow the moving guide instead of lingering behind the camera.
+    private static void sparks(PoseStack.Pose pose, VertexConsumer vc, Vec3 origin, RenderLevelStageEvent event,
+                               float age, float power) {
+        Vec3 left = new Vec3(event.getCamera().getLeftVector());
+        Vec3 up = new Vec3(event.getCamera().getUpVector());
+        Vec3 normal = new Vec3(event.getCamera().getLookVector()).reverse();
+        for (int i = 0; i < 13; i++) {
+            float t = (age * .37F + i * .618F) % 1;
+            float angle = i * 2.4F + Mth.floor(age * .37F + i * .618F) * 1.77F;
+            Vec3 dir = left.scale(Mth.cos(angle)).add(up.scale(.5 + .79 * Mth.sin(angle)));
+            Vec3 center = origin.add(dir.scale(.034 + t * .17)).add(up.scale(-.075 * t * t));
+            Vec3 width = dir.cross(normal).scale(.006 * (1 - t) * power);
+            Vec3 tip = center.add(dir.scale(.044 * (1 - t) * power));
+            streak(vc, pose, center, tip, width.scale(2.2), 90);
+            streak(vc, pose, center, tip, width, 250);
+        }
+    }
+
+    private static void streak(VertexConsumer vc, PoseStack.Pose pose, Vec3 center, Vec3 tip, Vec3 width, int alpha) {
+        spark(vc, pose, center.subtract(width), 83, 15, alpha);
+        spark(vc, pose, center.add(width), 142, 36, alpha);
+        spark(vc, pose, tip.add(width.scale(.28)), 224, 126, alpha);
+        spark(vc, pose, tip.subtract(width.scale(.28)), 224, 126, alpha);
+    }
+
+    private static void spark(VertexConsumer vc, PoseStack.Pose pose, Vec3 p, int green, int blue, int alpha) {
+        vc.vertex(pose.pose(), (float)p.x, (float)p.y, (float)p.z).color(255, green, blue, alpha).endVertex();
     }
 
     private GrappleWorldRenderer() {}

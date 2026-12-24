@@ -24,6 +24,7 @@ public final class NpcBondRecord {
     public static final int BIT_LV1_CLAIMED = 1 << 1;     // Lv.1 welcome gift / tuning acknowledged
     public static final int BIT_LV2_KEEPSAKE = 1 << 2;    // Lv.2 exclusive Curio keepsake claimed
     public static final int BIT_LV3_SCENE_SEEN = 1 << 3;  // Lv.3 intimate first-person scene experienced
+    public static final int BIT_TEACUP_RETURNED = 1 << 4; // Separate so existing players can finish a new tea scene.
 
     private int bond;
     private boolean met;

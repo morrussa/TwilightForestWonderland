@@ -1,6 +1,11 @@
 package dev.twilightwonderland.grapple;
 
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+
+import javax.annotation.Nullable;
+import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * Pure, deterministic physics kernel for both Grappling Hook modes:
@@ -37,7 +42,7 @@ public final class GrapplePhysics {
             double forwardInput,
             boolean jumpPressed,
             boolean onGround,
-            boolean ledgeClearAboveAnchor,
+            @Nullable Ledge ledge,
             int activeTicks,
             boolean hasBrooch
     ) {}
@@ -47,10 +52,19 @@ public final class GrapplePhysics {
             double nextRopeLength,
             boolean detach,
             DetachReason reason,
-            boolean ledgeMantled,
+            boolean mantling,
             boolean resetFallDistance,
             double tension
-    ) {}
+    ) {
+        public boolean ledgeMantled() {
+            return reason == DetachReason.LEDGE_MANTLED;
+        }
+    }
+
+    /** World-space collision boxes, sampled again each tick. The rope attaches to the torso, not the feet. */
+    public record Ledge(AABB body, AABB support, int ticks) {}
+    private static final double RIM_CLEARANCE = 0.08D;
+    private static final int MANTLE_LIMIT_TICKS = 24;
 
     public record TetherInput(
             Vec3 playerPos,
@@ -88,10 +102,7 @@ public final class GrapplePhysics {
     public static SwingResult stepSwing(SwingInput in) {
         Vec3 toAnchor = in.anchorPos().subtract(in.playerPos());
         double dist = toAnchor.length();
-        if (dist < 1.0E-4D) {
-            return new SwingResult(in.velocity().scale(0.5D), 0.0D, true, DetachReason.ARRIVED, false, true, 0.0D);
-        }
-        Vec3 ropeDir = toAnchor.scale(1.0D / dist);
+        Vec3 ropeDir = toAnchor.normalize();
         Vec3 look = normalizeOrFallback(in.lookDir(), ropeDir);
 
         // 1. Timeout check
@@ -102,7 +113,10 @@ public final class GrapplePhysics {
         // 2. Look-break check (looking sharply away from the anchor breaks the swing cleanly like Pathfinder)
         double lookDot = clamp(look.dot(ropeDir), -1.0D, 1.0D);
         double lookAngleDeg = Math.toDegrees(Math.acos(lookDot));
-        if (in.activeTicks() >= GrappleConfig.SWING_GRACE_TICKS && lookAngleDeg >= GrappleConfig.LOOK_BREAK_ANGLE_DEG) {
+        boolean climbing = in.ledge() != null && in.ledge().ticks() > 0;
+        // Once the feet clear the rim, the original hit point is below/behind the player.
+        if (!climbing && in.activeTicks() >= GrappleConfig.SWING_GRACE_TICKS
+                && lookAngleDeg >= GrappleConfig.LOOK_BREAK_ANGLE_DEG) {
             return new SwingResult(in.velocity(), in.ropeLength(), true, DetachReason.LOOK_BREAK, false, false, 0.0D);
         }
 
@@ -117,25 +131,14 @@ public final class GrapplePhysics {
             return new SwingResult(launched, in.ropeLength(), true, DetachReason.JUMP_SLINGSHOT, false, safeFall, 1.0D);
         }
 
-        // 4. Straight-pull Ledge Mantle Assist (helps beginners climb rims cleanly without bonking!)
-        double horizDist = Math.hypot(toAnchor.x, toAnchor.z);
-        double dyToAnchor = toAnchor.y; // positive if anchor is above player feet
-        boolean straightIntent = Math.abs(in.strafeInput()) < 0.25D;
-        if (in.ledgeClearAboveAnchor() && straightIntent && in.activeTicks() >= 3
-                && horizDist <= GrappleConfig.LEDGE_HORIZ_RADIUS
-                && dyToAnchor >= -0.35D && dyToAnchor <= GrappleConfig.LEDGE_BELOW_MAX) {
-            Vec3 horizDir = horizDist > 1.0E-4D
-                    ? new Vec3(toAnchor.x / horizDist, 0.0D, toAnchor.z / horizDist)
-                    : new Vec3(look.x, 0.0D, look.z).normalize();
-            Vec3 vaultVel = new Vec3(
-                    horizDir.x * GrappleConfig.LEDGE_MANTLE_FORWARD_VEL,
-                    Math.max(in.velocity().y, GrappleConfig.LEDGE_MANTLE_UP_VEL),
-                    horizDir.z * GrappleConfig.LEDGE_MANTLE_FORWARD_VEL);
-            return new SwingResult(vaultVel, in.ropeLength(), true, DetachReason.LEDGE_MANTLED, true, true, 0.9D);
+        // 4. Stay attached throughout the climb. A straight shot must not steal a lateral swing.
+        if (in.ledge() != null && Math.abs(in.strafeInput()) < 0.25D && in.forwardInput() >= -0.2D
+                && (climbing || canStartMantle(in, toAnchor, look))) {
+            return stepMantle(in, in.ledge(), dist);
         }
 
         // 5. Arrival check when very close to anchor
-        if (in.activeTicks() >= GrappleConfig.SWING_GRACE_TICKS && dist <= GrappleConfig.SWING_ARRIVAL_DIST) {
+        if (dist < 1.0E-4D || (in.activeTicks() >= GrappleConfig.SWING_GRACE_TICKS && dist <= GrappleConfig.SWING_ARRIVAL_DIST)) {
             Vec3 finish = in.velocity().scale(0.85D);
             return new SwingResult(finish, dist, true, DetachReason.ARRIVED, false, finish.y > -0.25D, 0.3D);
         }
@@ -215,12 +218,75 @@ public final class GrapplePhysics {
         return new SwingResult(vel, nextRopeLen, false, DetachReason.NONE, false, loadBearingArrest, tension);
     }
 
+    private static boolean canStartMantle(SwingInput in, Vec3 toAnchor, Vec3 look) {
+        if (in.activeTicks() < 3 || toAnchor.horizontalDistance() > GrappleConfig.LEDGE_HORIZ_RADIUS
+                || toAnchor.y > GrappleConfig.LEDGE_BELOW_MAX
+                || in.ledge().body().minY >= in.ledge().support().maxY) return false;
+        Vec3 forward = new Vec3(toAnchor.x, 0, toAnchor.z).normalize();
+        double sideways = forward.x * in.velocity().z - forward.z * in.velocity().x;
+        return Math.abs(sideways) < 0.4D && forward.dot(look) >= 0.7D * look.horizontalDistance();
+    }
+
+    private static SwingResult stepMantle(SwingInput in, Ledge ledge, double distance) {
+        AABB body = ledge.body(), support = ledge.support();
+        Vec3 offset = support.getCenter().subtract(body.getCenter());
+        double rise = support.maxY - body.minY;
+        boolean above = Math.abs(offset.x) < support.getXsize() * 0.35D
+                && Math.abs(offset.z) < support.getZsize() * 0.35D;
+        if (above && in.onGround() && Math.abs(rise) < 1.0E-4D) {
+            return new SwingResult(Vec3.ZERO, distance, true, DetachReason.LEDGE_MANTLED, false, true, 0.0D);
+        }
+        if (ledge.ticks() >= MANTLE_LIMIT_TICKS) {
+            return new SwingResult(in.velocity(), distance, true, DetachReason.OBSTRUCTED, false, false, 0.0D);
+        }
+
+        // Approach the outside of the face while lifting, then cross it and settle on the actual top.
+        // Only issue velocities: vanilla still resolves every movement and reports the landing.
+        Vec3 across = new Vec3(offset.x, 0.0D, offset.z);
+        if (rise > 0.0D) {
+            double padX = (body.getXsize() + support.getXsize()) * 0.5D + RIM_CLEARANCE;
+            double padZ = (body.getZsize() + support.getZsize()) * 0.5D + RIM_CLEARANCE;
+            across = across.subtract(clamp(offset.x, -padX, padX), 0.0D, clamp(offset.z, -padZ, padZ));
+        }
+        Vec3 move = clampSpeed(across.scale(0.55D), GrappleConfig.LEDGE_MANTLE_FORWARD_VEL);
+        double lift = clamp(rise + (above ? -0.12D : RIM_CLEARANCE), -0.25D, GrappleConfig.LEDGE_MANTLE_UP_VEL);
+        return new SwingResult(move.add(0, lift, 0), Math.min(in.ropeLength(), distance),
+                false, DetachReason.NONE, true, lift >= 0.08D, 0.9D);
+    }
+
+    /** Pick the highest collision surface, not the top of an assumed full cube (slabs, stairs, etc.). */
+    @Nullable
+    static AABB ledgeSupport(List<AABB> boxes, AABB body, Predicate<AABB> clear) {
+        AABB top = null;
+        for (AABB box : boxes) {
+            if (top == null || box.maxY > top.maxY || (box.maxY == top.maxY
+                    && box.getXsize() * box.getZsize() > top.getXsize() * top.getZsize())) {
+                top = box;
+            }
+        }
+        if (top == null) return null;
+        Vec3 offset = top.getCenter().subtract(body.getCenter());
+        double rise = top.maxY - body.minY;
+        AABB standing = body.move(offset.x, rise, offset.z).expandTowards(0, RIM_CLEARANCE, 0);
+        if (!clear.test(standing)) return null;
+        // Only sweep locally, not an entire 28-block HUD ray. Include both headroom and the lip.
+        if (offset.horizontalDistance() <= GrappleConfig.LEDGE_HORIZ_RADIUS + 1.0D
+                && (!clear.test(body.expandTowards(0, Math.max(0, rise + RIM_CLEARANCE), 0))
+                || !clear.test(standing.expandTowards(-offset.x, 0, -offset.z)))) return null;
+        return top;
+    }
+
     /** Advances Seat-Anchor Mode (留座模式) by one server tick (20 Hz). */
     public static TetherResult stepSeatTether(TetherInput in) {
         Vec3 toAnchor = in.anchorPos().subtract(in.playerPos());
         double dist = toAnchor.length();
-        double maxLen = Math.max(GrappleConfig.MIN_TETHER_LENGTH, in.maxLength());
-        double targetLen = clamp(in.targetLength(), GrappleConfig.MIN_TETHER_LENGTH, maxLen);
+        double maxLen = Double.isFinite(in.maxLength())
+                ? Math.max(GrappleConfig.MIN_TETHER_LENGTH, in.maxLength())
+                : GrappleConfig.MIN_TETHER_LENGTH;
+        double requestedLength = Double.isFinite(in.targetLength())
+                ? in.targetLength()
+                : GrappleConfig.MIN_TETHER_LENGTH;
+        double targetLen = clamp(requestedLength, GrappleConfig.MIN_TETHER_LENGTH, maxLen);
 
         // 1. Active Rapid Pull-Back (player explicitly triggered pull-back without turning camera!)
         if (in.pullingBack()) {
@@ -279,8 +345,14 @@ public final class GrapplePhysics {
 
     /** Clamps a manually adjusted Seat-Anchor tether length within [MIN_TETHER_LENGTH, maxLength]. */
     public static double adjustTetherLength(double currentLength, double delta, double maxLength) {
-        double safeMax = Math.max(GrappleConfig.MIN_TETHER_LENGTH, maxLength);
-        return clamp(currentLength + delta, GrappleConfig.MIN_TETHER_LENGTH, safeMax);
+        double safeMax = Double.isFinite(maxLength)
+                ? Math.max(GrappleConfig.MIN_TETHER_LENGTH, maxLength)
+                : GrappleConfig.MIN_TETHER_LENGTH;
+        double safeCurrent = Double.isFinite(currentLength)
+                ? currentLength
+                : GrappleConfig.MIN_TETHER_LENGTH;
+        double safeDelta = Double.isFinite(delta) ? delta : 0.0D;
+        return clamp(safeCurrent + safeDelta, GrappleConfig.MIN_TETHER_LENGTH, safeMax);
     }
 
     /**

@@ -1,7 +1,10 @@
 package dev.twilightwonderland.client.grapple;
 
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.bond.NpcBondManager;
+import dev.twilightwonderland.bond.WonderlandNpc;
 import dev.twilightwonderland.grapple.GrappleBonuses;
+import dev.twilightwonderland.grapple.BossPin;
 import dev.twilightwonderland.grapple.GrappleManager;
 import dev.twilightwonderland.grapple.GrappleMode;
 import dev.twilightwonderland.grapple.HatterGrappleHookItem;
@@ -41,9 +44,28 @@ public final class GrappleClientState {
         public boolean rightArm = true;
         public float tension;
         public int ticksInPhase;
+        private boolean retracting;
 
         Entry(int entityId) {
             this.entityId = entityId;
+        }
+
+        void updateAnchor(GrappleManager.Phase phase, Vec3 pos, Direction face) {
+            // Keep the last attachment for the returning claw, including subsequent idle/cooldown packets.
+            if (phase != GrappleManager.Phase.IDLE) {
+                anchorPos = pos;
+                anchorFace = face;
+            }
+        }
+
+        boolean deployed(float pt) {
+            return phase != GrappleManager.Phase.IDLE || (retracting && ticksInPhase + pt < HarpoonMotion.RETURN);
+        }
+
+        HarpoonMotion motion(float pt) {
+            float age = ticksInPhase + pt;
+            if (phase == GrappleManager.Phase.IDLE) return retracting ? HarpoonMotion.retract(age) : HarpoonMotion.REST;
+            return HarpoonMotion.cast(age, tension, phase.pulling());
         }
     }
 
@@ -56,33 +78,32 @@ public final class GrappleClientState {
     private static float spoolDeg;
     private static float prevModeTilt;
     private static float modeTilt;
-    private static float prevClawRecoil;
-    private static float clawRecoil;
 
     // Local HUD reticle aim preview
     private static boolean aimValid;
     private static boolean aimLedgeReady;
     private static double aimDistance;
 
+    public static void applyHatterBond(int bond) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player == null) return;
+        var record = NpcBondManager.get(player, WonderlandNpc.MAD_HATTER);
+        record.setBond(bond);
+        NpcBondManager.save(player, WonderlandNpc.MAD_HATTER, record);
+    }
+
     public static void applySync(int entityId, GrappleManager.Phase phase, GrappleMode mode,
                                  Vec3 anchorPos, Direction anchorFace, double ropeLength,
                                  double maxTetherLength, int cooldownTicks, int maxCooldownTicks,
                                  boolean rightArm, float tension) {
         Entry e = ENTRIES.computeIfAbsent(entityId, Entry::new);
-        boolean wasActive = e.phase != GrappleManager.Phase.IDLE;
         if (e.phase != phase) {
             e.ticksInPhase = 0;
-            Minecraft mc = Minecraft.getInstance();
-            if (mc.player != null && mc.player.getId() == entityId) {
-                if (wasActive && phase == GrappleManager.Phase.IDLE) {
-                    clawRecoil = 1.0F; // Crisp snap-back recoil into socket
-                }
-            }
+            e.retracting = phase == GrappleManager.Phase.IDLE;
         }
         e.phase = phase;
         e.mode = mode;
-        e.anchorPos = anchorPos;
-        e.anchorFace = anchorFace;
+        e.updateAnchor(phase, anchorPos, anchorFace);
         e.ropeLength = ropeLength;
         e.maxTetherLength = maxTetherLength;
         e.cooldownTicks = cooldownTicks;
@@ -117,19 +138,15 @@ public final class GrappleClientState {
     }
 
     public static float winchAngle(float partialTick) {
-        return Mth.lerp(partialTick, prevWinchDeg, winchDeg);
+        return Mth.rotLerp(partialTick, prevWinchDeg, winchDeg);
     }
 
     public static float spoolAngle(float partialTick) {
-        return Mth.lerp(partialTick, prevSpoolDeg, spoolDeg);
+        return Mth.rotLerp(partialTick, prevSpoolDeg, spoolDeg);
     }
 
     public static float modeTilt(float partialTick) {
         return Mth.lerp(partialTick, prevModeTilt, modeTilt);
-    }
-
-    public static float clawRecoil(float partialTick) {
-        return Mth.lerp(partialTick, prevClawRecoil, clawRecoil);
     }
 
     public static boolean aimValid() {
@@ -162,7 +179,6 @@ public final class GrappleClientState {
         prevWinchDeg = winchDeg;
         prevSpoolDeg = spoolDeg;
         prevModeTilt = modeTilt;
-        prevClawRecoil = clawRecoil;
 
         Entry local = ENTRIES.get(player.getId());
         ItemStack stack = HatterGrappleHookItem.findInHotbarOrHands(player);
@@ -170,15 +186,13 @@ public final class GrappleClientState {
 
         float targetTilt = mode == GrappleMode.SEAT_ANCHOR ? 1.0F : 0.0F;
         modeTilt += (targetTilt - modeTilt) * 0.25F;
-        clawRecoil *= 0.62F;
-        if (clawRecoil < 0.01F) clawRecoil = 0.0F;
 
         if (local != null && local.phase == GrappleManager.Phase.SWINGING) {
             winchDeg = (winchDeg + 28.0F + local.tension * 26.0F) % 360.0F;
-        } else if (local != null && local.phase == GrappleManager.Phase.SEAT_PULLING) {
+        } else if (local != null && local.phase.pulling()) {
             spoolDeg = (spoolDeg + 42.0F) % 360.0F;
             winchDeg = (winchDeg + 14.0F) % 360.0F;
-        } else if (local != null && local.phase == GrappleManager.Phase.SEAT_ANCHORED) {
+        } else if (local != null && (local.phase == GrappleManager.Phase.SEAT_ANCHORED || local.phase.boss())) {
             spoolDeg = (spoolDeg + 3.5F + local.tension * 10.0F) % 360.0F;
         } else if (mode == GrappleMode.SWING) {
             winchDeg = (winchDeg + 1.2F) % 360.0F;
@@ -191,6 +205,14 @@ public final class GrappleClientState {
             double range = mode == GrappleMode.SWING
                     ? GrappleBonuses.swingRange(player)
                     : GrappleBonuses.seatPlantRange(player);
+            var target = mode == GrappleMode.SEAT_ANCHOR && !player.isShiftKeyDown() && !isLocalActive()
+                    ? BossPin.pick(player, range) : null;
+            if (target != null) {
+                aimValid = BossPin.eligible(player, target.getEntity());
+                aimDistance = aimValid ? player.getEyePosition().distanceTo(target.getLocation()) : 0;
+                aimLedgeReady = false;
+                return;
+            }
             BlockHitResult hit = GrappleManager.raycastSolidBlock(player, range);
             if (hit != null) {
                 aimValid = true;

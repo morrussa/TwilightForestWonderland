@@ -2,11 +2,14 @@ package dev.twilightwonderland.client.grapple;
 
 import dev.twilightwonderland.TwilightWonderland;
 import net.minecraft.client.resources.model.ModelManager;
+import net.minecraft.client.renderer.item.ItemProperties;
+import dev.twilightwonderland.item.WonderlandItems;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ModelEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 
 @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class GrappleModels {
@@ -33,6 +36,21 @@ public final class GrappleModels {
         event.register(REEL);
         event.register(SPOOL);
         event.register(CLAW);
+    }
+
+    @SubscribeEvent
+    public static void setup(FMLClientSetupEvent event) {
+        event.enqueueWork(() -> ItemProperties.register(WonderlandItems.HATTER_GRAPPLE_HOOK.get(),
+                ResourceLocation.fromNamespaceAndPath(TwilightWonderland.MOD_ID, "cast"),
+                (stack, level, holder, seed) -> {
+                    if (holder == null) return 0;
+                    for (var e : GrappleClientState.entries()) {
+                        if (e.entityId != holder.getId() || !e.deployed(net.minecraft.client.Minecraft.getInstance().getFrameTime())) continue;
+                        boolean main = (holder.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT) == e.rightArm;
+                        return stack == (main ? holder.getMainHandItem() : holder.getOffhandItem()) ? 1 : 0;
+                    }
+                    return 0;
+                }));
     }
 
     private GrappleModels() {}

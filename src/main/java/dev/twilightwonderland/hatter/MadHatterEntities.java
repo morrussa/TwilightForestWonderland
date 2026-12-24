@@ -1,6 +1,7 @@
 package dev.twilightwonderland.hatter;
 
 import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.WonderlandLevels;
 import net.minecraft.ChatFormatting;
@@ -43,7 +44,8 @@ public final class MadHatterEntities {
      * Never depends on intact chairs or tables: simply finds the first loaded solid standing spot!
      */
     private static final int[][] TEA_DECK_CANDIDATES = {
-            {0, 46, 20},
+            {0, 46, 28},
+            {0, 46, 18},
             {0, 46, 30},
             {4, 46, 25},
             {-4, 46, 25},
@@ -89,26 +91,22 @@ public final class MadHatterEntities {
                         .then(Commands.literal("summon").executes(MadHatterEntities::summonNearPlayer))));
     }
 
-    private static int summonNearPlayer(CommandContext<CommandSourceStack> ctx) {
-        try {
-            ServerPlayer player = ctx.getSource().getPlayerOrException();
-            ServerLevel level = player.serverLevel();
-            Vec3 look = player.getLookAngle();
-            Vec3 flat = new Vec3(look.x, 0.0D, look.z);
-            if (flat.lengthSqr() < 1.0E-4D) flat = new Vec3(0.0D, 0.0D, 1.0D);
-            else flat = flat.normalize();
-            Vec3 target = player.position().add(flat.scale(2.4D));
-            MadHatterEntity hatter = MAD_HATTER.get().create(level);
-            if (hatter == null) return 0;
-            hatter.setHomePos(BlockPos.containing(target));
-            hatter.moveTo(target.x, player.getY(), target.z, player.getYRot() + 180.0F, 0.0F);
-            level.addFreshEntity(hatter);
-            player.sendSystemMessage(Component.translatable("command.twilight_wonderland.hatter.summoned")
-                    .withStyle(ChatFormatting.LIGHT_PURPLE));
-            return 1;
-        } catch (Exception e) {
-            return 0;
-        }
+    private static int summonNearPlayer(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        ServerPlayer player = ctx.getSource().getPlayerOrException();
+        ServerLevel level = player.serverLevel();
+        Vec3 look = player.getLookAngle();
+        Vec3 flat = new Vec3(look.x, 0.0D, look.z);
+        if (flat.lengthSqr() < 1.0E-4D) flat = new Vec3(0.0D, 0.0D, 1.0D);
+        else flat = flat.normalize();
+        Vec3 target = player.position().add(flat.scale(2.4D));
+        MadHatterEntity hatter = MAD_HATTER.get().create(level);
+        if (hatter == null) return 0;
+        hatter.setHomePos(BlockPos.containing(target));
+        hatter.moveTo(target.x, player.getY(), target.z, player.getYRot() + 180.0F, 0.0F);
+        if (!level.addFreshEntity(hatter)) return 0;
+        player.sendSystemMessage(Component.translatable("command.twilight_wonderland.hatter.summoned")
+                .withStyle(ChatFormatting.LIGHT_PURPLE));
+        return 1;
     }
 
     private MadHatterEntities() {}

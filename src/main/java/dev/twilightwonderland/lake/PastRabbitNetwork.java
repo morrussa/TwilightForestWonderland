@@ -313,10 +313,14 @@ public final class PastRabbitNetwork {
 
         static void handle(StartEmbracePacket msg, Supplier<NetworkEvent.Context> ctx) {
             ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
-                    () -> () -> PastRabbitEmbraceCinematicClient.start(
-                            new Vec3(msg.rabbitX, msg.rabbitY, msg.rabbitZ),
-                            msg.lowSen,
-                            msg.durationTicks)));
+                    () -> () -> {
+                        PastRabbitDialogueScreen.closeForScene(msg.entityId);
+                        PastRabbitEmbraceCinematicClient.start(
+                                msg.entityId,
+                                new Vec3(msg.rabbitX, msg.rabbitY, msg.rabbitZ),
+                                msg.lowSen,
+                                msg.durationTicks);
+                    }));
             ctx.get().setPacketHandled(true);
         }
     }

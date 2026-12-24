@@ -1,8 +1,10 @@
 package dev.twilightwonderland.lake;
 
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.bond.BondScene;
 import dev.twilightwonderland.bond.NpcBondManager;
 import dev.twilightwonderland.bond.NpcBondRecord;
+import dev.twilightwonderland.bond.BrineTearKeepsakeItem;
 import dev.twilightwonderland.bond.WonderlandNpc;
 import dev.twilightwonderland.client.lake.PastRabbitEmbraceTimeline;
 import dev.twilightwonderland.companion.CompanionRecord;
@@ -11,7 +13,6 @@ import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.grapple.GrappleManager;
 import dev.twilightwonderland.item.WonderlandItems;
 import dev.twilightwonderland.sen.PlayerSen;
-import dev.twilightwonderland.sound.WonderlandSounds;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -32,6 +33,7 @@ public final class PastRabbitDialogue {
     public static final long GIFT_COOLDOWN_TICKS = 600L;      // 30s gift cooldown
     public static final long BLESSING_COOLDOWN_TICKS = 4800L; // 4m Salt-Lullaby cooldown
     public static final double INTERACT_RANGE_SQ = 12.0D * 12.0D;
+    private static final double INTIMATE_SCENE_RANGE_SQ = 3.5D * 3.5D;
 
     public enum Action {
         COMFORT,
@@ -58,6 +60,7 @@ public final class PastRabbitDialogue {
     public static void handleAction(ServerPlayer player, int entityId, Action action) {
         Entity e = player.level().getEntity(entityId);
         if (!(e instanceof PastRabbitEntity rabbit) || !rabbit.isAlive() || !rabbit.belongsTo(player)
+                || !player.isAlive() || player.isSpectator() || rabbit.inBondScene()
                 || rabbit.isCorpse() || rabbit.dissolving() || rabbit.isStrangling()
                 || rabbit.distanceToSqr(player) > INTERACT_RANGE_SQ) {
             return;
@@ -224,7 +227,8 @@ public final class PastRabbitDialogue {
             return;
         }
         boolean first = rec.claimRewardBit(NpcBondRecord.BIT_LV2_KEEPSAKE);
-        boolean alreadyHas = player.getInventory().contains(new ItemStack(WonderlandItems.BRINE_TEAR_KEEPSAKE.get()));
+        boolean alreadyHas = player.getInventory().contains(new ItemStack(WonderlandItems.BRINE_TEAR_KEEPSAKE.get()))
+                || BrineTearKeepsakeItem.isEquipped(player);
         if (first || !alreadyHas) {
             ItemStack item = new ItemStack(WonderlandItems.BRINE_TEAR_KEEPSAKE.get());
             if (!player.getInventory().add(item)) {
@@ -252,15 +256,23 @@ public final class PastRabbitDialogue {
                     Component.translatable("dialogue.twilight_wonderland.past_rabbit.embrace.locked"), false);
             return;
         }
+        if (player.isPassenger() || player.isSleeping() || BondScene.busy(player)) return;
+        if (rabbit.distanceToSqr(player) > INTIMATE_SCENE_RANGE_SQ || !rabbit.hasLineOfSight(player)) {
+            sendState(player, rabbit, rec,
+                    Component.translatable("dialogue.twilight_wonderland.past_rabbit.embrace.too_far"), false);
+            return;
+        }
         // Strictly player-initiated! Detach active grapple cleanly before starting first-person embrace.
         GrappleManager.forceDetach(player, true);
-        rec.claimRewardBit(NpcBondRecord.BIT_LV3_SCENE_SEEN);
-        NpcBondManager.save(player, WonderlandNpc.PAST_RABBIT, rec);
-
         int dur = PastRabbitEmbraceTimeline.DURATION_TICKS;
-        rabbit.triggerSilentGesture(player, 18);
+        rabbit.beginListening(player);
+        PastRabbitNetwork.sendStartEmbrace(player, rabbit.getId(), rabbit.position(), lowSen, dur);
 
-        // Grant "Shelter of 23:59" blessing
+        long now = player.level().getGameTime();
+        if (!rec.claimRewardBit(NpcBondRecord.BIT_LV3_SCENE_SEEN)
+                && !rec.canBlessing(now, BLESSING_COOLDOWN_TICKS)) return;
+        rec.recordBlessing(now);
+        NpcBondManager.save(player, WonderlandNpc.PAST_RABBIT, rec);
         PlayerSen.add(player, 25);
         player.setAirSupply(player.getMaxAirSupply());
         player.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 320, 1, true, false, true));
@@ -268,14 +280,6 @@ public final class PastRabbitDialogue {
         player.addEffect(new MobEffectInstance(MobEffects.DOLPHINS_GRACE, 6000, 0, true, false, true));
         player.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 4800, 1, true, false, true));
 
-        if (player.level() instanceof ServerLevel server) {
-            server.sendParticles(ParticleTypes.HEART, rabbit.getX(), rabbit.getY() + 1.48D, rabbit.getZ(),
-                    10, 0.4D, 0.3D, 0.4D, 0.02D);
-        }
-        if (WonderlandSounds.GLASS_KNOCK.isPresent()) {
-            player.playNotifySound(WonderlandSounds.GLASS_KNOCK.get(), SoundSource.AMBIENT, 0.30F, 0.92F);
-        }
-        PastRabbitNetwork.sendStartEmbrace(player, rabbit.getId(), rabbit.position(), lowSen, dur);
     }
 
     public static boolean canClaimWatchViaProof(ServerPlayer player) {

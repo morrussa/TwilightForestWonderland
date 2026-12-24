@@ -82,19 +82,9 @@ public final class HatterGrappleHookItem extends Item {
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
         GrappleMode mode = getMode(stack);
-        Component modeName = Component.translatable(mode == GrappleMode.SWING
+        tooltip.add(Component.translatable(mode == GrappleMode.SWING
                 ? "item.twilight_wonderland.hatter_grapple_hook.mode.swing"
                 : "item.twilight_wonderland.hatter_grapple_hook.mode.seat_anchor")
-                .withStyle(mode == GrappleMode.SWING ? ChatFormatting.GOLD : ChatFormatting.RED);
-        tooltip.add(Component.translatable("item.twilight_wonderland.hatter_grapple_hook.tooltip.mode", modeName)
                 .withStyle(ChatFormatting.GRAY));
-        tooltip.add(Component.translatable("item.twilight_wonderland.hatter_grapple_hook.tooltip.swing")
-                .withStyle(ChatFormatting.DARK_GRAY));
-        tooltip.add(Component.translatable("item.twilight_wonderland.hatter_grapple_hook.tooltip.seat")
-                .withStyle(ChatFormatting.DARK_GRAY));
-        tooltip.add(Component.translatable("item.twilight_wonderland.hatter_grapple_hook.tooltip.controls")
-                .withStyle(ChatFormatting.DARK_AQUA));
-        tooltip.add(Component.translatable("item.twilight_wonderland.hatter_grapple_hook.tooltip.flavor")
-                .withStyle(ChatFormatting.ITALIC, ChatFormatting.LIGHT_PURPLE));
     }
 }

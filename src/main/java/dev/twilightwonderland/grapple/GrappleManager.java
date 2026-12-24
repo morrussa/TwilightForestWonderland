@@ -14,6 +14,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
@@ -22,6 +23,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -35,7 +37,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Server-authoritative state machine for Mad Hatter's dual-mode Grappling Hook (留座针).
- * Solid-blocks-only latching (never attaches to entities/mobs for full modpack compatibility),
+ * Swing uses solid blocks. The second mode accepts a fixed point or a short-lived boss attachment.
  * Pehkui-aware clearance/hitbox checks, and fair fall-distance arrest that respects Lich Stage II
  * 1.9x fall damage, Alice Shoes, and NagaAirMemory.
  */
@@ -46,7 +48,12 @@ public final class GrappleManager {
         IDLE,
         SWINGING,
         SEAT_ANCHORED,
-        SEAT_PULLING
+        SEAT_PULLING,
+        BOSS_PINNED,
+        BOSS_CHASING;
+
+        public boolean boss() { return this == BOSS_PINNED || this == BOSS_CHASING; }
+        public boolean pulling() { return this == SEAT_PULLING || this == BOSS_CHASING; }
     }
 
     public static final class State {
@@ -54,12 +61,14 @@ public final class GrappleManager {
         public GrappleMode mode = GrappleMode.SWING;
         public Vec3 anchorPos = Vec3.ZERO;
         @Nullable public BlockPos anchorBlock;
+        @Nullable private BossPin pin;
         public Direction anchorFace = Direction.UP;
         public double ropeLength;
         public double maxTetherLength = GrappleConfig.BASE_TETHER_MAX_LENGTH;
         public int activeTicks;
         public int pullBackTicks;
         public int blockedTicks;
+        private int mantleTicks;
         public int cooldownTicks;
         public int maxCooldownTicks;
         public double distanceTraveled;
@@ -88,7 +97,9 @@ public final class GrappleManager {
         if (st == null || st.phase == Phase.IDLE) return;
         st.phase = Phase.IDLE;
         st.anchorBlock = null;
+        st.pin = null;
         st.activeTicks = 0;
+        st.mantleTicks = 0;
         st.pullBackTicks = 0;
         st.blockedTicks = 0;
         st.jumpQueued = false;
@@ -108,13 +119,10 @@ public final class GrappleManager {
         State st = stateFor(player.getUUID());
         GrappleMode next = HatterGrappleHookItem.toggleMode(stack);
         st.mode = next;
-        // Switching away from active swing cleanly releases; switching mode while Seat-Anchored keeps the
-        // reserved seat intact ONLY if still in hotbar — actually per design, switching mode does not delete
-        // a reserved seat if you switch back, OR switching to Swing lets you swing while seat waits?
-        // To keep visual/mental model crystal clear (one active thread at a time), switching out of active
-        // SWING detaches swing; switching from SEAT_ANCHOR while anchored keeps the seat until cut OR fired.
         if (st.phase == Phase.SWINGING) {
             finishSwing(player, st, GrapplePhysics.DetachReason.RELEASED_BY_PLAYER, false);
+        } else if (st.phase.boss()) {
+            endChase(player, st);
         } else {
             sync(player, st);
         }
@@ -133,20 +141,36 @@ public final class GrappleManager {
     }
 
     public static void handleFireOrInteract(ServerPlayer player, InteractionHand hand, boolean sneak, boolean quickTrigger) {
+        handleFireOrInteract(player, hand, sneak, quickTrigger, 0);
+    }
+
+    public static void handleFireOrInteract(ServerPlayer player, InteractionHand hand, boolean sneak, boolean quickTrigger, float side) {
         if (!canOperate(player)) return;
-        ItemStack stack = resolveHookStack(player, hand);
-        if (stack.isEmpty()) return;
+        // A delayed normal Use must not fire a hook that has since moved out of this hand.
+        ItemStack stack = quickTrigger ? resolveHookStack(player, hand) : player.getItemInHand(hand);
+        if (!(stack.getItem() instanceof HatterGrappleHookItem)) return;
         State st = stateFor(player.getUUID());
         GrappleMode mode = HatterGrappleHookItem.getMode(stack);
         st.mode = mode;
         st.rightArm = isRightArm(player, hand, stack);
 
+        if (st.phase.boss()) {
+            if (sneak || st.phase == Phase.BOSS_CHASING || st.pin == null || mode != GrappleMode.SEAT_ANCHOR) {
+                endChase(player, st);
+            } else {
+                st.pin.aim(player, clampInput(side));
+                st.phase = Phase.BOSS_CHASING;
+                st.pullBackTicks = 0;
+                st.tension = 1;
+                st.lastPos = player.position();
+                sync(player, st);
+            }
+            return;
+        }
         // Quick-grapple convenience: if a Seat-Anchor is ALREADY planted, quick trigger pulls you back immediately!
         if (st.phase == Phase.SEAT_ANCHORED && (quickTrigger || mode == GrappleMode.SEAT_ANCHOR)) {
             if (sneak) {
                 forceDetach(player, false);
-                player.displayClientMessage(Component.translatable("message.twilight_wonderland.grapple.seat_cut")
-                        .withStyle(ChatFormatting.GRAY), true);
                 return;
             }
             if (st.cooldownTicks > 0) return;
@@ -181,24 +205,23 @@ public final class GrappleManager {
     public static void handleCutSeat(ServerPlayer player) {
         State st = STATES.get(player.getUUID());
         if (st == null) return;
-        if (st.phase == Phase.SEAT_ANCHORED || st.phase == Phase.SEAT_PULLING) {
+        if (st.phase.boss()) endChase(player, st);
+        else if (st.phase == Phase.SEAT_ANCHORED || st.phase == Phase.SEAT_PULLING) {
             forceDetach(player, false);
-            player.displayClientMessage(Component.translatable("message.twilight_wonderland.grapple.seat_cut")
-                    .withStyle(ChatFormatting.GRAY), true);
         }
     }
 
     public static void handleSwingInput(ServerPlayer player, float strafe, float forward, boolean jumpPressed) {
         State st = STATES.get(player.getUUID());
         if (st == null || st.phase != Phase.SWINGING) return;
-        st.strafeInput = Math.max(-1.0F, Math.min(1.0F, strafe));
-        st.forwardInput = Math.max(-1.0F, Math.min(1.0F, forward));
+        st.strafeInput = clampInput(strafe);
+        st.forwardInput = clampInput(forward);
         if (jumpPressed) st.jumpQueued = true;
     }
 
     public static void handleAdjustTether(ServerPlayer player, double delta) {
         State st = STATES.get(player.getUUID());
-        if (st == null || st.phase != Phase.SEAT_ANCHORED) return;
+        if (st == null || st.phase != Phase.SEAT_ANCHORED || !Double.isFinite(delta)) return;
         double clampedDelta = Math.max(-4.0D, Math.min(4.0D, delta));
         double maxLen = GrappleBonuses.maxTetherLength(player);
         st.maxTetherLength = maxLen;
@@ -236,6 +259,9 @@ public final class GrappleManager {
         st.anchorFace = hit.getDirection();
         st.ropeLength = dist;
         st.activeTicks = 0;
+        st.mantleTicks = 0;
+        st.strafeInput = 0.0F;
+        st.forwardInput = 0.0F;
         st.distanceTraveled = 0.0D;
         st.lastPos = player.position();
         st.jumpQueued = false;
@@ -254,6 +280,25 @@ public final class GrappleManager {
 
     private static void tryPlantSeatAnchor(ServerPlayer player, State st, boolean atFeet) {
         BlockHitResult hit = null;
+        if (!atFeet) {
+            var entity = BossPin.pick(player, GrappleBonuses.seatPlantRange(player));
+            if (entity != null) {
+                if (!BossPin.eligible(player, entity.getEntity())) return;
+                st.pin = new BossPin(entity);
+                st.anchorBlock = null;
+                st.anchorPos = st.pin.point();
+                var facing = player.getEyePosition().subtract(st.anchorPos);
+                st.anchorFace = Direction.getNearest(facing.x, facing.y, facing.z);
+                st.phase = Phase.BOSS_PINNED;
+                st.activeTicks = st.pullBackTicks = 0;
+                st.ropeLength = st.maxTetherLength = GrappleBonuses.maxTetherLength(player);
+                st.tension = 0;
+                player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
+                        SoundEvents.CROSSBOW_SHOOT, SoundSource.PLAYERS, .58F, 1.3F);
+                sync(player, st);
+                return;
+            }
+        }
         if (atFeet) {
             BlockPos below = BlockPos.containing(player.getX(), player.getY() - 0.15D, player.getZ());
             if (isSolidAnchorBlock(player.level(), below)) {
@@ -289,8 +334,6 @@ public final class GrappleManager {
                 SoundEvents.CHAIN_HIT, SoundSource.PLAYERS, 0.75F, 1.55F);
         player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
                 SoundEvents.UI_LOOM_SELECT_PATTERN, SoundSource.PLAYERS, 0.70F, 1.25F);
-        player.displayClientMessage(Component.translatable("message.twilight_wonderland.grapple.seat_planted")
-                .withStyle(ChatFormatting.RED), true);
         sync(player, st);
     }
 
@@ -311,6 +354,7 @@ public final class GrappleManager {
         st.phase = Phase.IDLE;
         st.anchorBlock = null;
         st.activeTicks = 0;
+        st.mantleTicks = 0;
         st.jumpQueued = false;
         st.tension = 0.0F;
         applyCooldown(st, cd);
@@ -331,11 +375,19 @@ public final class GrappleManager {
         st.maxCooldownTicks = Math.max(1, st.cooldownTicks);
     }
 
+    private static float clampInput(float value) {
+        return Float.isFinite(value) ? Math.max(-1.0F, Math.min(1.0F, value)) : 0.0F;
+    }
+
     // ── Server Tick Loop ──
 
     @SubscribeEvent
     public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player)) return;
+        tick(player);
+    }
+
+    static void tick(ServerPlayer player) {
         State st = STATES.get(player.getUUID());
         if (st == null) return;
 
@@ -351,17 +403,58 @@ public final class GrappleManager {
         }
 
         // Universal safety cancellations (flight, death, spectator, riding, missing hook in hotbar, broken anchor block)
-        if (!canOperate(player) || HatterGrappleHookItem.findInHotbarOrHands(player).isEmpty()
-                || st.anchorBlock == null || !isSolidAnchorBlock(player.level(), st.anchorBlock)) {
+        if (!canOperate(player) || HatterGrappleHookItem.findInHotbarOrHands(player).isEmpty()) {
             forceDetach(player, false);
             return;
         }
 
-        if (st.phase == Phase.SWINGING) {
+        if (st.phase.boss()) {
+            tickBoss(player, st);
+        } else if (st.anchorBlock == null || !isSolidAnchorBlock(player.level(), st.anchorBlock)) {
+            forceDetach(player, false);
+        } else if (st.phase == Phase.SWINGING) {
             tickSwing(player, st);
         } else {
             tickSeatAnchor(player, st);
         }
+    }
+
+    private static void tickBoss(ServerPlayer player, State st) {
+        st.maxTetherLength = GrappleBonuses.maxTetherLength(player);
+        if (st.pin == null || !st.pin.valid(player, st.anchorPos, st.maxTetherLength)
+                || (st.phase == Phase.BOSS_PINNED && ++st.activeTicks >= BossPin.WINDOW)) {
+            endChase(player, st);
+            return;
+        }
+        st.anchorPos = st.pin.point();
+        if (st.phase == Phase.BOSS_PINNED) {
+            // Free movement until the second press; never import boss velocity or apply tether tension.
+            if (st.activeTicks % 2 == 0) sync(player, st);
+            return;
+        }
+        if (++st.pullBackTicks > BossPin.REEL_LIMIT || player.position().distanceToSqr(st.lastPos) > 16) {
+            endChase(player, st);
+            return;
+        }
+        st.lastPos = player.position();
+        var next = st.pin.step(player);
+        if (next == null || next.lengthSqr() < 1.0E-6) {
+            if (st.pullBackTicks > 1) {
+                player.setDeltaMovement(player.getDeltaMovement().multiply(.12, 1, .12));
+                player.hurtMarked = true;
+            }
+            endChase(player, st);
+            return;
+        }
+        player.setDeltaMovement(next);
+        player.hurtMarked = true;
+        sync(player, st);
+    }
+
+    private static void endChase(ServerPlayer player, State st) {
+        if (st.phase == Phase.BOSS_CHASING) applyCooldown(st,
+                GrapplePhysics.computePullBackCooldownTicks(GrappleBonuses.hasHatterLv1Perk(player)));
+        forceDetach(player, false);
     }
 
     private static void tickSwing(ServerPlayer player, State st) {
@@ -371,7 +464,12 @@ public final class GrappleManager {
         st.lastPos = pos;
 
         Vec3 center = playerCenter(player);
-        boolean ledgeClear = isLedgeClear(player, st.anchorBlock);
+        AABB support = st.mantleTicks > 0 || st.anchorPos.subtract(center).horizontalDistance() <= GrappleConfig.LEDGE_HORIZ_RADIUS
+                ? ledgeSupport(player, st.anchorBlock) : null;
+        if (support == null && st.mantleTicks > 0) {
+            finishSwing(player, st, GrapplePhysics.DetachReason.OBSTRUCTED, false);
+            return;
+        }
         boolean jump = st.jumpQueued;
         st.jumpQueued = false;
 
@@ -385,11 +483,12 @@ public final class GrappleManager {
                 st.forwardInput,
                 jump,
                 player.onGround(),
-                ledgeClear,
+                support == null ? null : new GrapplePhysics.Ledge(player.getBoundingBox(), support, st.mantleTicks),
                 st.activeTicks,
                 GrappleBonuses.hasSeatTagBrooch(player)
         ));
 
+        st.mantleTicks = result.mantling() ? st.mantleTicks + 1 : 0;
         st.ropeLength = result.nextRopeLength();
         st.tension = (float) result.tension();
         player.setDeltaMovement(result.nextVelocity());
@@ -509,7 +608,7 @@ public final class GrappleManager {
     }
 
     @Nullable
-    public static BlockHitResult raycastSolidBlock(net.minecraft.world.entity.player.Player player, double maxRange) {
+    public static BlockHitResult raycastSolidBlock(Player player, double maxRange) {
         Vec3 start = player.getEyePosition();
         Vec3 end = start.add(player.getLookAngle().scale(maxRange));
         BlockHitResult hit = player.level().clip(new ClipContext(start, end,
@@ -525,17 +624,17 @@ public final class GrappleManager {
         return !state.isAir() && !state.getCollisionShape(level, pos).isEmpty();
     }
 
-    /** Pehkui-aware ledge clearance check: verifies space above anchor block can hold player's current hitbox! */
-    public static boolean isLedgeClear(net.minecraft.world.entity.player.Player player, @Nullable BlockPos anchorBlock) {
-        if (anchorBlock == null) return false;
+    public static boolean isLedgeClear(Player player, @Nullable BlockPos anchorBlock) {
+        return ledgeSupport(player, anchorBlock) != null;
+    }
+
+    @Nullable
+    private static AABB ledgeSupport(Player player, @Nullable BlockPos anchorBlock) {
         Level level = player.level();
-        double w = Math.max(0.35D, player.getBbWidth() * 0.45D);
-        double h = Math.max(0.9D, player.getBbHeight());
-        double cx = anchorBlock.getX() + 0.5D;
-        double topY = anchorBlock.getY() + 1.02D;
-        double cz = anchorBlock.getZ() + 0.5D;
-        AABB standingBox = new AABB(cx - w, topY, cz - w, cx + w, topY + h, cz + w);
-        return level.noCollision(player, standingBox);
+        if (anchorBlock == null || !level.isLoaded(anchorBlock)) return null;
+        var shape = level.getBlockState(anchorBlock).getCollisionShape(level, anchorBlock, CollisionContext.of(player));
+        var boxes = shape.move(anchorBlock.getX(), anchorBlock.getY(), anchorBlock.getZ()).toAabbs();
+        return GrapplePhysics.ledgeSupport(boxes, player.getBoundingBox(), box -> level.noCollision(player, box));
     }
 
     private static Vec3 anchorPointFromHit(BlockHitResult hit) {

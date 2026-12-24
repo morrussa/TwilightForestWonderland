@@ -1,7 +1,12 @@
 package dev.twilightwonderland.grapple;
 
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.Shapes;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -30,7 +35,7 @@ class GrapplePhysicsTest {
         Vec3 look = new Vec3(1, 0, 0);
 
         var res = GrapplePhysics.stepSwing(new GrapplePhysics.SwingInput(
-                pos, vel, anchor, 10.5D, look, 0.8D, 0.0D, false, false, false, 8, false));
+                pos, vel, anchor, 10.5D, look, 0.8D, 0.0D, false, false, null, 8, false));
 
         assertFalse(res.detach());
         assertTrue(res.tension() >= 0.25D, "Taut pendulum must register tension");
@@ -48,7 +53,7 @@ class GrapplePhysicsTest {
         Vec3 vel = new Vec3(0, -0.8, 0);
 
         var res = GrapplePhysics.stepSwing(new GrapplePhysics.SwingInput(
-                pos, vel, anchor, 22.0D, new Vec3(0, -0.5, 1), 0.0D, 0.0D, false, false, false, 6, false));
+                pos, vel, anchor, 22.0D, new Vec3(0, -0.5, 1), 0.0D, 0.0D, false, false, null, 6, false));
 
         assertFalse(res.detach());
         assertFalse(res.resetFallDistance(), "Slack downward tether must NEVER cheese Lich/vanilla fall damage");
@@ -61,9 +66,9 @@ class GrapplePhysicsTest {
         Vec3 vel = new Vec3(0.70, 0.10, 0.40);
 
         var base = GrapplePhysics.stepSwing(new GrapplePhysics.SwingInput(
-                pos, vel, anchor, 8.0D, new Vec3(1, 0, 0), 1.0D, 0.0D, true, false, false, 10, false));
+                pos, vel, anchor, 8.0D, new Vec3(1, 0, 0), 1.0D, 0.0D, true, false, null, 10, false));
         var brooch = GrapplePhysics.stepSwing(new GrapplePhysics.SwingInput(
-                pos, vel, anchor, 8.0D, new Vec3(1, 0, 0), 1.0D, 0.0D, true, false, false, 10, true));
+                pos, vel, anchor, 8.0D, new Vec3(1, 0, 0), 1.0D, 0.0D, true, false, null, 10, true));
 
         assertTrue(base.detach());
         assertEquals(GrapplePhysics.DetachReason.JUMP_SLINGSHOT, base.reason());
@@ -78,35 +83,128 @@ class GrapplePhysicsTest {
         Vec3 pos = new Vec3(0, 5, 0);
         // Looking directly away from anchor (180 degrees > 112 deg)
         var early = GrapplePhysics.stepSwing(new GrapplePhysics.SwingInput(
-                pos, Vec3.ZERO, anchor, 10.0D, new Vec3(0, 0, -1), 0.0D, 0.0D, false, false, false, 2, false));
+                pos, Vec3.ZERO, anchor, 10.0D, new Vec3(0, 0, -1), 0.0D, 0.0D, false, false, null, 2, false));
         assertFalse(early.detach(), "Grace ticks prevent accidental instant cancel");
 
         var afterGrace = GrapplePhysics.stepSwing(new GrapplePhysics.SwingInput(
-                pos, Vec3.ZERO, anchor, 10.0D, new Vec3(0, 0, -1), 0.0D, 0.0D, false, false, false,
+                pos, Vec3.ZERO, anchor, 10.0D, new Vec3(0, 0, -1), 0.0D, 0.0D, false, false, null,
                 GrappleConfig.SWING_GRACE_TICKS, false));
         assertTrue(afterGrace.detach());
         assertEquals(GrapplePhysics.DetachReason.LOOK_BREAK, afterGrace.reason());
     }
 
     @Test
-    void straightPullLedgeMantleAssistsCleanVaultWithoutStrafe() {
+    void mantleKeepsRopeUntilLandingAndDoesNotHijackStrafeOrJump() {
         Vec3 anchor = new Vec3(0, 5.8, 2.0);
         Vec3 pos = new Vec3(0, 4.2, 0.0);
+        AABB body = new AABB(-0.3, 3.21, -0.3, 0.3, 5.01, 0.3);
+        AABB top = new AABB(-0.5, 5, 2, 0.5, 6, 3);
+        var ledge = new GrapplePhysics.Ledge(body, top, 0);
 
-        // Straight pull with clear ledge -> vaults cleanly up and forward
         var mantled = GrapplePhysics.stepSwing(new GrapplePhysics.SwingInput(
                 pos, new Vec3(0, 0.1, 0.4), anchor, 3.0D, new Vec3(0, 0.3, 1),
-                0.0D, 0.0D, false, false, true, 5, false));
-        assertTrue(mantled.detach());
-        assertTrue(mantled.ledgeMantled());
-        assertEquals(GrapplePhysics.DetachReason.LEDGE_MANTLED, mantled.reason());
+                0.0D, 0.0D, false, false, ledge, 5, false));
+        assertFalse(mantled.detach());
+        assertFalse(mantled.ledgeMantled());
+        assertTrue(mantled.mantling());
         assertTrue(mantled.nextVelocity().y >= GrappleConfig.LEDGE_MANTLE_UP_VEL);
 
-        // Carving strongly sideways does NOT hijack swing into a ledge mantle
         var carving = GrapplePhysics.stepSwing(new GrapplePhysics.SwingInput(
                 pos, new Vec3(0.4, 0.1, 0.3), anchor, 3.0D, new Vec3(0.7, 0.2, 0.7),
-                1.0D, 0.0D, false, false, true, 5, false));
-        assertFalse(carving.ledgeMantled());
+                1.0D, 0.0D, false, false, ledge, 5, false));
+        assertFalse(carving.mantling());
+        assertFalse(carving.detach());
+        assertTrue(carving.nextVelocity().x > 0.4);
+        var jump = GrapplePhysics.stepSwing(new GrapplePhysics.SwingInput(
+                pos, mantled.nextVelocity(), anchor, 3, new Vec3(0, 0, 1),
+                0, 0, true, false, new GrapplePhysics.Ledge(body, top, 1), 6, false));
+        assertEquals(GrapplePhysics.DetachReason.JUMP_SLINGSHOT, jump.reason());
+        assertTrue(jump.nextVelocity().z > mantled.nextVelocity().z);
+    }
+
+    @Test
+    void elevenBlockStraightShotClimbsSixBlocksAndLandsBeforeRelease() {
+        // Reproduce the control course: eye at 1.62, wall starts at z=13, pitch -18 degrees.
+        double pitch = Math.toRadians(18);
+        Vec3 look = new Vec3(0, Math.sin(pitch), Math.cos(pitch));
+        Vec3 anchor = new Vec3(2.5, 1.62 + 11 * Math.tan(pitch), 13 - 0.06);
+        AABB top = new AABB(2, 5, 13, 3, 6, 14);
+        AABB wall = new AABB(-4, 0, 13, 5, 6, 17);
+        var collisions = List.of(Shapes.create(wall), Shapes.box(-4, -1, 0, 5, 0, 17));
+        AABB body = new AABB(2.2, 0, 1.7, 2.8, 1.8, 2.3);
+        Vec3 center = new Vec3(2.5, 0.99, 2);
+        Vec3 velocity = GrapplePhysics.computeSwingLaunchImpulse(center, new Vec3(0, -0.0784, 0), anchor, true);
+        double rope = center.distanceTo(anchor);
+        int mantleTicks = 0;
+        for (int tick = 1; tick <= 27; tick++) {
+            // Vanilla clips vertical movement first, then horizontal, and applies air drag/gravity.
+            double dy = Shapes.collide(Direction.Axis.Y, body, collisions, velocity.y);
+            boolean grounded = dy != velocity.y && velocity.y < 0;
+            body = body.move(0, dy, 0);
+            double dz = Shapes.collide(Direction.Axis.Z, body, collisions, velocity.z);
+            body = body.move(0, 0, dz);
+            assertFalse(body.intersects(wall));
+            center = new Vec3(2.5, body.minY + 0.99, body.getCenter().z);
+            velocity = new Vec3(0, ((grounded ? 0 : velocity.y) - 0.08) * 0.98,
+                    dz == velocity.z ? velocity.z * (tick == 1 ? 0.546 : 0.91) : 0);
+            AABB support = GrapplePhysics.ledgeSupport(List.of(top), body, box -> !box.intersects(wall));
+            assertNotNull(support);
+            var step = GrapplePhysics.stepSwing(new GrapplePhysics.SwingInput(center, velocity, anchor, rope, look,
+                    0, 0, false, grounded, new GrapplePhysics.Ledge(body, support, mantleTicks), tick, false));
+            if (step.detach()) {
+                assertEquals(GrapplePhysics.DetachReason.LEDGE_MANTLED, step.reason());
+                assertTrue(mantleTicks > 1 && grounded);
+                assertEquals(6.0D, body.minY, 1.0E-6D);
+                assertTrue(center.z > 13 && center.z < 14);
+                return;
+            }
+            mantleTicks = step.mantling() ? mantleTicks + 1 : 0;
+            rope = step.nextRopeLength();
+            velocity = step.nextVelocity();
+        }
+        fail("Never stood on the ledge during the held press: " + body);
+    }
+
+    @Test
+    void collisionSurfaceAndWholeHitboxDetermineMantleClearance() {
+        AABB slab = new AABB(0, 5, 2, 1, 5.5, 3);
+        AABB body = new AABB(0.2, 3, 0.1, 0.8, 4.8, 0.7);
+        AABB ceiling = new AABB(0, 7.5, 2, 1, 8, 3);
+        assertEquals(slab, GrapplePhysics.ledgeSupport(List.of(slab), body, b -> !b.intersects(ceiling)));
+        assertNull(GrapplePhysics.ledgeSupport(List.of(), body, b -> true));
+        assertNull(GrapplePhysics.ledgeSupport(List.of(slab), body.expandTowards(0, 0.5, 0),
+                b -> !b.intersects(ceiling)), "Taller players cannot fit here");
+        AABB step = new AABB(0, 5.5, 2.5, 1, 6, 3);
+        assertEquals(step, GrapplePhysics.ledgeSupport(List.of(step, slab), body, b -> true));
+        AABB lip = new AABB(0, 6.75, 1, 1, 7, 2);
+        assertNull(GrapplePhysics.ledgeSupport(List.of(slab), body, b -> !b.intersects(lip)),
+                "Empty destination is insufficient when the approach is obstructed");
+    }
+
+    @Test
+    void nearTheHitPointOrHoveringAboveTheRimIsNotALanding() {
+        AABB top = new AABB(2, 5, 13, 3, 6, 14);
+        Vec3 hit = new Vec3(2.5, 5.2, 12.94);
+        Vec3 look = new Vec3(0, 0.32, 1);
+        for (double[] sample : List.of(new double[]{4.15, 12.7}, new double[]{6, 12.7}, new double[]{6.1, 13.5})) {
+            double y = sample[0], z = sample[1];
+            AABB body = new AABB(2.2, y, z - 0.3, 2.8, y + 1.8, z + 0.3);
+            var result = GrapplePhysics.stepSwing(new GrapplePhysics.SwingInput(
+                    new Vec3(2.5, y + 0.99, z), Vec3.ZERO, hit, 2, look, 0, 0, false, true,
+                    new GrapplePhysics.Ledge(body, top, 5), 16, true));
+            assertFalse(result.detach());
+            assertFalse(result.ledgeMantled());
+        }
+        AABB body = new AABB(2.2, 6, 13.2, 2.8, 7.8, 13.8);
+        var airborne = GrapplePhysics.stepSwing(new GrapplePhysics.SwingInput(
+                new Vec3(2.5, 6.99, 13.5), Vec3.ZERO, hit, 2, look, 0, 0, false, false,
+                new GrapplePhysics.Ledge(body, top, 6), 17, true));
+        assertFalse(airborne.detach());
+        var stuck = GrapplePhysics.stepSwing(new GrapplePhysics.SwingInput(
+                new Vec3(2.5, 6.99, 13.5), Vec3.ZERO, hit, 2, look, 0, 0, false, false,
+                new GrapplePhysics.Ledge(body, top, 30), 43, true));
+        assertEquals(GrapplePhysics.DetachReason.OBSTRUCTED, stuck.reason());
+        assertFalse(stuck.resetFallDistance());
     }
 
     @Test
@@ -145,6 +243,22 @@ class GrapplePhysicsTest {
         assertFalse(reeled.detach());
         assertTrue(reeled.nextVelocity().x < 0.0D, "Manual shorten should reel player back toward seat");
         assertTrue(reeled.tension() > 0.2D);
+    }
+
+    @Test
+    void nonFiniteTetherLengthsCannotPoisonThePhysicsState() {
+        assertEquals(8.0D, GrapplePhysics.adjustTetherLength(8.0D, Double.NaN, 24.0D), 1.0E-6D);
+        assertEquals(GrappleConfig.MIN_TETHER_LENGTH + 1.0D,
+                GrapplePhysics.adjustTetherLength(Double.NaN, 1.0D, 24.0D), 1.0E-6D);
+        assertEquals(GrappleConfig.MIN_TETHER_LENGTH,
+                GrapplePhysics.adjustTetherLength(8.0D, 2.0D, Double.NaN), 1.0E-6D);
+
+        var result = GrapplePhysics.stepSeatTether(new GrapplePhysics.TetherInput(
+                new Vec3(8, 0, 0), Vec3.ZERO, Vec3.ZERO,
+                Double.NaN, Double.NaN, false, 0, 0, false));
+        assertTrue(Double.isFinite(result.nextVelocity().x));
+        assertTrue(Double.isFinite(result.nextVelocity().y));
+        assertTrue(Double.isFinite(result.nextVelocity().z));
     }
 
     @Test

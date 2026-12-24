@@ -3,11 +3,16 @@ package dev.twilightwonderland.worldgen;
 import com.mojang.authlib.GameProfile;
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.WonderlandLevels;
+import dev.twilightwonderland.decor.TeaChairBlock;
+import dev.twilightwonderland.decor.TeaSeat;
+import dev.twilightwonderland.decor.TeaSetting;
+import dev.twilightwonderland.decor.WonderlandDecorContent;
 import dev.twilightwonderland.sen.PlayerSen;
 import dev.twilightwonderland.town.Capfolk;
 import dev.twilightwonderland.town.TownAddress;
 import dev.twilightwonderland.town.TownResidents;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
@@ -27,6 +32,8 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.alchemy.PotionUtils;
+import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
@@ -34,6 +41,7 @@ import net.minecraft.world.level.chunk.ChunkStatus;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
@@ -41,7 +49,7 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(TwilightWonderland.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class MushroomTowerGameTests {
-    @GameTest(template = "empty", timeoutTicks = 1200)
+    @GameTest(template = "empty", timeoutTicks = 3500)
     public static void sixOClockHasRealHomesAndAnEmptySeat(GameTestHelper helper) {
         var level = helper.getLevel().getServer().getLevel(WonderlandLevels.KEY);
         var generator = WonderlandChunkGenerator.in(level);
@@ -75,16 +83,23 @@ public final class MushroomTowerGameTests {
                 "Missing tea arch plaque");
         helper.assertTrue(level.getBlockState(base.offset(0, 68, 17)).is(Blocks.OCHRE_FROGLIGHT), "Missing dial");
         helper.assertTrue(level.getBlockState(base.offset(0, 47, 20)).is(Blocks.CAKE), "Missing cake");
-        helper.assertTrue(level.getBlockState(base.offset(-2, 46, 23)).isAir()
-                && level.getBlockState(base.offset(2, 46, 23)).is(Blocks.DARK_OAK_STAIRS), "Empty seat");
+        var guestChair = level.getBlockState(base.offset(-2, 46, 23));
+        helper.assertTrue(guestChair.is(WonderlandDecorContent.TEA_CHAIR.get())
+                && guestChair.getValue(TeaChairBlock.GUEST), "The eighth chair is reserved");
+        helper.assertTrue(level.isEmptyBlock(base.offset(0, 47, 23)), "Guest view across the table is blocked");
+        for (var job : TownAddress.values()) {
+            var seat = level.getBlockState(base.offset(job.chair()));
+            helper.assertTrue(seat.is(WonderlandDecorContent.TEA_CHAIR.get())
+                    && !seat.getValue(TeaChairBlock.GUEST), "Missing seat: " + job);
+        }
         helper.assertTrue(level.getBlockState(base.offset(0, 119, 0)).is(Blocks.LIGHTNING_ROD), "Missing rooftop");
-        var ticket = TicketType.<ChunkPos>create("town_test", java.util.Comparator.comparingLong(ChunkPos::toLong), 1200);
+        var ticket = TicketType.<ChunkPos>create("town_test", java.util.Comparator.comparingLong(ChunkPos::toLong), 3500);
         level.getChunkSource().addRegionTicket(ticket, cp, 4, cp);
         var area = AABB.of(start.getBoundingBox());
         var arrival = new ChunkPos(base.south(17));
         var commuters = new java.util.ArrayList<Capfolk>();
         var guests = new java.util.ArrayList<Capfolk>();
-        level.setWeatherParameters(2400, 0, false, false);
+        level.setWeatherParameters(4000, 0, false, false);
         helper.startSequence().thenWaitUntil(() -> {
             for (var shop : TownAddress.values()) {
                 var at = new ChunkPos(base.offset(shop.shop()));
@@ -141,6 +156,7 @@ public final class MushroomTowerGameTests {
                 resident.readAdditionalSaveData(stock);
             }
             helper.assertTrue(!commuters.isEmpty(), "Missing work shift");
+            helper.assertTrue(!guests.isEmpty(), "Missing tea shift");
             locals.stream().filter(npc -> !commuters.contains(npc) && !guests.contains(npc))
                     .findFirst().orElseThrow().discard();
             TownResidents.visit(level, cp);
@@ -153,11 +169,87 @@ public final class MushroomTowerGameTests {
                 helper.assertTrue(npc.getOffers().get(2).getUses() == 0, "No restock at counter");
             }
             for (var npc : guests) {
-                helper.assertTrue(npc.atTea(), npc.address() + " did not reach tea from " + npc.blockPosition().subtract(base));
+                helper.assertTrue(npc.getVehicle() instanceof TeaSeat seat
+                                && seat.blockPosition().equals(base.offset(npc.address().chair())) && npc.atTea(),
+                        npc.address() + " did not sit at their place from " + npc.blockPosition().subtract(base));
+            }
+        }).thenExecute(() -> {
+            helper.assertTrue(level.getEntitiesOfClass(TeaSeat.class, area).size() == guests.size(), "Unexpected occupied chair");
+        }).thenWaitUntil(() -> {
+            level.resetEmptyTime();
+            for (var npc : guests) {
+                var chair = base.offset(npc.address().chair());
+                helper.assertTrue(npc.address().activity(level.getGameTime(), false) == TownAddress.Activity.WORK
+                        && level.getEntitiesOfClass(TeaSeat.class, new AABB(chair)).isEmpty(), "Waiting for " + npc.address() + " to leave");
+                helper.assertTrue(!npc.isPassenger() && npc.working() && base.offset(npc.address().shop())
+                                .closerToCenterThan(npc.position(), 1.8),
+                        npc.address() + " did not return to work from " + npc.blockPosition().subtract(base));
             }
         }).thenExecute(() -> {
             level.getChunkSource().removeRegionTicket(ticket, cp, 4, cp);
         }).thenSucceed();
+    }
+
+    @GameTest(template = "empty", batch = "tea_service")
+    public static void teaServiceKeepsItsContentsAndReleasesRiders(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var player = new Guest(level);
+        var other = new Guest(level);
+        var chair = helper.absolutePos(new BlockPos(2, 2, 2));
+        var pot = chair.north().above();
+        var cup = pot.east();
+        var stand = pot.west();
+        for (var at : java.util.List.of(pot, cup, stand)) {
+            level.setBlockAndUpdate(at.below(), WonderlandDecorContent.TEA_TABLE.get().defaultBlockState());
+        }
+        level.setBlockAndUpdate(chair, WonderlandDecorContent.TEA_CHAIR.get().defaultBlockState());
+        level.setBlockAndUpdate(pot, WonderlandDecorContent.TEAPOT.get().defaultBlockState());
+        level.setBlockAndUpdate(cup, WonderlandDecorContent.CHIPPED_CUP.get().defaultBlockState());
+        level.setBlockAndUpdate(stand, WonderlandDecorContent.CAKE_STAND.get().defaultBlockState());
+        var kettle = (TeaSetting) level.getBlockEntity(pot);
+        var porcelain = (TeaSetting) level.getBlockEntity(cup);
+        var tray = (TeaSetting) level.getBlockEntity(stand);
+        player.moveTo(Vec3.atBottomCenterOf(chair.south()));
+        other.moveTo(player.position());
+        var named = new ItemStack(WonderlandDecorContent.CHIPPED_CUP.get()).setHoverName(Component.literal("Sunday"));
+        level.getBlockState(cup).getBlock().setPlacedBy(level, cup, level.getBlockState(cup), player, named);
+        player.setItemInHand(InteractionHand.MAIN_HAND, PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.WATER));
+        use(player, pot);
+        helper.assertTrue(kettle.servings() == 4 && player.getMainHandItem().is(Items.GLASS_BOTTLE), "Water bottle refill");
+        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        use(player, pot);
+        use(player, pot);
+        helper.assertTrue(kettle.servings() == 3 && porcelain.servings() == 1, "A full cup must not waste tea");
+        use(player, cup);
+        helper.assertTrue(porcelain.servings() == 0 && !porcelain.getUpdateTag().isEmpty(), "Empty cup must sync");
+        use(player, cup);
+        helper.assertTrue(level.isEmptyBlock(cup) && player.getInventory().contains(named), "Lost named cup");
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.COOKIE, 4));
+        for (int i = 0; i < 4; i++) use(player, stand);
+        helper.assertTrue(player.getMainHandItem().getCount() == 1 && tray.tier(2).is(Items.COOKIE), "Overfilled tray");
+        var copy = new TeaSetting(stand, level.getBlockState(stand));
+        copy.load(tray.saveWithoutMetadata());
+        helper.assertTrue(copy.tier(2).is(Items.COOKIE), "Lost snack on reload");
+        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        use(player, stand);
+        helper.assertTrue(tray.tier(2).isEmpty() && tray.tier(1).is(Items.COOKIE)
+                && player.getInventory().countItem(Items.COOKIE) == 1, "Take a single top tier");
+        level.removeBlock(stand, false);
+        int dropped = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new AABB(stand).inflate(1))
+                .stream().filter(e -> e.getItem().is(Items.COOKIE)).mapToInt(e -> e.getItem().getCount()).sum();
+        helper.assertTrue(dropped == 2, "Expected only two remaining cookies, got " + dropped);
+        use(player, chair);
+        helper.assertTrue(player.getVehicle() instanceof TeaSeat && !TeaSeat.sit(other, chair), "Shared chair");
+        level.removeBlock(chair, false);
+        helper.assertTrue(!player.isPassenger() && level.getEntitiesOfClass(TeaSeat.class, new AABB(chair)).isEmpty(),
+                "Broken chair left a rider");
+        helper.succeed();
+    }
+
+    private static void use(ServerPlayer player, BlockPos at) {
+        var level = player.serverLevel();
+        level.getBlockState(at).use(level, player, InteractionHand.MAIN_HAND,
+                new BlockHitResult(Vec3.atCenterOf(at), Direction.UP, at, false));
     }
 
     private static void checkMarket(GameTestHelper helper, ServerLevel level, Capfolk baker) {

@@ -99,6 +99,45 @@ class MadHatterResourcesTest {
     }
 
     @Test
+    void castDropsOnlyTheHarpoonAndKeepsAllThreeArmParts() throws IOException {
+        for (String suffix : List.of("", "_deployed")) {
+            var base = assetJson("models/item/hatter_grapple_hook" + suffix + ".json").getAsJsonObject("base");
+            var children = base.getAsJsonObject("children");
+            for (String part : List.of("reel", "spool", "chassis")) {
+                assertEquals("twilight_wonderland:item/hatter_grapple_hook_" + part,
+                        children.getAsJsonObject(part).get("parent").getAsString());
+            }
+            assertEquals(suffix.isEmpty(), children.has("claw"));
+        }
+    }
+
+    @Test
+    void sharedCeramicItemMatchesTheHandAndLipAnchors() throws IOException {
+        var cup = assetJson("models/item/hatter_teacup.json");
+        assertEquals("twilight_wonderland:item/hatter_teacup", cup.getAsJsonObject("textures").get("0").getAsString());
+        double bottom = 16, top = 0, front = 0;
+        for (var part : cup.getAsJsonArray("elements")) {
+            var from = part.getAsJsonObject().getAsJsonArray("from");
+            var to = part.getAsJsonObject().getAsJsonArray("to");
+            bottom = Math.min(bottom, from.get(1).getAsDouble());
+            top = Math.max(top, to.get(1).getAsDouble());
+            front = Math.max(front, to.get(2).getAsDouble());
+        }
+        assertEquals(8, (top + bottom) / 2, 1e-6);
+        assertEquals(dev.twilightwonderland.client.hatter.MadHatterTeaTimeline.HEIGHT, (top - bottom) / 64, 1e-6);
+        assertEquals(dev.twilightwonderland.client.hatter.MadHatterTeaTimeline.RIM, (front - 8) / 64, 1e-6);
+        for (String language : List.of("zh_cn", "en_us")) {
+            assertTrue(assetJson("lang/" + language + ".json").has("item.twilight_wonderland.hatter_teacup"));
+        }
+        try (var stream = getClass().getResourceAsStream(ASSETS + "textures/item/hatter_teacup.png")) {
+            assertNotNull(stream);
+            var image = ImageIO.read(stream);
+            assertEquals(32, image.getWidth());
+            assertEquals(32, image.getHeight());
+        }
+    }
+
+    @Test
     void bondKeepsakeModelsTexturesAndCuriosTagArePresent() throws IOException {
         for (String id : List.of("seat_tag_brooch", "brine_tear_keepsake")) {
             var model = assetJson("models/item/" + id + ".json");

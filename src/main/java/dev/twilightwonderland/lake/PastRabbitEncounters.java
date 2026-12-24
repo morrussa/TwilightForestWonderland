@@ -99,7 +99,8 @@ public final class PastRabbitEncounters {
                     rec.pastRabbitSlain(),
                     ownerAvailable,
                     inVault,
-                    conditionHeld)) {
+                    // The scene's SEN reward can itself lift the ballast manifestation condition.
+                    conditionHeld || existing.inBondScene())) {
                 existing.beginSilentDissolve();
             }
             return;

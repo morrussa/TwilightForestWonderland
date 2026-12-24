@@ -30,6 +30,29 @@ public final class WonderlandDecorContent {
     public static final DeferredRegister<Item> ITEMS =
             DeferredRegister.create(ForgeRegistries.ITEMS, TwilightWonderland.MOD_ID);
 
+    public static final RegistryObject<TeaChairBlock> TEA_CHAIR = BLOCKS.register("tea_chair", TeaChairBlock::new);
+    public static final RegistryObject<TeaTableBlock> TEA_TABLE = BLOCKS.register("tea_table", TeaTableBlock::new);
+    public static final RegistryObject<TeaServiceBlock> TEAPOT = BLOCKS.register("teapot", () -> new TeaServiceBlock(TeaServiceBlock.Kind.POT));
+    public static final RegistryObject<TeaServiceBlock> TEACUP = BLOCKS.register("teacup", () -> new TeaServiceBlock(TeaServiceBlock.Kind.CUP));
+    public static final RegistryObject<TeaServiceBlock> CHIPPED_CUP = BLOCKS.register("hatter_teacup", () -> new TeaServiceBlock(TeaServiceBlock.Kind.CHIPPED));
+    public static final RegistryObject<TeaServiceBlock> CAKE_STAND = BLOCKS.register("cake_stand", () -> new TeaServiceBlock(TeaServiceBlock.Kind.STAND));
+    public static final RegistryObject<BlockItem> TEA_CHAIR_ITEM = furniture("tea_chair", TEA_CHAIR);
+    public static final RegistryObject<BlockItem> TEA_TABLE_ITEM = furniture("tea_table", TEA_TABLE);
+    public static final RegistryObject<BlockItem> TEAPOT_ITEM = furniture("teapot", TEAPOT);
+    public static final RegistryObject<BlockItem> TEACUP_ITEM = furniture("teacup", TEACUP);
+    public static final RegistryObject<BlockItem> CAKE_STAND_ITEM = furniture("cake_stand", CAKE_STAND);
+    public static final RegistryObject<EntityType<TeaSeat>> TEA_SEAT = ENTITIES.register("tea_seat",
+            () -> EntityType.Builder.<TeaSeat>of(TeaSeat::new, MobCategory.MISC)
+                    .sized(.35F, .15F).noSummon().clientTrackingRange(6)
+                    .build(TwilightWonderland.MOD_ID + ":tea_seat"));
+    public static final RegistryObject<BlockEntityType<TeaSetting>> TEA_SETTING = BLOCK_ENTITIES.register("tea_setting",
+            () -> BlockEntityType.Builder.of(TeaSetting::new, TEA_CHAIR.get(), TEAPOT.get(), TEACUP.get(),
+                    CHIPPED_CUP.get(), CAKE_STAND.get()).build(null));
+
+    private static RegistryObject<BlockItem> furniture(String id, RegistryObject<? extends Block> block) {
+        return ITEMS.register(id, () -> new BlockItem(block.get(), new Item.Properties()));
+    }
+
     public static final RegistryObject<TearReedsBlock> TEAR_REEDS = BLOCKS.register("tear_reeds",
             () -> new TearReedsBlock(BlockBehaviour.Properties.of()
                     .mapColor(MapColor.PLANT)

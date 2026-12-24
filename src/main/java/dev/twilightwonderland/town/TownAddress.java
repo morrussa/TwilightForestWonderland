@@ -8,13 +8,13 @@ import net.minecraft.world.phys.Vec3;
 /** Coordinates are feet positions relative to the entrance floor, not sea level.
  * A landing is shared by two flights. Its street always continues straight ahead. */
 public enum TownAddress implements StringRepresentable {
-    FLORIST("florist", 1, -2, 15, 0, -5, 21),
-    APOTHECARY("apothecary", 2, 6, 25, 1, 5, 22),
-    COLLECTOR("collector", 3, 6, 29, 2, -2, 29),
-    BAKER("baker", 4, 6, 27, 0, 5, 26),
-    TAILOR("tailor", 6, 6, 28, 1, -5, 26),
-    POSTMASTER("postmaster", 7, 6, 25, 2, 2, 29),
-    GROWER("grower", 8, 6, 26, 0, 0, 30);
+    FLORIST("florist", 1, -2, 15, 0, -4, 21),
+    APOTHECARY("apothecary", 2, 6, 25, 1, 4, 21),
+    COLLECTOR("collector", 3, 6, 29, 2, -4, 27),
+    BAKER("baker", 4, 6, 27, 0, 4, 25),
+    TAILOR("tailor", 6, 6, 28, 1, -4, 25),
+    POSTMASTER("postmaster", 7, 6, 25, 2, 4, 27),
+    GROWER("grower", 8, 6, 26, 0, 4, 23);
 
     public static final int CYCLE = 7200;
     public enum Activity { WORK, PORCH, VISIT, TEA, SHELTER }
@@ -41,6 +41,7 @@ public enum TownAddress implements StringRepresentable {
     public String key() { return "entity.twilight_wonderland.capfolk." + id; }
     public int floor() { return floor; }
     public BlockPos shop() { return shop; }
+    public BlockPos chair() { return new BlockPos(tea.getX() < 0 ? -2 : 2, 46, tea.getZ()); }
     public Direction facing() { return floor == 1 ? Direction.SOUTH : direction(floor).getOpposite(); }
 
     public static TownAddress byId(String name) {

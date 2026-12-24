@@ -7,6 +7,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.client.firstperson.BondCinematic;
 import dev.twilightwonderland.client.firstperson.FirstPersonChannel;
 import dev.twilightwonderland.client.firstperson.FirstPersonFrame;
 import dev.twilightwonderland.client.firstperson.FirstPersonLayer;
@@ -83,8 +84,9 @@ public final class RabbitHugCinematicClient implements FirstPersonLayer {
         return INSTANCE.active;
     }
 
+    /** Common voluntary-scene gate also checked by the talk key, watch wheel, rewind and whisper HUD. */
     public static boolean isLockingInput() {
-        return INSTANCE.active;
+        return INSTANCE.active || BondCinematic.isLockingInput();
     }
 
     /** Hides the companion entity once the opaque abyssal fold begins so hollow mesh NEVER clips the camera. */
@@ -635,7 +637,7 @@ public final class RabbitHugCinematicClient implements FirstPersonLayer {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onRenderGuiPre(RenderGuiEvent.Pre event) {
-        if (INSTANCE.active) {
+        if (isLockingInput()) {
             event.setCanceled(true);
         }
     }

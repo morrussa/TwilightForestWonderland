@@ -66,10 +66,13 @@ final class CapfolkModel extends HierarchicalModel<Capfolk> {
         float sip = entity.atTea() ? Math.max(0, Mth.sin(time * .065F)) : 0;
         float phase = (age + entity.getId()) % 180;
         float work = entity.working() && phase < 32 ? Mth.sin(phase * .098F) : 0;
-        leftLeg.xRot = walk;
-        rightLeg.xRot = -walk;
+        // The hip pivot is four pixels above the standing origin. Rest the coat on the seat.
+        root.y = riding ? 3.65F : 0;
+        leftLeg.xRot = riding ? -1.32F : walk;
+        rightLeg.xRot = riding ? -1.32F : -walk;
         leftArm.xRot = -.12F - walk * .6F - work;
-        rightArm.xRot = -.86F + walk * .21F - sip * .59F - work * (.4F + Mth.sin(phase * .56F) * .32F);
+        rightArm.xRot = entity.atTea() ? -1.32F - sip * .57F
+                : -.86F + walk * .21F - work * (.4F + Mth.sin(phase * .56F) * .32F);
         rightArm.zRot = -.08F - work * .17F;
         leftArm.zRot = .08F + work * .17F;
         head.yRot = Mth.clamp(yaw, -48, 48) * Mth.DEG_TO_RAD;

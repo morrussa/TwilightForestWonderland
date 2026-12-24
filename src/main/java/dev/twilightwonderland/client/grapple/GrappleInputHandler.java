@@ -3,16 +3,24 @@ package dev.twilightwonderland.client.grapple;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.grapple.GrappleConfig;
+import dev.twilightwonderland.grapple.BossPin;
+import dev.twilightwonderland.grapple.GrappleMode;
 import dev.twilightwonderland.grapple.GrappleNetwork;
 import dev.twilightwonderland.grapple.HatterGrappleHookItem;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
+import net.minecraftforge.event.entity.player.ItemTooltipEvent;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
+import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.client.settings.KeyConflictContext;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
@@ -47,9 +55,59 @@ public final class GrappleInputHandler {
             InputConstants.UNKNOWN.getValue(),
             "key.categories.twilight_wonderland");
 
-    private static boolean holdingUseForSwing;
-    private static boolean holdingQuickForSwing;
+    private static final Press USE = new Press();
+    private static final Press QUICK = new Press();
     private static boolean prevJumpDown;
+
+    @SubscribeEvent
+    public static void tooltip(ItemTooltipEvent event) {
+        var stack = event.getItemStack();
+        var lines = event.getToolTip();
+        if (!(stack.getItem() instanceof HatterGrappleHookItem)) return;
+        var keys = Minecraft.getInstance().options;
+        if (!MODE_KEY.isUnbound()) lines.add(Component.translatable("tooltip.twilight_wonderland.grapple.toggle",
+                MODE_KEY.getTranslatedKeyMessage()).withStyle(ChatFormatting.DARK_GRAY));
+        if (net.minecraft.client.gui.screens.Screen.hasShiftDown()) {
+            lines.add(Component.translatable("tooltip.twilight_wonderland.grapple.ground").withStyle(ChatFormatting.GRAY));
+            lines.add(Component.translatable("tooltip.twilight_wonderland.grapple.boss", BossPin.WINDOW / 20,
+                    keys.keyLeft.getTranslatedKeyMessage(), keys.keyRight.getTranslatedKeyMessage(),
+                    keys.keyUse.getTranslatedKeyMessage()).withStyle(ChatFormatting.GRAY));
+            lines.add(Component.translatable("tooltip.twilight_wonderland.grapple.cancel").withStyle(ChatFormatting.GRAY));
+        }
+    }
+
+    /** Only the first tick of a press may fire. Vanilla may dispatch Use again every four ticks. */
+    static final class Press {
+        private boolean wasDown;
+        private int armedSlot = -1;
+        private int firedSlot = -1;
+
+        void beginTick(boolean down, int slot) {
+            // A short click may already be up by the time vanilla drains its queued click.
+            armedSlot = wasDown ? -1 : slot;
+            wasDown = down;
+        }
+
+        boolean consume(int slot) {
+            if (slot < 0 || slot != armedSlot) return false;
+            armedSlot = -1;
+            firedSlot = slot;
+            return true;
+        }
+
+        boolean releaseIfNeeded(boolean down, int slot) {
+            if (firedSlot < 0 || (down && slot == firedSlot)) return false;
+            firedSlot = -1;
+            return true;
+        }
+
+        boolean interrupt() {
+            // KeyMapping.releaseAll() on GUI open is not a physical release.
+            wasDown = true;
+            armedSlot = -1;
+            return releaseIfNeeded(false, -1);
+        }
+    }
 
     @Mod.EventBusSubscriber(modid = TwilightWonderland.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
     public static final class Keys {
@@ -70,21 +128,24 @@ public final class GrappleInputHandler {
         if (heldHand == null) return;
 
         if (event.isUseItem()) {
-            // Preserve NPC / entity right-click interactions even while holding the hook!
-            if (mc.hitResult != null && mc.hitResult.getType() == HitResult.Type.ENTITY) return;
-            // Only intercept the hand actually holding the hook so offhand torches/food still work if main hand is empty
-            if (event.getHand() != heldHand && heldHand == InteractionHand.MAIN_HAND) return;
+            if (mc.hitResult instanceof EntityHitResult hit &&
+                    (HatterGrappleHookItem.getMode(player.getItemInHand(heldHand)) != GrappleMode.SEAT_ANCHOR
+                            || !BossPin.eligible(player, hit.getEntity()))) return;
+            // Leave the other hand's use event untouched (especially main-hand items with an offhand hook).
+            if (event.getHand() != heldHand) return;
 
             event.setCanceled(true);
             event.setSwingHand(false);
-            GrappleNetwork.sendAction(GrappleNetwork.ActionType.FIRE_OR_INTERACT, heldHand, player.isShiftKeyDown(), false);
-            holdingUseForSwing = true;
+            if (USE.consume(heldSlot(player))) {
+                GrappleNetwork.sendAction(GrappleNetwork.ActionType.FIRE_OR_INTERACT, heldHand, player.isShiftKeyDown(), false, strafe(mc));
+            }
             return;
         }
 
         if (event.isAttack() && player.isShiftKeyDown()) {
             // Sneak + Left-Click while holding hook: cut active seat-anchor, or switch mode cleanly if aiming at air!
-            if (GrappleClientState.isLocalSeatAnchored()) {
+            var state = GrappleClientState.localEntry();
+            if (GrappleClientState.isLocalSeatAnchored() || state != null && state.phase.boss()) {
                 event.setCanceled(true);
                 event.setSwingHand(false);
                 GrappleNetwork.sendAction(GrappleNetwork.ActionType.CUT_SEAT, heldHand, true, false);
@@ -112,15 +173,29 @@ public final class GrappleInputHandler {
     }
 
     @SubscribeEvent
+    public static void onScreenOpening(ScreenEvent.Opening event) {
+        interrupt(Minecraft.getInstance().player);
+    }
+
+    @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
-        if (player == null || mc.screen != null) {
-            holdingUseForSwing = false;
-            holdingQuickForSwing = false;
-            prevJumpDown = false;
+        if (player == null || mc.screen != null || mc.getOverlay() != null || !mc.isWindowActive()) {
+            interrupt(player);
             return;
+        }
+        boolean useDown = mc.options.keyUse.isDown();
+        int slot = heldSlot(player);
+        if (event.phase == TickEvent.Phase.START) {
+            // Sample even when no hook is held or an entity/other hand will consume the event.
+            // This runs before vanilla applies hotbar changes and dispatches either hand's Use.
+            USE.beginTick(useDown, slot);
+            return;
+        }
+
+        if (USE.releaseIfNeeded(useDown, slot)) {
+            GrappleNetwork.sendAction(GrappleNetwork.ActionType.RELEASE_SWING, InteractionHand.MAIN_HAND, false, false);
         }
 
         // Mode toggle key (B)
@@ -134,26 +209,14 @@ public final class GrappleInputHandler {
 
         // Optional unbound Quick-Grapple key
         boolean quickDown = !QUICK_GRAPPLE_KEY.isUnbound() && QUICK_GRAPPLE_KEY.isDown();
-        if (quickDown && !holdingQuickForSwing) {
-            if (!HatterGrappleHookItem.findInHotbarOrHands(player).isEmpty()) {
-                InteractionHand hand = HatterGrappleHookItem.heldHand(player);
-                GrappleNetwork.sendAction(GrappleNetwork.ActionType.FIRE_OR_INTERACT,
-                        hand != null ? hand : InteractionHand.MAIN_HAND, player.isShiftKeyDown(), true);
-                holdingQuickForSwing = true;
-            }
-        } else if (!quickDown && holdingQuickForSwing) {
-            holdingQuickForSwing = false;
-            if (GrappleClientState.isLocalSwinging()) {
-                GrappleNetwork.sendAction(GrappleNetwork.ActionType.RELEASE_SWING, InteractionHand.MAIN_HAND, false, true);
-            }
-        }
-
-        // Release Swing when right-click button is lifted
-        if (holdingUseForSwing && !mc.options.keyUse.isDown()) {
-            holdingUseForSwing = false;
-            if (GrappleClientState.isLocalSwinging()) {
-                GrappleNetwork.sendAction(GrappleNetwork.ActionType.RELEASE_SWING, InteractionHand.MAIN_HAND, false, false);
-            }
+        int quickSlot = quickDown && !HatterGrappleHookItem.findInHotbarOrHands(player).isEmpty() ? 0 : -1;
+        QUICK.beginTick(quickDown, quickSlot);
+        if (QUICK.consume(quickSlot)) {
+            InteractionHand hand = HatterGrappleHookItem.heldHand(player);
+            GrappleNetwork.sendAction(GrappleNetwork.ActionType.FIRE_OR_INTERACT,
+                    hand != null ? hand : InteractionHand.MAIN_HAND, player.isShiftKeyDown(), true, strafe(mc));
+        } else if (QUICK.releaseIfNeeded(quickDown, quickSlot)) {
+            GrappleNetwork.sendAction(GrappleNetwork.ActionType.RELEASE_SWING, InteractionHand.MAIN_HAND, false, true);
         }
 
         // Stream live air-strafe + Space slingshot edge to server while actively swinging
@@ -163,6 +226,25 @@ public final class GrappleInputHandler {
             GrappleNetwork.sendSwingInput(player.input.leftImpulse, player.input.forwardImpulse, jumpEdge);
         }
         prevJumpDown = jumpDown;
+    }
+
+    private static int strafe(Minecraft mc) {
+        return (mc.options.keyLeft.isDown() ? 1 : 0) - (mc.options.keyRight.isDown() ? 1 : 0);
+    }
+
+    private static int heldSlot(LocalPlayer player) {
+        InteractionHand hand = HatterGrappleHookItem.heldHand(player);
+        if (hand == null) return -1;
+        return hand == InteractionHand.MAIN_HAND ? player.getInventory().selected : Inventory.SLOT_OFFHAND;
+    }
+
+    private static void interrupt(LocalPlayer player) {
+        boolean use = USE.interrupt();
+        boolean quick = QUICK.interrupt();
+        prevJumpDown = false;
+        if (player != null && (use || quick)) {
+            GrappleNetwork.sendAction(GrappleNetwork.ActionType.RELEASE_SWING, InteractionHand.MAIN_HAND, false, false);
+        }
     }
 
     private GrappleInputHandler() {}

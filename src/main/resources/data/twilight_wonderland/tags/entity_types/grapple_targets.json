@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "twilight_wonderland:wonderland_naga",
+    "twilight_wonderland:wonderland_lich",
+    "twilight_wonderland:dealer_boss",
+    { "id": "traveloptics:zaevorath", "required": false },
+    { "id": "alexscaves:forsaken", "required": false }
+  ]
+}

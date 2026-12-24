@@ -1,6 +1,8 @@
 package dev.twilightwonderland.lake;
 
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.bond.BondScene;
+import dev.twilightwonderland.client.lake.PastRabbitEmbraceTimeline;
 import dev.twilightwonderland.client.lake.PastRabbitStrangleTimeline;
 import dev.twilightwonderland.companion.CompanionNetwork;
 import dev.twilightwonderland.companion.CompanionRecord;
@@ -68,7 +70,7 @@ import java.util.UUID;
  * White Rabbit is absent, recoils in silent terror if approached inside White Rabbit's vessel,
  * and silently collapses into salt crystals and bubbles if slain.
  */
-public final class PastRabbitEntity extends PathfinderMob implements GeoEntity {
+public final class PastRabbitEntity extends PathfinderMob implements GeoEntity, BondScene.Actor {
     public static final int POSE_SIT_BACK = 0;
     public static final int POSE_SLOW_TURN = 1;
     public static final int POSE_THROAT_GESTURE = 2;
@@ -78,6 +80,8 @@ public final class PastRabbitEntity extends PathfinderMob implements GeoEntity {
     public static final int POSE_STRANGLED = 6;
     /** Killed outside the vessel-hijack cinematic: a short collapse, then a lootable body on the tiles. */
     public static final int POSE_SLAIN_CORPSE = 7;
+    public static final int POSE_LISTEN = 8;
+    private static final RawAnimation LISTEN = RawAnimation.begin().thenPlayAndHold("animation.sea_bunny.listen_tide");
 
     public static final int CORPSE_NONE = 0;
     /** Body is still there and can be right-clicked once for its remaining belongings. */
@@ -107,6 +111,8 @@ public final class PastRabbitEntity extends PathfinderMob implements GeoEntity {
             SynchedEntityData.defineId(PastRabbitEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Float> ANCHOR_YAW =
             SynchedEntityData.defineId(PastRabbitEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> LISTEN_YAW =
+            SynchedEntityData.defineId(PastRabbitEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Integer> STRANGLE_TICKS =
             SynchedEntityData.defineId(PastRabbitEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> STRANGLE_SEQ =
@@ -131,6 +137,7 @@ public final class PastRabbitEntity extends PathfinderMob implements GeoEntity {
     private int interactStep;
     private int interactCooldown;
     private int rushStartleCooldown;
+    @Nullable private BondScene listening;
 
     /** Client-side subtle peel & PLAY_ONCE sequence tracking (zero network overhead, strictly per-viewer). */
     private boolean clientPeeled;
@@ -168,6 +175,7 @@ public final class PastRabbitEntity extends PathfinderMob implements GeoEntity {
         entityData.define(STARTLE_SEQ, 0);
         entityData.define(DISSOLVE_TICKS, 0);
         entityData.define(ANCHOR_YAW, 0.0F);
+        entityData.define(LISTEN_YAW, 0.0F);
         entityData.define(STRANGLE_TICKS, 0);
         entityData.define(STRANGLE_SEQ, 0);
         entityData.define(CORPSE_STATE, CORPSE_NONE);
@@ -198,6 +206,18 @@ public final class PastRabbitEntity extends PathfinderMob implements GeoEntity {
 
     public int poseState() {
         return entityData.get(POSE_STATE);
+    }
+
+    @Override public boolean inBondScene() { return poseState() == POSE_LISTEN; }
+    @Override public float sceneYaw() { return entityData.get(LISTEN_YAW); }
+    @Override public boolean performingFor(ServerPlayer player) { return listening != null && listening.viewer() == player; }
+
+    void beginListening(ServerPlayer player) {
+        listening = BondScene.begin(this, player, PastRabbitEmbraceTimeline.DURATION_TICKS);
+        entityData.set(LISTEN_YAW, listening.yaw());
+        entityData.set(STARTLE_TICKS, 0);
+        entityData.set(GESTURE_TICKS, 0);
+        entityData.set(POSE_STATE, POSE_LISTEN);
     }
 
     public boolean dissolving() {
@@ -257,7 +277,7 @@ public final class PastRabbitEntity extends PathfinderMob implements GeoEntity {
      */
     public boolean beginVesselStrangle(ServerPlayer owner, ItemStack offeredItem) {
         if (owner == null || !belongsTo(owner) || !owner.isAlive() || owner.isSpectator()) return false;
-        if (settled || dissolving() || isStrangling() || isCorpse()) return false;
+        if (settled || dissolving() || inBondScene() || isStrangling() || isCorpse()) return false;
         if (!CompanionVessel.record(owner).embodiedAsRabbit()) return false;
 
         Vec3 toPlayer = new Vec3(owner.getX() - getX(), 0.0D, owner.getZ() - getZ());
@@ -333,7 +353,7 @@ public final class PastRabbitEntity extends PathfinderMob implements GeoEntity {
     }
 
     public void triggerStartled(ServerPlayer owner, boolean fromDamage) {
-        if (dissolving() || settled) return;
+        if (dissolving() || settled || inBondScene()) return;
         entityData.set(STARTLE_TICKS, STARTLE_DURATION_TICKS);
         entityData.set(STARTLE_SEQ, startleSeq() + 1);
         entityData.set(GESTURE_TICKS, 0);
@@ -363,6 +383,7 @@ public final class PastRabbitEntity extends PathfinderMob implements GeoEntity {
 
     public void beginSilentDissolve() {
         if (dissolving()) return;
+        listening = null;
         entityData.set(POSE_STATE, POSE_DISSOLVING);
         entityData.set(DISSOLVE_TICKS, 0);
     }
@@ -371,6 +392,7 @@ public final class PastRabbitEntity extends PathfinderMob implements GeoEntity {
     public void tick() {
         super.tick();
         int poseNow = poseState();
+        if (poseNow == POSE_LISTEN) BondScene.face(this, sceneYaw());
         if (poseNow == POSE_STRANGLED || poseNow == POSE_SLAIN_CORPSE || isCorpse()) {
             float anchor = anchorYaw();
             setYRot(anchor);
@@ -437,6 +459,22 @@ public final class PastRabbitEntity extends PathfinderMob implements GeoEntity {
     @Override
     protected float getStandingEyeHeight(Pose pose, EntityDimensions dimensions) {
         return 0.78F;
+    }
+
+    @Override
+    public void aiStep() {
+        if (listening != null) {
+            ServerPlayer viewer = listening.viewer();
+            if (belongsTo(viewer) && !CompanionVessel.record(viewer).embodiedAsRabbit() && listening.tick(this)) {
+                viewer.setAirSupply(viewer.getMaxAirSupply());
+                return;
+            }
+            listening = null;
+            // The original away-facing anchor belongs to the encounter, not the performance.
+            BondScene.face(this, anchorYaw());
+            entityData.set(POSE_STATE, POSE_SIT_BACK);
+        }
+        super.aiStep();
     }
 
     @Override
@@ -565,7 +603,7 @@ public final class PastRabbitEntity extends PathfinderMob implements GeoEntity {
         if (isCorpse()) {
             return lootCorpse(serverPlayer);
         }
-        if (interactCooldown > 0) return InteractionResult.CONSUME;
+        if (interactCooldown > 0 || inBondScene()) return InteractionResult.CONSUME;
         interactCooldown = 28;
 
         CompanionRecord rec = CompanionVessel.record(serverPlayer);
@@ -625,6 +663,7 @@ public final class PastRabbitEntity extends PathfinderMob implements GeoEntity {
 
     /** Replays her silent throat/bubble gesture cleanly when comforted or gifted via the bond UI. */
     void triggerSilentGesture(ServerPlayer player, int bubbleCount) {
+        if (inBondScene()) return;
         entityData.set(STARTLE_TICKS, 0);
         entityData.set(GESTURE_TICKS, GESTURE_DURATION_TICKS);
         entityData.set(GESTURE_SEQ, gestureSeq() + 1);
@@ -649,7 +688,7 @@ public final class PastRabbitEntity extends PathfinderMob implements GeoEntity {
 
     @Override
     public boolean hurt(DamageSource source, float amount) {
-        if (settled || dissolving() || isStrangling() || isCorpse()) return false;
+        if (settled || dissolving() || inBondScene() || isStrangling() || isCorpse()) return false;
         if (source.getEntity() instanceof Player player && !belongsTo(player)) return false;
         if (source.getEntity() instanceof LivingEntity && !(source.getEntity() instanceof Player)) return false;
 
@@ -1016,6 +1055,10 @@ public final class PastRabbitEntity extends PathfinderMob implements GeoEntity {
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         controllers.add(new AnimationController<>(this, "body", 6, state -> {
             int pose = poseState();
+            if (pose == POSE_LISTEN) {
+                state.getController().setTransitionLength(0);
+                return state.setAndContinue(LISTEN);
+            }
             if (pose == POSE_STRANGLED) {
                 state.getController().setTransitionLength(0);
                 int seq = strangleSeq();
@@ -1071,7 +1114,7 @@ public final class PastRabbitEntity extends PathfinderMob implements GeoEntity {
         }));
 
         controllers.add(new AnimationController<>(this, "blink", 0, state -> {
-            if (dissolving() || isStrangling() || isCorpse() || poseState() == POSE_SLAIN_CORPSE) {
+            if (dissolving() || inBondScene() || isStrangling() || isCorpse() || poseState() == POSE_SLAIN_CORPSE) {
                 return software.bernie.geckolib.core.object.PlayState.STOP;
             }
             String anim = clientPeeled ? "animation.sea_bunny.blink_peeled" : "animation.sea_bunny.blink";

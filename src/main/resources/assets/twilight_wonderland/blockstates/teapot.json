@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "twilight_wonderland:block/teapot",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "twilight_wonderland:block/teapot",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "twilight_wonderland:block/teapot",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "twilight_wonderland:block/teapot",
+      "y": 270
+    }
+  }
+}

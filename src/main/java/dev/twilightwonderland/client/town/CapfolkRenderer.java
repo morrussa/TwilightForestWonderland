@@ -49,7 +49,7 @@ public final class CapfolkRenderer extends MobRenderer<Capfolk, CapfolkModel> {
     private static final class Wares extends RenderLayer<Capfolk, CapfolkModel> {
         private final ItemInHandRenderer items;
         private final EnumMap<TownAddress, ItemStack> samples = new EnumMap<>(TownAddress.class);
-        private final ItemStack cup = new ItemStack(Items.FLOWER_POT);
+        private final ItemStack cup = new ItemStack(dev.twilightwonderland.decor.WonderlandDecorContent.TEACUP_ITEM.get());
 
         Wares(CapfolkRenderer renderer, ItemInHandRenderer items) {
             super(renderer);
@@ -71,12 +71,25 @@ public final class CapfolkRenderer extends MobRenderer<Capfolk, CapfolkModel> {
                                      float stride, float speed, float partial, float age, float yaw, float pitch) {
             if (resident.isInvisible()) return;
             poses.pushPose();
-            getParentModel().sleeve().translateAndRotate(poses);
+            getParentModel().root().translateAndRotate(poses);
+            var sleeve = getParentModel().sleeve();
+            sleeve.translateAndRotate(poses);
+            if (resident.atTea()) {
+                poses.translate(.075, .33, -.105);
+                // Undo the arm swing at the wrist. Tip the rim only at the top of the sip.
+                poses.mulPose(Axis.XP.rotation(-sleeve.xRot));
+                poses.mulPose(Axis.ZP.rotation(-sleeve.zRot));
+                poses.mulPose(Axis.XP.rotation((float)Math.PI - Math.max(0, -sleeve.xRot - 1.60F)));
+                poses.scale(.39F, .39F, .39F);
+                items.renderItem(resident, cup, ItemDisplayContext.NONE, false, poses, buffers, light);
+                poses.popPose();
+                return;
+            }
             poses.translate(0, .35, -.095);
             poses.mulPose(Axis.XP.rotationDegrees(-90));
             poses.mulPose(Axis.YP.rotationDegrees(180));
             poses.scale(.7F, .7F, .7F);
-            items.renderItem(resident, resident.atTea() ? cup : samples.get(resident.address()),
+            items.renderItem(resident, samples.get(resident.address()),
                     ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, false, poses, buffers, light);
             poses.popPose();
         }

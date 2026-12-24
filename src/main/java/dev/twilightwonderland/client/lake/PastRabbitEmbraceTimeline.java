@@ -1,72 +1,43 @@
 package dev.twilightwonderland.client.lake;
 
-import net.minecraft.util.Mth;
+import dev.twilightwonderland.client.firstperson.BondSceneView;
+import net.minecraft.world.phys.Vec3;
 
-/**
- * Pure deterministic 4.8-second (96-tick) first-person timeline for Past Rabbit's player-initiated
- * Lv.3 "Sunken Warmth / 23:59的拥抱" silent underwater embrace, forehead touch & fingertip kiss.
- * Relies ONLY on player ↔ Past Rabbit relative geometry (zero room/terrain dependency!).
- */
+import static dev.twilightwonderland.client.lake.PastRabbitStrangleTimeline.bell;
+import static dev.twilightwonderland.client.lake.PastRabbitStrangleTimeline.smoothstep;
+
+/** A seated invitation to feel two beats of the tide. No vessel arms, throat grip or eye cover. */
 public final class PastRabbitEmbraceTimeline {
-    public static final float DURATION_SEC = 4.80F;
-    public static final int DURATION_TICKS = 96;
+    public static final int DURATION_TICKS = 120;
+    public static final float DURATION_SEC = DURATION_TICKS / 20F;
+    public static final float FIRST = 2.50F;
+    public static final float SECOND = 3.40F;
+    public static final float ECHO = 4.02F;
 
-    public record Pose(
-            float forwardProgress,   // gentle drift to 0.54 in front of her face (zero hollow-mesh clip!)
-            float verticalOffset,    // soft underwater buoyancy bob
-            float yawOffsetDeg,      // tender gaze sway
-            float pitchOffsetDeg,    // gentle forehead-rest dip
-            float rollDeg,           // quiet tilted comfort roll
-            float fovScale,          // smooth narrowing into quiet closeness (1.0 -> 0.80 -> 1.0)
-            float aquaWarmthAlpha,   // deep seafoam & pale rose warmth veil
-            float bubbleShimmer,     // rising silent bubble-light veil intensity
-            float eyelidClose,       // peaceful soft eyelid close (peaks ~0.76 during forehead rest)
-            float sutureFlashAlpha,  // brief low-SEN delicate throat-suture / 23:59 pulse shimmer
-            float heartPulse         // quiet slow submerged heartbeat
-    ) {}
-
-    public static Pose sample(float tSec, boolean lowSen) {
-        float t = Mth.clamp(tSec, 0.0F, DURATION_SEC);
-
-        // Beat 1 (0.0 -> 1.35s): Slow buoyant drift closer as she quietly lowers her hands from her throat
-        float approach = smoothstep(0.0F, 1.35F, t);
-        // Beat 2 (1.35 -> 3.15s): Forehead rests softly together, fingertips brush lips, warm bubbles rise
-        float embracePeak = smoothstep(1.25F, 2.00F, t) * (1.0F - smoothstep(2.90F, 3.65F, t));
-        // Beat 3 (3.65 -> 4.80s): Gentle drift back with serene lingering seafoam glow
-        float settle = 1.0F - smoothstep(3.45F, DURATION_SEC, t);
-
-        float forward = Math.min(0.54F, approach * 0.42F * settle + embracePeak * 0.13F);
-        float buoyancy = Mth.sin(t * 2.1F) * 0.025F;
-        float vertical = -approach * 0.05F * settle + buoyancy;
-        float yawOff = embracePeak * 4.0F * Mth.sin(smoothstep(1.30F, 3.00F, t) * Mth.PI);
-        float pitchOff = approach * 3.0F * settle + embracePeak * 2.2F;
-        float roll = approach * -3.5F * settle + embracePeak * 6.8F;
-        float fov = Mth.lerp(Math.max(approach * settle * 0.60F, embracePeak), 1.0F, 0.80F);
-
-        float aquaWarmth = Mth.clamp(approach * settle * 0.32F + embracePeak * 0.44F, 0.0F, 0.82F);
-        float bubbles = Mth.clamp(smoothstep(0.45F, 1.60F, t) * settle * 0.85F, 0.0F, 0.90F);
-        float eyelids = Mth.clamp(embracePeak * 0.76F, 0.0F, 0.80F);
-
-        // Low-SEN Black Souls undertone: fleeting silver-blue 23:59 suture shimmer right as warmth peaks
-        float sutureFlash = lowSen ? Mth.clamp(bell(t, 2.95F, 0.28F) * 0.86F, 0.0F, 1.0F) : 0.0F;
-        float pulse = Math.max(bell(t, 1.75F, 0.28F) * 0.48F, bell(t, 2.45F, 0.30F) * 0.66F);
-
-        return new Pose(forward, vertical, yawOff, pitchOff, roll, fov,
-                aquaWarmth, bubbles, eyelids, sutureFlash, pulse);
+    public record Pose(BondSceneView view, float hand, float guide, float pulse, float echo, float caption) {
+        /** Her left cuff receives the offered wrist, then rolls it palm-up against the bow below the seam. */
+        public Vec3 wrist(Vec3 leftHand, Vec3 collar) {
+            Vec3 rest = new Vec3(0.38, 0.13, 0.72);
+            Vec3 caught = leftHand.add(-0.057, 0.034, 0.032);
+            Vec3 atBow = collar.add(0.074, -0.040 + 0.009 * pulse, 0.059 + 0.012 * pulse);
+            return rest.lerp(caught.lerp(atBow, guide), hand);
+        }
     }
 
-    private static float smoothstep(float a, float b, float x) {
-        if (b <= a) return x >= b ? 1.0F : 0.0F;
-        float u = Mth.clamp((x - a) / (b - a), 0.0F, 1.0F);
-        return u * u * (3.0F - 2.0F * u);
-    }
-
-    private static float bell(float x, float center, float radius) {
-        if (radius <= 0.0F) return 0.0F;
-        float d = Math.abs(x - center) / radius;
-        if (d >= 1.0F) return 0.0F;
-        float u = 1.0F - d;
-        return u * u * (3.0F - 2.0F * u);
+    public static Pose sample(float t, boolean lowSen) {
+        float frame = smoothstep(0, 1.10F, t) * (1 - smoothstep(4.92F, DURATION_SEC, t));
+        float hand = smoothstep(0.68F, 1.41F, t) * (1 - smoothstep(4.68F, 5.35F, t));
+        float guide = smoothstep(1.42F, 2.2F, t) * (1 - smoothstep(4.18F, 4.78F, t));
+        float echo = lowSen ? bell(t, ECHO, 0.23F) : 0;
+        float pulse = 0.78F * bell(t, FIRST, 0.28F) + bell(t, SECOND, 0.33F) + echo * 0.58F;
+        float listen = smoothstep(1.22F, 2.42F, t) * (1 - smoothstep(3.86F, 4.8F, t));
+        // Sit at her level, easing round to see past the wrist. Look back to her eyes before letting go.
+        var eye = new Vec3(0.07 - 0.20 * listen, 0.94 - 0.13 * listen + 0.006 * pulse,
+                1.16 - 0.27 * listen);
+        var focus = new Vec3(0.045 * hand - 0.05 * listen, 0.73 - 0.067 * listen, 0.19 + 0.045 * hand);
+        var view = new BondSceneView(frame, eye, focus, frame * (-2.3F * listen + 0.48F * pulse), 51 - 4 * listen);
+        return new Pose(view, hand, guide, pulse, echo,
+                smoothstep(2.24F, 2.62F, t) * (1 - smoothstep(4.48F, 4.97F, t)));
     }
 
     private PastRabbitEmbraceTimeline() {}

@@ -56,6 +56,8 @@ public final class WonderlandItems {
     public static final RegistryObject<Item> BLANK_CARTRIDGE = ITEMS.register("blank_cartridge", () -> new Item(new Item.Properties()));
     public static final RegistryObject<Item> SCALPEL = ITEMS.register("scalpel", ScalpelItem::new);
     public static final RegistryObject<Item> HATTER_GRAPPLE_HOOK = ITEMS.register("hatter_grapple_hook", HatterGrappleHookItem::new);
+    public static final RegistryObject<Item> HATTER_TEACUP = ITEMS.register("hatter_teacup",
+            () -> new net.minecraft.world.item.BlockItem(WonderlandDecorContent.CHIPPED_CUP.get(), new Item.Properties().stacksTo(1)));
     public static final RegistryObject<Item> SEAT_TAG_BROOCH = ITEMS.register("seat_tag_brooch", SeatTagBroochItem::new);
     public static final RegistryObject<Item> BRINE_TEAR_KEEPSAKE = ITEMS.register("brine_tear_keepsake", BrineTearKeepsakeItem::new);
     public static final RegistryObject<Item> PAINTER_CHARCOAL = ITEMS.register("painter_charcoal", PainterCharcoalItem::new);
@@ -92,6 +94,12 @@ public final class WonderlandItems {
                         output.accept(dev.twilightwonderland.lake.WonderlandLakeContent.BRINE_CARTRIDGE.get());
                         output.accept(SCALPEL.get());
                         output.accept(HATTER_GRAPPLE_HOOK.get());
+                        output.accept(HATTER_TEACUP.get());
+                        output.accept(WonderlandDecorContent.TEA_CHAIR_ITEM.get());
+                        output.accept(WonderlandDecorContent.TEA_TABLE_ITEM.get());
+                        output.accept(WonderlandDecorContent.TEAPOT_ITEM.get());
+                        output.accept(WonderlandDecorContent.TEACUP_ITEM.get());
+                        output.accept(WonderlandDecorContent.CAKE_STAND_ITEM.get());
                         output.accept(SEAT_TAG_BROOCH.get());
                         output.accept(BRINE_TEAR_KEEPSAKE.get());
                         output.accept(PAINTER_CHARCOAL.get());

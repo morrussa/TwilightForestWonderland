@@ -1,0 +1,120 @@
+{
+  "multipart": [
+    {
+      "when": {
+        "facing": "north"
+      },
+      "apply": {
+        "model": "twilight_wonderland:block/tea_chair",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "guest": "true"
+      },
+      "apply": {
+        "model": "twilight_wonderland:block/tea_ribbon",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "cushion": "true"
+      },
+      "apply": {
+        "model": "twilight_wonderland:block/tea_cushion",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "east"
+      },
+      "apply": {
+        "model": "twilight_wonderland:block/tea_chair",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "guest": "true"
+      },
+      "apply": {
+        "model": "twilight_wonderland:block/tea_ribbon",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "cushion": "true"
+      },
+      "apply": {
+        "model": "twilight_wonderland:block/tea_cushion",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south"
+      },
+      "apply": {
+        "model": "twilight_wonderland:block/tea_chair",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "guest": "true"
+      },
+      "apply": {
+        "model": "twilight_wonderland:block/tea_ribbon",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "cushion": "true"
+      },
+      "apply": {
+        "model": "twilight_wonderland:block/tea_cushion",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west"
+      },
+      "apply": {
+        "model": "twilight_wonderland:block/tea_chair",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "guest": "true"
+      },
+      "apply": {
+        "model": "twilight_wonderland:block/tea_ribbon",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "cushion": "true"
+      },
+      "apply": {
+        "model": "twilight_wonderland:block/tea_cushion",
+        "y": 270
+      }
+    }
+  ]
+}

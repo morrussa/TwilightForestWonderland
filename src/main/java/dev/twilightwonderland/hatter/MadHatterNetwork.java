@@ -147,8 +147,10 @@ public final class MadHatterNetwork {
         }
 
         static void handle(StartTeaScenePacket msg, Supplier<NetworkEvent.Context> ctx) {
-            ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
-                    MadHatterTeaCinematicClient.start(new Vec3(msg.x, msg.y, msg.z), msg.lowSen, msg.durationTicks)));
+            ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
+                MadHatterDialogueScreen.closeForScene(msg.entityId);
+                MadHatterTeaCinematicClient.start(msg.entityId, new Vec3(msg.x, msg.y, msg.z), msg.lowSen, msg.durationTicks);
+            }));
             ctx.get().setPacketHandled(true);
         }
     }

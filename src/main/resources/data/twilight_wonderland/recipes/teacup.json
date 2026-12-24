@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "b b",
+    " q "
+  ],
+  "key": {
+    "b": {
+      "item": "minecraft:brick"
+    },
+    "q": {
+      "item": "minecraft:quartz"
+    }
+  },
+  "result": {
+    "item": "twilight_wonderland:teacup",
+    "count": 2
+  }
+}

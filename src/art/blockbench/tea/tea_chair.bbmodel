@@ -1,0 +1,1100 @@
+{
+  "name": "tea_chair",
+  "meta": {
+    "format_version": "4.10",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "resolution": {
+    "width": 64,
+    "height": 64
+  },
+  "elements": [
+    {
+      "from": [
+        1,
+        0,
+        1
+      ],
+      "to": [
+        3,
+        6,
+        3
+      ],
+      "faces": {
+        "north": {
+          "texture": 0,
+          "uv": [
+            0.0,
+            16.0,
+            4.0,
+            28.0
+          ]
+        },
+        "east": {
+          "texture": 0,
+          "uv": [
+            0.0,
+            16.0,
+            4.0,
+            28.0
+          ]
+        },
+        "south": {
+          "texture": 0,
+          "uv": [
+            0.0,
+            16.0,
+            4.0,
+            28.0
+          ]
+        },
+        "west": {
+          "texture": 0,
+          "uv": [
+            0.0,
+            16.0,
+            4.0,
+            28.0
+          ]
+        },
+        "down": {
+          "texture": 0,
+          "uv": [
+            0.0,
+            16.0,
+            4.0,
+            28.0
+          ]
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "texture": null
+        }
+      },
+      "type": "cube",
+      "name": "tea_chair_0",
+      "uuid": "2c86d12d-2ade-594b-92b8-0eadae377296",
+      "autouv": 0,
+      "box_uv": false,
+      "origin": [
+        8,
+        8,
+        8
+      ]
+    },
+    {
+      "from": [
+        1,
+        0,
+        13
+      ],
+      "to": [
+        3,
+        23,
+        15
+      ],
+      "faces": {
+        "north": {
+          "texture": 0,
+          "uv": [
+            4.0,
+            16.0,
+            8.0,
+            40.0
+          ]
+        },
+        "east": {
+          "texture": 0,
+          "uv": [
+            4.0,
+            16.0,
+            8.0,
+            40.0
+          ]
+        },
+        "south": {
+          "texture": 0,
+          "uv": [
+            4.0,
+            16.0,
+            8.0,
+            40.0
+          ]
+        },
+        "west": {
+          "texture": 0,
+          "uv": [
+            4.0,
+            16.0,
+            8.0,
+            40.0
+          ]
+        },
+        "up": {
+          "texture": 0,
+          "uv": [
+            4.0,
+            16.0,
+            8.0,
+            40.0
+          ]
+        },
+        "down": {
+          "texture": 0,
+          "uv": [
+            4.0,
+            16.0,
+            8.0,
+            40.0
+          ]
+        }
+      },
+      "type": "cube",
+      "name": "tea_chair_1",
+      "uuid": "b9d33af8-629a-53bb-bf9c-80c047f99a59",
+      "autouv": 0,
+      "box_uv": false,
+      "origin": [
+        8,
+        8,
+        8
+      ]
+    },
+    {
+      "from": [
+        1.25,
+        23,
+        13.25
+      ],
+      "to": [
+        2.75,
+        24,
+        14.75
+      ],
+      "faces": {
+        "north": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            28.0,
+            16.0,
+            32.0
+          ]
+        },
+        "east": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            28.0,
+            16.0,
+            32.0
+          ]
+        },
+        "south": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            28.0,
+            16.0,
+            32.0
+          ]
+        },
+        "west": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            28.0,
+            16.0,
+            32.0
+          ]
+        },
+        "up": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            28.0,
+            16.0,
+            32.0
+          ]
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "texture": null
+        }
+      },
+      "type": "cube",
+      "name": "tea_chair_2",
+      "uuid": "1be1abc5-e5f1-52a3-9a25-e581baf1a527",
+      "autouv": 0,
+      "box_uv": false,
+      "origin": [
+        8,
+        8,
+        8
+      ]
+    },
+    {
+      "from": [
+        13,
+        0,
+        1
+      ],
+      "to": [
+        15,
+        6,
+        3
+      ],
+      "faces": {
+        "north": {
+          "texture": 0,
+          "uv": [
+            0.0,
+            16.0,
+            4.0,
+            28.0
+          ]
+        },
+        "east": {
+          "texture": 0,
+          "uv": [
+            0.0,
+            16.0,
+            4.0,
+            28.0
+          ]
+        },
+        "south": {
+          "texture": 0,
+          "uv": [
+            0.0,
+            16.0,
+            4.0,
+            28.0
+          ]
+        },
+        "west": {
+          "texture": 0,
+          "uv": [
+            0.0,
+            16.0,
+            4.0,
+            28.0
+          ]
+        },
+        "down": {
+          "texture": 0,
+          "uv": [
+            0.0,
+            16.0,
+            4.0,
+            28.0
+          ]
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "texture": null
+        }
+      },
+      "type": "cube",
+      "name": "tea_chair_3",
+      "uuid": "faddab94-4ecb-54a0-abe1-8743cdb61f96",
+      "autouv": 0,
+      "box_uv": false,
+      "origin": [
+        8,
+        8,
+        8
+      ]
+    },
+    {
+      "from": [
+        13,
+        0,
+        13
+      ],
+      "to": [
+        15,
+        23,
+        15
+      ],
+      "faces": {
+        "north": {
+          "texture": 0,
+          "uv": [
+            4.0,
+            16.0,
+            8.0,
+            40.0
+          ]
+        },
+        "east": {
+          "texture": 0,
+          "uv": [
+            4.0,
+            16.0,
+            8.0,
+            40.0
+          ]
+        },
+        "south": {
+          "texture": 0,
+          "uv": [
+            4.0,
+            16.0,
+            8.0,
+            40.0
+          ]
+        },
+        "west": {
+          "texture": 0,
+          "uv": [
+            4.0,
+            16.0,
+            8.0,
+            40.0
+          ]
+        },
+        "up": {
+          "texture": 0,
+          "uv": [
+            4.0,
+            16.0,
+            8.0,
+            40.0
+          ]
+        },
+        "down": {
+          "texture": 0,
+          "uv": [
+            4.0,
+            16.0,
+            8.0,
+            40.0
+          ]
+        }
+      },
+      "type": "cube",
+      "name": "tea_chair_4",
+      "uuid": "d6d146e3-de67-5ca6-8210-72f7feebae8f",
+      "autouv": 0,
+      "box_uv": false,
+      "origin": [
+        8,
+        8,
+        8
+      ]
+    },
+    {
+      "from": [
+        13.25,
+        23,
+        13.25
+      ],
+      "to": [
+        14.75,
+        24,
+        14.75
+      ],
+      "faces": {
+        "north": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            28.0,
+            16.0,
+            32.0
+          ]
+        },
+        "east": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            28.0,
+            16.0,
+            32.0
+          ]
+        },
+        "south": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            28.0,
+            16.0,
+            32.0
+          ]
+        },
+        "west": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            28.0,
+            16.0,
+            32.0
+          ]
+        },
+        "up": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            28.0,
+            16.0,
+            32.0
+          ]
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "texture": null
+        }
+      },
+      "type": "cube",
+      "name": "tea_chair_5",
+      "uuid": "ba89ab2a-25ba-511f-8d87-4a51fd49cc98",
+      "autouv": 0,
+      "box_uv": false,
+      "origin": [
+        8,
+        8,
+        8
+      ]
+    },
+    {
+      "from": [
+        1,
+        6,
+        1
+      ],
+      "to": [
+        15,
+        7,
+        13
+      ],
+      "faces": {
+        "north": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            16.0,
+            24.0,
+            20.0
+          ]
+        },
+        "east": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            16.0,
+            24.0,
+            20.0
+          ]
+        },
+        "south": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            16.0,
+            24.0,
+            20.0
+          ]
+        },
+        "west": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            16.0,
+            24.0,
+            20.0
+          ]
+        },
+        "down": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            16.0,
+            24.0,
+            20.0
+          ]
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "texture": null
+        }
+      },
+      "type": "cube",
+      "name": "tea_chair_6",
+      "uuid": "6a04bdb6-0b7e-5fe0-a83b-bafc57a6c3da",
+      "autouv": 0,
+      "box_uv": false,
+      "origin": [
+        8,
+        8,
+        8
+      ]
+    },
+    {
+      "from": [
+        1,
+        7,
+        1
+      ],
+      "to": [
+        15,
+        8,
+        13
+      ],
+      "faces": {
+        "north": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            26.0,
+            24.0,
+            28.0
+          ]
+        },
+        "east": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            26.0,
+            24.0,
+            28.0
+          ]
+        },
+        "south": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            26.0,
+            24.0,
+            28.0
+          ]
+        },
+        "west": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            26.0,
+            24.0,
+            28.0
+          ]
+        },
+        "up": {
+          "texture": 0,
+          "uv": [
+            16.0,
+            0.0,
+            32.0,
+            16.0
+          ]
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "texture": null
+        }
+      },
+      "type": "cube",
+      "name": "tea_chair_7",
+      "uuid": "58ae5054-acec-54c2-b40c-bdb7e59aa932",
+      "autouv": 0,
+      "box_uv": false,
+      "origin": [
+        8,
+        8,
+        8
+      ]
+    },
+    {
+      "from": [
+        3,
+        10,
+        13
+      ],
+      "to": [
+        13,
+        11,
+        15
+      ],
+      "faces": {
+        "north": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            16.0,
+            24.0,
+            20.0
+          ]
+        },
+        "south": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            16.0,
+            24.0,
+            20.0
+          ]
+        },
+        "up": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            16.0,
+            24.0,
+            20.0
+          ]
+        },
+        "down": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            16.0,
+            24.0,
+            20.0
+          ]
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "texture": null
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "texture": null
+        }
+      },
+      "type": "cube",
+      "name": "tea_chair_8",
+      "uuid": "f7d33fc3-2740-5198-98a7-1ded59e62a84",
+      "autouv": 0,
+      "box_uv": false,
+      "origin": [
+        8,
+        8,
+        8
+      ]
+    },
+    {
+      "from": [
+        3,
+        12,
+        13.25
+      ],
+      "to": [
+        13,
+        21,
+        14.75
+      ],
+      "faces": {
+        "north": {
+          "texture": 0,
+          "uv": [
+            32.0,
+            0.0,
+            48.0,
+            16.0
+          ]
+        },
+        "south": {
+          "texture": 0,
+          "uv": [
+            32.0,
+            0.0,
+            48.0,
+            16.0
+          ]
+        },
+        "down": {
+          "texture": 0,
+          "uv": [
+            0.0,
+            0.0,
+            16.0,
+            16.0
+          ]
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "texture": null
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "texture": null
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "texture": null
+        }
+      },
+      "type": "cube",
+      "name": "tea_chair_9",
+      "uuid": "b76e1d25-509f-5261-809c-8a2c8ffa80d4",
+      "autouv": 0,
+      "box_uv": false,
+      "origin": [
+        8,
+        8,
+        8
+      ]
+    },
+    {
+      "from": [
+        3,
+        21,
+        13
+      ],
+      "to": [
+        13,
+        23,
+        15
+      ],
+      "faces": {
+        "north": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            16.0,
+            24.0,
+            20.0
+          ]
+        },
+        "south": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            16.0,
+            24.0,
+            20.0
+          ]
+        },
+        "up": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            16.0,
+            24.0,
+            20.0
+          ]
+        },
+        "down": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            16.0,
+            24.0,
+            20.0
+          ]
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "texture": null
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "texture": null
+        }
+      },
+      "type": "cube",
+      "name": "tea_chair_10",
+      "uuid": "09a0f13b-fa17-5d2c-a391-3e8b947bc414",
+      "autouv": 0,
+      "box_uv": false,
+      "origin": [
+        8,
+        8,
+        8
+      ]
+    },
+    {
+      "from": [
+        5,
+        23,
+        13
+      ],
+      "to": [
+        11,
+        24,
+        15
+      ],
+      "faces": {
+        "north": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            28.0,
+            16.0,
+            32.0
+          ]
+        },
+        "east": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            28.0,
+            16.0,
+            32.0
+          ]
+        },
+        "south": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            28.0,
+            16.0,
+            32.0
+          ]
+        },
+        "west": {
+          "texture": 0,
+          "uv": [
+            8.0,
+            28.0,
+            16.0,
+            32.0
+          ]
+        },
+        "up": {
+          "texture": 0,
+          "uv": [
+            0.0,
+            0.0,
+            16.0,
+            16.0
+          ]
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "texture": null
+        }
+      },
+      "type": "cube",
+      "name": "tea_chair_11",
+      "uuid": "db679e0f-8d4d-5956-acc7-de68ec8d7154",
+      "autouv": 0,
+      "box_uv": false,
+      "origin": [
+        8,
+        8,
+        8
+      ]
+    }
+  ],
+  "outliner": [
+    "2c86d12d-2ade-594b-92b8-0eadae377296",
+    "b9d33af8-629a-53bb-bf9c-80c047f99a59",
+    "1be1abc5-e5f1-52a3-9a25-e581baf1a527",
+    "faddab94-4ecb-54a0-abe1-8743cdb61f96",
+    "d6d146e3-de67-5ca6-8210-72f7feebae8f",
+    "ba89ab2a-25ba-511f-8d87-4a51fd49cc98",
+    "6a04bdb6-0b7e-5fe0-a83b-bafc57a6c3da",
+    "58ae5054-acec-54c2-b40c-bdb7e59aa932",
+    "f7d33fc3-2740-5198-98a7-1ded59e62a84",
+    "b76e1d25-509f-5261-809c-8a2c8ffa80d4",
+    "09a0f13b-fa17-5d2c-a391-3e8b947bc414",
+    "db679e0f-8d4d-5956-acc7-de68ec8d7154"
+  ],
+  "display": {
+    "gui": {
+      "rotation": [
+        28,
+        138,
+        0
+      ],
+      "translation": [
+        0,
+        -1.8,
+        0
+      ],
+      "scale": [
+        0.62,
+        0.62,
+        0.62
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        2,
+        0
+      ],
+      "scale": [
+        0.34,
+        0.34,
+        0.34
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.6,
+        0.6,
+        0.6
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        78,
+        30,
+        0
+      ],
+      "translation": [
+        0,
+        2,
+        0
+      ],
+      "scale": [
+        0.34,
+        0.34,
+        0.34
+      ]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [
+        78,
+        30,
+        0
+      ],
+      "translation": [
+        0,
+        2,
+        0
+      ],
+      "scale": [
+        0.34,
+        0.34,
+        0.34
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        25,
+        0
+      ],
+      "translation": [
+        0,
+        1,
+        0
+      ],
+      "scale": [
+        0.4,
+        0.4,
+        0.4
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        25,
+        0
+      ],
+      "translation": [
+        0,
+        1,
+        0
+      ],
+      "scale": [
+        0.4,
+        0.4,
+        0.4
+      ]
+    }
+  },
+  "textures": [
+    {
+      "name": "tea_service.png",
+      "id": "0",
+      "folder": "block",
+      "namespace": "twilight_wonderland",
+      "width": 64,
+      "height": 64,
+      "uv_width": 64,
+      "uv_height": 64,
+      "internal": true,
+      "uuid": "9eaedef3-113d-5e10-b9c8-0387c8062665",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAFVUlEQVR4nO1ZUWhbVRg+uVydjVozNwdpOoMpHShja+IUMx+KphNtmW01o/gwWB9mKcVSRPo03LoHkSCjyMLI+jDfpCyaRmiRYhxOsiAbNy0U9jCa0c2Yoh0Lrc0oSJHcPz05yTnn3nNv0zbRfZTbP9/97+33/+c///nbWt5tfgUZweLqP2grMf1jANu5pWVsW/fWM3n5jf1P896Vzq3T5OLqSnCoSVDNwOg8Qqi/1S7of+mXDBjzUzea2o/SDjQvM1WWwWGVsH1TvS5MFRkenO3FN9+5pb9uzUdkrBKu9tcPlqmneX0dsBT4C5NKOgtXJZ0NpzJgYJL5Ho/DBkZq7RFNYkCOD/Uce+Eluy4vFAATHofN6230OGyptUd+lx00YdK0f25pObe0jHNs3VsPXzxevv+gmAxDyKc5gcKpjN+Vz4ffZQ+nMiiNUCJ/i45B2x9R+Otuhty4PF7ev6dOt+4BUD+LqyuYwWqc7esLU1JREwdG/UUgidR9WfUDoBJAjbvDB1sW1wYNo/6CkHkp1+1Orl11kFG1I8WgL4VTGdeuus34Wzn9nscXRWvnW0MT7qoa6o36z6sdU4Q3v4kLHTBdqGysxuOwabVRAf95I+dAfhOTxaObe7yJoQOiBAJNWE2BZKnX8FeIGJraj85P3TjUcwx6jjYva4imGxE+iXFbhB+MKwGTvDbK80el9U32e22+uIlpaK8GSOSdWcxHmKWlcOpN9BygPUQqipxzRIDnnIpDpjfx/QdCM6Y48Iy5FbCEPmq9dffvfHHfW+lvtZO2oRedPHPctIjkZMyQ/6Xvikm3xAPvuTt8+BXY/ub7P099sA8MjXdhHzBMw93hE/RMTsZKAmhpOMD0e+3FZw0pGP32S2QWM1cvuDt8n3dFdD3PT3SXBSCXlQ22b94rDm3bhpHpc9He0c4rQ/StaO8os19xm0M8HqyUrMHL+dR+/XG3rme0dxSuZTEAz+zO3ACUH372vP82GPmH9ezoxeu8V/nUYeFseBYh9NB/eLdqkOg+XejrnVeGmCsAvJLOdokHEL14HcSBMl0b0gODfjEL6eyAXz07N45bX2IBbSSScC6eKsz6AV555xwSD6D7dP3M1Qs4Pbp2ZCwLjLN9PTKWP/Yf+g/7EiiR+N3rbYThwuttDIbnYBFIZydinLiCkA+6rSfPHE9Oxk6hfXPJHL6h3T1pPIeeiowtq5EUhvXd4dmYqlUJb/z6rxpQQmXOpiHnj9WNk5U8vIx2oXi80EZbTpTwg+oVdvDg5UjZVm5RnWEZzaGkjZI3hg80o0qAVCzSiIyC34U4QyIPnagyiPLPAZ09cCT5DHnj/AQ7WxMD15g8dFVzkLbiHOANWEq6sO2gPwbDc/DRuTZjOgAMaFb57U51TOANnAOVBTm90Oj/sI5cc1qlBs8N4Nffljh3noRvOPcYLSc+ZT4g0mSSBidq/QA++eoLJm/JzWooOEst/cg04/g0tD7aMFNCdLbIaZ5UTMdTccjmHiN/qxT/f8dWQEI1Dpn8QM5FqBYDGCDmonjpSCOObah7bgC8uYgGr+5Fek5lIfNu8EaDV9v28P6CsJmh0jQsnzW/aeiBxeefQNUE2dC6b3N9GyihP366jRAKBcb7hnvKPDDZ0PYyqj5I2AoFxj0OWygwTt5mktUYQEgV2hV8i5TLJKs0gL7hHiWdnRi4pqSzuIqYZPWWUJ8qt0wok6wqSOQHptBqVo/+A8OcRH5g7tSq3b6Ax210pyHBt8dtdKdnoQZ1zhlpY8xqTLJ6YKn5cXqxygT9vw+yWoSEahwSqnFIqMYhoRqHtNMCNot/ARtlfgRFvrBWAAAAAElFTkSuQmCC"
+    }
+  ]
+}
