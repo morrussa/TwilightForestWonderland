@@ -2,11 +2,14 @@ package dev.twilightwonderland.item;
 
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.boat.PaperBoatItem;
+import dev.twilightwonderland.bond.BrineTearKeepsakeItem;
+import dev.twilightwonderland.bond.SeatTagBroochItem;
 import dev.twilightwonderland.charcoal.PainterCharcoalItem;
 import dev.twilightwonderland.combat.revolver.RevolverItem;
 import dev.twilightwonderland.combat.revolver.ScalpelItem;
 import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.decor.WonderlandDecorContent;
+import dev.twilightwonderland.grapple.HatterGrappleHookItem;
 import dev.twilightwonderland.guillotine.GuillotineContent;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -52,6 +55,9 @@ public final class WonderlandItems {
     public static final RegistryObject<Item> SCATTER_CARTRIDGE = ITEMS.register("scatter_cartridge", () -> new Item(new Item.Properties()));
     public static final RegistryObject<Item> BLANK_CARTRIDGE = ITEMS.register("blank_cartridge", () -> new Item(new Item.Properties()));
     public static final RegistryObject<Item> SCALPEL = ITEMS.register("scalpel", ScalpelItem::new);
+    public static final RegistryObject<Item> HATTER_GRAPPLE_HOOK = ITEMS.register("hatter_grapple_hook", HatterGrappleHookItem::new);
+    public static final RegistryObject<Item> SEAT_TAG_BROOCH = ITEMS.register("seat_tag_brooch", SeatTagBroochItem::new);
+    public static final RegistryObject<Item> BRINE_TEAR_KEEPSAKE = ITEMS.register("brine_tear_keepsake", BrineTearKeepsakeItem::new);
     public static final RegistryObject<Item> PAINTER_CHARCOAL = ITEMS.register("painter_charcoal", PainterCharcoalItem::new);
     public static final RegistryObject<Item> PAPER_BOAT = ITEMS.register("paper_boat", PaperBoatItem::new);
     public static final RegistryObject<Item> NAGA_STEAK = ITEMS.register("naga_steak",
@@ -85,6 +91,9 @@ public final class WonderlandItems {
                         output.accept(BLANK_CARTRIDGE.get());
                         output.accept(dev.twilightwonderland.lake.WonderlandLakeContent.BRINE_CARTRIDGE.get());
                         output.accept(SCALPEL.get());
+                        output.accept(HATTER_GRAPPLE_HOOK.get());
+                        output.accept(SEAT_TAG_BROOCH.get());
+                        output.accept(BRINE_TEAR_KEEPSAKE.get());
                         output.accept(PAINTER_CHARCOAL.get());
                         output.accept(dev.twilightwonderland.lake.WonderlandLakeContent.DIVING_PEARL_WEIGHT.get());
                         output.accept(PAPER_BOAT.get());

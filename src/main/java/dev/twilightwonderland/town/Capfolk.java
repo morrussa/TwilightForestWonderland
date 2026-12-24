@@ -1,6 +1,8 @@
 package dev.twilightwonderland.town;
 
 import dev.twilightwonderland.WonderlandLevels;
+import dev.twilightwonderland.bond.NpcBondManager;
+import dev.twilightwonderland.bond.WonderlandNpc;
 import dev.twilightwonderland.config.WonderlandConfig;
 import dev.twilightwonderland.sen.PlayerSen;
 import net.minecraft.core.BlockPos;
@@ -118,8 +120,20 @@ public final class Capfolk extends AbstractVillager {
 
     @Override protected void rewardTradeXp(MerchantOffer offer) {
         if (restockAt == 0) restockAt = level().getGameTime() + RESTOCK_DELAY;
+        var customer = getTradingPlayer();
+        int bonusXp = 0;
+        if (customer != null && !level().isClientSide) {
+            int beforeLv = NpcBondManager.level(customer, WonderlandNpc.SIX_OCLOCK_TOWN);
+            int nextBond = NpcBondManager.addBond(customer, WonderlandNpc.SIX_OCLOCK_TOWN, 2);
+            int afterLv = NpcBondManager.level(customer, WonderlandNpc.SIX_OCLOCK_TOWN);
+            if (afterLv >= 1) bonusXp = afterLv;
+            if (afterLv > beforeLv) {
+                customer.displayClientMessage(Component.translatable(
+                        "message.twilight_wonderland.town.goodwill_up", afterLv, nextBond), true);
+            }
+        }
         if (offer.shouldRewardExp() && level() instanceof ServerLevel server) {
-            ExperienceOrb.award(server, position(), 1 + random.nextInt(3));
+            ExperienceOrb.award(server, position(), 1 + bonusXp + random.nextInt(3));
         }
     }
 

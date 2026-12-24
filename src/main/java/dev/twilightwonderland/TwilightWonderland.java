@@ -65,6 +65,8 @@ public final class TwilightWonderland {
         dev.twilightwonderland.dealer.DealerBossNetwork.register();
         MessengerEntities.ENTITIES.register(context.getModEventBus());
         TownResidents.register(context.getModEventBus());
+        dev.twilightwonderland.hatter.MadHatterEntities.register(context.getModEventBus());
+        dev.twilightwonderland.hatter.MadHatterNetwork.register();
         CompanionEntities.ENTITIES.register(context.getModEventBus());
         BoatEntities.ENTITIES.register(context.getModEventBus());
         CompanionMenus.MENUS.register(context.getModEventBus());
@@ -78,5 +80,7 @@ public final class TwilightWonderland {
         HallucinationNetwork.register();
         WonderlandLootModifiers.LOOT_MODIFIERS.register(context.getModEventBus());
         dev.twilightwonderland.isolation.IsolationNetwork.register();
+        dev.twilightwonderland.grapple.GrappleNetwork.register();
+        dev.twilightwonderland.bond.NpcBondManager.init();
     }
 }

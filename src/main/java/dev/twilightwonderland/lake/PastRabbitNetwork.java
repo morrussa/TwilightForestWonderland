@@ -1,10 +1,13 @@
 package dev.twilightwonderland.lake;
 
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.client.lake.PastRabbitDialogueScreen;
+import dev.twilightwonderland.client.lake.PastRabbitEmbraceCinematicClient;
 import dev.twilightwonderland.client.lake.PastRabbitStrangleCinematicClient;
 import dev.twilightwonderland.client.lake.PastWatchClient;
 import io.netty.handler.codec.DecoderException;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
@@ -26,7 +29,7 @@ import java.util.function.Supplier;
  * Past Rabbit ("23:59") cinematic and rusted watch synchronization.
  */
 public final class PastRabbitNetwork {
-    private static final String VERSION = "2";
+    private static final String VERSION = "3";
     private static final double[] STOP = new double[0];
 
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
@@ -56,6 +59,21 @@ public final class PastRabbitNetwork {
                 .decoder(RewindCue::decode)
                 .consumerMainThread((msg, ctx) -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
                         () -> () -> PastWatchClient.sync(msg.id, msg.target, msg.owner, msg.path)))
+                .add();
+        CHANNEL.messageBuilder(OpenPastDialoguePacket.class, 4, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(OpenPastDialoguePacket::encode)
+                .decoder(OpenPastDialoguePacket::decode)
+                .consumerMainThread(OpenPastDialoguePacket::handle)
+                .add();
+        CHANNEL.messageBuilder(PastDialogueActionPacket.class, 5, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(PastDialogueActionPacket::encode)
+                .decoder(PastDialogueActionPacket::decode)
+                .consumerMainThread(PastDialogueActionPacket::handle)
+                .add();
+        CHANNEL.messageBuilder(StartEmbracePacket.class, 6, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(StartEmbracePacket::encode)
+                .decoder(StartEmbracePacket::decode)
+                .consumerMainThread(StartEmbracePacket::handle)
                 .add();
     }
 
@@ -161,6 +179,144 @@ public final class PastRabbitNetwork {
         static void handle(AbortStranglePacket msg, Supplier<NetworkEvent.Context> ctx) {
             ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
                     () -> PastRabbitStrangleCinematicClient::abort));
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    public static void sendOpenDialogue(ServerPlayer player, OpenPastDialoguePacket packet) {
+        if (player instanceof FakePlayer || player.connection == null
+                || !player.connection.connection.isConnected()) {
+            return;
+        }
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
+    }
+
+    public static void sendDialogueAction(int entityId, PastRabbitDialogue.Action action) {
+        CHANNEL.sendToServer(new PastDialogueActionPacket(entityId, action));
+    }
+
+    public static void sendStartEmbrace(
+            ServerPlayer player, int entityId, Vec3 rabbitPos, boolean lowSen, int durationTicks) {
+        if (player instanceof FakePlayer || player.connection == null
+                || !player.connection.connection.isConnected()) {
+            return;
+        }
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
+                new StartEmbracePacket(entityId, rabbitPos.x, rabbitPos.y, rabbitPos.z, lowSen, durationTicks));
+    }
+
+    public record OpenPastDialoguePacket(
+            int entityId,
+            int bond,
+            int level,
+            boolean pastWatchClaimed,
+            boolean watchAvailable,
+            boolean keepsakeClaimed,
+            boolean lowSen,
+            int comfortCdSec,
+            int giftCdSec,
+            int blessingCdSec,
+            boolean hasGift,
+            String giftName,
+            Component gesture,
+            boolean mayOpen
+    ) {
+        public static void encode(OpenPastDialoguePacket msg, FriendlyByteBuf buf) {
+            buf.writeVarInt(msg.entityId);
+            buf.writeVarInt(msg.bond);
+            buf.writeVarInt(msg.level);
+            buf.writeBoolean(msg.pastWatchClaimed);
+            buf.writeBoolean(msg.watchAvailable);
+            buf.writeBoolean(msg.keepsakeClaimed);
+            buf.writeBoolean(msg.lowSen);
+            buf.writeVarInt(msg.comfortCdSec);
+            buf.writeVarInt(msg.giftCdSec);
+            buf.writeVarInt(msg.blessingCdSec);
+            buf.writeBoolean(msg.hasGift);
+            buf.writeUtf(msg.giftName == null ? "" : msg.giftName, 128);
+            buf.writeComponent(msg.gesture == null ? Component.empty() : msg.gesture);
+            buf.writeBoolean(msg.mayOpen);
+        }
+
+        public static OpenPastDialoguePacket decode(FriendlyByteBuf buf) {
+            return new OpenPastDialoguePacket(
+                    buf.readVarInt(),
+                    Mth.clamp(buf.readVarInt(), 0, 100),
+                    Mth.clamp(buf.readVarInt(), 0, 3),
+                    buf.readBoolean(),
+                    buf.readBoolean(),
+                    buf.readBoolean(),
+                    buf.readBoolean(),
+                    Math.max(0, buf.readVarInt()),
+                    Math.max(0, buf.readVarInt()),
+                    Math.max(0, buf.readVarInt()),
+                    buf.readBoolean(),
+                    buf.readUtf(128),
+                    buf.readComponent(),
+                    buf.readBoolean());
+        }
+
+        static void handle(OpenPastDialoguePacket msg, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                    () -> () -> PastRabbitDialogueScreen.receiveState(msg)));
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    public record PastDialogueActionPacket(int entityId, PastRabbitDialogue.Action action) {
+        public static void encode(PastDialogueActionPacket msg, FriendlyByteBuf buf) {
+            buf.writeVarInt(msg.entityId);
+            buf.writeEnum(msg.action);
+        }
+
+        public static PastDialogueActionPacket decode(FriendlyByteBuf buf) {
+            return new PastDialogueActionPacket(
+                    buf.readVarInt(),
+                    buf.readEnum(PastRabbitDialogue.Action.class));
+        }
+
+        static void handle(PastDialogueActionPacket msg, Supplier<NetworkEvent.Context> ctx) {
+            ServerPlayer sender = ctx.get().getSender();
+            if (sender != null) {
+                PastRabbitDialogue.handleAction(sender, msg.entityId, msg.action);
+            }
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    public record StartEmbracePacket(
+            int entityId,
+            double rabbitX,
+            double rabbitY,
+            double rabbitZ,
+            boolean lowSen,
+            int durationTicks
+    ) {
+        public static void encode(StartEmbracePacket msg, FriendlyByteBuf buf) {
+            buf.writeVarInt(msg.entityId);
+            buf.writeDouble(msg.rabbitX);
+            buf.writeDouble(msg.rabbitY);
+            buf.writeDouble(msg.rabbitZ);
+            buf.writeBoolean(msg.lowSen);
+            buf.writeVarInt(msg.durationTicks);
+        }
+
+        public static StartEmbracePacket decode(FriendlyByteBuf buf) {
+            return new StartEmbracePacket(
+                    buf.readVarInt(),
+                    buf.readDouble(),
+                    buf.readDouble(),
+                    buf.readDouble(),
+                    buf.readBoolean(),
+                    Mth.clamp(buf.readVarInt(), 40, 200));
+        }
+
+        static void handle(StartEmbracePacket msg, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                    () -> () -> PastRabbitEmbraceCinematicClient.start(
+                            new Vec3(msg.rabbitX, msg.rabbitY, msg.rabbitZ),
+                            msg.lowSen,
+                            msg.durationTicks)));
             ctx.get().setPacketHandled(true);
         }
     }

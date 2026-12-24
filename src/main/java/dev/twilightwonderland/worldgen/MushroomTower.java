@@ -2,6 +2,7 @@ package dev.twilightwonderland.worldgen;
 
 import com.mojang.serialization.Codec;
 import dev.twilightwonderland.TwilightWonderland;
+import dev.twilightwonderland.hatter.MadHatterEntities;
 import dev.twilightwonderland.town.TownAddress;
 import dev.twilightwonderland.town.TownResidents;
 import net.minecraft.core.BlockPos;
@@ -69,6 +70,10 @@ public final class MushroomTower extends Structure {
                     center.setUnsaved(true);
                 }
             }
+            if (!town.hatterArrived && MadHatterEntities.moveIn(level, town.anchor)) {
+                town.hatterArrived = true;
+                center.setUnsaved(true);
+            }
         }
     }
 
@@ -113,6 +118,7 @@ public final class MushroomTower extends Structure {
         private final BlockPos anchor;
         private final StructureTemplateManager templates;
         private final EnumSet<TownAddress> arrivals = EnumSet.noneOf(TownAddress.class);
+        private boolean hatterArrived;
 
         TownPiece(BlockPos anchor, StructureTemplateManager templates) {
             super(PIECE, 0, BoundingBox.fromCorners(anchor.offset(-40, -12, -40), anchor.offset(39, HEIGHT - 1, 39)));
@@ -127,11 +133,13 @@ public final class MushroomTower extends Structure {
             for (var job : TownAddress.values()) {
                 if (tag.getBoolean("Resident_" + job.getSerializedName())) arrivals.add(job);
             }
+            hatterArrived = tag.getBoolean("HatterArrived");
         }
 
         @Override protected void addAdditionalSaveData(StructurePieceSerializationContext context, CompoundTag tag) {
             tag.putLong("Anchor", anchor.asLong());
             for (var job : arrivals) tag.putBoolean("Resident_" + job.getSerializedName(), true);
+            if (hatterArrived) tag.putBoolean("HatterArrived", true);
         }
 
         @Override

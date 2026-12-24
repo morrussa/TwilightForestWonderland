@@ -27,6 +27,10 @@ public final class PlayerSen {
         sync(player);
     }
 
+    public static void add(ServerPlayer player, int delta) {
+        set(player, get(player) + delta);
+    }
+
     public static void sync(ServerPlayer player) {
         if (player.connection != null) SenNetwork.send(player, get(player));
     }

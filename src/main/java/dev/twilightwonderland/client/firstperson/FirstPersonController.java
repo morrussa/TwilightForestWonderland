@@ -5,11 +5,14 @@ import com.mojang.blaze3d.vertex.VertexSorting;
 import dev.twilightwonderland.TwilightWonderland;
 import dev.twilightwonderland.client.companion.PocketWatchPresentation;
 import dev.twilightwonderland.client.companion.RabbitHugCinematicClient;
+import dev.twilightwonderland.client.grapple.GrappleHandRenderer;
 import dev.twilightwonderland.client.guillotine.GuillotineCinematicClient;
+import dev.twilightwonderland.client.hatter.MadHatterTeaCinematicClient;
 import dev.twilightwonderland.client.hallucination.HallucinationSensoryEffects;
 import dev.twilightwonderland.client.item.MedicineAnimation;
 import dev.twilightwonderland.client.item.DealerScene;
 import dev.twilightwonderland.client.item.RevolverReloadPresentation;
+import dev.twilightwonderland.client.lake.PastRabbitEmbraceCinematicClient;
 import dev.twilightwonderland.client.lake.PastRabbitStrangleCinematicClient;
 import dev.twilightwonderland.client.lich.LichGrabCinematicClient;
 import net.minecraft.client.Minecraft;
@@ -54,6 +57,10 @@ public final class FirstPersonController {
                 SCENE_PRIORITY - 1, RabbitHugCinematicClient.INSTANCE);
         register(new ResourceLocation(TwilightWonderland.MOD_ID, "past_rabbit_strangle"),
                 SCENE_PRIORITY - 1, PastRabbitStrangleCinematicClient.INSTANCE);
+        register(ResourceLocation.fromNamespaceAndPath(TwilightWonderland.MOD_ID, "mad_hatter_tea"),
+                SCENE_PRIORITY - 1, MadHatterTeaCinematicClient.INSTANCE);
+        register(ResourceLocation.fromNamespaceAndPath(TwilightWonderland.MOD_ID, "past_rabbit_embrace"),
+                SCENE_PRIORITY - 1, PastRabbitEmbraceCinematicClient.INSTANCE);
         register(new ResourceLocation(TwilightWonderland.MOD_ID, "lich_grab"),
                 SCENE_PRIORITY - 2, LichGrabCinematicClient.INSTANCE);
         register(new ResourceLocation(TwilightWonderland.MOD_ID, "dealer"),
@@ -61,6 +68,8 @@ public final class FirstPersonController {
         register(new ResourceLocation(TwilightWonderland.MOD_ID, "medicine"), ITEM_PRIORITY, MEDICINE);
         register(new ResourceLocation(TwilightWonderland.MOD_ID, "revolver_reload"), ITEM_PRIORITY,
                 RevolverReloadPresentation.INSTANCE);
+        register(ResourceLocation.fromNamespaceAndPath(TwilightWonderland.MOD_ID, "hatter_grapple"), ITEM_PRIORITY,
+                GrappleHandRenderer.INSTANCE);
         register(new ResourceLocation(TwilightWonderland.MOD_ID, "pocket_watch"), ITEM_PRIORITY - 1,
                 PocketWatchPresentation.INSTANCE);
         register(new ResourceLocation(TwilightWonderland.MOD_ID, "hallucinations"),

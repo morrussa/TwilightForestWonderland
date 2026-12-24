@@ -597,12 +597,7 @@ public final class PastRabbitEntity extends PathfinderMob implements GeoEntity {
         }
 
         // Trigger mute throat-touch + wet-tile tracing gesture (zero vocalization; sequence increments so repeat clicks replay)
-        entityData.set(STARTLE_TICKS, 0);
-        entityData.set(GESTURE_TICKS, GESTURE_DURATION_TICKS);
-        entityData.set(GESTURE_SEQ, gestureSeq() + 1);
-        entityData.set(POSE_STATE, POSE_THROAT_GESTURE);
-        emitBubbles(serverPlayer, 7);
-        serverPlayer.playNotifySound(SoundEvents.BUBBLE_COLUMN_BUBBLE_POP, SoundSource.AMBIENT, 0.34F, 0.72F);
+        triggerSilentGesture(serverPlayer, 7);
         if (WonderlandSounds.MUSIC_BOX_BROKEN.isPresent() && interactStep == 0) {
             serverPlayer.playNotifySound(WonderlandSounds.MUSIC_BOX_BROKEN.get(), SoundSource.AMBIENT, 0.18F, 0.84F);
         }
@@ -613,40 +608,43 @@ public final class PastRabbitEntity extends PathfinderMob implements GeoEntity {
         int lakeNotes = Integer.bitCount(serverPlayer.getPersistentData()
                 .getCompound(TwilightWonderland.MOD_ID).getInt("lakeNoteMask"));
 
+        Component initialLine;
         if (interactStep == 0) {
             interactStep = 1;
-            narrate(serverPlayer, Component.translatable("message.twilight_wonderland.past_rabbit.trace_time")
-                    .withStyle(ChatFormatting.AQUA, ChatFormatting.ITALIC));
-            return InteractionResult.CONSUME;
-        }
-
-        if (PastRabbitLogic.canGrantKeepsake(rec.pastWatchClaimed(), hasLocket, lakeNotes)) {
-            rec.setPastWatchClaimed(true);
-            CompanionVessel.commitChanges(serverPlayer);
-            giveItem(serverPlayer, new ItemStack(WonderlandLakeContent.PAST_WATCH.get()));
-            giveItem(serverPlayer, PastWatchItem.createPastFolio());
-            emitBubbles(serverPlayer, 16);
-            if (WonderlandSounds.GLASS_KNOCK.isPresent()) {
-                serverPlayer.playNotifySound(WonderlandSounds.GLASS_KNOCK.get(), SoundSource.AMBIENT, 0.30F, 0.74F);
-            }
-            narrate(serverPlayer, Component.translatable("message.twilight_wonderland.past_rabbit.grant_keepsake")
-                    .withStyle(ChatFormatting.AQUA, ChatFormatting.ITALIC));
+            initialLine = Component.translatable("message.twilight_wonderland.past_rabbit.trace_time");
+        } else if (PastRabbitLogic.canGrantKeepsake(rec.pastWatchClaimed(), hasLocket, lakeNotes)) {
+            grantPastWatchKeepsake(serverPlayer);
             interactStep = 2;
-            return InteractionResult.CONSUME;
-        }
-
-        if (rec.pastWatchClaimed()) {
-            narrate(serverPlayer, Component.translatable("message.twilight_wonderland.past_rabbit.after_grant")
-                    .withStyle(ChatFormatting.DARK_AQUA, ChatFormatting.ITALIC));
-        } else if (interactStep == 1) {
-            interactStep = 2;
-            narrate(serverPlayer, Component.translatable("message.twilight_wonderland.past_rabbit.warn_silence")
-                    .withStyle(ChatFormatting.DARK_AQUA, ChatFormatting.ITALIC));
+            initialLine = Component.translatable("message.twilight_wonderland.past_rabbit.grant_keepsake");
         } else {
-            narrate(serverPlayer, Component.translatable("message.twilight_wonderland.past_rabbit.need_proof")
-                    .withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
+            initialLine = null;
         }
+        PastRabbitDialogue.openDialogue(serverPlayer, this, initialLine);
         return InteractionResult.CONSUME;
+    }
+
+    /** Replays her silent throat/bubble gesture cleanly when comforted or gifted via the bond UI. */
+    void triggerSilentGesture(ServerPlayer player, int bubbleCount) {
+        entityData.set(STARTLE_TICKS, 0);
+        entityData.set(GESTURE_TICKS, GESTURE_DURATION_TICKS);
+        entityData.set(GESTURE_SEQ, gestureSeq() + 1);
+        entityData.set(POSE_STATE, POSE_THROAT_GESTURE);
+        emitBubbles(player, bubbleCount);
+        player.playNotifySound(SoundEvents.BUBBLE_COLUMN_BUBBLE_POP, SoundSource.AMBIENT, 0.34F, 0.72F);
+    }
+
+    /** Grants Past Watch & Case Note -01 once, preserving the original proof path and supporting Lv.2 bond. */
+    void grantPastWatchKeepsake(ServerPlayer serverPlayer) {
+        CompanionRecord rec = CompanionVessel.record(serverPlayer);
+        if (rec.pastWatchClaimed()) return;
+        rec.setPastWatchClaimed(true);
+        CompanionVessel.commitChanges(serverPlayer);
+        giveItem(serverPlayer, new ItemStack(WonderlandLakeContent.PAST_WATCH.get()));
+        giveItem(serverPlayer, PastWatchItem.createPastFolio());
+        emitBubbles(serverPlayer, 16);
+        if (WonderlandSounds.GLASS_KNOCK.isPresent()) {
+            serverPlayer.playNotifySound(WonderlandSounds.GLASS_KNOCK.get(), SoundSource.AMBIENT, 0.30F, 0.74F);
+        }
     }
 
     @Override

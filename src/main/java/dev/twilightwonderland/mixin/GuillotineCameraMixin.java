@@ -2,6 +2,8 @@ package dev.twilightwonderland.mixin;
 
 import dev.twilightwonderland.client.companion.RabbitHugCinematicClient;
 import dev.twilightwonderland.client.guillotine.GuillotineCinematicClient;
+import dev.twilightwonderland.client.hatter.MadHatterTeaCinematicClient;
+import dev.twilightwonderland.client.lake.PastRabbitEmbraceCinematicClient;
 import dev.twilightwonderland.client.lake.PastRabbitStrangleCinematicClient;
 import dev.twilightwonderland.client.lich.LichGrabCinematicClient;
 import dev.twilightwonderland.client.item.DealerScene;
@@ -33,6 +35,10 @@ public abstract class GuillotineCameraMixin {
                 this.setPosition(RabbitHugCinematicClient.computeCameraWorldPos(partialTick));
             } else if (PastRabbitStrangleCinematicClient.isControllingCamera()) {
                 this.setPosition(PastRabbitStrangleCinematicClient.computeCameraWorldPos(partialTick));
+            } else if (MadHatterTeaCinematicClient.isControllingCamera()) {
+                this.setPosition(MadHatterTeaCinematicClient.computeCameraWorldPos(partialTick));
+            } else if (PastRabbitEmbraceCinematicClient.isControllingCamera()) {
+                this.setPosition(PastRabbitEmbraceCinematicClient.computeCameraWorldPos(partialTick));
             } else if (LichGrabCinematicClient.isControllingCamera()) {
                 this.setPosition(LichGrabCinematicClient.computeCameraWorldPos(partialTick));
             } else if (DealerScene.atTable()) {
